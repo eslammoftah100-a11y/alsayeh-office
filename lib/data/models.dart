@@ -69,6 +69,7 @@ class Client {
 }
 
 /// أنواع الضريبة في صفحة الملف (قرار 18:57).
+const String kTaxJoin = ' + ';
 const List<String> kTaxTypes = ['أرباح تجارية', 'كسب عمل', 'دمغة', 'قيمة مضافة', 'تصرفات عقارية', 'الضريبة العقارية'];
 const List<String> kWorkAreas = ['المنازعات والطعون', 'التحصيل والحجز', 'الاستشارات والعقود', 'الوقاية الجنائية'];
 
@@ -282,6 +283,8 @@ class TaxForm {
   bool get isDecision => category == kCatDecision;
   bool get isRuling => category == kCatRuling;
   bool get isForm => category == kCatForm;
+  /// أنواع الضريبة على النموذج (نماذج السداد قد تصدر عن أكثر من نوع، وتُحفظ مفصولة بـ « + »).
+  List<String> get taxList => taxType.split(kTaxJoin).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
   bool get appealable => days > 0;
   String get baseDateLabel => isRuling ? 'تاريخ جلسة الحكم' : (isDecision ? 'تاريخ الإعلان' : 'تاريخ العلم');
 

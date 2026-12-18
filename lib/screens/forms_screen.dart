@@ -328,7 +328,9 @@ Future<FormKind?> askNewKind(BuildContext context, {required String category}) a
       : category == kCatDecision
       ? 'اسم اللجنة (مثل لجنة ...)'
       : 'اسم النموذج';
-  String? err;
+  String? err, taxErr;
+  var taxMode = 'متعدد';
+  String fixedTax = '';
   final r = await showAppSheet<FormKind>(
     context,
     title: title,
@@ -346,6 +348,40 @@ Future<FormKind?> askNewKind(BuildContext context, {required String category}) a
               const Gap(4),
               Text('اكتب صفر إذا كان غير قابل للطعن، أو اتركها فارغة إذا لم يكن له ميعاد طعن', style: txt(FS.cap, p.mut)),
               const Gap(10),
+              if (category == kCatForm) ...[
+                Text('نوع الضريبة في هذا النموذج', style: txt(FS.meta, taxErr != null ? p.red : p.ink, w: FontWeight.w600)),
+                const Gap(6),
+                Seg(options: const ['ثابت', 'متعدد'], selected: taxMode, onChanged: (v) => set(() => taxMode = v)),
+                const Gap(6),
+                if (taxMode == 'ثابت') ...[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in kTaxTypes)
+                        GestureDetector(
+                          onTap: () => set(() {
+                            fixedTax = t;
+                            taxErr = null;
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: fixedTax == t ? p.ch : p.surf,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: fixedTax == t ? p.gold : p.line, width: fixedTax == t ? 1.5 : 1),
+                            ),
+                            child: Text(t, style: txt(FS.meta, fixedTax == t ? p.onch : p.ink, w: FontWeight.w600)),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const Gap(4),
+                  Text(taxErr ?? 'يثبت هذا النوع داخل شاشة الإدخال ولا يُعدَّل', style: txt(FS.cap, taxErr != null ? p.red : p.mut, w: taxErr != null ? FontWeight.w600 : FontWeight.w400)),
+                ] else
+                  Text('يُختار نوع الضريبة عند التسجيل، ويمكن اختيار أكثر من نوع بالضغط المطوّل', style: txt(FS.cap, p.mut)),
+                const Gap(10),
+              ],
               Row(
                 children: [
                   Expanded(
@@ -357,8 +393,12 @@ Future<FormKind?> askNewKind(BuildContext context, {required String category}) a
                           set(() => err = 'اكتب الاسم');
                           return;
                         }
+                        if (category == kCatForm && taxMode == 'ثابت' && fixedTax.isEmpty) {
+                          set(() => taxErr = 'اختر نوع الضريبة الثابت، أو اجعله «متعدد»');
+                          return;
+                        }
                         final n = name.text.trim();
-                        Navigator.pop(c, FormKind(category == kCatDecision && !n.startsWith('قرار') ? 'قرار $n' : n, parseDays(days.text), category: category, court: category == kCatRuling ? n : ''));
+                        Navigator.pop(c, FormKind(category == kCatDecision && !n.startsWith('قرار') ? 'قرار $n' : n, parseDays(days.text), category: category, court: category == kCatRuling ? n : '', taxType: category == kCatForm && taxMode == 'ثابت' ? fixedTax : '', custom: true));
                       },
                     ),
                   ),
@@ -582,6 +622,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
   String? err;
   final fc = FormCheck();
   bool isEdit = false;
+  Set<String> taxSel = {};
+  bool multiTax = false;
 
   @override
   void initState() {
@@ -609,6 +651,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
             createdBy: s.me?.id ?? '',
           );
     noticeSet = isEdit;
+    taxSel = form.taxList.toSet();
+    multiTax = taxSel.length > 1;
     outNo = TextEditingController(text: form.outgoingNo);
     impact = TextEditingController(text: form.impact);
     decNo = TextEditingController(text: form.decisionNo);
@@ -636,7 +680,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
 
   Future<void> _save() async {
     fc.clear();
-    if (form.isForm) {
+    if (form.isForm || form.isRuling) {
       for (final y in [fromY, toY]) {
         if (!validYear(y.text)) fc.add('period', 'سنة الفترة 4 أرقام، مثل ${DateTime.now().year - 1}، في «من» و«إلى»');
       }
@@ -649,9 +693,11 @@ class _AddFormScreenState extends State<AddFormScreen> {
     if (form.isRuling && jYear.text.trim().isNotEmpty && !RegExp(r'^[0-9]{1,4}$').hasMatch(jYear.text.trim())) fc.add('jYear', 'السنة القضائية أرقام فقط، مثل 78');
     if (!noticeSet) fc.add('notice', form.isRuling ? 'تاريخ جلسة الحكم إلزامي، ومنه يبدأ احتساب ميعاد الطعن' : form.isDecision ? 'تاريخ الإعلان إلزامي، ومنه يبدأ احتساب الميعاد' : 'تاريخ العلم إلزامي، ومنه يبدأ احتساب ميعاد الطعن');
     if (impact.text.trim().isNotEmpty && !form.isRuling && !RegExp(r'^[0-9.,٠-٩]+$').hasMatch(impact.text.trim())) fc.add('impact', 'الأثر المالي رقم بالجنيه فقط، بدون حروف');
+    final s = context.read<AppState>();
+    final file = s.file(widget.fileId)!;
+    if (form.isForm && _fixedTax(s).isEmpty && file.typeNames.isNotEmpty && taxSel.isEmpty) fc.add('tax', 'اختر نوع ضريبة واحداً على الأقل، أو اضغط مطولاً لاختيار أكثر من نوع');
     setState(() => err = fc.err('notice'));
     if (!fc.report(context)) return;
-    final s = context.read<AppState>();
     form
       ..outgoingNo = outNo.text.trim()
       ..impact = impact.text.trim()
@@ -660,11 +706,17 @@ class _AddFormScreenState extends State<AddFormScreen> {
       ..caseNo = caseNo.text.trim()
       ..judicialYear = jYear.text.trim()
       ..verdict = verdict.text.trim()
-      ..periodFrom = form.isForm ? '${fromD.text}/${fromM.text}/${fromY.text}' : ''
-      ..periodTo = form.isForm ? '${toD.text}/${toM.text}/${toY.text}' : '';
+      ..periodFrom = form.isForm || form.isRuling ? '${fromD.text}/${fromM.text}/${fromY.text}' : ''
+      ..periodTo = form.isForm || form.isRuling ? '${toD.text}/${toM.text}/${toY.text}' : '';
     if (s.canManage) form.days = parseDays(days.text);
     final fixedTax = _fixedTax(s);
-    if (fixedTax.isNotEmpty) form.taxType = fixedTax;
+    if (fixedTax.isNotEmpty) {
+      form.taxType = fixedTax;
+    } else if (form.isForm) {
+      final order = [...file.typeNames, ...kTaxTypes];
+      final l = taxSel.toList()..sort((a, b) => (order.contains(a) ? order.indexOf(a) : 99).compareTo(order.contains(b) ? order.indexOf(b) : 99));
+      form.taxType = l.join(kTaxJoin);
+    }
     final existing = s.forms.where((x) => x.id == form.id).firstOrNull;
     if (existing != null) {
       s.forms[s.forms.indexOf(existing)] = form;
@@ -749,6 +801,83 @@ class _AddFormScreenState extends State<AddFormScreen> {
     );
   }
 
+  /// اختيار نوع الضريبة لنماذج السداد والطعن والنماذج الحرة: لمسة = نوع واحد، ضغط مطوّل = اختيار متعدد.
+  Widget _taxPicker(BuildContext context, List<String> options) {
+    final p = AppPalette.of(context);
+    final e = fc.err('tax');
+    void tap(String t) => setState(() {
+      if (multiTax) {
+        if (taxSel.contains(t)) {
+          if (taxSel.length > 1) taxSel.remove(t);
+        } else {
+          taxSel.add(t);
+        }
+      } else {
+        taxSel = {t};
+      }
+    });
+    void hold(String t) => setState(() {
+      multiTax = true;
+      taxSel.add(t);
+    });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('نوع الضريبة', style: txt(FS.meta, e != null ? p.red : p.ink, w: FontWeight.w600))),
+            if (multiTax)
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => setState(() {
+                  multiTax = false;
+                  if (taxSel.length > 1) taxSel = {taxSel.first};
+                }),
+                child: Pill('اختيار متعدد · إلغاء', icon: 'x', bg: p.golds, fg: p.goldt),
+              ),
+          ],
+        ),
+        const Gap(6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final t in options)
+              Semantics(
+                button: true,
+                selected: taxSel.contains(t),
+                child: GestureDetector(
+                  onTap: () => tap(t),
+                  onLongPress: () => hold(t),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: taxSel.contains(t) ? p.ch : p.surf,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: taxSel.contains(t) ? p.gold : p.line, width: taxSel.contains(t) ? 1.5 : 1),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (taxSel.contains(t)) ...[AppIcon('check', color: p.gold, size: 14, weight: 2.4), const Gap(6)],
+                        Text(t, style: txt(FS.body, taxSel.contains(t) ? p.onch : p.ink, w: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const Gap(4),
+        if (e != null)
+          Text(e, style: txt(FS.cap, p.red, w: FontWeight.w600))
+        else
+          Text(multiTax ? 'المس الأنواع لإضافتها أو إزالتها من النموذج' : 'اضغط مطولاً على نوع لاختيار أكثر من نوع ضريبة', style: txt(FS.cap, p.mut)),
+      ],
+    );
+  }
+
   /// نوع الضريبة الثابت للنموذج حسب الكتالوج (19 أرباح تجارية، 38 كسب عمل، ...). فارغ = يُختار.
   String _fixedTax(AppState s) {
     if (!form.isForm) return '';
@@ -807,7 +936,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                               },
                       ),
                     ),
-                    if (fixedTax.isNotEmpty || taxOptions.isNotEmpty) ...[
+                    if (fixedTax.isNotEmpty || (!form.isForm && taxOptions.isNotEmpty)) ...[
                       const Gap(8),
                       Expanded(
                         child: AppField(
@@ -828,6 +957,10 @@ class _AddFormScreenState extends State<AddFormScreen> {
                   ],
                 ),
                 const Gap(10),
+                if (form.isForm && fixedTax.isEmpty && taxOptions.isNotEmpty) ...[
+                  fc.wrap('tax', _taxPicker(context, taxOptions)),
+                  const Gap(10),
+                ],
                 if (form.isForm) ...[
                   Row(
                     children: [
@@ -840,6 +973,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
                   const Gap(6),
                   Seg(options: file.combined ? const ['ساب', 'ورقي'] : const ['ورقي'], selected: form.sap && file.combined ? 'ساب' : 'ورقي', onChanged: (v) => setState(() => form.sap = v == 'ساب')),
                   const Gap(10),
+                ],
+                if (form.isForm || form.isRuling) ...[
                   Row(
                     children: [
                       Expanded(
@@ -860,6 +995,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
                   const Gap(4),
                   fc.err('period') != null ? fc.wrap('period', Text(fc.err('period')!, style: txt(FS.cap, p.red, w: FontWeight.w600))) : Text('السنة 4 أرقام بحد أقصى · اليوم والشهر من السنة المالية ويُعدَّلان', style: txt(FS.cap, p.mut)),
                   const Gap(10),
+                ],
+                if (form.isForm) ...[
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
