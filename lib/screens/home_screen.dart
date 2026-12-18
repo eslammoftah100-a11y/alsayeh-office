@@ -30,6 +30,13 @@ class _HomeScreenState extends State<HomeScreen> {
   final _q = TextEditingController();
   final _scroll = ScrollController();
   bool _compact = false;
+  final _hk = GlobalKey();
+  double _headerH = 0;
+
+  void _measure() {
+    final h = _hk.currentContext?.size?.height;
+    if (h != null && (h - _headerH).abs() > 0.5) setState(() => _headerH = h);
+  }
 
   @override
   void dispose() {
@@ -58,6 +65,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final me = s.me!;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measure();
+    });
     final now = DateTime.now();
     final greet = now.hour < 12 ? 'صباح الخير' : 'مساء الخير';
     final up = s.upcoming();
@@ -157,210 +167,222 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(
+      body: Stack(
         children: [
-          Container(
-            decoration: BoxDecoration(
-              color: p.ch,
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
-            ),
-            padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 16, 18, 18),
+          Positioned.fill(
             child: Column(
               children: [
-                Row(
-                  children: [
-                    Avatar(text: me.initial, photo: me.photoPath, borderColor: p.gold),
-                    const Gap(10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                SizedBox(height: _headerH),
+                Expanded(
+                  child: ListView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                    children: [
+                      Row(
                         children: [
-                          Text('${weekday(now)}، ${dm(now)}', style: txt(FS.meta, p.onch2)),
-                          Text('$greet، ${me.name.startsWith('أ.') ? me.name.split(' ').take(2).join(' ') : me.name.split(' ').first}', style: head(FS.title, p.onch), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          for (var i = 0; i < actions.length; i++) ...[if (i > 0) const Gap(8), quick(actions[i].$1, actions[i].$2, actions[i].$3)],
                         ],
                       ),
-                    ),
-                    HBtn(icon: 'bell', label: 'الإشعارات${s.unreadCount > 0 ? '، ${s.unreadCount} جديدة' : ''}', badge: s.unreadCount > 0 ? '${s.unreadCount}' : null, onTap: () => showNotifications(context)),
-                  ],
-                ),
-                const Gap(14),
-                HeaderSearch(
-                  controller: _q,
-                  hint: 'ابحث باسم العميل أو رقم الملف',
-                  onSubmitted: (v) {
-                    if (v.trim().isEmpty) return;
-                    push(context, FilesScreen(initialQuery: v.trim(), standalone: true));
-                  },
-                ),
-                const Gap(14),
-                Row(
-                  children: [
-                    stat('$activeFiles', 'ملف نشط', () => MainShell.of(context)?.select(2)),
-                    const Gap(8),
-                    stat('$thisWeek', 'مواعيد هذا الأسبوع', () => MainShell.of(context)?.select(3)),
-                    const Gap(8),
-                    stat('$newDecisions', 'قرارات لجان مفتوحة', () => MainShell.of(context)?.openIn(3, const FormsScreen(initialFilter: 'قرارات اللجان', standalone: true))),
-                  ],
+                      const Gap(16),
+                      SectionTitle('مواعيد تقترب', trailing: LinkText('عرض الكل', onTap: () => MainShell.of(context)?.select(3))),
+                      const Gap(4),
+                      if (alert != null) ...[
+                        NoteBox(
+                          text: alert.original != alert.due ? 'آخر يوم لـ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) يوافق ${wdm(alert.original)}، والميعاد اتمد لـ${wdm(alert.due)}' : 'اليوم السابق لآخر ميعاد ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) عطلة، والميعاد ${wdm(alert.due)}',
+                          bg: p.extb,
+                          fg: p.extt,
+                        ),
+                        const Gap(10),
+                      ],
+                      if (up.isEmpty) const EmptyState(text: 'لا توجد مواعيد مفتوحة', icon: 'cal'),
+                      for (final u in up.take(3)) ...[
+                        AppCard(
+                          padding: const EdgeInsets.all(12),
+                          onTap: () {
+                            final f = s.file(u.fileId);
+                            if (u.formId != null) {
+                              final form = s.forms.firstWhere((x) => x.id == u.formId);
+                              showFormDetail(context, form);
+                            } else if (f != null) {
+                              push(context, FileScreen(fileId: f.id));
+                            }
+                          },
+                          child: Row(
+                            children: [
+                              Ring(days: daysLeft(u.due).clamp(0, 999), total: u.total, color: urgencyColor(p, daysLeft(u.due))),
+                              const Gap(12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(u.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                                    Text('${u.sub} · ${wdm(u.due)}', style: txt(FS.meta, p.mut)),
+                                  ],
+                                ),
+                              ),
+                              AppIcon('chev', color: p.mut, size: 18),
+                            ],
+                          ),
+                        ),
+                        const Gap(10),
+                      ],
+                      if (openMine.isNotEmpty) ...[
+                        const Gap(4),
+                        SectionTitle('مهامي', trailing: LinkText('عرض الكل', onTap: () => push(context, const MyTasksScreen()))),
+                        const Gap(4),
+                        AppCard(
+                          onTap: () => push(context, const MyTasksScreen()),
+                          child: Row(
+                            children: [
+                              Ring(days: daysLeft(openMine.first.due).clamp(0, 999), total: openMine.first.due.difference(dayOnly(openMine.first.createdAt)).inDays.clamp(1, 999), color: urgencyColor(p, daysLeft(openMine.first.due))),
+                              const Gap(12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(openMine.first.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                                    Text('${openMine.length} مهمة مفتوحة · ميعاد الأقرب ${wdm(openMine.first.due)}', style: txt(FS.meta, p.mut)),
+                                  ],
+                                ),
+                              ),
+                              if (openMine.first.urgedAt != null) Pill('استعجال', bg: p.redSoft, fg: p.red, icon: 'urgent'),
+                            ],
+                          ),
+                        ),
+                        const Gap(14),
+                      ],
+                      const Gap(4),
+                      SectionTitle('إقرارات هذا الشهر', trailing: Text('متبقي ${remaining.length} من ${rets.length}', style: txt(FS.meta, p.mut))),
+                      const Gap(8),
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        child: remaining.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                child: Text(rets.isEmpty ? 'لا توجد إقرارات مستحقة هذا الشهر' : 'كل إقرارات الشهر اتقدمت', style: txt(FS.body, p.mut)),
+                              )
+                            : Column(
+                                children: [
+                                  for (var i = 0; i < remaining.take(3).length; i++)
+                                    InkWell(
+                                      onTap: () => push(context, const ObligationsScreen()),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(vertical: 8),
+                                        decoration: BoxDecoration(
+                                          border: i > 0 ? Border(top: BorderSide(color: p.line)) : null,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 34,
+                                              height: 34,
+                                              decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(10)),
+                                              alignment: Alignment.center,
+                                              child: AppIcon('doc', color: p.gold, size: 17),
+                                            ),
+                                            const Gap(10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(remaining[i].file.title, style: txt(FS.body, p.ink, w: FontWeight.w600)),
+                                                  Text(remaining[i].title, style: txt(FS.cap, p.mut)),
+                                                ],
+                                              ),
+                                            ),
+                                            Pill('متبقي ${daysLeft(remaining[i].effectiveDue).clamp(0, 999)}', bg: p.golds, fg: p.goldt),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  if (remaining.length > 3) LinkText('عرض الكل (${remaining.length})', onTap: () => push(context, const ObligationsScreen())),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          Expanded(
-            child: Stack(
-              children: [
-                ListView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          // الشريط المصغّر ينزلق من خلف القائمة العليا (القائمة تبقى في المقدمة).
+          Positioned(
+            top: _headerH > 26 ? _headerH - 26 : 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              ignoring: !_compact,
+              child: AnimatedSlide(
+                offset: _compact ? Offset.zero : const Offset(0, -1),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: AnimatedOpacity(
+                  opacity: _compact ? 1 : 0,
+                  duration: const Duration(milliseconds: 220),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 33, 16, 7),
+                    decoration: BoxDecoration(
+                      color: p.bg,
+                      boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 10, offset: Offset(0, 3))],
+                    ),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [for (final a in actions) mini(a.$1, a.$2, a.$3)]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: KeyedSubtree(
+              key: _hk,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: p.ch,
+                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
+                ),
+                padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 16, 18, 18),
+                child: Column(
                   children: [
                     Row(
                       children: [
-                        for (var i = 0; i < actions.length; i++) ...[if (i > 0) const Gap(8), quick(actions[i].$1, actions[i].$2, actions[i].$3)],
+                        Avatar(text: me.initial, photo: me.photoPath, borderColor: p.gold),
+                        const Gap(10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${weekday(now)}، ${dm(now)}', style: txt(FS.meta, p.onch2)),
+                              Text('$greet، ${me.name.startsWith('أ.') ? me.name.split(' ').take(2).join(' ') : me.name.split(' ').first}', style: head(FS.title, p.onch), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ],
+                          ),
+                        ),
+                        HBtn(icon: 'bell', label: 'الإشعارات${s.unreadCount > 0 ? '، ${s.unreadCount} جديدة' : ''}', badge: s.unreadCount > 0 ? '${s.unreadCount}' : null, onTap: () => showNotifications(context)),
                       ],
                     ),
-                    const Gap(16),
-                    SectionTitle('مواعيد تقترب', trailing: LinkText('عرض الكل', onTap: () => MainShell.of(context)?.select(3))),
-                    const Gap(4),
-                    if (alert != null) ...[
-                      NoteBox(
-                        text: alert.original != alert.due ? 'آخر يوم لـ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) يوافق ${wdm(alert.original)}، والميعاد اتمد لـ${wdm(alert.due)}' : 'اليوم السابق لآخر ميعاد ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) عطلة، والميعاد ${wdm(alert.due)}',
-                        bg: p.extb,
-                        fg: p.extt,
-                      ),
-                      const Gap(10),
-                    ],
-                    if (up.isEmpty) const EmptyState(text: 'لا توجد مواعيد مفتوحة', icon: 'cal'),
-                    for (final u in up.take(3)) ...[
-                      AppCard(
-                        padding: const EdgeInsets.all(12),
-                        onTap: () {
-                          final f = s.file(u.fileId);
-                          if (u.formId != null) {
-                            final form = s.forms.firstWhere((x) => x.id == u.formId);
-                            showFormDetail(context, form);
-                          } else if (f != null) {
-                            push(context, FileScreen(fileId: f.id));
-                          }
-                        },
-                        child: Row(
-                          children: [
-                            Ring(days: daysLeft(u.due).clamp(0, 999), total: u.total, color: urgencyColor(p, daysLeft(u.due))),
-                            const Gap(12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(u.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                                  Text('${u.sub} · ${wdm(u.due)}', style: txt(FS.meta, p.mut)),
-                                ],
-                              ),
-                            ),
-                            AppIcon('chev', color: p.mut, size: 18),
-                          ],
-                        ),
-                      ),
-                      const Gap(10),
-                    ],
-                    if (openMine.isNotEmpty) ...[
-                      const Gap(4),
-                      SectionTitle('مهامي', trailing: LinkText('عرض الكل', onTap: () => push(context, const MyTasksScreen()))),
-                      const Gap(4),
-                      AppCard(
-                        onTap: () => push(context, const MyTasksScreen()),
-                        child: Row(
-                          children: [
-                            Ring(days: daysLeft(openMine.first.due).clamp(0, 999), total: openMine.first.due.difference(dayOnly(openMine.first.createdAt)).inDays.clamp(1, 999), color: urgencyColor(p, daysLeft(openMine.first.due))),
-                            const Gap(12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(openMine.first.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                                  Text('${openMine.length} مهمة مفتوحة · ميعاد الأقرب ${wdm(openMine.first.due)}', style: txt(FS.meta, p.mut)),
-                                ],
-                              ),
-                            ),
-                            if (openMine.first.urgedAt != null) Pill('استعجال', bg: p.redSoft, fg: p.red, icon: 'urgent'),
-                          ],
-                        ),
-                      ),
-                      const Gap(14),
-                    ],
-                    const Gap(4),
-                    SectionTitle('إقرارات هذا الشهر', trailing: Text('متبقي ${remaining.length} من ${rets.length}', style: txt(FS.meta, p.mut))),
-                    const Gap(8),
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      child: remaining.isEmpty
-                          ? Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Text(rets.isEmpty ? 'لا توجد إقرارات مستحقة هذا الشهر' : 'كل إقرارات الشهر اتقدمت', style: txt(FS.body, p.mut)),
-                            )
-                          : Column(
-                              children: [
-                                for (var i = 0; i < remaining.take(3).length; i++)
-                                  InkWell(
-                                    onTap: () => push(context, const ObligationsScreen()),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(vertical: 8),
-                                      decoration: BoxDecoration(
-                                        border: i > 0 ? Border(top: BorderSide(color: p.line)) : null,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 34,
-                                            height: 34,
-                                            decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(10)),
-                                            alignment: Alignment.center,
-                                            child: AppIcon('doc', color: p.gold, size: 17),
-                                          ),
-                                          const Gap(10),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(remaining[i].file.title, style: txt(FS.body, p.ink, w: FontWeight.w600)),
-                                                Text(remaining[i].title, style: txt(FS.cap, p.mut)),
-                                              ],
-                                            ),
-                                          ),
-                                          Pill('متبقي ${daysLeft(remaining[i].effectiveDue).clamp(0, 999)}', bg: p.golds, fg: p.goldt),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                if (remaining.length > 3) LinkText('عرض الكل (${remaining.length})', onTap: () => push(context, const ObligationsScreen())),
-                              ],
-                            ),
+                    const Gap(14),
+                    HeaderSearch(
+                      controller: _q,
+                      hint: 'ابحث باسم العميل أو رقم الملف',
+                      onSubmitted: (v) {
+                        if (v.trim().isEmpty) return;
+                        push(context, FilesScreen(initialQuery: v.trim(), standalone: true));
+                      },
+                    ),
+                    const Gap(14),
+                    Row(
+                      children: [
+                        stat('$activeFiles', 'ملف نشط', () => MainShell.of(context)?.select(2)),
+                        const Gap(8),
+                        stat('$thisWeek', 'مواعيد هذا الأسبوع', () => MainShell.of(context)?.select(3)),
+                        const Gap(8),
+                        stat('$newDecisions', 'قرارات لجان مفتوحة', () => MainShell.of(context)?.openIn(3, const FormsScreen(initialFilter: 'قرارات اللجان', standalone: true))),
+                      ],
                     ),
                   ],
                 ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: IgnorePointer(
-                    ignoring: !_compact,
-                    child: AnimatedSlide(
-                      offset: _compact ? Offset.zero : const Offset(0, -1),
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      child: AnimatedOpacity(
-                        opacity: _compact ? 1 : 0,
-                        duration: const Duration(milliseconds: 220),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: p.bg,
-                            boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 10, offset: Offset(0, 3))],
-                          ),
-                          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [for (final a in actions) mini(a.$1, a.$2, a.$3)]),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],
