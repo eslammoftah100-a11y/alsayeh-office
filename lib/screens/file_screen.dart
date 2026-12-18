@@ -35,6 +35,12 @@ class FileScreen extends StatelessWidget {
 List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
   if (s.canManage)
     HBtn(
+      icon: 'archive',
+      label: f.archived ? 'إرجاع من الأرشيف' : 'نقل إلى الأرشيف',
+      onTap: () => archiveFileFlow(context, f.id),
+    ),
+  if (s.canManage && !f.archived)
+    HBtn(
       icon: 'assign',
       label: 'إسناد مهمة',
       onTap: () => pushFull(context, AssignTaskScreen(fileId: f.id)),
@@ -49,6 +55,74 @@ List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
       },
     ),
 ];
+
+/// نقل الملف إلى الأرشيف أو إرجاعه (للمالك ومدير المكتب). النقل مشروط بانتهاء كل إجراءاته، والملف يحتفظ برقمه.
+Future<void> archiveFileFlow(BuildContext context, String fileId) async {
+  final s = context.read<AppState>();
+  final f = s.file(fileId);
+  if (f == null || !s.canManage) return;
+  if (f.archived) {
+    if (await confirm(context, 'إرجاع الملف من الأرشيف؟', 'يعود الملف ${f.codeLabel} «${f.title}» إلى الملفات النشطة برقمه نفسه، وتعود مواعيده وتنبيهاته.', yes: 'إرجاع')) {
+      await s.archiveFile(f, false);
+      if (context.mounted) toast(context, 'أُرجع الملف ${f.codeLabel} من الأرشيف');
+    }
+    return;
+  }
+  final blockers = s.archiveBlockers(f);
+  if (blockers.isNotEmpty) {
+    await showAppSheet<void>(
+      context,
+      title: 'يوجد إجراءات غير منتهية',
+      sub: 'لا يمكن نقل الملف ${f.codeLabel} إلى الأرشيف قبل استكمالها (${blockers.length})',
+      children: (c) {
+        final p = AppPalette.of(c);
+        return [
+          for (final b in blockers) ...[
+            AppCard(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              onTap: () {
+                Navigator.pop(c);
+                switch (b.kind) {
+                  case ArchiveBlockKind.task:
+                    push(context, const AssignedTasksScreen());
+                  case ArchiveBlockKind.form:
+                    final x = s.forms.where((x) => x.id == b.ref).firstOrNull;
+                    if (x != null) showFormDetail(context, x);
+                  case ArchiveBlockKind.ret:
+                    push(context, ReturnsScreen(fileId: f.id));
+                }
+              },
+              child: Row(
+                children: [
+                  AppIcon(b.kind == ArchiveBlockKind.task ? 'assign' : (b.kind == ArchiveBlockKind.form ? 'cal' : 'list'), color: p.red, size: 18),
+                  const Gap(10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(b.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                        Text(b.sub, style: txt(FS.cap, p.mut)),
+                      ],
+                    ),
+                  ),
+                  AppIcon('chev', color: p.mut, size: 16),
+                ],
+              ),
+            ),
+            const Gap(8),
+          ],
+          OBtn('حسناً', onTap: () => Navigator.pop(c)),
+        ];
+      },
+    );
+    return;
+  }
+  if (!context.mounted) return;
+  if (await confirm(context, 'نقل الملف إلى الأرشيف؟', 'انتهت كل إجراءات الملف ${f.codeLabel} «${f.title}». سيُنقل إلى الأرشيف برقمه نفسه، ولا يُعطى رقمه لأي ملف آخر. يبقى للعرض فقط، وتتوقف مواعيده وتنبيهاته، ويمكن إرجاعه في أي وقت.', yes: 'نقل إلى الأرشيف')) {
+    await s.archiveFile(f, true);
+    if (context.mounted) toast(context, 'نُقل الملف ${f.codeLabel} إلى الأرشيف');
+  }
+}
 
 /// حذف ملف (للمالك ومدير المكتب): تحذير بما سيُحذف، ثم البصمة أو كلمة المرور.
 Future<bool> deleteFileFlow(BuildContext context, String fileId, {bool popAfter = false}) async {
@@ -102,8 +176,11 @@ class _TaxFileView extends StatelessWidget {
               runSpacing: 6,
               children: [
                 for (final t in f.typeNames) TaxTag(t),
-                DashTag('+ إضافة نوع', onTap: () => pushFull(context, TaxTagsScreen(fileId: f.id))),
-                DashTag('تعديل', solid: true, onTap: () => pushFull(context, TaxFileEditScreen(fileId: f.id))),
+                if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
+                if (!f.archived) ...[
+                  DashTag('+ إضافة نوع', onTap: () => pushFull(context, TaxTagsScreen(fileId: f.id))),
+                  DashTag('تعديل', solid: true, onTap: () => pushFull(context, TaxFileEditScreen(fileId: f.id))),
+                ],
               ],
             ),
           ),
@@ -915,7 +992,7 @@ class _TaxFileEditScreenState extends State<TaxFileEditScreen> {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final s = context.watch<AppState>();
+    context.watch<AppState>();
     final f = d.f;
     return Scaffold(
       backgroundColor: p.bg,
@@ -927,7 +1004,6 @@ class _TaxFileEditScreenState extends State<TaxFileEditScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 TaxFileFields(d: d, fc: fc, refresh: () => setState(() {})),
-                if (s.canManage) ...[const Gap(8), _switch(context, 'ملف مغلق', 'انتهى العمل عليه، ولا تظهر مواعيده', f.closed, (v) => setState(() => f.closed = v))],
               ],
             ),
           ),
@@ -996,7 +1072,7 @@ class _LegalFileView extends StatelessWidget {
               children: [
                 TaxTag(f.legalType),
                 if (f.confidential) const TaxTag('سري'),
-                DashTag('تعديل', solid: true, onTap: () => pushFull(context, NewFileScreen(editFileId: f.id))),
+                if (f.archived) const TaxTag('مؤرشف · للعرض فقط') else DashTag('تعديل', solid: true, onTap: () => pushFull(context, NewFileScreen(editFileId: f.id))),
               ],
             ),
           ),

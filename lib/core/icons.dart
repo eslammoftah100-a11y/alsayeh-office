@@ -52,6 +52,7 @@ const Map<String, String> kIcons = {
   'chart': '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   'list': '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   'x': '<path d="M6 6l12 12M18 6L6 18"/>',
+  'archive': '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
 };
 
 String _hex(Color c) {

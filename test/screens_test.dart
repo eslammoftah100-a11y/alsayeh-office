@@ -219,6 +219,19 @@ void main() {
   testWidgets('56 staff sees no delete', (t) => shot(t, '56_staff_file', () => const FileScreen(fileId: 'f1'), user: 'm3', act: (t) async {
         expect(find.byTooltip('حذف الملف'), findsNothing);
       }));
+  testWidgets('58 archive blocked', (t) => shot(t, '58_archive_blocked', () => const FileScreen(fileId: 'f1'), act: (t) async {
+        await t.tap(find.byTooltip('نقل إلى الأرشيف'));
+        await t.pump(const Duration(milliseconds: 600));
+        expect(find.text('يوجد إجراءات غير منتهية'), findsOneWidget);
+      }));
+  testWidgets('59 archive allowed', (t) => shot(t, '59_archive_ok', () => const FileScreen(fileId: 'f4'), act: (t) async {
+        await t.tap(find.byTooltip('نقل إلى الأرشيف'));
+        await t.pump(const Duration(milliseconds: 600));
+        expect(find.text('نقل الملف إلى الأرشيف؟'), findsOneWidget);
+        await t.tap(find.text('نقل إلى الأرشيف').last);
+        await t.pump(const Duration(milliseconds: 600));
+        expect(find.text('مؤرشف · للعرض فقط'), findsOneWidget);
+      }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
 }

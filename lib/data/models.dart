@@ -116,6 +116,8 @@ class OfficeFile {
     Map<String, String>? legalFields,
     this.notes = '',
     this.closed = false,
+    this.archivedAt,
+    this.archivedBy = '',
     DateTime? createdAt,
   }) : fileNo = fileNo ?? ['', '', '', '', ''],
        taxTypes = taxTypes ?? [],
@@ -146,7 +148,10 @@ class OfficeFile {
   String legalType;
   Map<String, String> legalFields;
   String notes;
-  bool closed;
+  bool closed; // مؤرشف: انتهت كل إجراءاته، للعرض فقط وبلا مواعيد أو تنبيهات
+  DateTime? archivedAt;
+  String archivedBy;
+  bool get archived => closed;
   DateTime createdAt;
 
   String get codeLabel => codeStr(code);
@@ -181,6 +186,8 @@ class OfficeFile {
     'legalFields': legalFields,
     'notes': notes,
     'closed': closed,
+    'archivedAt': _s(archivedAt),
+    'archivedBy': archivedBy,
     'createdAt': _s(createdAt),
   };
   factory OfficeFile.fromMap(Map<String, dynamic> m) => OfficeFile(
@@ -209,6 +216,8 @@ class OfficeFile {
     legalFields: Map<String, String>.from((m['legalFields'] as Map? ?? {}).map((k, v) => MapEntry('$k', '$v'))),
     notes: m['notes'] ?? '',
     closed: m['closed'] ?? false,
+    archivedAt: _d(m['archivedAt']),
+    archivedBy: m['archivedBy'] ?? '',
     createdAt: _d(m['createdAt']),
   );
 }

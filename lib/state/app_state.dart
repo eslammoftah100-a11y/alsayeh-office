@@ -105,6 +105,7 @@ class AppState extends ChangeNotifier {
     final settings = {for (final s in d[Col.settings] ?? <Map<String, dynamic>>[]) s['id']: s['value']};
     jobs = (settings['jobs'] as List? ?? ['مدير المكتب', 'محامٍ', 'محاسب', 'موظف إداري', 'موظف']).map((e) => '$e').toList();
     demo = settings['demo'] == true;
+    lastFileCode = (settings['lastFileCode'] as num?)?.toInt() ?? 0;
     final savedKinds = settings['formKinds'] as List?;
     kinds = savedKinds == null ? defaultFormKinds() : savedKinds.map((e) => FormKind.fromMap(Map<String, dynamic>.from(e))).toList();
     // تصحيح: نموذج 8 عقاري على ضريبة التصرفات العقارية
@@ -274,7 +275,44 @@ class AppState extends ChangeNotifier {
 
   List<OfficeFile> filesOfClient(String clientId) => visibleFiles.where((f) => f.clientIds.contains(clientId)).toList();
   String clientNames(OfficeFile f) => f.clientIds.map((id) => client(id)?.name).whereType<String>().join('، ');
-  int get nextFileCode => files.isEmpty ? 1 : files.map((f) => f.code).reduce((a, b) => a > b ? a : b) + 1;
+  /// أكبر رقم ملف استُخدم في المكتب، حتى لو حُذف ملفه، فلا يتكرر رقم ولا يدخل ملف مكان آخر.
+  int lastFileCode = 0;
+  int get nextFileCode => [lastFileCode, ...files.map((f) => f.code)].reduce((a, b) => a > b ? a : b) + 1;
+
+  Future<void> _bumpFileCode(int code) async {
+    if (code <= lastFileCode) return;
+    lastFileCode = code;
+    await repo.upsert(Col.settings, {'id': 'lastFileCode', 'value': code});
+  }
+
+  /// الإجراءات غير المنتهية التي تمنع نقل الملف إلى الأرشيف.
+  List<ArchiveBlocker> archiveBlockers(OfficeFile f) {
+    final t = today();
+    final out = <ArchiveBlocker>[];
+    for (final x in tasks.where((x) => x.fileId == f.id && x.status != TaskStatus.done)) {
+      out.add(ArchiveBlocker(ArchiveBlockKind.task, 'مهمة مفتوحة: ${x.title}', '${member(x.assigneeId)?.name ?? ''} · ${x.status == TaskStatus.doing ? 'جاري التنفيذ' : 'جديدة'}', x.id));
+    }
+    for (final x in forms.where((x) => x.fileId == f.id && !x.done && x.appealable)) {
+      final d = formDue(x).effective;
+      if (d.isBefore(t)) continue;
+      out.add(ArchiveBlocker(ArchiveBlockKind.form, '${x.name}${x.taxType.isNotEmpty ? ' · ${x.taxType}' : ''}', 'ميعاد الطعن جارٍ حتى ${d.day}/${d.month}/${d.year}', x.id));
+    }
+    if (f.isTax) {
+      for (final r in returnsOf(f, t.subtract(const Duration(days: lateWindowDays + 5)), t.subtract(const Duration(days: 1))).where(isLateReturn)) {
+        out.add(ArchiveBlocker(ArchiveBlockKind.ret, 'إقرار لم يُقدَّم: ${r.title}', 'كان آخر ميعاده ${r.effectiveDue.day}/${r.effectiveDue.month}/${r.effectiveDue.year}', r.key));
+      }
+    }
+    return out;
+  }
+
+  Future<void> archiveFile(OfficeFile f, bool on) async {
+    f.closed = on;
+    f.archivedAt = on ? DateTime.now() : null;
+    f.archivedBy = on ? (me?.id ?? '') : '';
+    log('${on ? 'نقل إلى الأرشيف' : 'إرجاع من الأرشيف'}: ملف ${f.codeLabel} ${f.title}');
+    notifyListeners();
+    await repo.upsert(Col.files, f.toMap());
+  }
 
   HolidayCalendar get calendar => HolidayCalendar(holidays.map((h) => h.date));
 
@@ -285,7 +323,7 @@ class AppState extends ChangeNotifier {
   }
 
   List<TaxForm> get openForms {
-    final ids = visibleFiles.map((f) => f.id).toSet();
+    final ids = visibleFiles.where((f) => !f.archived).map((f) => f.id).toSet();
     return forms.where((f) => !f.done && f.appealable && ids.contains(f.fileId)).toList()..sort((a, b) => formDue(a).effective.compareTo(formDue(b).effective));
   }
 
@@ -391,6 +429,7 @@ class AppState extends ChangeNotifier {
 
   /// حذف ملف بكل نماذجه وقراراته وأحكامه ومرفقاته وسجل إقراراته. المهام المرتبطة تبقى بلا ملف.
   Future<void> deleteOfficeFile(OfficeFile f) async {
+    if (f.code > lastFileCode) lastFileCode = f.code;
     files.removeWhere((x) => x.id == f.id);
     final fm = forms.where((x) => x.fileId == f.id).toList();
     final at = attachments.where((a) => a.fileId == f.id).toList();
@@ -418,11 +457,13 @@ class AppState extends ChangeNotifier {
       await repo.upsert(Col.tasks, t.toMap());
     }
     await repo.remove(Col.files, f.id);
+    await repo.upsert(Col.settings, {'id': 'lastFileCode', 'value': lastFileCode});
   }
 
   Future<void> saveFile(OfficeFile f) async {
     final isNew = !files.any((x) => x.id == f.id);
     if (isNew) files.add(f);
+    if (isNew) await _bumpFileCode(f.code);
     await repo.upsert(Col.files, f.toMap());
     log('${isNew ? 'فتح' : 'تعديل'} ملف ${f.codeLabel}: ${f.title}');
     notifyListeners();
@@ -748,4 +789,14 @@ class AppState extends ChangeNotifier {
       return 'تعذّر قراءة النسخة الاحتياطية';
     }
   }
+}
+
+enum ArchiveBlockKind { task, form, ret }
+
+class ArchiveBlocker {
+  ArchiveBlocker(this.kind, this.title, this.sub, this.ref);
+  final ArchiveBlockKind kind;
+  final String title;
+  final String sub;
+  final String ref;
 }

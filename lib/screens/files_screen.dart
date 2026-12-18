@@ -32,8 +32,9 @@ class _FilesScreenState extends State<FilesScreen> {
     final list = s.visibleFiles.where((f) {
       if (_filter == 'ضريبية' && !f.isTax) return false;
       if (_filter == 'قانونية' && f.isTax) return false;
-      if (_filter == 'مغلقة' && !f.closed) return false;
-      if (_filter != 'مغلقة' && f.closed && _filter != 'الكل') return false;
+      // الأرشيف: قسم مستقل، ويظهر المؤرشف في البحث بعلامة «مؤرشف».
+      if (_filter == 'الأرشيف' && !f.archived) return false;
+      if (_filter != 'الأرشيف' && f.archived && q.isEmpty) return false;
       if (q.isEmpty) return true;
       return f.title.contains(q) || s.clientNames(f).contains(q) || (digits.isNotEmpty && (f.code == int.tryParse(digits) || f.regNo.contains(digits) || f.fileNo.join().contains(digits)));
     }).toList();
@@ -52,7 +53,7 @@ class _FilesScreenState extends State<FilesScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               children: [
-                FilterChips(options: const ['الكل', 'ضريبية', 'قانونية', 'مغلقة'], selected: _filter, onHeader: false, onChanged: (v) => setState(() => _filter = v)),
+                FilterChips(options: const ['الكل', 'ضريبية', 'قانونية', 'الأرشيف'], selected: _filter, onHeader: false, onChanged: (v) => setState(() => _filter = v)),
                 const Gap(10),
                 if (list.isEmpty) const EmptyState(text: 'لا توجد ملفات مطابقة', icon: 'folder'),
                 for (final f in list) ...[FileTile(file: f), const Gap(10)],
@@ -110,7 +111,7 @@ class FileTile extends StatelessWidget {
                       ),
                     ),
                     if (f.confidential) ...[const Gap(6), Pill('سري', bg: p.ch, fg: p.gold)],
-                    if (f.closed) ...[const Gap(6), const Pill('مغلق')],
+                    if (f.archived) ...[const Gap(6), const Pill('مؤرشف', icon: 'archive')],
                   ],
                 ),
                 Text(f.isTax ? '${f.isLegalEntity ? 'اعتباري' : 'فردي'}${f.activity.isNotEmpty ? ' · ${f.activity}' : ''}' : 'قانوني · ${f.legalType}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),

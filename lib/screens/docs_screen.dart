@@ -457,9 +457,12 @@ class DocsScreen extends StatelessWidget {
               ],
             ),
           ),
-          BottomActions(
-            children: [PBtn('إضافة مرفق', icon: 'plus', onTap: () => showAddAttachment(context, f))],
-          ),
+          if (f.archived)
+            const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 16), child: NoteBox(icon: 'archive', text: 'الملف في الأرشيف للعرض فقط. أرجعه من الأرشيف لإضافة مرفق.'))
+          else
+            BottomActions(
+              children: [PBtn('إضافة مرفق', icon: 'plus', onTap: () => showAddAttachment(context, f))],
+            ),
         ],
       ),
     );

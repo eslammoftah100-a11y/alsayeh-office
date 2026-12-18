@@ -96,6 +96,9 @@ class _FormsScreenState extends State<FormsScreen> {
               ],
             ),
           ),
+          if (file?.archived ?? false)
+            const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 16), child: NoteBox(icon: 'archive', text: 'الملف في الأرشيف للعرض فقط. أرجعه من الأرشيف لتسجيل جديد.'))
+          else
           BottomActions(
             children: [
               PBtn(
