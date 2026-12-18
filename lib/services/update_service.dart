@@ -12,6 +12,9 @@ class UpdateInfo {
   final List<String> notes;
 }
 
+const kFallbackVersion = '0.1.1';
+const kFallbackBuild = 2;
+
 class UpdateService {
   static const latestUrl = 'https://raw.githubusercontent.com/eslammoftah100-a11y/alsayeh-office/main/latest.json';
 
@@ -20,7 +23,7 @@ class UpdateService {
       final i = await PackageInfo.fromPlatform();
       return (version: i.version, build: int.tryParse(i.buildNumber) ?? 0);
     } catch (_) {
-      return (version: '0.1.0', build: 1);
+      return (version: kFallbackVersion, build: kFallbackBuild);
     }
   }
 

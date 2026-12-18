@@ -25,37 +25,38 @@ Map<String, List<Map<String, dynamic>>> buildDemoData() {
   ];
 
   final clients = [
-    Client(id: 'c1', name: 'شركة النور للتجارة', phone: '01000001001', type: ClientType.company, activity: 'تجارة جملة', address: 'الإسكندرية'),
-    Client(id: 'c2', name: 'أحمد محمود عبد الله', phone: '01000001002', type: ClientType.individual, activity: 'محل أدوات منزلية'),
-    Client(id: 'c3', name: 'مكتب محاسبة الرواد', phone: '01000001003', type: ClientType.accountingOffice, activity: 'محاسبة ومراجعة'),
-    Client(id: 'c4', name: 'مصنع الأمل للبلاستيك', phone: '01000001004', type: ClientType.company, activity: 'صناعة بلاستيك', referrerId: 'c3'),
-    Client(id: 'c5', name: 'سامي حسن', phone: '01000001005', type: ClientType.individual, activity: 'بيع عقار'),
-    Client(id: 'c6', name: 'شركة السلام للأغذية', phone: '01000001006', type: ClientType.company, activity: 'صناعات غذائية'),
-    Client(id: 'c7', name: 'شركة الفجر للمقاولات', phone: '01000001007', type: ClientType.company, activity: 'مقاولات'),
-    Client(id: 'c8', name: 'مؤسسة الندى للتوريدات', phone: '01000001008', type: ClientType.company, activity: 'توريدات'),
+    Client(id: 'c1', name: 'شركة النور للتجارة', phone: '01000001001', type: ClientType.company),
+    Client(id: 'c2', name: 'أحمد محمود عبد الله', phone: '01000001002', type: ClientType.individual),
+    Client(id: 'c3', name: 'مكتب محاسبة الرواد', phone: '01000001003', type: ClientType.accountingOffice),
+    Client(id: 'c4', name: 'مصنع الأمل للبلاستيك', phone: '01000001004', type: ClientType.company, referrerId: 'c3'),
+    Client(id: 'c5', name: 'سامي حسن', phone: '01000001005', type: ClientType.individual),
+    Client(id: 'c6', name: 'شركة السلام للأغذية', phone: '01000001006', type: ClientType.company),
+    Client(id: 'c7', name: 'شركة الفجر للمقاولات', phone: '01000001007', type: ClientType.company),
+    Client(id: 'c8', name: 'مؤسسة الندى للتوريدات', phone: '01000001008', type: ClientType.company),
   ];
 
   TaxTypeEntry tt(String n, String exam, String acc, bool sap) => TaxTypeEntry(name: n, lastExamYear: exam, lastAccountingYear: acc, sap: sap);
 
   final files = [
-    OfficeFile(id: 'f1', code: 1, kind: FileKind.tax, clientIds: ['c1'], title: 'شركة النور للتجارة', fileNo: ['5', '210', '37', '1204', '9'], regNo: '123456789', commercialRegister: '[رقم السجل]', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('أرباح تجارية', '2020', '2022', true), tt('قيمة مضافة', '2021', '2023', true), tt('كسب عمل', '2019', '2021', false), tt('دمغة', '2018', '2020', false)]),
-    OfficeFile(id: 'f2', code: 2, kind: FileKind.tax, clientIds: ['c2'], title: 'أحمد محمود عبد الله', isLegalEntity: false, fileNo: ['3', '118', '22', '908', '4'], regNo: '234567891', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('أرباح تجارية', '2021', '2023', true)]),
-    OfficeFile(id: 'f3', code: 3, kind: FileKind.tax, clientIds: ['c4', 'c3'], title: 'مصنع الأمل للبلاستيك', combined: false, mamuriyaIncome: 'مأمورية ضرائب [الاسم]', mamuriyaVat: 'مأمورية القيمة المضافة [الاسم]', fileNo: ['7', '305', '41', '2210', '1'], regNo: '345678912', taxTypes: [tt('أرباح تجارية', '2019', '2022', false), tt('دمغة', '2018', '2021', false), tt('كسب عمل', '2019', '2022', false), tt('قيمة مضافة', '2020', '2023', false)]),
-    OfficeFile(id: 'f4', code: 4, kind: FileKind.tax, clientIds: ['c5'], title: 'سامي حسن', isLegalEntity: false, workArea: 'الاستشارات والعقود', taxTypes: [tt('تصرفات عقارية', '', '', false)]),
-    OfficeFile(id: 'f5', code: 5, kind: FileKind.tax, clientIds: ['c6'], title: 'شركة السلام للأغذية', workArea: 'التحصيل والحجز', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('أرباح تجارية', '2020', '2022', true), tt('قيمة مضافة', '2021', '2023', true)]),
-    OfficeFile(id: 'f6', code: 6, kind: FileKind.tax, clientIds: ['c7'], title: 'شركة الفجر للمقاولات', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('أرباح تجارية', '2021', '2023', true), tt('قيمة مضافة', '2022', '2023', true), tt('كسب عمل', '2021', '2023', true)]),
-    OfficeFile(id: 'f7', code: 7, kind: FileKind.tax, clientIds: ['c8'], title: 'مؤسسة الندى للتوريدات', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('قيمة مضافة', '2022', '2023', true)]),
+    OfficeFile(id: 'f1', code: 1, kind: FileKind.tax, clientIds: ['c1'], activity: 'تجارة جملة', address: 'الإسكندرية', title: 'شركة النور للتجارة', fileNo: ['5', '210', '37', '1204', '9'], regNo: '123456789', commercialRegister: '[رقم السجل]', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('أرباح تجارية', '2020', '2022', true), tt('قيمة مضافة', '2021', '2023', true), tt('كسب عمل', '2019', '2021', false), tt('دمغة', '2018', '2020', false)]),
+    OfficeFile(id: 'f2', code: 2, kind: FileKind.tax, clientIds: ['c2'], activity: 'محل أدوات منزلية', address: '[العنوان]', title: 'أحمد محمود عبد الله', isLegalEntity: false, fileNo: ['3', '118', '22', '908', '4'], regNo: '234567891', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('أرباح تجارية', '2021', '2023', true)]),
+    OfficeFile(id: 'f3', code: 3, kind: FileKind.tax, clientIds: ['c4', 'c3'], activity: 'صناعة بلاستيك', address: '[العنوان]', title: 'مصنع الأمل للبلاستيك', combined: false, mamuriyaIncome: 'مأمورية ضرائب [الاسم]', mamuriyaVat: 'مأمورية القيمة المضافة [الاسم]', fileNo: ['7', '305', '41', '2210', '1'], regNo: '345678912', taxTypes: [tt('أرباح تجارية', '2019', '2022', false), tt('دمغة', '2018', '2021', false), tt('كسب عمل', '2019', '2022', false), tt('قيمة مضافة', '2020', '2023', false)]),
+    OfficeFile(id: 'f4', code: 4, kind: FileKind.tax, clientIds: ['c5'], activity: 'بيع عقار', address: '[العنوان]', title: 'سامي حسن', isLegalEntity: false, workArea: 'الاستشارات والعقود', taxTypes: [tt('تصرفات عقارية', '', '', false)]),
+    OfficeFile(id: 'f5', code: 5, kind: FileKind.tax, clientIds: ['c6'], activity: 'صناعات غذائية', address: '[العنوان]', title: 'شركة السلام للأغذية', workArea: 'التحصيل والحجز', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('أرباح تجارية', '2020', '2022', true), tt('قيمة مضافة', '2021', '2023', true)]),
+    OfficeFile(id: 'f6', code: 6, kind: FileKind.tax, clientIds: ['c7'], activity: 'مقاولات', address: '[العنوان]', title: 'شركة الفجر للمقاولات', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('أرباح تجارية', '2021', '2023', true), tt('قيمة مضافة', '2022', '2023', true), tt('كسب عمل', '2021', '2023', true)]),
+    OfficeFile(id: 'f7', code: 7, kind: FileKind.tax, clientIds: ['c8'], activity: 'توريدات', address: '[العنوان]', title: 'مؤسسة الندى للتوريدات', mamuriya: 'مأمورية ضرائب [الاسم]', taxTypes: [tt('قيمة مضافة', '2022', '2023', true)]),
     OfficeFile(id: 'f8', code: 8, kind: FileKind.legal, clientIds: ['c1'], title: 'شركة النور للتجارة', legalType: 'مدني', legalFields: {'المحكمة': '[اسم المحكمة]', 'الدائرة': '[رقم الدائرة]', 'رقم الدعوى': '1234', 'السنة': '${t.year}', 'صفة الموكل': 'مدعٍ', 'الجلسة القادمة': d(12).toIso8601String(), 'الخصم': '[اسم الخصم]'}, notes: 'المدعي يطالب بفسخ عقد التوريد ورد المبالغ المدفوعة'),
   ];
 
   final forms = [
     TaxForm(id: 'fm1', fileId: 'f1', isDecision: false, name: 'نموذج 19 ضرائب', days: 30, taxType: 'أرباح تجارية', noticeDate: d(-27), outgoingNo: '4512', outgoingDate: d(-30), periodFrom: '1/1/2019', periodTo: '31/12/2021', impact: '[المبلغ]', createdBy: 'm1'),
-    TaxForm(id: 'fm2', fileId: 'f3', isDecision: true, name: 'قرار لجنة داخلية', days: 30, taxType: 'قيمة مضافة', noticeDate: d(-22), issueDate: d(-25), decisionNo: '[—]', impact: '[المبلغ]', createdBy: 'm2'),
+    TaxForm(id: 'fm2', fileId: 'f3', isDecision: true, name: 'قرار لجنة طعن', days: 60, taxType: 'قيمة مضافة', noticeDate: d(-22), issueDate: d(-25), decisionNo: '[—]', impact: '[المبلغ]', createdBy: 'm2'),
+    TaxForm(id: 'fm4', fileId: 'f1', category: kCatRuling, name: 'حكم أول درجة', days: 60, taxType: 'أرباح تجارية', court: kCourtAdmin, circuit: '[رقم الدائرة]', caseNo: '[رقم الدعوى]', judicialYear: '78', noticeDate: d(-12), verdict: '[منطوق الحكم]', createdBy: 'm1'),
     TaxForm(id: 'fm3', fileId: 'f2', isDecision: false, name: 'نموذج 38 مرتبات', days: 30, taxType: 'كسب عمل', noticeDate: d(-9), impact: '[المبلغ]', createdBy: 'm1'),
   ];
 
   final tasks = [
-    TaskItem(id: 't1', fileId: 'f3', title: 'إعداد مذكرة الطعن على قرار اللجنة الداخلية', details: 'مراجعة أسباب القرار وإعداد المذكرة بالدفوع، وتجهيز المستندات للتقديم قبل الميعاد', assigneeId: 'm3', assignedById: 'm1', due: d(6), createdAt: d(-1), updatedAt: DateTime.now().subtract(const Duration(hours: 2)), lastUpdate: 'أُسندت'),
+    TaskItem(id: 't1', fileId: 'f3', title: 'إعداد صحيفة الطعن على قرار لجنة الطعن', details: 'مراجعة أسباب القرار وإعداد المذكرة بالدفوع، وتجهيز المستندات للتقديم قبل الميعاد', assigneeId: 'm3', assignedById: 'm1', due: d(6), createdAt: d(-1), updatedAt: DateTime.now().subtract(const Duration(hours: 2)), lastUpdate: 'أُسندت'),
     TaskItem(id: 't2', fileId: 'f1', title: 'مراجعة إقرار القيمة المضافة', assigneeId: 'm4', assignedById: 'm2', due: d(11), status: TaskStatus.doing, createdAt: d(-3), updatedAt: d(-1).add(const Duration(hours: 11)), lastUpdate: 'بدأ التنفيذ'),
     TaskItem(id: 't3', fileId: 'f6', title: 'تجهيز صور التوكيلات', assigneeId: 'm5', assignedById: 'm1', due: d(2), status: TaskStatus.done, createdAt: d(-4), updatedAt: DateTime.now().subtract(const Duration(minutes: 40)), lastUpdate: 'تم التنفيذ', doneNote: 'التوكيلات اتصورت ورُفعت على الملف'),
   ];

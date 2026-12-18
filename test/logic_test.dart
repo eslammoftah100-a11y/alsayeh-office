@@ -61,4 +61,27 @@ void main() {
     final m = Member(id: '1', name: 'محمد علي حسن', phone: '', passwordHash: '', role: Role.staff, job: 'محامٍ');
     expect(m.firstTwo, 'محمد علي');
   });
+
+  test('رقم الملف يُعرض 4 خانات بأصفار بادئة', () {
+    expect(codeStr(1), '0001');
+    expect(codeStr(10), '0010');
+    expect(codeStr(100), '0100');
+    expect(codeStr(1000), '1000');
+    expect(codeStr(10000), '10000');
+  });
+
+  test('مدة الطعن: صفر غير قابل للطعن، وفارغ بلا ميعاد', () {
+    expect(daysText(0), 'غير قابل للطعن');
+    expect(daysText(-1), 'بلا ميعاد طعن');
+    expect(daysText(60), '60 يوماً');
+    final f = TaxForm(id: 'a', fileId: 'f', category: kCatRuling, name: 'حكم ثاني درجة', days: 0, noticeDate: DateTime(2027, 1, 1));
+    expect(f.appealable, isFalse);
+    expect(f.isRuling, isTrue);
+    expect(f.baseDateLabel, 'تاريخ جلسة الحكم');
+    final old = TaxForm.fromMap({'id': 'b', 'fileId': 'f', 'isDecision': true, 'name': 'قرار لجنة طعن', 'days': 60, 'noticeDate': '2027-01-01'});
+    expect(old.isDecision, isTrue);
+    final k = defaultFormKinds();
+    expect(k.firstWhere((x) => x.name == 'حكم أول درجة').days, 60);
+    expect(k.firstWhere((x) => x.name == 'حكم ثاني درجة').days, 0);
+  });
 }

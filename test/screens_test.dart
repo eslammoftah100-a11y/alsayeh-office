@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:alsayeh_office/data/models.dart';
+import 'package:alsayeh_office/logic/returns.dart';
 import 'package:alsayeh_office/core/palette.dart';
 import 'package:alsayeh_office/data/local_repository.dart';
 import 'package:alsayeh_office/screens/clients_screen.dart';
@@ -110,5 +112,21 @@ void main() {
   testWidgets('26 home blue night', (t) => shot(t, '26_home_blue_night', () => const MainShell(), theme: 'blue_night'));
   testWidgets('27 reports', (t) => shot(t, '27_reports', () => const ReportsScreen()));
   testWidgets('28 backup', (t) => shot(t, '28_backup', () => const BackupScreen()));
+  testWidgets('30 client detail', (t) => shot(t, '30_client_detail', () => const ClientDetailScreen(clientId: 'c1')));
+  testWidgets('31 new tax file', (t) => shot(t, '31_new_taxfile', () => const NewFileScreen(clientId: 'c2')));
+  testWidgets('32 new tax file types', (t) => shot(t, '32_new_taxfile_types', () => const NewFileScreen(clientId: 'c2'), act: (t) async {
+        await t.tap(find.text('قيمة مضافة'));
+        await t.pump();
+        await t.drag(find.byType(ListView).first, const Offset(0, -900));
+        await t.pump(const Duration(milliseconds: 300));
+      }));
+  testWidgets('33 file forms sections', (t) => shot(t, '33_file_forms', () => const FormsScreen(fileId: 'f1', standalone: true)));
+  testWidgets('34 add ruling', (t) => shot(t, '34_add_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم أول درجة', 60, category: kCatRuling, court: kCourtAdmin))));
+  testWidgets('35 add form types rulings', (t) => shot(t, '35_addformtype_rulings', () => const AddFormTypeScreen(fileId: 'f1', focus: kCatRuling)));
+  testWidgets('36 home scrolled', (t) => shot(t, '36_home_scrolled', () => const MainShell(), act: (t) async {
+        await t.drag(find.byType(ListView).first, const Offset(0, -400));
+        await t.pump(const Duration(milliseconds: 400));
+      }));
+  testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
 }

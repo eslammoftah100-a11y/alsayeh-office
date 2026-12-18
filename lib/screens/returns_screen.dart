@@ -31,8 +31,20 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     final s = context.read<AppState>();
     final late = s.isLateReturn(r);
     Widget lead = r.submitted
-        ? Container(width: 34, height: 34, decoration: BoxDecoration(color: p.wab, borderRadius: BorderRadius.circular(10)), alignment: Alignment.center, child: AppIcon('check', color: p.grn, size: 17, weight: 2.4))
-        : Container(width: 34, height: 34, decoration: BoxDecoration(color: late ? p.redSoft : p.chip, borderRadius: BorderRadius.circular(10)), alignment: Alignment.center, child: AppIcon('cal', color: late ? p.red : p.mut, size: 17));
+        ? Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: p.wab, borderRadius: BorderRadius.circular(10)),
+            alignment: Alignment.center,
+            child: AppIcon('check', color: p.grn, size: 17, weight: 2.4),
+          )
+        : Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: late ? p.redSoft : p.chip, borderRadius: BorderRadius.circular(10)),
+            alignment: Alignment.center,
+            child: AppIcon('cal', color: late ? p.red : p.mut, size: 17),
+          );
     String sub;
     if (r.submitted) {
       sub = 'قُدّم ${dm(r.record!.submittedAt!)} · سجّله ${s.member(r.record!.submittedBy)?.name ?? ''}';
@@ -47,28 +59,54 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
       onTap: () => _actions(context, r),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(border: first ? null : Border(top: BorderSide(color: p.line))),
-        child: Row(children: [
-          lead,
-          const Gap(10),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(r.title, style: txt(FS.body, p.ink, w: FontWeight.w600)), Text(sub, style: txt(FS.cap, late ? p.red : p.mut))])),
-          if (!r.submitted) (r.due.extended || r.manuallyExtended) ? Pill('اتمد', bg: p.extb, fg: p.extt) : Pill(late ? 'متأخر' : kMonths[r.effectiveDue.month - 1], bg: late ? p.redSoft : p.chip, fg: late ? p.red : p.ink),
-        ]),
+        decoration: BoxDecoration(
+          border: first ? null : Border(top: BorderSide(color: p.line)),
+        ),
+        child: Row(
+          children: [
+            lead,
+            const Gap(10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(r.title, style: txt(FS.body, p.ink, w: FontWeight.w600)),
+                  Text(sub, style: txt(FS.cap, late ? p.red : p.mut)),
+                ],
+              ),
+            ),
+            if (!r.submitted) (r.due.extended || r.manuallyExtended) ? Pill('اتمد', bg: p.extb, fg: p.extt) : Pill(late ? 'متأخر' : kMonths[r.effectiveDue.month - 1], bg: late ? p.redSoft : p.chip, fg: late ? p.red : p.ink),
+          ],
+        ),
       ),
     );
   }
 
-  Future<void> _actions(BuildContext context, ReturnDue r) => showAppSheet(context, title: r.title, sub: '${r.file.title} · آخر ميعاد ${wdmy(r.effectiveDue)}', children: (c) => [
-        PBtn(r.submitted ? 'إلغاء «تم التقديم»' : 'تم تقديم الإقرار', icon: 'check', goldBorder: true, onTap: () async {
+  Future<void> _actions(BuildContext context, ReturnDue r) => showAppSheet(
+    context,
+    title: r.title,
+    sub: '${r.file.title} · آخر ميعاد ${wdmy(r.effectiveDue)}',
+    children: (c) => [
+      PBtn(
+        r.submitted ? 'إلغاء «تم التقديم»' : 'تم تقديم الإقرار',
+        icon: 'check',
+        goldBorder: true,
+        onTap: () async {
           await context.read<AppState>().setReturnSubmitted(r, !r.submitted);
           if (c.mounted) Navigator.pop(c);
-        }),
-        if (!r.submitted)
-          OBtn('مد الميعاد', icon: 'cal', onTap: () async {
+        },
+      ),
+      if (!r.submitted)
+        OBtn(
+          'مد الميعاد',
+          icon: 'cal',
+          onTap: () async {
             Navigator.pop(c);
             await extendReturnDialog(context, r);
-          }),
-      ]);
+          },
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -94,50 +132,87 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     }
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [
-        TopHeader(title: 'الإقرارات', sub: 'ملف ${f.code} · ${f.title}', extra: FilterChips(options: const ['هذا الشهر', 'القادمة', 'تم تقديمها'], selected: filter, onChanged: (v) => setState(() => filter = v))),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            if (f.taxTypes.every((t) => !['قيمة مضافة', 'كسب عمل', 'أرباح تجارية'].contains(t.name)))
-              const NoteBox(icon: 'info', text: 'أنواع الضريبة في هذا الملف ليس لها مواعيد إقرارات حالياً.'),
-            if (focus != null) ...[
-              AppCard(
-                padding: const EdgeInsets.all(12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Row(children: [
-                    focus.effectiveDue.isBefore(t) ? LateDot(days: t.difference(focus.effectiveDue).inDays, size: 60) : Ring(days: daysLeft(focus.effectiveDue), total: 30, color: urgencyColor(p, daysLeft(focus.effectiveDue)), size: 60),
-                    const Gap(12),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(focus.title, style: txt(FS.data, p.ink, w: FontWeight.w600)), Text('آخر ميعاد ${dm(focus.effectiveDue)} · لم يُقدَّم بعد', style: txt(FS.meta, p.mut))])),
-                  ]),
-                  const Gap(10),
-                  Row(children: [
-                    Expanded(flex: 14, child: PBtn('تم تقديم الإقرار', icon: 'check', goldBorder: true, height: 46, onTap: () => s.setReturnSubmitted(focus, true))),
-                    const Gap(8),
-                    Expanded(flex: 10, child: OBtn('مد الميعاد', icon: 'cal', height: 46, color: p.ink, onTap: () => extendReturnDialog(context, focus))),
-                  ]),
+      body: Column(
+        children: [
+          TopHeader(
+            title: 'الإقرارات',
+            sub: 'ملف ${f.codeLabel} · ${f.title}',
+            extra: FilterChips(options: const ['هذا الشهر', 'القادمة', 'تم تقديمها'], selected: filter, onChanged: (v) => setState(() => filter = v)),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (f.taxTypes.every((t) => !['قيمة مضافة', 'كسب عمل', 'أرباح تجارية'].contains(t.name))) const NoteBox(icon: 'info', text: 'أنواع الضريبة في هذا الملف ليس لها مواعيد إقرارات حالياً.'),
+                if (focus != null) ...[
+                  AppCard(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            focus.effectiveDue.isBefore(t) ? LateDot(days: t.difference(focus.effectiveDue).inDays, size: 60) : Ring(days: daysLeft(focus.effectiveDue), total: 30, color: urgencyColor(p, daysLeft(focus.effectiveDue)), size: 60),
+                            const Gap(12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(focus.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                                  Text('آخر ميعاد ${dm(focus.effectiveDue)} · لم يُقدَّم بعد', style: txt(FS.meta, p.mut)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Gap(10),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 14,
+                              child: PBtn('تم تقديم الإقرار', icon: 'check', goldBorder: true, height: 46, onTap: () => s.setReturnSubmitted(focus, true)),
+                            ),
+                            const Gap(8),
+                            Expanded(
+                              flex: 10,
+                              child: OBtn('مد الميعاد', icon: 'cal', height: 46, color: p.ink, onTap: () => extendReturnDialog(context, focus)),
+                            ),
+                          ],
+                        ),
+                        const Gap(6),
+                        Text('«مد الميعاد» للمد الرسمي المعلن، ويُسجَّل من مدّه ولأي تاريخ', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
+                      ],
+                    ),
+                  ),
+                  const Gap(12),
+                ],
+                SectionTitle(filter, size: FS.sub),
+                const Gap(6),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                  child: shown.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Text('لا توجد إقرارات هنا', style: txt(FS.body, p.mut)),
+                        )
+                      : Column(children: [for (var i = 0; i < shown.length; i++) _row(context, shown[i], i == 0)]),
+                ),
+                if (filter == 'هذا الشهر' && upcoming.isNotEmpty) ...[
+                  const Gap(12),
+                  const SectionTitle('القادمة', size: FS.sub),
                   const Gap(6),
-                  Text('«مد الميعاد» للمد الرسمي المعلن، ويُسجَّل من مدّه ولأي تاريخ', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
-                ]),
-              ),
-              const Gap(12),
-            ],
-            SectionTitle(filter, size: FS.sub),
-            const Gap(6),
-            AppCard(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-              child: shown.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: Text('لا توجد إقرارات هنا', style: txt(FS.body, p.mut))) : Column(children: [for (var i = 0; i < shown.length; i++) _row(context, shown[i], i == 0)]),
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                    child: Column(children: [for (var i = 0; i < upcoming.take(3).length; i++) _row(context, upcoming[i], i == 0)]),
+                  ),
+                ],
+                const Gap(12),
+                const NoteBox(text: 'التنبيه أول الشهر، ثم قبل الميعاد بأسبوع وبـ3 أيام'),
+              ],
             ),
-            if (filter == 'هذا الشهر' && upcoming.isNotEmpty) ...[
-              const Gap(12),
-              const SectionTitle('القادمة', size: FS.sub),
-              const Gap(6),
-              AppCard(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2), child: Column(children: [for (var i = 0; i < upcoming.take(3).length; i++) _row(context, upcoming[i], i == 0)])),
-            ],
-            const Gap(12),
-            const NoteBox(text: 'التنبيه أول الشهر، ثم قبل الميعاد بأسبوع وبـ3 أيام'),
-          ]),
-        ),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -173,39 +248,57 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     final remaining = month.where((r) => !r.submitted).length;
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [
-        TopHeader(
-          title: 'التزامات الإقرارات',
-          sub: 'كل العملاء · مرتبة بأقرب ميعاد',
-          right: [HBtn(icon: 'export', label: 'تصدير التزامات الإقرارات', onTap: () => showExportSheet(context, obligationsReport(s, list, '$filter · ${monthYear(t)}')))],
-          extra: FilterChips(options: const ['هذا الشهر', 'المتأخرة', 'المقدمة'], selected: filter, onChanged: (v) => setState(() => filter = v)),
-        ),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            Row(children: [
-              InkWell(
-                onTap: () async {
-                  final r = await pickFromList(context, title: 'نوع الضريبة', options: const ['الكل', 'قيمة مضافة', 'كسب عمل', 'أرباح تجارية'], selected: type);
-                  if (r != null) setState(() => type = r);
-                },
-                child: Container(
-                  height: 40,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(color: p.surf, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.line)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [Text('نوع الضريبة: $type', style: txt(FS.meta, p.ink)), const Gap(6), AppIcon('down', color: p.mut, size: 16)]),
+      body: Column(
+        children: [
+          TopHeader(
+            title: 'التزامات الإقرارات',
+            sub: 'كل العملاء · مرتبة بأقرب ميعاد',
+            right: [HBtn(icon: 'export', label: 'تصدير التزامات الإقرارات', onTap: () => showExportSheet(context, obligationsReport(s, list, '$filter · ${monthYear(t)}')))],
+            extra: FilterChips(options: const ['هذا الشهر', 'المتأخرة', 'المقدمة'], selected: filter, onChanged: (v) => setState(() => filter = v)),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Row(
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        final r = await pickFromList(context, title: 'نوع الضريبة', options: const ['الكل', 'قيمة مضافة', 'كسب عمل', 'أرباح تجارية'], selected: type);
+                        if (r != null) setState(() => type = r);
+                      },
+                      child: Container(
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: p.surf,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: p.line),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('نوع الضريبة: $type', style: txt(FS.meta, p.ink)),
+                            const Gap(6),
+                            AppIcon('down', color: p.mut, size: 16),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    Text('${monthYear(t)} · متبقي $remaining · متأخر ${late.length}', style: txt(FS.meta, p.mut)),
+                  ],
                 ),
-              ),
-              const Spacer(),
-              Text('${monthYear(t)} · متبقي $remaining · متأخر ${late.length}', style: txt(FS.meta, p.mut)),
-            ]),
-            const Gap(10),
-            if (list.isEmpty) const EmptyState(text: 'لا توجد إقرارات هنا', icon: 'doc'),
-            for (final r in list) ...[_ObligationCard(r: r), const Gap(8)],
-            const Gap(4),
-            const NoteBox(text: 'التنبيه أول الشهر، ثم قبل الميعاد بأسبوع وبـ3 أيام'),
-          ]),
-        ),
-      ]),
+                const Gap(10),
+                if (list.isEmpty) const EmptyState(text: 'لا توجد إقرارات هنا', icon: 'doc'),
+                for (final r in list) ...[_ObligationCard(r: r), const Gap(8)],
+                const Gap(4),
+                const NoteBox(text: 'التنبيه أول الشهر، ثم قبل الميعاد بأسبوع وبـ3 أيام'),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -224,30 +317,42 @@ class _ObligationCard extends StatelessWidget {
       radius: 16,
       opacity: r.submitted ? 0.75 : 1,
       border: late ? Border.all(color: p.red, width: 1.5) : null,
-      child: Row(children: [
-        r.submitted ? const DoneDot() : (late ? LateDot(days: lateDays) : Ring(days: daysLeft(r.effectiveDue), total: 30, color: urgencyColor(p, daysLeft(r.effectiveDue)), size: 48)),
-        const Gap(10),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(r.file.title, style: txt(FS.body, p.ink, w: FontWeight.w600)),
-            Text('كود ${r.file.code} · ${r.title}', style: txt(FS.cap, p.mut)),
-            late
-                ? Text('كان آخر ميعاد ${dm(r.effectiveDue)} · متأخر ${daysWord(lateDays)}', style: txt(FS.cap, p.red, w: FontWeight.w600))
-                : Text(r.submitted ? 'قُدّم ${dm(r.record!.submittedAt!)}' : 'آخر ميعاد ${dm(r.effectiveDue)}${r.due.extended ? ' (اتمد)' : ''}', style: txt(FS.cap, r.submitted ? p.grn : p.mut)),
-          ]),
-        ),
-        if (!r.submitted)
-          SizedBox(
-            height: 44,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(backgroundColor: p.ch, side: BorderSide(color: p.gold, width: 1.5), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), padding: const EdgeInsets.symmetric(horizontal: 12)),
-              onPressed: () => s.setReturnSubmitted(r, true),
-              child: Text('تم التقديم', style: txt(FS.meta, p.onch, w: FontWeight.w600)),
+      child: Row(
+        children: [
+          r.submitted ? const DoneDot() : (late ? LateDot(days: lateDays) : Ring(days: daysLeft(r.effectiveDue), total: 30, color: urgencyColor(p, daysLeft(r.effectiveDue)), size: 48)),
+          const Gap(10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(r.file.title, style: txt(FS.body, p.ink, w: FontWeight.w600)),
+                Text('كود ${r.file.codeLabel} · ${r.title}', style: txt(FS.cap, p.mut)),
+                late ? Text('كان آخر ميعاد ${dm(r.effectiveDue)} · متأخر ${daysWord(lateDays)}', style: txt(FS.cap, p.red, w: FontWeight.w600)) : Text(r.submitted ? 'قُدّم ${dm(r.record!.submittedAt!)}' : 'آخر ميعاد ${dm(r.effectiveDue)}${r.due.extended ? ' (اتمد)' : ''}', style: txt(FS.cap, r.submitted ? p.grn : p.mut)),
+              ],
             ),
-          )
-        else
-          IconButton(tooltip: 'إلغاء التقديم', onPressed: () => s.setReturnSubmitted(r, false), icon: AppIcon('refresh', color: p.mut, size: 18)),
-      ]),
+          ),
+          if (!r.submitted)
+            SizedBox(
+              height: 44,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: p.ch,
+                  side: BorderSide(color: p.gold, width: 1.5),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: () => s.setReturnSubmitted(r, true),
+                child: Text('تم التقديم', style: txt(FS.meta, p.onch, w: FontWeight.w600)),
+              ),
+            )
+          else
+            IconButton(
+              tooltip: 'إلغاء التقديم',
+              onPressed: () => s.setReturnSubmitted(r, false),
+              icon: AppIcon('refresh', color: p.mut, size: 18),
+            ),
+        ],
+      ),
     );
   }
 }

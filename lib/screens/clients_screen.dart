@@ -11,7 +11,6 @@ import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
-import 'file_screen.dart';
 import 'files_screen.dart';
 import 'new_file_screen.dart';
 
@@ -33,27 +32,19 @@ class _ClientsScreenState extends State<ClientsScreen> {
       if (_filter == 'مكاتب محاسبة' && c.type != ClientType.accountingOffice) return false;
       if (_filter == 'أفراد' && c.type != ClientType.individual) return false;
       if (q.isEmpty) return true;
-      return c.name.contains(q) || c.phone.contains(q) || s.filesOfClient(c.id).any((f) => '${f.code}' == q || f.regNo.contains(q));
-    }).toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
+      return c.name.contains(q) || c.phone.contains(q) || s.filesOfClient(c.id).any((f) => f.code == int.tryParse(q) || f.regNo.contains(q));
+    }).toList()..sort((a, b) => a.name.compareTo(b.name));
   }
 
   String _subtitle(AppState s, Client c) {
     final fl = s.filesOfClient(c.id);
     final ref = s.client(c.referrerId);
-    final filesTxt = fl.isEmpty ? 'بدون ملف' : (fl.length == 1 ? 'ملف ${fl.first.code}' : '${fl.length} ملفات');
+    final filesTxt = fl.isEmpty ? 'بدون ملف' : (fl.length == 1 ? 'ملف ${fl.first.codeLabel}' : '${fl.length} ملفات');
     return ref != null ? 'عن ${ref.name} · $filesTxt' : '${clientTypeLabel[c.type]} · $filesTxt';
   }
 
-  Future<void> _open(BuildContext context, Client c) async {
-    final s = context.read<AppState>();
-    final fl = s.filesOfClient(c.id);
-    if (fl.length == 1) {
-      push(context, FileScreen(fileId: fl.first.id));
-      return;
-    }
-    push(context, ClientDetailScreen(clientId: c.id));
-  }
+  /// الضغط على العميل يفتح بياناته الشخصية وقائمة ملفاته، والضغط على الملف يفتح صفحة الملف.
+  Future<void> _open(BuildContext context, Client c) async => push(context, ClientDetailScreen(clientId: c.id));
 
   @override
   Widget build(BuildContext context) {
@@ -62,46 +53,67 @@ class _ClientsScreenState extends State<ClientsScreen> {
     final list = _list(s);
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [
-        TopHeader(
-          title: 'سجل العملاء',
-          sub: '${s.clients.length} عميلاً',
-          showBack: false,
-          right: [HBtn(icon: 'export', label: 'تصدير سجل العملاء', onTap: () => showExportSheet(context, clientsReport(s, list, _filter)))],
-          extra: HeaderSearch(controller: _q, hint: 'بحث بالاسم أو التليفون أو رقم الملف', active: _q.text.isNotEmpty, onChanged: (_) => setState(() {})),
-        ),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 16), children: [
-            FilterChips(options: _filters, selected: _filter, onHeader: false, onChanged: (v) => setState(() => _filter = v)),
-            const Gap(10),
-            if (list.isEmpty) const EmptyState(text: 'لا يوجد عملاء مطابقون', icon: 'users'),
-            for (final c in list) ...[
-              AppCard(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                onTap: () => _open(context, c),
-                child: Row(children: [
-                  Avatar(text: c.initial),
-                  const Gap(12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(c.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                      Text(_subtitle(s, c), style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      const Gap(3),
-                      Wrap(spacing: 4, runSpacing: 4, children: [for (final t in {for (final f in s.filesOfClient(c.id)) ...(f.isTax ? f.typeNames : [f.legalType])}) Pill(t)]),
-                    ]),
+      body: Column(
+        children: [
+          TopHeader(
+            title: 'سجل العملاء',
+            sub: '${s.clients.length} عميلاً',
+            showBack: false,
+            right: [HBtn(icon: 'export', label: 'تصدير سجل العملاء', onTap: () => showExportSheet(context, clientsReport(s, list, _filter)))],
+            extra: HeaderSearch(controller: _q, hint: 'بحث بالاسم أو التليفون أو رقم الملف', active: _q.text.isNotEmpty, onChanged: (_) => setState(() {})),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              children: [
+                FilterChips(options: _filters, selected: _filter, onHeader: false, onChanged: (v) => setState(() => _filter = v)),
+                const Gap(10),
+                if (list.isEmpty) const EmptyState(text: 'لا يوجد عملاء مطابقون', icon: 'users'),
+                for (final c in list) ...[
+                  AppCard(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    onTap: () => _open(context, c),
+                    child: Row(
+                      children: [
+                        Avatar(text: c.initial),
+                        const Gap(12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(c.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                              Text(_subtitle(s, c), style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              const Gap(3),
+                              Wrap(
+                                spacing: 4,
+                                runSpacing: 4,
+                                children: [
+                                  for (final t in {
+                                    for (final f in s.filesOfClient(c.id)) ...(f.isTax ? f.typeNames : [f.legalType]),
+                                  })
+                                    Pill(t),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        CallWa(phone: c.phone),
+                      ],
+                    ),
                   ),
-                  CallWa(phone: c.phone),
-                ]),
-              ),
-              const Gap(10),
+                  const Gap(10),
+                ],
+              ],
+            ),
+          ),
+          BottomActions(
+            children: [
+              PBtn('عميل جديد', icon: 'plus', onTap: () => pushFull(context, const ClientFormScreen())),
+              OBtn('من جهات الاتصال', icon: 'contact', onTap: () => importFromContacts(context)),
             ],
-          ]),
-        ),
-        BottomActions(children: [
-          PBtn('عميل جديد', icon: 'plus', onTap: () => pushFull(context, const ClientFormScreen())),
-          OBtn('من جهات الاتصال', icon: 'contact', onTap: () => importFromContacts(context)),
-        ]),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -141,36 +153,84 @@ class ClientDetailScreen extends StatelessWidget {
     final referred = s.clients.where((x) => x.referrerId == c.id).toList();
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [
-        TopHeader(title: c.name, sub: [clientTypeLabel[c.type], if (c.activity.isNotEmpty) c.activity].join(' · '), right: [HBtn(icon: 'edit', label: 'تعديل بيانات العميل', onTap: () => pushFull(context, ClientFormScreen(clientId: c.id)))]),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            AppCard(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [Expanded(child: Kv('التليفون', c.phone)), CallWa(phone: c.phone)]),
-                const Gap(8),
-                Row(children: [Expanded(child: Kv('العنوان', c.address)), Expanded(child: Kv('محال من', ref?.name ?? ''))]),
-                if (c.notes.isNotEmpty) ...[const Gap(8), Kv('ملاحظات', c.notes)],
-              ]),
-            ),
-            const Gap(14),
-            SectionTitle('ملفات العميل', size: FS.sub, trailing: LinkText('ملف جديد', icon: 'plus', onTap: () => pushFull(context, NewFileScreen(clientId: c.id)))),
-            const Gap(6),
-            if (fl.isEmpty) const EmptyState(text: 'لا توجد ملفات لهذا العميل', icon: 'folder'),
-            for (final f in fl) ...[FileTile(file: f), const Gap(8)],
-            if (referred.isNotEmpty) ...[
-              const Gap(8),
-              const SectionTitle('عملاء محالون من هذا المكتب', size: FS.sub),
-              const Gap(6),
-              for (final r in referred) ...[
-                AppCard(onTap: () => push(context, ClientDetailScreen(clientId: r.id)), child: Row(children: [Avatar(text: r.initial, size: 36), const Gap(10), Expanded(child: Text(r.name, style: txt(FS.data, p.ink, w: FontWeight.w600))), AppIcon('chev', color: p.mut, size: 16)])),
-                const Gap(8),
-              ],
+      body: Column(
+        children: [
+          TopHeader(
+            title: c.name,
+            sub: '${clientTypeLabel[c.type]} · ${fl.isEmpty ? 'بدون ملفات' : (fl.length == 1 ? 'ملف واحد' : '${fl.length} ملفات')}',
+            right: [
+              HBtn(
+                icon: 'edit',
+                label: 'تعديل بيانات العميل',
+                onTap: () => pushFull(context, ClientFormScreen(clientId: c.id)),
+              ),
             ],
-          ]),
-        ),
-      ]),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                AppCard(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: Kv('التليفون', c.phone)),
+                          CallWa(phone: c.phone),
+                        ],
+                      ),
+                      const Gap(8),
+                      Row(
+                        children: [
+                          Expanded(child: Kv('نوع العميل', clientTypeLabel[c.type]!)),
+                          Expanded(child: Kv('محال من', ref?.name ?? '')),
+                        ],
+                      ),
+                      if (c.notes.isNotEmpty) ...[const Gap(8), Kv('ملاحظات', c.notes)],
+                    ],
+                  ),
+                ),
+                const Gap(14),
+                SectionTitle(
+                  'ملفات العميل',
+                  size: FS.sub,
+                  trailing: LinkText(
+                    'ملف جديد',
+                    icon: 'plus',
+                    onTap: () => pushFull(context, NewFileScreen(clientId: c.id)),
+                  ),
+                ),
+                const Gap(6),
+                if (fl.isEmpty) const EmptyState(text: 'لا يوجد ملفات خاصة بالعميل بعد', icon: 'folder'),
+                for (final f in fl) ...[FileTile(file: f), const Gap(8)],
+                if (referred.isNotEmpty) ...[
+                  const Gap(8),
+                  const SectionTitle('عملاء محالون من هذا المكتب', size: FS.sub),
+                  const Gap(6),
+                  for (final r in referred) ...[
+                    AppCard(
+                      onTap: () => push(context, ClientDetailScreen(clientId: r.id)),
+                      child: Row(
+                        children: [
+                          Avatar(text: r.initial, size: 36),
+                          const Gap(10),
+                          Expanded(
+                            child: Text(r.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                          ),
+                          AppIcon('chev', color: p.mut, size: 16),
+                        ],
+                      ),
+                    ),
+                    const Gap(8),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -188,7 +248,7 @@ class ClientFormScreen extends StatefulWidget {
 
 class _ClientFormScreenState extends State<ClientFormScreen> {
   late final Client c;
-  late final TextEditingController name, phone, activity, address, notes;
+  late final TextEditingController name, phone, notes;
   String? nameErr;
 
   @override
@@ -199,8 +259,6 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     c = existing != null ? Client.fromMap(existing.toMap()) : Client(id: newId(), name: widget.initialName, phone: widget.initialPhone);
     name = TextEditingController(text: c.name);
     phone = TextEditingController(text: c.phone);
-    activity = TextEditingController(text: c.activity);
-    address = TextEditingController(text: c.address);
     notes = TextEditingController(text: c.notes);
   }
 
@@ -213,8 +271,6 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     c
       ..name = name.text.trim()
       ..phone = phone.text.trim()
-      ..activity = activity.text.trim()
-      ..address = address.text.trim()
       ..notes = notes.text.trim();
     final existing = s.client(c.id);
     if (existing != null) {
@@ -222,8 +278,6 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
         ..name = c.name
         ..phone = c.phone
         ..type = c.type
-        ..activity = c.activity
-        ..address = c.address
         ..notes = c.notes
         ..referrerId = c.referrerId;
       await s.saveClient(existing);
@@ -241,61 +295,83 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     final isEdit = s.client(widget.clientId) != null;
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [
-        TopHeader(title: isEdit ? 'تعديل بيانات العميل' : 'عميل جديد', sub: isEdit ? c.name : null, right: [
-          if (!isEdit) HBtn(icon: 'contact', label: 'من جهات الاتصال', onTap: () async {
-            Navigator.pop(context);
-            await importFromContacts(context);
-          }),
-          if (isEdit && s.canManage)
-            HBtn(icon: 'trash', label: 'حذف العميل', onTap: () async {
-              if (s.filesOfClient(c.id).isNotEmpty) {
-                toast(context, 'العميل مرتبط بملفات، احذف ربطه منها أولاً');
-                return;
-              }
-              if (await confirm(context, 'حذف العميل؟', 'سيُحذف ${c.name} من سجل العملاء.', yes: 'حذف', danger: true)) {
-                await s.deleteClient(s.client(c.id)!);
-                if (context.mounted) Navigator.pop(context);
-              }
-            }),
-        ]),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            AppField(label: 'اسم العميل', controller: name, icon: 'users', error: nameErr),
-            const Gap(12),
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('نوع العميل', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
-              const Gap(6),
-              Seg(options: ClientType.values.map((t) => clientTypeLabel[t]!).toList(), selected: clientTypeLabel[c.type]!, onChanged: (v) => setState(() => c.type = clientTypeLabel.entries.firstWhere((e) => e.value == v).key)),
-            ]),
-            const Gap(12),
-            AppField(label: 'التليفون (اتصال وواتساب)', controller: phone, icon: 'phone', keyboard: TextInputType.phone, ltr: true, mic: false),
-            const Gap(12),
-            AppField(label: 'النشاط', controller: activity, icon: 'brief'),
-            const Gap(12),
-            AppField(label: 'العنوان', controller: address, icon: 'pin'),
-            const Gap(12),
-            if (c.type != ClientType.accountingOffice) ...[
-              AppField(
-                label: 'محال من مكتب محاسبة (اختياري)',
-                icon: 'users',
-                dropdown: true,
-                value: s.client(c.referrerId)?.name ?? '',
-                placeholder: offices.isEmpty ? 'لا توجد مكاتب محاسبة مسجلة' : 'بدون',
-                onTap: offices.isEmpty
-                    ? null
-                    : () async {
-                        final r = await pickFromList(context, title: 'مكتب المحاسبة المحيل', options: ['بدون', ...offices.map((o) => o.name)], selected: s.client(c.referrerId)?.name ?? 'بدون');
-                        if (r != null) setState(() => c.referrerId = r == 'بدون' ? null : offices.firstWhere((o) => o.name == r).id);
-                      },
-              ),
-              const Gap(12),
+      body: Column(
+        children: [
+          TopHeader(
+            title: isEdit ? 'تعديل بيانات العميل' : 'عميل جديد',
+            sub: isEdit ? c.name : null,
+            right: [
+              if (!isEdit)
+                HBtn(
+                  icon: 'contact',
+                  label: 'من جهات الاتصال',
+                  onTap: () async {
+                    Navigator.pop(context);
+                    await importFromContacts(context);
+                  },
+                ),
+              if (isEdit && s.canManage)
+                HBtn(
+                  icon: 'trash',
+                  label: 'حذف العميل',
+                  onTap: () async {
+                    if (s.filesOfClient(c.id).isNotEmpty) {
+                      toast(context, 'العميل مرتبط بملفات، احذف ربطه منها أولاً');
+                      return;
+                    }
+                    if (await confirm(context, 'حذف العميل؟', 'سيُحذف ${c.name} من سجل العملاء.', yes: 'حذف', danger: true)) {
+                      await s.deleteClient(s.client(c.id)!);
+                      if (context.mounted) Navigator.pop(context);
+                    }
+                  },
+                ),
             ],
-            AppField(label: 'ملاحظات', controller: notes, multiline: true),
-          ]),
-        ),
-        BottomActions(children: [PBtn('حفظ العميل', icon: 'check', onTap: _save), OBtn('إلغاء', onTap: () => Navigator.pop(context))]),
-      ]),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                AppField(label: 'اسم العميل', controller: name, icon: 'users', error: nameErr),
+                const Gap(12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('نوع العميل', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+                    const Gap(6),
+                    Seg(options: ClientType.values.map((t) => clientTypeLabel[t]!).toList(), selected: clientTypeLabel[c.type]!, onChanged: (v) => setState(() => c.type = clientTypeLabel.entries.firstWhere((e) => e.value == v).key)),
+                  ],
+                ),
+                const Gap(12),
+                AppField(label: 'التليفون (اتصال وواتساب)', controller: phone, icon: 'phone', keyboard: TextInputType.phone, ltr: true, mic: false),
+                const Gap(12),
+                if (c.type != ClientType.accountingOffice) ...[
+                  AppField(
+                    label: 'محال من مكتب محاسبة (اختياري)',
+                    icon: 'users',
+                    dropdown: true,
+                    value: s.client(c.referrerId)?.name ?? '',
+                    placeholder: offices.isEmpty ? 'لا توجد مكاتب محاسبة مسجلة' : 'بدون',
+                    onTap: offices.isEmpty
+                        ? null
+                        : () async {
+                            final r = await pickFromList(context, title: 'مكتب المحاسبة المحيل', options: ['بدون', ...offices.map((o) => o.name)], selected: s.client(c.referrerId)?.name ?? 'بدون');
+                            if (r != null) setState(() => c.referrerId = r == 'بدون' ? null : offices.firstWhere((o) => o.name == r).id);
+                          },
+                  ),
+                  const Gap(12),
+                ],
+                AppField(label: 'ملاحظات', controller: notes, multiline: true),
+              ],
+            ),
+          ),
+          BottomActions(
+            children: [
+              PBtn('حفظ العميل', icon: 'check', onTap: _save),
+              OBtn('إلغاء', onTap: () => Navigator.pop(context)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

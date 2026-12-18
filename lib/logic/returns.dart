@@ -77,19 +77,35 @@ List<ReturnDue> generateReturns(OfficeFile f, HolidayCalendar cal, DateTime from
   return out;
 }
 
-/// أنواع النماذج والقرارات (قرار 19:57 والتصحيح 20:02).
+/// أنواع النماذج والقرارات والأحكام. مدة الطعن غير ثابتة: يعدّلها المالك ومدير المكتب،
+/// وعند إضافة نوع جديد يكتب المُدخل مدته، أو صفر (غير قابل للطعن)، أو يتركها فارغة (-1).
 class FormKind {
-  const FormKind(this.name, this.days, {this.decision = false, this.taxType = ''});
-  final String name;
-  final int days;
-  final bool decision;
-  final String taxType;
-  String get subtitle => days == 60
-      ? (decision ? 'الطعن أمام محكمة القضاء الإداري خلال 60 يوماً' : 'الإعلان بقرار لجنة الطعن · أمام محكمة القضاء الإداري')
-      : (decision ? 'ميعاد 30 يوماً من تاريخ الإعلان' : 'الطعن خلال 30 يوماً من تاريخ العلم');
+  FormKind(this.name, this.days, {this.category = kCatForm, this.taxType = '', this.court = '', this.custom = false});
+  String name;
+  int days;
+  String category;
+  String taxType;
+  String court; // المحكمة الافتراضية للحكم
+  bool custom;
+
+  bool get decision => category == kCatDecision;
+  bool get ruling => category == kCatRuling;
+
+  String get subtitle {
+    if (days <= 0) return daysText(days);
+    if (ruling) return 'الطعن خلال $days يوماً من تاريخ جلسة الحكم';
+    if (decision) return days == 60 ? 'الطعن أمام محكمة القضاء الإداري خلال 60 يوماً' : 'ميعاد $days يوماً من تاريخ الإعلان';
+    return name.contains('1/8') ? 'الإعلان بقرار لجنة الطعن · أمام محكمة القضاء الإداري' : 'الطعن خلال $days يوماً من تاريخ العلم';
+  }
+
+  Map<String, dynamic> toMap() => {'name': name, 'days': days, 'category': category, 'taxType': taxType, 'court': court, 'custom': custom};
+  factory FormKind.fromMap(Map<String, dynamic> m) => FormKind(m['name'] ?? '', (m['days'] as num?)?.toInt() ?? -1, category: m['category'] ?? kCatForm, taxType: m['taxType'] ?? '', court: m['court'] ?? '', custom: m['custom'] ?? false);
 }
 
-const List<FormKind> kFormKinds = [
+const String kCourtAdmin = 'محكمة القضاء الإداري';
+const String kCourtSupreme = 'المحكمة الإدارية العليا';
+
+List<FormKind> defaultFormKinds() => [
   FormKind('نموذج 19 ضرائب', 30, taxType: 'أرباح تجارية'),
   FormKind('نموذج 38 مرتبات', 30, taxType: 'كسب عمل'),
   FormKind('نموذج 19 ضرائب دمغة', 30, taxType: 'دمغة'),
@@ -98,11 +114,11 @@ const List<FormKind> kFormKinds = [
   FormKind('نموذج 3 سداد', 30),
   FormKind('نموذج 3/1 سداد', 30),
   FormKind('نموذج 1/8 طعن', 60),
-];
-
-const List<FormKind> kDecisionKinds = [
-  FormKind('قرار لجنة داخلية', 30, decision: true),
-  FormKind('قرار لجنة طعن', 60, decision: true),
-  FormKind('قرار لجنة إنهاء المنازعات', 30, decision: true),
-  FormKind('قرار لجنة إعادة نظر', 30, decision: true),
+  FormKind('قرار لجنة داخلية', 0, category: kCatDecision),
+  FormKind('قرار لجنة داخلية متخصصة', 0, category: kCatDecision),
+  FormKind('قرار لجنة طعن', 60, category: kCatDecision),
+  FormKind('قرار لجنة إنهاء المنازعات', 30, category: kCatDecision),
+  FormKind('قرار لجنة إعادة نظر', 30, category: kCatDecision),
+  FormKind('حكم أول درجة', 60, category: kCatRuling, court: kCourtAdmin),
+  FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme),
 ];
