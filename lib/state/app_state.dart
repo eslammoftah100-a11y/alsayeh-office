@@ -87,6 +87,7 @@ class AppState extends ChangeNotifier {
     if (sid != null) me = members.where((m) => m.id == sid && m.active).firstOrNull;
     ready = true;
     notifyListeners();
+    await purgeExpiredTrash();
     await autoBackupIfDue();
     if (me != null) await generateDailyAlerts();
   }
@@ -102,6 +103,7 @@ class AppState extends ChangeNotifier {
     notices = (d[Col.notices] ?? []).map(AppNotice.fromMap).toList();
     holidays = (d[Col.holidays] ?? []).map(Holiday.fromMap).toList();
     logEntries = (d[Col.log] ?? []).map(LogEntry.fromMap).toList();
+    trash = (d[Col.trash] ?? []).map(TrashItem.fromMap).toList()..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     final settings = {for (final s in d[Col.settings] ?? <Map<String, dynamic>>[]) s['id']: s['value']};
     jobs = (settings['jobs'] as List? ?? ['مدير المكتب', 'محامٍ', 'محاسب', 'موظف إداري', 'موظف']).map((e) => '$e').toList();
     demo = settings['demo'] == true;
@@ -405,19 +407,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// حذف عميل: يُفك ربطه بملفاته (لا تُحذف الملفات)، وبمن أحالهم.
+  // ---------------- الحذف وسلة المهملات ----------------
+  List<TrashItem> trash = [];
+
+  /// حذف عميل إلى سلة المهملات: يُفك ربطه بملفاته (لا تُحذف الملفات) وبمن أحالهم، ويُسترجع بروابطه خلال 30 يوماً.
   Future<void> deleteClient(Client c) async {
-    clients.removeWhere((x) => x.id == c.id);
     final fl = files.where((f) => f.clientIds.contains(c.id)).toList();
+    final refs = clients.where((o) => o.referrerId == c.id).toList();
+    final item = TrashItem(id: newId(), kind: 'client', title: c.name, deletedAt: DateTime.now(), deletedBy: me?.id ?? '', data: {'client': c.toMap(), 'fileIds': fl.map((f) => f.id).toList(), 'referredIds': refs.map((o) => o.id).toList()});
+    clients.removeWhere((x) => x.id == c.id);
     for (final f in fl) {
       f.clientIds.remove(c.id);
     }
-    final refs = clients.where((o) => o.referrerId == c.id).toList();
     for (final o in refs) {
       o.referrerId = null;
     }
-    log('حذف عميل: ${c.name}');
+    trash.insert(0, item);
+    log('حذف عميل إلى سلة المهملات: ${c.name}');
     notifyListeners();
+    await repo.upsert(Col.trash, item.toMap());
     for (final f in fl) {
       await repo.upsert(Col.files, f.toMap());
     }
@@ -427,28 +435,39 @@ class AppState extends ChangeNotifier {
     await repo.remove(Col.clients, c.id);
   }
 
-  /// حذف ملف بكل نماذجه وقراراته وأحكامه ومرفقاته وسجل إقراراته. المهام المرتبطة تبقى بلا ملف.
+  /// حذف ملف إلى سلة المهملات بكل نماذجه وقراراته وأحكامه ومرفقاته وسجل إقراراته. المهام المرتبطة تبقى بلا ملف حتى الاسترجاع.
   Future<void> deleteOfficeFile(OfficeFile f) async {
     if (f.code > lastFileCode) lastFileCode = f.code;
-    files.removeWhere((x) => x.id == f.id);
     final fm = forms.where((x) => x.fileId == f.id).toList();
     final at = attachments.where((a) => a.fileId == f.id).toList();
     final rr = returnRecords.where((r) => r.fileId == f.id).toList();
     final tk = tasks.where((t) => t.fileId == f.id).toList();
+    final item = TrashItem(
+      id: newId(),
+      kind: 'file',
+      title: f.title,
+      code: f.code,
+      deletedAt: DateTime.now(),
+      deletedBy: me?.id ?? '',
+      data: {'file': f.toMap(), 'forms': fm.map((x) => x.toMap()).toList(), 'attachments': at.map((x) => x.toMap()).toList(), 'returns': rr.map((x) => x.toMap()).toList(), 'taskIds': tk.map((x) => x.id).toList()},
+    );
+    files.removeWhere((x) => x.id == f.id);
     forms.removeWhere(fm.contains);
     attachments.removeWhere(at.contains);
     returnRecords.removeWhere(rr.contains);
     for (final t in tk) {
       t.fileId = null;
     }
-    log('حذف ملف ${f.codeLabel}: ${f.title}');
+    trash.insert(0, item);
+    log('حذف ملف ${f.codeLabel} إلى سلة المهملات: ${f.title}');
     notifyListeners();
+    await repo.upsert(Col.trash, item.toMap());
+    await repo.upsert(Col.settings, {'id': 'lastFileCode', 'value': lastFileCode});
     for (final x in fm) {
       await repo.remove(Col.forms, x.id);
     }
     for (final a in at) {
-      await repo.remove(Col.attachments, a.id);
-      await repo.deleteFile(a.localPath);
+      await repo.remove(Col.attachments, a.id); // الصور والمستندات نفسها تبقى على الجهاز حتى الحذف النهائي
     }
     for (final r in rr) {
       await repo.remove(Col.returns, r.id);
@@ -457,7 +476,94 @@ class AppState extends ChangeNotifier {
       await repo.upsert(Col.tasks, t.toMap());
     }
     await repo.remove(Col.files, f.id);
-    await repo.upsert(Col.settings, {'id': 'lastFileCode', 'value': lastFileCode});
+  }
+
+  /// استرجاع بند من السلة بروابطه ورقمه.
+  Future<void> restoreTrash(TrashItem item) async {
+    trash.removeWhere((x) => x.id == item.id);
+    final d = item.data;
+    final ups = <(String, Map<String, dynamic>)>[];
+    if (item.isFile) {
+      final f = OfficeFile.fromMap(Map<String, dynamic>.from(d['file']));
+      f.clientIds.removeWhere((id) => client(id) == null);
+      files.add(f);
+      ups.add((Col.files, f.toMap()));
+      for (final m in (d['forms'] as List? ?? [])) {
+        final x = TaxForm.fromMap(Map<String, dynamic>.from(m));
+        forms.add(x);
+        ups.add((Col.forms, x.toMap()));
+      }
+      for (final m in (d['attachments'] as List? ?? [])) {
+        final x = Attachment.fromMap(Map<String, dynamic>.from(m));
+        attachments.add(x);
+        ups.add((Col.attachments, x.toMap()));
+      }
+      for (final m in (d['returns'] as List? ?? [])) {
+        final x = ReturnRecord.fromMap(Map<String, dynamic>.from(m));
+        returnRecords.add(x);
+        ups.add((Col.returns, x.toMap()));
+      }
+      for (final id in (d['taskIds'] as List? ?? [])) {
+        final t = tasks.where((t) => t.id == id && t.fileId == null).firstOrNull;
+        if (t == null) continue;
+        t.fileId = f.id;
+        ups.add((Col.tasks, t.toMap()));
+      }
+      log('استرجاع ملف ${f.codeLabel} من سلة المهملات: ${f.title}');
+    } else {
+      final c = Client.fromMap(Map<String, dynamic>.from(d['client']));
+      if (c.referrerId != null && client(c.referrerId) == null) c.referrerId = null;
+      clients.add(c);
+      ups.add((Col.clients, c.toMap()));
+      for (final id in (d['fileIds'] as List? ?? [])) {
+        final f = file(id);
+        if (f == null || f.clientIds.contains(c.id)) continue;
+        f.clientIds.add(c.id);
+        ups.add((Col.files, f.toMap()));
+      }
+      for (final id in (d['referredIds'] as List? ?? [])) {
+        final o = client(id);
+        if (o == null || o.referrerId != null) continue;
+        o.referrerId = c.id;
+        ups.add((Col.clients, o.toMap()));
+      }
+      log('استرجاع عميل من سلة المهملات: ${c.name}');
+    }
+    notifyListeners();
+    for (final (col, m) in ups) {
+      await repo.upsert(col, m);
+    }
+    await repo.remove(Col.trash, item.id);
+  }
+
+  /// حذف نهائي لبند من السلة (مع صور ومستندات الملف على الجهاز).
+  Future<void> purgeTrash(TrashItem item, {bool auto = false}) async {
+    trash.removeWhere((x) => x.id == item.id);
+    if (!auto) log('حذف نهائي من سلة المهملات: ${item.isFile ? 'ملف ${codeStr(item.code)} ' : 'عميل '}${item.title}');
+    notifyListeners();
+    if (item.isFile) {
+      for (final m in (item.data['attachments'] as List? ?? [])) {
+        final p = (m as Map)['localPath'];
+        if (p is String && p.isNotEmpty) await repo.deleteFile(p);
+      }
+    }
+    await repo.remove(Col.trash, item.id);
+  }
+
+  Future<void> emptyTrash() async {
+    final all = List.of(trash);
+    log('تفريغ سلة المهملات (${all.length})');
+    for (final x in all) {
+      await purgeTrash(x, auto: true);
+    }
+  }
+
+  /// يُحذف نهائياً ما مضى عليه 30 يوماً في السلة.
+  Future<void> purgeExpiredTrash() async {
+    final now = DateTime.now();
+    for (final x in trash.where((x) => !now.isBefore(x.purgeAt)).toList()) {
+      await purgeTrash(x, auto: true);
+    }
   }
 
   Future<void> saveFile(OfficeFile f) async {

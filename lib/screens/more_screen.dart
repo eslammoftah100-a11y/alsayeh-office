@@ -20,6 +20,7 @@ import '../widgets/ui.dart';
 import 'returns_screen.dart';
 import 'guide_screens.dart';
 import 'settings_screens.dart';
+import 'trash_screen.dart';
 import 'tasks_screen.dart';
 import 'welcome_screen.dart';
 
@@ -48,6 +49,7 @@ class MoreScreen extends StatelessWidget {
       ('brief', 'مهامي', myOpen > 0 ? '$myOpen مفتوحة' : '', () => push(context, const MyTasksScreen())),
       ('doc', 'التزامات الإقرارات', '$retLeft هذا الشهر', () => push(context, const ObligationsScreen())),
       if (s.canManage) ('chart', 'التقارير', 'للمالك ومدير المكتب', () => push(context, const ReportsScreen())),
+      if (s.canManage) ('trash', 'سلة المهملات', s.trash.isEmpty ? 'فارغة' : '${s.trash.length} · تُحذف نهائياً بعد 30 يوماً', () => push(context, const TrashScreen())),
       if (s.canManage) ('backup', 'النسخ الاحتياطي', s.lastBackupAt == null ? '' : 'آخر نسخة ${relative(s.lastBackupAt!)}', () => push(context, const BackupScreen())),
       ('users', 'أعضاء المكتب', '${s.activeMembers.length} أعضاء', () => push(context, const TeamScreen())),
       ('info', 'عن المكتب', '', () => push(context, const AboutOfficeScreen())),

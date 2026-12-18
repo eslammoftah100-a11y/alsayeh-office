@@ -382,7 +382,7 @@ Future<bool> deleteClientFlow(BuildContext context, String clientId, {bool popAf
   final fl = s.files.where((f) => f.clientIds.contains(c.id)).toList();
   final alone = fl.where((f) => f.clientIds.length == 1).length;
   final body = [
-    'سيُحذف «${c.name}» من سجل العملاء نهائياً، ولا يمكن التراجع.',
+    'سيُنقل «${c.name}» إلى سلة المهملات، ويُحذف نهائياً تلقائياً بعد 30 يوماً. يمكن استرجاعه قبل ذلك بروابطه.',
     if (fl.isNotEmpty) 'العميل مرتبط بـ ${filesCountText(fl.length)}: لن تُحذف الملفات، وسيُفك ربطها به فقط.',
     if (alone > 0) '${alone == 1 ? 'ملف واحد' : filesCountText(alone)} ليس له عميل غيره، وسيبقى في سجل الملفات بلا عميل.',
     'بعد التأكيد سيُطلب منك البصمة أو كلمة المرور.',
@@ -396,6 +396,6 @@ Future<bool> deleteClientFlow(BuildContext context, String clientId, {bool popAf
     nav.pop();
   }
   await s.deleteClient(c);
-  if (nav.mounted) toast(nav.context, 'تم حذف العميل ${c.name}');
+  if (nav.mounted) toast(nav.context, 'نُقل ${c.name} إلى سلة المهملات');
   return true;
 }

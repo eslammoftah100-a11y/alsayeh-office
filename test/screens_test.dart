@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:alsayeh_office/data/models.dart';
@@ -5,6 +6,7 @@ import 'package:alsayeh_office/logic/returns.dart';
 import 'package:alsayeh_office/core/palette.dart';
 import 'package:alsayeh_office/data/local_repository.dart';
 import 'package:alsayeh_office/screens/clients_screen.dart';
+import 'package:alsayeh_office/screens/trash_screen.dart';
 import 'package:alsayeh_office/screens/docs_screen.dart';
 import 'package:alsayeh_office/screens/file_screen.dart';
 import 'package:alsayeh_office/screens/files_screen.dart';
@@ -231,6 +233,21 @@ void main() {
         await t.tap(find.text('نقل إلى الأرشيف').last);
         await t.pump(const Duration(milliseconds: 600));
         expect(find.text('مؤرشف · للعرض فقط'), findsOneWidget);
+      }));
+  testWidgets('60 trash and restore', (t) => shot(t, '60_trash', () => const TrashScreen(), act: (t) async {
+        final s = Provider.of<AppState>(t.element(find.byType(TrashScreen)), listen: false);
+        final f = s.file('f1')!;
+        final forms = s.forms.where((x) => x.fileId == 'f1').length;
+        unawaited(s.deleteOfficeFile(f));
+        unawaited(s.deleteClient(s.client('c3')!));
+        await t.pump(const Duration(milliseconds: 300));
+        expect(s.file('f1'), isNull);
+        expect(s.nextFileCode, greaterThan(f.code));
+        expect(find.textContaining('ملف 0001'), findsOneWidget);
+        await t.tap(find.text('استرجاع').last);
+        await t.pump(const Duration(milliseconds: 300));
+        expect(s.file('f1'), isNotNull);
+        expect(s.forms.where((x) => x.fileId == 'f1').length, forms);
       }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));

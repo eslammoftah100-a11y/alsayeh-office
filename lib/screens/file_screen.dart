@@ -137,8 +137,8 @@ Future<bool> deleteFileFlow(BuildContext context, String fileId, {bool popAfter 
     if (docs > 0) '$docs من المستندات والمرفقات',
   ];
   final body = [
-    'سيُحذف الملف ${f.codeLabel} «${f.title}» نهائياً، ولا يمكن التراجع.',
-    parts.isEmpty ? 'لا توجد عليه نماذج أو مستندات.' : 'وسيُحذف معه: ${parts.join('، و')}، وسجل إقراراته.',
+    'سيُنقل الملف ${f.codeLabel} «${f.title}» إلى سلة المهملات، ويُحذف نهائياً تلقائياً بعد 30 يوماً. يمكن للمالك أو مدير المكتب استرجاعه قبل ذلك برقمه وكل محتواه.',
+    parts.isEmpty ? 'لا توجد عليه نماذج أو مستندات.' : 'ويُنقل معه: ${parts.join('، و')}، وسجل إقراراته.',
     if (tk > 0) 'المهام المرتبطة به ($tk) تبقى عند أصحابها بلا ملف.',
     'العميل لا يُحذف. وبعد التأكيد سيُطلب منك البصمة أو كلمة المرور.',
   ].join('\n\n');
@@ -147,7 +147,7 @@ Future<bool> deleteFileFlow(BuildContext context, String fileId, {bool popAfter 
   final nav = Navigator.of(context);
   if (popAfter && nav.canPop()) nav.pop();
   await s.deleteOfficeFile(f);
-  if (nav.mounted) toast(nav.context, 'تم حذف الملف ${f.codeLabel}');
+  if (nav.mounted) toast(nav.context, 'نُقل الملف ${f.codeLabel} إلى سلة المهملات');
   return true;
 }
 

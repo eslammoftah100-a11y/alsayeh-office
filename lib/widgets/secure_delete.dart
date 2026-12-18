@@ -7,15 +7,15 @@ import '../state/app_state.dart';
 import 'ui.dart';
 
 /// حذف حساس (عميل أو ملف): تحذير وتأكيد، ثم البصمة، أو كلمة المرور إن لم تكن البصمة مفعّلة.
-Future<bool> confirmSecureDelete(BuildContext context, {required String title, required String body, String yes = 'متابعة الحذف'}) async {
+Future<bool> confirmSecureDelete(BuildContext context, {required String title, required String body, String yes = 'متابعة الحذف', String note = 'يُنقل إلى سلة المهملات، ويمكن استرجاعه خلال 30 يوماً'}) async {
   if (!await confirm(context, title, body, yes: yes, danger: true)) return false;
   if (!context.mounted) return false;
-  return verifyIdentity(context, reason: title);
+  return verifyIdentity(context, reason: title, note: note);
 }
 
 /// يتحقق من شخصية العضو الحالي: البصمة إن كانت مفعّلة، وإلا كلمة المرور.
 /// لو أُلغيت البصمة أو تعذّرت يُطلب إدخال كلمة المرور.
-Future<bool> verifyIdentity(BuildContext context, {required String reason}) async {
+Future<bool> verifyIdentity(BuildContext context, {required String reason, String note = ''}) async {
   final s = context.read<AppState>();
   if (s.me == null) return false;
   if (s.biometricEnabled) {
@@ -25,17 +25,17 @@ Future<bool> verifyIdentity(BuildContext context, {required String reason}) asyn
     } catch (_) {}
     if (!context.mounted) return false;
   }
-  return _askPassword(context);
+  return _askPassword(context, note);
 }
 
-Future<bool> _askPassword(BuildContext context) async {
+Future<bool> _askPassword(BuildContext context, String note) async {
   final s = context.read<AppState>();
   final pw = TextEditingController();
   String? err;
   final r = await showAppSheet<bool>(
     context,
     title: 'أدخل كلمة المرور',
-    sub: 'لتأكيد الحذف، اكتب كلمة مرور حسابك',
+    sub: 'للتأكيد، اكتب كلمة مرور حسابك',
     children: (c) => [
       StatefulBuilder(
         builder: (c, set) {
@@ -56,8 +56,7 @@ Future<bool> _askPassword(BuildContext context) async {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AppField(label: 'كلمة المرور', controller: pw, icon: 'lock', obscure: true, mic: false, ltr: true, required: true, error: err),
-              const Gap(4),
-              Text('الحذف لا يمكن التراجع عنه بعد التأكيد', style: txt(FS.cap, p.red, w: FontWeight.w600)),
+              if (note.isNotEmpty) ...[const Gap(4), Text(note, style: txt(FS.cap, p.red, w: FontWeight.w600))],
               const Gap(10),
               Row(
                 children: [

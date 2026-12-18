@@ -14,7 +14,8 @@ class Col {
   static const holidays = 'holidays';
   static const log = 'log';
   static const settings = 'settings';
-  static const all = [members, clients, files, forms, returns, attachments, tasks, notices, holidays, log, settings];
+  static const trash = 'trash';
+  static const all = [members, clients, files, forms, returns, attachments, tasks, notices, holidays, log, settings, trash];
 }
 
 /// طبقة البيانات المجردة. الشاشات لا تعرف أين تُحفظ البيانات.

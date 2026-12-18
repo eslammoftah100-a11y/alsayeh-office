@@ -467,3 +467,27 @@ class LogEntry {
   Map<String, dynamic> toMap() => {'id': id, 'userId': userId, 'action': action, 'at': _s(at)};
   factory LogEntry.fromMap(Map<String, dynamic> m) => LogEntry(id: m['id'], userId: m['userId'] ?? '', action: m['action'] ?? '', at: _d(m['at']));
 }
+
+/// بند في سلة المهملات: عميل أو ملف محذوف بكل ما يلزم لاسترجاعه. يُحذف نهائياً بعد [kTrashDays] يوماً.
+const int kTrashDays = 30;
+
+class TrashItem {
+  TrashItem({required this.id, required this.kind, required this.title, this.code = 0, required this.deletedAt, this.deletedBy = '', required this.data});
+  final String id;
+  final String kind; // client | file
+  final String title;
+  final int code;
+  final DateTime deletedAt;
+  final String deletedBy;
+  final Map<String, dynamic> data;
+
+  bool get isFile => kind == 'file';
+  DateTime get purgeAt => deletedAt.add(const Duration(days: kTrashDays));
+  int daysLeft(DateTime now) {
+    final d = purgeAt.difference(now).inHours;
+    return d <= 0 ? 0 : (d / 24).ceil();
+  }
+
+  Map<String, dynamic> toMap() => {'id': id, 'kind': kind, 'title': title, 'code': code, 'deletedAt': _s(deletedAt), 'deletedBy': deletedBy, 'data': data};
+  factory TrashItem.fromMap(Map<String, dynamic> m) => TrashItem(id: m['id'], kind: m['kind'] ?? 'file', title: m['title'] ?? '', code: (m['code'] as num?)?.toInt() ?? 0, deletedAt: _d(m['deletedAt']) ?? DateTime.now(), deletedBy: m['deletedBy'] ?? '', data: Map<String, dynamic>.from(m['data'] ?? {}));
+}
