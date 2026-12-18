@@ -895,7 +895,9 @@ class _AddFormScreenState extends State<AddFormScreen> {
     final file = s.file(widget.fileId)!;
     final fixedTax = _fixedTax(s);
     final lockName = form.isRuling || form.isForm;
-    final taxOptions = [...file.typeNames, if (form.taxType.isNotEmpty && !file.typeNames.contains(form.taxType)) form.taxType];
+    // أنواع الملف، ومعها ضريبة الدمغة دائماً (نماذج السداد مثل 3 و3/1 قد تصدر عنها ولو لم تُسجَّل في الملف)،
+    // وأي نوع محفوظ على النموذج نفسه.
+    final taxOptions = <String>{...file.typeNames, kStampTax, ...form.taxList}.toList();
     final curDays = s.canManage ? parseDays(days.text) : form.days;
     final due = noticeSet && curDays > 0 ? s.calendar.fromNotice(form.noticeDate, curDays) : null;
     final catWord = form.isRuling

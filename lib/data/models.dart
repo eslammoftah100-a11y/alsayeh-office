@@ -70,6 +70,7 @@ class Client {
 
 /// أنواع الضريبة في صفحة الملف (قرار 18:57).
 const String kTaxJoin = ' + ';
+const String kStampTax = 'دمغة';
 const List<String> kTaxTypes = ['أرباح تجارية', 'كسب عمل', 'دمغة', 'قيمة مضافة', 'تصرفات عقارية', 'الضريبة العقارية'];
 const List<String> kWorkAreas = ['المنازعات والطعون', 'التحصيل والحجز', 'الاستشارات والعقود', 'الوقاية الجنائية'];
 

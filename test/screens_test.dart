@@ -291,6 +291,9 @@ void main() {
   testWidgets('t green_night welcome', (t) => shot(t, 't_green_night_welcome', () => const WelcomeScreen(), theme: 'green_night'));
   testWidgets('t green_night more', (t) => shot(t, 't_green_night_more', () => const MoreScreen(), theme: 'green_night'));
   testWidgets('t green_night trash', (t) => shot(t, 't_green_night_trash', () => const TrashScreen(), theme: 'green_night'));
+  testWidgets('61 payment form stamp always', (t) => shot(t, '61_form3_stamp', () => AddFormScreen(fileId: 'f5', kind: FormKind('نموذج 3 سداد', 30)), act: (t) async {
+        expect(find.text('دمغة'), findsOneWidget);
+      }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
 }
