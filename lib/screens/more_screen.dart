@@ -26,8 +26,16 @@ import 'welcome_screen.dart';
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
 
+  /// في الوضع النهاري تظهر الخيارات فاتحة مثل باقي التطبيق، وفي الليلي تبقى غامقة.
   @override
   Widget build(BuildContext context) {
+    final base = AppPalette.of(context);
+    if (base.dark) return _body(context);
+    final t = Theme.of(context);
+    return Theme(data: t.copyWith(extensions: [base.lightPanel()]), child: Builder(builder: _body));
+  }
+
+  Widget _body(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final me = s.me!;
@@ -114,7 +122,7 @@ class MoreScreen extends StatelessWidget {
             onTap: () async {
               if (await confirm(context, 'تسجيل الخروج؟', 'هترجع لشاشة الدخول.', yes: 'خروج')) await s.logout();
             },
-            child: SizedBox(height: 50, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [const AppIcon('logout', color: Color(0xFFF08A7E), size: 18), const Gap(8), Text('تسجيل الخروج', style: txt(FS.data, const Color(0xFFF08A7E), w: FontWeight.w600))])),
+            child: SizedBox(height: 50, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppIcon('logout', color: p.dark ? const Color(0xFFF08A7E) : p.red, size: 18), const Gap(8), Text('تسجيل الخروج', style: txt(FS.data, p.dark ? const Color(0xFFF08A7E) : p.red, w: FontWeight.w600))])),
           ),
         ),
       ]),

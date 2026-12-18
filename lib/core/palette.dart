@@ -66,6 +66,37 @@ class AppPalette extends ThemeExtension<AppPalette> {
   @override
   AppPalette copyWith() => this;
 
+  /// نسخة فاتحة من الألوان «الفاخرة» لشاشة الخيارات في الوضع النهاري (قرار 2026-12-18 23:12).
+  AppPalette lightPanel() => AppPalette(
+        id: id,
+        name: name,
+        dark: dark,
+        deep: bg,
+        ch: surf,
+        ch2: chip,
+        chl: line,
+        onch: ink,
+        onch2: mut,
+        bg: bg,
+        surf: surf,
+        ink: ink,
+        mut: mut,
+        line: line,
+        chip: chip,
+        gold: gold,
+        goldt: goldt,
+        golds: golds,
+        red: red,
+        org: org,
+        grn: grn,
+        wab: wab,
+        wai: wai,
+        extb: extb,
+        extt: extt,
+        redSoft: redSoft,
+        navBg: navBg,
+      );
+
   @override
   AppPalette lerp(AppPalette? other, double t) => t < 0.5 ? this : (other ?? this);
 
