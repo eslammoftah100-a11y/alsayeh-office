@@ -51,6 +51,7 @@ class AppState extends ChangeNotifier {
   List<Attachment> attachments = [];
   List<TaskItem> tasks = [];
   List<AppNotice> notices = [];
+  Set<String> deletedNoticeRefs = {}; // إشعارات حذفها المالك أو المدير، فلا تتولّد مرة أخرى
   List<Holiday> holidays = [];
   List<FormKind> kinds = defaultFormKinds();
   List<String> courts = [kCourtAdmin, kCourtSupreme];
@@ -111,6 +112,7 @@ class AppState extends ChangeNotifier {
         if (!kinds.any((x) => x.name == k.name && x.category == k.category)) kinds.add(k);
       }
     }
+    deletedNoticeRefs = (settings['deletedNotices'] as List? ?? []).map((e) => '$e').toSet();
     courts = (settings['courts'] as List? ?? [kCourtAdmin, kCourtSupreme]).map((e) => '$e').toList();
     // النشاط والعنوان انتقلا من العميل إلى الملف: ننقلهما للملفات القديمة مرة واحدة.
     for (final f in files) {
@@ -523,6 +525,31 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// حذف إشعار عند كل الأعضاء (للمالك ومدير المكتب فقط): يُحذف كل إشعار لنفس الحدث.
+  Future<void> deleteNoticeForAll(AppNotice n) => _deleteNotices([n]);
+
+  /// حذف كل الإشعارات الظاهرة عندي، وما يماثلها عند كل الأعضاء.
+  Future<void> deleteAllNoticesForAll() => _deleteNotices(myNotices);
+
+  Future<void> _deleteNotices(List<AppNotice> list) async {
+    if (!canManage || list.isEmpty) return;
+    final keys = list.map((n) => '${n.ref}|${n.title}|${n.body}').toSet();
+    final gone = notices.where((n) => keys.contains('${n.ref}|${n.title}|${n.body}')).toList();
+    notices.removeWhere(gone.contains);
+    notifyListeners();
+    for (final n in gone) {
+      await repo.remove(Col.notices, n.id);
+    }
+    deletedNoticeRefs.addAll(list.where((n) => n.ref.isNotEmpty && !n.ref.startsWith('task:')).map((n) => n.ref));
+    await repo.upsert(Col.settings, {'id': 'deletedNotices', 'value': deletedNoticeRefs.toList()});
+    log('حذف ${gone.length == 1 ? 'إشعار' : '${list.length} إشعارات'} عند كل الأعضاء');
+    notifyListeners();
+  }
+
+  /// النهاري والليلي من أعلى الرئيسية، مع بقاء لون الثيم كما هو.
+  bool get isNight => themeId.endsWith('_night');
+  Future<void> toggleDayNight() => setTheme(isNight ? themeId.replaceFirst('_night', '_day') : themeId.replaceFirst('_day', '_night'));
+
   Future<void> markRead(AppNotice n) async {
     n.read = true;
     await repo.upsert(Col.notices, n.toMap());
@@ -539,7 +566,7 @@ class AppState extends ChangeNotifier {
     await prefs.setString(key, stamp);
     final t = today();
     Future<void> once(String ref, String kind, String title, String body) async {
-      if (notices.any((n) => n.userId == m.id && n.ref == ref)) return;
+      if (deletedNoticeRefs.contains(ref) || notices.any((n) => n.userId == m.id && n.ref == ref)) return;
       await _notify(m.id, kind, title, body, ref);
     }
 

@@ -131,6 +131,14 @@ void main() {
         await t.drag(find.byType(ListView).first, const Offset(0, -38));
         await t.pump(const Duration(milliseconds: 400));
       }));
+  testWidgets('39 notifications owner', (t) => shot(t, '39_notifications', () => const MainShell(), act: (t) async {
+        await t.tap(find.byTooltip('الإشعارات، 2 جديدة').first);
+        await t.pump(const Duration(milliseconds: 500));
+      }));
+  testWidgets('40 home night toggle', (t) => shot(t, '40_home_night', () => const MainShell(), act: (t) async {
+        await t.tap(find.byTooltip('الوضع الليلي').first);
+        await t.pump(const Duration(milliseconds: 500));
+      }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
 }

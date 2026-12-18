@@ -359,6 +359,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
+                        HBtn(icon: s.isNight ? 'sun' : 'moon', label: s.isNight ? 'الوضع النهاري' : 'الوضع الليلي', onTap: s.toggleDayNight),
+                        const Gap(8),
                         HBtn(icon: 'bell', label: 'الإشعارات${s.unreadCount > 0 ? '، ${s.unreadCount} جديدة' : ''}', badge: s.unreadCount > 0 ? '${s.unreadCount}' : null, onTap: () => showNotifications(context)),
                       ],
                     ),
@@ -425,7 +427,19 @@ Future<void> showNotifications(BuildContext context) {
                         child: Row(
                           children: [
                             Expanded(child: Text('الإشعارات', style: head(FS.sub, p.ink))),
-                            if (s.unreadCount > 0) LinkText('تعليم الكل كمقروء', onTap: s.markAllRead),
+                            LinkText('تعليم الكل كمقروء', onTap: s.unreadCount > 0 ? s.markAllRead : null),
+                            if (s.canManage && list.isNotEmpty) ...[
+                              const Gap(12),
+                              InkWell(
+                                onTap: () async {
+                                  if (await confirm(c, 'حذف كل الإشعارات؟', 'تُحذف هذه الإشعارات عند كل أعضاء المكتب، ولا يمكن استرجاعها.', yes: 'حذف الكل', danger: true)) await s.deleteAllNoticesForAll();
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 6),
+                                  child: Text('حذف الكل', style: txt(FS.meta, p.red, w: FontWeight.w600)),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -436,7 +450,8 @@ Future<void> showNotifications(BuildContext context) {
                           itemCount: list.length,
                           itemBuilder: (_, i) {
                             final n = list[i];
-                            return InkWell(
+                            Future<bool> askDelete() => confirm(c, 'حذف الإشعار؟', 'يُحذف عند كل أعضاء المكتب، ولا يمكن استرجاعه.', yes: 'حذف', danger: true);
+                            final item = InkWell(
                               onTap: () {
                                 s.markRead(n);
                                 Navigator.pop(c);
@@ -485,9 +500,41 @@ Future<void> showNotifications(BuildContext context) {
                                         height: 8,
                                         decoration: BoxDecoration(color: p.red, shape: BoxShape.circle),
                                       ),
+                                    if (s.canManage)
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(999),
+                                        onTap: () async {
+                                          if (await askDelete()) await s.deleteNoticeForAll(n);
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(6),
+                                          child: AppIcon('trash', color: p.mut, size: 16),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
+                            );
+                            // الحذف بالسحب للمالك ومدير المكتب فقط، ويمسح الإشعار عند الجميع.
+                            if (!s.canManage) return item;
+                            return Dismissible(
+                              key: ValueKey(n.id),
+                              direction: DismissDirection.horizontal,
+                              background: Container(
+                                color: p.redSoft,
+                                alignment: AlignmentDirectional.centerStart,
+                                padding: const EdgeInsets.symmetric(horizontal: 18),
+                                child: AppIcon('trash', color: p.red, size: 18),
+                              ),
+                              secondaryBackground: Container(
+                                color: p.redSoft,
+                                alignment: AlignmentDirectional.centerEnd,
+                                padding: const EdgeInsets.symmetric(horizontal: 18),
+                                child: AppIcon('trash', color: p.red, size: 18),
+                              ),
+                              confirmDismiss: (_) => askDelete(),
+                              onDismissed: (_) => s.deleteNoticeForAll(n),
+                              child: item,
                             );
                           },
                         ),
