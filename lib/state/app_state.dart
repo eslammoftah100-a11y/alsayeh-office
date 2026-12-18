@@ -107,6 +107,10 @@ class AppState extends ChangeNotifier {
     demo = settings['demo'] == true;
     final savedKinds = settings['formKinds'] as List?;
     kinds = savedKinds == null ? defaultFormKinds() : savedKinds.map((e) => FormKind.fromMap(Map<String, dynamic>.from(e))).toList();
+    // تصحيح: نموذج 8 عقاري على ضريبة التصرفات العقارية
+    for (final k in kinds) {
+      if (!k.custom && k.name == 'نموذج 8 عقاري' && k.taxType == 'الضريبة العقارية') k.taxType = 'تصرفات عقارية';
+    }
     if (savedKinds != null) {
       // أنواع جديدة أُضيفت في تحديث لاحق ولم تكن محفوظة.
       for (final k in defaultFormKinds()) {

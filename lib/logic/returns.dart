@@ -110,7 +110,7 @@ List<FormKind> defaultFormKinds() => [
   FormKind('نموذج 38 مرتبات', 30, taxType: 'كسب عمل'),
   FormKind('نموذج 19 ضرائب دمغة', 30, taxType: 'دمغة'),
   FormKind('نموذج 15 قيمة مضافة', 30, taxType: 'قيمة مضافة'),
-  FormKind('نموذج 8 عقاري', 30, taxType: 'الضريبة العقارية'),
+  FormKind('نموذج 8 عقاري', 30, taxType: 'تصرفات عقارية'),
   FormKind('نموذج 3 سداد', 30),
   FormKind('نموذج 3/1 سداد', 30),
   FormKind('نموذج 1/8 طعن', 60),

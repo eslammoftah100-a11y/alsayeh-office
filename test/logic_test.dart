@@ -84,4 +84,14 @@ void main() {
     expect(k.firstWhere((x) => x.name == 'حكم أول درجة').days, 60);
     expect(k.firstWhere((x) => x.name == 'حكم ثاني درجة').days, 0);
   });
+  test('form kinds fixed tax types', () {
+    final k = {for (final x in defaultFormKinds()) x.name: x.taxType};
+    expect(k['نموذج 19 ضرائب'], 'أرباح تجارية');
+    expect(k['نموذج 38 مرتبات'], 'كسب عمل');
+    expect(k['نموذج 19 ضرائب دمغة'], 'دمغة');
+    expect(k['نموذج 15 قيمة مضافة'], 'قيمة مضافة');
+    expect(k['نموذج 8 عقاري'], 'تصرفات عقارية');
+    expect(k['نموذج 3 سداد'], '');
+    expect(k['نموذج 1/8 طعن'], '');
+  });
 }

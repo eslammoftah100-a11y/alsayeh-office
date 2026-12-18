@@ -599,7 +599,11 @@ class _AddFormScreenState extends State<AddFormScreen> {
             name: widget.kind.name,
             days: widget.kind.days,
             court: widget.kind.court,
-            taxType: file.typeNames.contains(widget.kind.taxType) ? widget.kind.taxType : (file.typeNames.isNotEmpty ? file.typeNames.first : ''),
+            taxType: widget.kind.category == kCatForm && widget.kind.taxType.isNotEmpty
+                ? widget.kind.taxType
+                : file.typeNames.contains(widget.kind.taxType)
+                ? widget.kind.taxType
+                : (file.typeNames.isNotEmpty ? file.typeNames.first : ''),
             sap: file.combined && (file.taxTypes.where((t) => t.name == widget.kind.taxType).firstOrNull?.sap ?? true),
             noticeDate: today(),
             createdBy: s.me?.id ?? '',
@@ -659,6 +663,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
       ..periodFrom = form.isForm ? '${fromD.text}/${fromM.text}/${fromY.text}' : ''
       ..periodTo = form.isForm ? '${toD.text}/${toM.text}/${toY.text}' : '';
     if (s.canManage) form.days = parseDays(days.text);
+    final fixedTax = _fixedTax(s);
+    if (fixedTax.isNotEmpty) form.taxType = fixedTax;
     final existing = s.forms.where((x) => x.id == form.id).firstOrNull;
     if (existing != null) {
       s.forms[s.forms.indexOf(existing)] = form;
@@ -743,11 +749,21 @@ class _AddFormScreenState extends State<AddFormScreen> {
     );
   }
 
+  /// نوع الضريبة الثابت للنموذج حسب الكتالوج (19 أرباح تجارية، 38 كسب عمل، ...). فارغ = يُختار.
+  String _fixedTax(AppState s) {
+    if (!form.isForm) return '';
+    final k = s.kinds.where((k) => k.category == kCatForm && k.name == form.name).firstOrNull;
+    return k?.taxType ?? (isEdit ? '' : widget.kind.taxType);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final file = s.file(widget.fileId)!;
+    final fixedTax = _fixedTax(s);
+    final lockName = form.isRuling || form.isForm;
+    final taxOptions = [...file.typeNames, if (form.taxType.isNotEmpty && !file.typeNames.contains(form.taxType)) form.taxType];
     final curDays = s.canManage ? parseDays(days.text) : form.days;
     final due = noticeSet && curDays > 0 ? s.calendar.fromNotice(form.noticeDate, curDays) : null;
     final catWord = form.isRuling
@@ -770,10 +786,10 @@ class _AddFormScreenState extends State<AddFormScreen> {
                       child: AppField(
                         label: form.isRuling ? 'درجة الحكم' : 'نوع $catWord',
                         value: form.name,
-                        dropdown: !form.isRuling,
-                        lock: form.isRuling,
+                        dropdown: !lockName,
+                        lock: lockName,
                         compact: true,
-                        onTap: form.isRuling
+                        onTap: lockName
                             ? () {}
                             : () async {
                                 final kinds = s.kindsOf(form.category);
@@ -791,18 +807,21 @@ class _AddFormScreenState extends State<AddFormScreen> {
                               },
                       ),
                     ),
-                    if (file.typeNames.isNotEmpty) ...[
+                    if (fixedTax.isNotEmpty || taxOptions.isNotEmpty) ...[
                       const Gap(8),
                       Expanded(
                         child: AppField(
                           label: 'نوع الضريبة',
-                          value: form.taxType,
-                          dropdown: true,
+                          value: fixedTax.isNotEmpty ? fixedTax : form.taxType,
+                          dropdown: fixedTax.isEmpty,
+                          lock: fixedTax.isNotEmpty,
                           compact: true,
-                          onTap: () async {
-                            final r = await pickFromList(context, title: 'نوع الضريبة', options: file.typeNames, selected: form.taxType);
-                            if (r != null) setState(() => form.taxType = r);
-                          },
+                          onTap: fixedTax.isNotEmpty
+                              ? () {}
+                              : () async {
+                                  final r = await pickFromList(context, title: 'نوع الضريبة', options: taxOptions, selected: form.taxType);
+                                  if (r != null) setState(() => form.taxType = r);
+                                },
                         ),
                       ),
                     ],

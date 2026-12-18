@@ -162,6 +162,9 @@ void main() {
         await t.tap(find.text('حفظ الملف'));
         await t.pump(const Duration(milliseconds: 500));
       }));
+  testWidgets('49 form 19 locked', (t) => shot(t, '49_form19_locked', () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 19 ضرائب', 30, taxType: 'أرباح تجارية'))));
+  testWidgets('50 form 8 locked on file without it', (t) => shot(t, '50_form8_locked', () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 8 عقاري', 30, taxType: 'تصرفات عقارية'))));
+  testWidgets('51 payment form free tax', (t) => shot(t, '51_form3_free', () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 3 سداد', 30))));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
 }
