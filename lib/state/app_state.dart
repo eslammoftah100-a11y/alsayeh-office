@@ -367,11 +367,57 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// حذف عميل: يُفك ربطه بملفاته (لا تُحذف الملفات)، وبمن أحالهم.
   Future<void> deleteClient(Client c) async {
     clients.removeWhere((x) => x.id == c.id);
-    await repo.remove(Col.clients, c.id);
+    final fl = files.where((f) => f.clientIds.contains(c.id)).toList();
+    for (final f in fl) {
+      f.clientIds.remove(c.id);
+    }
+    final refs = clients.where((o) => o.referrerId == c.id).toList();
+    for (final o in refs) {
+      o.referrerId = null;
+    }
     log('حذف عميل: ${c.name}');
     notifyListeners();
+    for (final f in fl) {
+      await repo.upsert(Col.files, f.toMap());
+    }
+    for (final o in refs) {
+      await repo.upsert(Col.clients, o.toMap());
+    }
+    await repo.remove(Col.clients, c.id);
+  }
+
+  /// حذف ملف بكل نماذجه وقراراته وأحكامه ومرفقاته وسجل إقراراته. المهام المرتبطة تبقى بلا ملف.
+  Future<void> deleteOfficeFile(OfficeFile f) async {
+    files.removeWhere((x) => x.id == f.id);
+    final fm = forms.where((x) => x.fileId == f.id).toList();
+    final at = attachments.where((a) => a.fileId == f.id).toList();
+    final rr = returnRecords.where((r) => r.fileId == f.id).toList();
+    final tk = tasks.where((t) => t.fileId == f.id).toList();
+    forms.removeWhere(fm.contains);
+    attachments.removeWhere(at.contains);
+    returnRecords.removeWhere(rr.contains);
+    for (final t in tk) {
+      t.fileId = null;
+    }
+    log('حذف ملف ${f.codeLabel}: ${f.title}');
+    notifyListeners();
+    for (final x in fm) {
+      await repo.remove(Col.forms, x.id);
+    }
+    for (final a in at) {
+      await repo.remove(Col.attachments, a.id);
+      await repo.deleteFile(a.localPath);
+    }
+    for (final r in rr) {
+      await repo.remove(Col.returns, r.id);
+    }
+    for (final t in tk) {
+      await repo.upsert(Col.tasks, t.toMap());
+    }
+    await repo.remove(Col.files, f.id);
   }
 
   Future<void> saveFile(OfficeFile f) async {

@@ -9,6 +9,7 @@ import '../logic/dates.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
+import '../widgets/secure_delete.dart';
 import '../widgets/ui.dart';
 import 'clients_screen.dart';
 import 'docs_screen.dart';
@@ -39,7 +40,42 @@ List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
       onTap: () => pushFull(context, AssignTaskScreen(fileId: f.id)),
     ),
   HBtn(icon: 'export', label: 'تصدير الملف', onTap: () => showExportSheet(context, fileReport(s, f))),
+  if (s.canManage)
+    HBtn(
+      icon: 'trash',
+      label: 'حذف الملف',
+      onTap: () async {
+        await deleteFileFlow(context, f.id, popAfter: true);
+      },
+    ),
 ];
+
+/// حذف ملف (للمالك ومدير المكتب): تحذير بما سيُحذف، ثم البصمة أو كلمة المرور.
+Future<bool> deleteFileFlow(BuildContext context, String fileId, {bool popAfter = false}) async {
+  final s = context.read<AppState>();
+  final f = s.file(fileId);
+  if (f == null || !s.canManage) return false;
+  final fm = s.forms.where((x) => x.fileId == f.id).length;
+  final docs = s.attachmentsOf(f.id).length;
+  final tk = s.tasks.where((t) => t.fileId == f.id).length;
+  final parts = [
+    if (fm > 0) '$fm من النماذج والقرارات والأحكام',
+    if (docs > 0) '$docs من المستندات والمرفقات',
+  ];
+  final body = [
+    'سيُحذف الملف ${f.codeLabel} «${f.title}» نهائياً، ولا يمكن التراجع.',
+    parts.isEmpty ? 'لا توجد عليه نماذج أو مستندات.' : 'وسيُحذف معه: ${parts.join('، و')}، وسجل إقراراته.',
+    if (tk > 0) 'المهام المرتبطة به ($tk) تبقى عند أصحابها بلا ملف.',
+    'العميل لا يُحذف. وبعد التأكيد سيُطلب منك البصمة أو كلمة المرور.',
+  ].join('\n\n');
+  if (!await confirmSecureDelete(context, title: 'حذف الملف؟', body: body)) return false;
+  if (!context.mounted) return false;
+  final nav = Navigator.of(context);
+  if (popAfter && nav.canPop()) nav.pop();
+  await s.deleteOfficeFile(f);
+  if (nav.mounted) toast(nav.context, 'تم حذف الملف ${f.codeLabel}');
+  return true;
+}
 
 class _TaxFileView extends StatelessWidget {
   const _TaxFileView({required this.f});

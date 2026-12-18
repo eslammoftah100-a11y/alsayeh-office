@@ -186,6 +186,39 @@ void main() {
         }
         await t.pump(const Duration(milliseconds: 300));
       }));
+  testWidgets('54 delete file warning', (t) => shot(t, '54_delete_file_warn', () => const FileScreen(fileId: 'f1'), act: (t) async {
+        await t.tap(find.byTooltip('حذف الملف'));
+        await t.pump(const Duration(milliseconds: 400));
+      }));
+  testWidgets('55 delete client password', (t) => shot(t, '55_delete_client_pw', () => const ClientDetailScreen(clientId: 'c1'), act: (t) async {
+        await t.tap(find.byTooltip('حذف العميل'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('متابعة الحذف'));
+        await t.pump(const Duration(milliseconds: 600));
+        await t.pump(const Duration(milliseconds: 600));
+        await t.enterText(find.byType(TextField).last, '000000');
+        await t.pump(const Duration(milliseconds: 600));
+        await t.tap(find.text('تأكيد الحذف'));
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('كلمة المرور غير صحيحة، ولم يُحذف شيء'), findsOneWidget);
+      }));
+  testWidgets('57 delete file with password', (t) => shot(t, '57_file_deleted', () => const FileScreen(fileId: 'f1'), act: (t) async {
+        await t.tap(find.byTooltip('حذف الملف'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('متابعة الحذف'));
+        await t.pump(const Duration(milliseconds: 1200));
+        await t.enterText(find.byType(TextField).last, '123456');
+        await t.pump(const Duration(milliseconds: 600));
+        await t.tap(find.text('تأكيد الحذف'));
+        await t.runAsync(() => Future.delayed(const Duration(milliseconds: 500)));
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 150));
+        }
+        expect(find.text('الملف غير موجود'), findsOneWidget);
+      }));
+  testWidgets('56 staff sees no delete', (t) => shot(t, '56_staff_file', () => const FileScreen(fileId: 'f1'), user: 'm3', act: (t) async {
+        expect(find.byTooltip('حذف الملف'), findsNothing);
+      }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
 }

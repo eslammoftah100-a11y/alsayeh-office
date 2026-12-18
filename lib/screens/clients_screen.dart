@@ -10,6 +10,7 @@ import '../data/models.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
+import '../widgets/secure_delete.dart';
 import '../widgets/ui.dart';
 import 'files_screen.dart';
 import 'new_file_screen.dart';
@@ -142,8 +143,16 @@ class ClientDetailScreen extends StatelessWidget {
         children: [
           TopHeader(
             title: c.name,
-            sub: '${clientTypeLabel[c.type]} · ${fl.isEmpty ? 'بدون ملفات' : (fl.length == 1 ? 'ملف واحد' : '${fl.length} ملفات')}',
+            sub: '${clientTypeLabel[c.type]} · ${filesCountText(fl.length)}',
             right: [
+              if (s.canManage)
+                HBtn(
+                  icon: 'trash',
+                  label: 'حذف العميل',
+                  onTap: () async {
+                    await deleteClientFlow(context, c.id, popAfter: true);
+                  },
+                ),
               HBtn(
                 icon: 'edit',
                 label: 'تعديل بيانات العميل',
@@ -302,14 +311,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   icon: 'trash',
                   label: 'حذف العميل',
                   onTap: () async {
-                    if (s.filesOfClient(c.id).isNotEmpty) {
-                      toast(context, 'العميل مرتبط بملفات، احذف ربطه منها أولاً');
-                      return;
-                    }
-                    if (await confirm(context, 'حذف العميل؟', 'سيُحذف ${c.name} من سجل العملاء.', yes: 'حذف', danger: true)) {
-                      await s.deleteClient(s.client(c.id)!);
-                      if (context.mounted) Navigator.pop(context);
-                    }
+                    await deleteClientFlow(context, c.id, popToFirst: true);
                   },
                 ),
             ],
@@ -370,4 +372,30 @@ String filesCountText(int n) {
   if (n == 2) return 'ملفان';
   if (n <= 10) return '$n ملفات';
   return '$n ملفاً';
+}
+
+/// حذف عميل (للمالك ومدير المكتب): تحذير بعدد ملفاته، ثم البصمة أو كلمة المرور.
+Future<bool> deleteClientFlow(BuildContext context, String clientId, {bool popAfter = false, bool popToFirst = false}) async {
+  final s = context.read<AppState>();
+  final c = s.client(clientId);
+  if (c == null || !s.canManage) return false;
+  final fl = s.files.where((f) => f.clientIds.contains(c.id)).toList();
+  final alone = fl.where((f) => f.clientIds.length == 1).length;
+  final body = [
+    'سيُحذف «${c.name}» من سجل العملاء نهائياً، ولا يمكن التراجع.',
+    if (fl.isNotEmpty) 'العميل مرتبط بـ ${filesCountText(fl.length)}: لن تُحذف الملفات، وسيُفك ربطها به فقط.',
+    if (alone > 0) '${alone == 1 ? 'ملف واحد' : filesCountText(alone)} ليس له عميل غيره، وسيبقى في سجل الملفات بلا عميل.',
+    'بعد التأكيد سيُطلب منك البصمة أو كلمة المرور.',
+  ].join('\n\n');
+  if (!await confirmSecureDelete(context, title: 'حذف العميل؟', body: body)) return false;
+  if (!context.mounted) return false;
+  final nav = Navigator.of(context);
+  if (popToFirst) {
+    nav.popUntil((r) => r.isFirst);
+  } else if (popAfter && nav.canPop()) {
+    nav.pop();
+  }
+  await s.deleteClient(c);
+  if (nav.mounted) toast(nav.context, 'تم حذف العميل ${c.name}');
+  return true;
 }
