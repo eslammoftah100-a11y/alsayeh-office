@@ -1,7 +1,7 @@
 {
-  "version": "0.1.0",
-  "build": 1,
-  "tag": "v0.1.0-test1",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v0.1.0-test1/alsayeh-v0.1.0-test1-all-phones.apk",
-  "notes": ["النسخة التجريبية الأولى (بيانات توضيحية)"]
+  "version": "0.1.1",
+  "build": 2,
+  "tag": "v0.1.1-test2",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v0.1.1-test2/alsayeh-v0.1.1-test2-all-phones.apk",
+  "notes": ["رقم الملف بأربع خانات", "صفحة العميل لبياناته وملفاته فقط", "ملف ضريبي جديد بكل الخانات", "قسم أحكام المحاكم ومدد طعن قابلة للتعديل", "إجراءات سريعة أعلى الرئيسية", "أزرار أقسام الملف بلا تحديد افتراضي"]
 }
