@@ -533,12 +533,15 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                _section(context, kCatForm, 'النماذج', 'قائمة مبدئية، وتقدر تضيف نوع باسم حر', 'نموذج آخر باسم حر'),
-                _section(context, kCatDecision, 'قرارات اللجان', 'رقم القرار وتاريخ صدوره وإعلانه', 'نوع لجنة آخر'),
-                _section(context, kCatRuling, 'أحكام المحاكم', 'المحكمة والدائرة ورقم الدعوى وتاريخ جلسة الحكم ومنطوقه', 'نوع محكمة آخر'),
-                NoteBox(icon: 'info', bg: p.surf, fg: p.mut, border: p.line, text: s.canManage ? 'مدة الطعن لكل نوع قابلة للتعديل بالضغط عليها. صفر = غير قابل للطعن.' : 'مدد الطعن يعدّلها المالك ومدير المكتب.'),
-              ]),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _section(context, kCatForm, 'النماذج', 'قائمة مبدئية، وتقدر تضيف نوع باسم حر', 'نموذج آخر باسم حر'),
+                  _section(context, kCatDecision, 'قرارات اللجان', 'رقم القرار وتاريخ صدوره وإعلانه', 'نوع لجنة آخر'),
+                  _section(context, kCatRuling, 'أحكام المحاكم', 'المحكمة والدائرة ورقم الدعوى وتاريخ جلسة الحكم ومنطوقه', 'نوع محكمة آخر'),
+                  NoteBox(icon: 'info', bg: p.surf, fg: p.mut, border: p.line, text: s.canManage ? 'مدة الطعن لكل نوع قابلة للتعديل بالضغط عليها. صفر = غير قابل للطعن.' : 'مدد الطعن يعدّلها المالك ومدير المكتب.'),
+                ],
+              ),
             ),
           ),
           BottomActions(
@@ -758,24 +761,27 @@ class _AddFormScreenState extends State<AddFormScreen> {
                   children: [
                     Expanded(
                       child: AppField(
-                        label: 'نوع $catWord',
+                        label: form.isRuling ? 'درجة الحكم' : 'نوع $catWord',
                         value: form.name,
-                        dropdown: true,
+                        dropdown: !form.isRuling,
+                        lock: form.isRuling,
                         compact: true,
-                        onTap: () async {
-                          final kinds = s.kindsOf(form.category);
-                          final r = await pickFromList(context, title: 'نوع $catWord', options: kinds.map((k) => k.name).toList(), selected: form.name);
-                          if (r != null) {
-                            final k = kinds.firstWhere((k) => k.name == r);
-                            setState(() {
-                              form.name = k.name;
-                              form.days = k.days;
-                              days.text = daysField(k.days);
-                              if (k.court.isNotEmpty) form.court = k.court;
-                              if (file.typeNames.contains(k.taxType)) form.taxType = k.taxType;
-                            });
-                          }
-                        },
+                        onTap: form.isRuling
+                            ? () {}
+                            : () async {
+                                final kinds = s.kindsOf(form.category);
+                                final r = await pickFromList(context, title: 'نوع $catWord', options: kinds.map((k) => k.name).toList(), selected: form.name);
+                                if (r != null) {
+                                  final k = kinds.firstWhere((k) => k.name == r);
+                                  setState(() {
+                                    form.name = k.name;
+                                    form.days = k.days;
+                                    days.text = daysField(k.days);
+                                    if (k.court.isNotEmpty) form.court = k.court;
+                                    if (file.typeNames.contains(k.taxType)) form.taxType = k.taxType;
+                                  });
+                                }
+                              },
                       ),
                     ),
                     if (file.typeNames.isNotEmpty) ...[
@@ -876,30 +882,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
                     ],
                   ),
                 ] else ...[
-                  AppField(
-                    label: 'المحكمة',
-                    icon: 'scale',
-                    dropdown: true,
-                    compact: true,
-                    value: form.court,
-                    placeholder: 'اختر المحكمة',
-                    onTap: () async {
-                      final r = await pickFromList(context, title: 'المحكمة المختصة', options: s.courts, selected: form.court, addLabel: 'إضافة نوع محكمة');
-                      if (r == null || !context.mounted) return;
-                      if (r == '__add__') {
-                        final k = await askNewKind(context, category: kCatRuling);
-                        if (k != null)
-                          setState(() {
-                            form.name = k.name;
-                            form.court = k.court;
-                            form.days = k.days;
-                            days.text = daysField(k.days);
-                          });
-                      } else {
-                        setState(() => form.court = r);
-                      }
-                    },
-                  ),
+                  // المحكمة تتبع درجة الحكم المختارة من الخارج تلقائياً، ولا تُعدَّل هنا.
+                  AppField(label: 'المحكمة', icon: 'scale', compact: true, value: form.court, lock: true, onTap: () {}),
                   const Gap(10),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
