@@ -1,0 +1,65 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import 'core/palette.dart';
+import 'screens/login_screen.dart';
+import 'screens/shell.dart';
+import 'screens/welcome_screen.dart';
+import 'state/app_state.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final state = AppState();
+  runApp(ChangeNotifierProvider.value(value: state, child: const AlsayehApp()));
+  await state.init();
+}
+
+class AlsayehApp extends StatelessWidget {
+  const AlsayehApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final pal = s.ready ? s.palette : AppPalette.all.first;
+    return MaterialApp(
+      title: 'السايح',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(pal),
+      locale: const Locale('ar', 'EG'),
+      supportedLocales: const [Locale('ar', 'EG'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: const RootGate(),
+    );
+  }
+}
+
+/// يحدد الشاشة الأولى: أول فتح ← الدخول ← التطبيق.
+class RootGate extends StatelessWidget {
+  const RootGate({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    if (!s.ready) return const SplashScreen();
+    if (!s.firstOpenDone) return const WelcomeScreen();
+    if (s.me == null) return const LoginScreen();
+    return MainShell(key: ValueKey(s.me!.id));
+  }
+}
+
+class SplashScreen extends StatelessWidget {
+  const SplashScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Scaffold(
+      backgroundColor: p.deep,
+      body: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(color: kCream, borderRadius: BorderRadius.circular(24), border: Border.all(color: p.gold, width: 1.5)),
+          child: Image.asset('assets/images/logo.png', width: 140),
+        ),
+      ),
+    );
+  }
+}

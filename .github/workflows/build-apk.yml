@@ -1,0 +1,72 @@
+name: بناء نسخة أندرويد تجريبية
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'رقم النسخة التجريبية (مثل v0.1.0-test1)'
+        required: true
+      notes:
+        description: 'ما الجديد'
+        required: false
+        default: 'نسخة تجريبية'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: تجهيز مفتاح التوقيع (إن وُجد في Secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.ALSAYEH_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/alsayeh.jks"
+            echo "ALSAYEH_KEYSTORE_PATH=$RUNNER_TEMP/alsayeh.jks" >> "$GITHUB_ENV"
+            echo "التوقيع بالمفتاح الثابت"
+          else
+            echo "::warning::لا يوجد مفتاح توقيع في Secrets، وسيُوقَّع بمفتاح مؤقت"
+          fi
+
+      - name: الاختبارات
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test test/logic_test.dart
+
+      - name: بناء APK لكل الأجهزة
+        env:
+          ALSAYEH_KEYSTORE_PASSWORD: ${{ secrets.ALSAYEH_KEYSTORE_PASSWORD }}
+          ALSAYEH_KEY_ALIAS: ${{ secrets.ALSAYEH_KEY_ALIAS }}
+          ALSAYEH_KEY_PASSWORD: ${{ secrets.ALSAYEH_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "alsayeh-${{ inputs.tag }}-all-phones.apk"
+          ls -la *.apk
+
+      - name: نشر إصدار تجريبي (pre-release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          gh release create "$TAG" "alsayeh-$TAG-all-phones.apk" \
+            --prerelease --target "${{ github.sha }}" \
+            --title "السايح $TAG (تجريبي)" \
+            --notes "$NOTES"

@@ -1,0 +1,465 @@
+// نماذج البيانات. كل نموذج يتحول إلى Map بسيط حتى يسهل حفظه محلياً الآن
+// أو في شيت جوجل لاحقاً (كل مجموعة = ورقة، وكل مفتاح = عمود).
+
+DateTime? _d(dynamic v) => v == null || v == '' ? null : DateTime.tryParse(v.toString());
+String? _s(DateTime? d) => d?.toIso8601String();
+List<String> _ls(dynamic v) => v is List ? v.map((e) => e.toString()).toList() : <String>[];
+
+enum Role { owner, manager, staff }
+
+Role roleFrom(String? s) => Role.values.firstWhere((r) => r.name == s, orElse: () => Role.staff);
+
+class Member {
+  Member({required this.id, required this.name, required this.phone, required this.passwordHash, required this.role, required this.job, this.photoPath, this.active = true, this.mustChangePassword = false});
+  final String id;
+  String name;
+  String phone;
+  String passwordHash;
+  Role role;
+  String job;
+  String? photoPath;
+  bool active;
+  bool mustChangePassword;
+
+  bool get canManage => role == Role.owner || role == Role.manager;
+  String get initial => name.trim().isEmpty ? '؟' : (name.trim().startsWith('أ. ') ? name.trim().substring(3, 4) : name.trim().substring(0, 1));
+
+  /// «الأستاذ + الاسم الأول والثاني فقط» (قرار 20:11)
+  String get firstTwo {
+    final parts = name.replaceAll('أ. ', '').replaceAll('أ/ ', '').trim().split(RegExp(r'\s+'));
+    return parts.take(2).join(' ');
+  }
+
+  Map<String, dynamic> toMap() => {'id': id, 'name': name, 'phone': phone, 'passwordHash': passwordHash, 'role': role.name, 'job': job, 'photoPath': photoPath, 'active': active, 'mustChangePassword': mustChangePassword};
+  factory Member.fromMap(Map<String, dynamic> m) => Member(
+        id: m['id'],
+        name: m['name'] ?? '',
+        phone: m['phone'] ?? '',
+        passwordHash: m['passwordHash'] ?? '',
+        role: roleFrom(m['role']),
+        job: m['job'] ?? '',
+        photoPath: m['photoPath'],
+        active: m['active'] ?? true,
+        mustChangePassword: m['mustChangePassword'] ?? false,
+      );
+}
+
+enum ClientType { company, accountingOffice, individual }
+
+const Map<ClientType, String> clientTypeLabel = {
+  ClientType.company: 'شركة',
+  ClientType.accountingOffice: 'مكتب محاسبة',
+  ClientType.individual: 'فرد',
+};
+
+class Client {
+  Client({required this.id, required this.name, this.phone = '', this.type = ClientType.company, this.activity = '', this.address = '', this.notes = '', this.referrerId});
+  final String id;
+  String name;
+  String phone;
+  ClientType type;
+  String activity;
+  String address;
+  String notes;
+  String? referrerId; // مكتب المحاسبة المحيل
+
+  String get initial => name.trim().isEmpty ? '؟' : name.trim().substring(0, 1);
+
+  Map<String, dynamic> toMap() => {'id': id, 'name': name, 'phone': phone, 'type': type.name, 'activity': activity, 'address': address, 'notes': notes, 'referrerId': referrerId};
+  factory Client.fromMap(Map<String, dynamic> m) => Client(
+        id: m['id'],
+        name: m['name'] ?? '',
+        phone: m['phone'] ?? '',
+        type: ClientType.values.firstWhere((t) => t.name == m['type'], orElse: () => ClientType.company),
+        activity: m['activity'] ?? '',
+        address: m['address'] ?? '',
+        notes: m['notes'] ?? '',
+        referrerId: m['referrerId'],
+      );
+}
+
+/// أنواع الضريبة في صفحة الملف (قرار 18:57).
+const List<String> kTaxTypes = ['أرباح تجارية', 'كسب عمل', 'دمغة', 'قيمة مضافة', 'تصرفات عقارية', 'الضريبة العقارية'];
+const List<String> kWorkAreas = ['المنازعات والطعون', 'التحصيل والحجز', 'الاستشارات والعقود', 'الوقاية الجنائية'];
+
+class TaxTypeEntry {
+  TaxTypeEntry({required this.name, this.lastExamYear = '', this.lastAccountingYear = '', this.sap = true, this.base = '', this.turnover = '', this.notes = ''});
+  String name;
+  String lastExamYear;
+  String lastAccountingYear;
+  bool sap; // ساب أو ورقي
+  String base; // الوعاء
+  String turnover; // رقم الأعمال (اختياري للأرباح التجارية)
+  String notes;
+
+  Map<String, dynamic> toMap() => {'name': name, 'lastExamYear': lastExamYear, 'lastAccountingYear': lastAccountingYear, 'sap': sap, 'base': base, 'turnover': turnover, 'notes': notes};
+  factory TaxTypeEntry.fromMap(Map<String, dynamic> m) => TaxTypeEntry(
+        name: m['name'] ?? '',
+        lastExamYear: '${m['lastExamYear'] ?? ''}',
+        lastAccountingYear: '${m['lastAccountingYear'] ?? ''}',
+        sap: m['sap'] ?? true,
+        base: m['base'] ?? '',
+        turnover: m['turnover'] ?? '',
+        notes: m['notes'] ?? '',
+      );
+}
+
+enum FileKind { tax, legal }
+
+class OfficeFile {
+  OfficeFile({
+    required this.id,
+    required this.code,
+    required this.kind,
+    required this.clientIds,
+    required this.title,
+    this.workArea = 'المنازعات والطعون',
+    this.isLegalEntity = true,
+    this.commercialRegister = '',
+    this.regNo = '',
+    List<String>? fileNo,
+    this.fyStartDay = 1,
+    this.fyStartMonth = 1,
+    this.combined = true,
+    this.mamuriya = '',
+    this.mamuriyaIncome = '',
+    this.mamuriyaVat = '',
+    List<TaxTypeEntry>? taxTypes,
+    this.summary = '',
+    this.confidential = false,
+    this.legalType = '',
+    Map<String, String>? legalFields,
+    this.notes = '',
+    this.closed = false,
+    DateTime? createdAt,
+  })  : fileNo = fileNo ?? ['', '', '', '', ''],
+        taxTypes = taxTypes ?? [],
+        legalFields = legalFields ?? {},
+        createdAt = createdAt ?? DateTime.now();
+
+  final String id;
+  final int code; // عد مستمر واحد لكل الملفات
+  FileKind kind;
+  List<String> clientIds;
+  String title; // اسم الممول أو عنوان الملف
+  String workArea;
+  bool isLegalEntity; // اعتباري / فردي
+  String commercialRegister;
+  String regNo; // 9 أرقام
+  List<String> fileNo; // 5 مربعات
+  int fyStartDay;
+  int fyStartMonth;
+  bool combined; // مأمورية مدمجة
+  String mamuriya;
+  String mamuriyaIncome;
+  String mamuriyaVat;
+  List<TaxTypeEntry> taxTypes;
+  String summary; // نبذة
+  bool confidential;
+  String legalType;
+  Map<String, String> legalFields;
+  String notes;
+  bool closed;
+  DateTime createdAt;
+
+  bool get isTax => kind == FileKind.tax;
+  List<String> get typeNames => taxTypes.map((t) => t.name).toList();
+  List<String> get regParts => regNo.length == 9 ? [regNo.substring(0, 3), regNo.substring(3, 6), regNo.substring(6)] : ['', '', ''];
+  String get fileNoJoined => fileNo.where((p) => p.isNotEmpty).join('/');
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'code': code,
+        'kind': kind.name,
+        'clientIds': clientIds,
+        'title': title,
+        'workArea': workArea,
+        'isLegalEntity': isLegalEntity,
+        'commercialRegister': commercialRegister,
+        'regNo': regNo,
+        'fileNo': fileNo,
+        'fyStartDay': fyStartDay,
+        'fyStartMonth': fyStartMonth,
+        'combined': combined,
+        'mamuriya': mamuriya,
+        'mamuriyaIncome': mamuriyaIncome,
+        'mamuriyaVat': mamuriyaVat,
+        'taxTypes': taxTypes.map((t) => t.toMap()).toList(),
+        'summary': summary,
+        'confidential': confidential,
+        'legalType': legalType,
+        'legalFields': legalFields,
+        'notes': notes,
+        'closed': closed,
+        'createdAt': _s(createdAt),
+      };
+  factory OfficeFile.fromMap(Map<String, dynamic> m) => OfficeFile(
+        id: m['id'],
+        code: (m['code'] as num).toInt(),
+        kind: m['kind'] == 'legal' ? FileKind.legal : FileKind.tax,
+        clientIds: _ls(m['clientIds']),
+        title: m['title'] ?? '',
+        workArea: m['workArea'] ?? 'المنازعات والطعون',
+        isLegalEntity: m['isLegalEntity'] ?? true,
+        commercialRegister: m['commercialRegister'] ?? '',
+        regNo: m['regNo'] ?? '',
+        fileNo: _ls(m['fileNo']).length == 5 ? _ls(m['fileNo']) : null,
+        fyStartDay: (m['fyStartDay'] as num?)?.toInt() ?? 1,
+        fyStartMonth: (m['fyStartMonth'] as num?)?.toInt() ?? 1,
+        combined: m['combined'] ?? true,
+        mamuriya: m['mamuriya'] ?? '',
+        mamuriyaIncome: m['mamuriyaIncome'] ?? '',
+        mamuriyaVat: m['mamuriyaVat'] ?? '',
+        taxTypes: (m['taxTypes'] as List? ?? []).map((e) => TaxTypeEntry.fromMap(Map<String, dynamic>.from(e))).toList(),
+        summary: m['summary'] ?? '',
+        confidential: m['confidential'] ?? false,
+        legalType: m['legalType'] ?? '',
+        legalFields: Map<String, String>.from((m['legalFields'] as Map? ?? {}).map((k, v) => MapEntry('$k', '$v'))),
+        notes: m['notes'] ?? '',
+        closed: m['closed'] ?? false,
+        createdAt: _d(m['createdAt']),
+      );
+}
+
+/// نموذج ضريبي أو قرار لجنة، وله ميعاد طعن يُحسب من تاريخ العلم.
+class TaxForm {
+  TaxForm({
+    required this.id,
+    required this.fileId,
+    required this.isDecision,
+    required this.name,
+    required this.days,
+    this.taxType = '',
+    this.sap = true,
+    this.periodFrom = '',
+    this.periodTo = '',
+    this.outgoingNo = '',
+    this.outgoingDate,
+    required this.noticeDate,
+    this.impact = '',
+    this.decisionNo = '',
+    this.issueDate,
+    this.manualDue,
+    this.extendedBy,
+    this.done = false,
+    this.doneNote = '',
+    this.createdBy = '',
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
+  final String id;
+  String fileId;
+  bool isDecision;
+  String name;
+  int days;
+  String taxType;
+  bool sap;
+  String periodFrom; // يوم/شهر/سنة
+  String periodTo;
+  String outgoingNo;
+  DateTime? outgoingDate;
+  DateTime noticeDate; // تاريخ العلم = بداية احتساب ميعاد الطعن
+  String impact; // الأثر بالجنيه
+  String decisionNo;
+  DateTime? issueDate;
+  DateTime? manualDue; // «مد الميعاد» اليدوي
+  String? extendedBy;
+  bool done;
+  String doneNote;
+  String createdBy;
+  DateTime createdAt;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'fileId': fileId,
+        'isDecision': isDecision,
+        'name': name,
+        'days': days,
+        'taxType': taxType,
+        'sap': sap,
+        'periodFrom': periodFrom,
+        'periodTo': periodTo,
+        'outgoingNo': outgoingNo,
+        'outgoingDate': _s(outgoingDate),
+        'noticeDate': _s(noticeDate),
+        'impact': impact,
+        'decisionNo': decisionNo,
+        'issueDate': _s(issueDate),
+        'manualDue': _s(manualDue),
+        'extendedBy': extendedBy,
+        'done': done,
+        'doneNote': doneNote,
+        'createdBy': createdBy,
+        'createdAt': _s(createdAt),
+      };
+  factory TaxForm.fromMap(Map<String, dynamic> m) => TaxForm(
+        id: m['id'],
+        fileId: m['fileId'],
+        isDecision: m['isDecision'] ?? false,
+        name: m['name'] ?? '',
+        days: (m['days'] as num?)?.toInt() ?? 30,
+        taxType: m['taxType'] ?? '',
+        sap: m['sap'] ?? true,
+        periodFrom: m['periodFrom'] ?? '',
+        periodTo: m['periodTo'] ?? '',
+        outgoingNo: m['outgoingNo'] ?? '',
+        outgoingDate: _d(m['outgoingDate']),
+        noticeDate: _d(m['noticeDate']) ?? DateTime.now(),
+        impact: m['impact'] ?? '',
+        decisionNo: m['decisionNo'] ?? '',
+        issueDate: _d(m['issueDate']),
+        manualDue: _d(m['manualDue']),
+        extendedBy: m['extendedBy'],
+        done: m['done'] ?? false,
+        doneNote: m['doneNote'] ?? '',
+        createdBy: m['createdBy'] ?? '',
+        createdAt: _d(m['createdAt']),
+      );
+}
+
+/// سجل إقرار مقدَّم أو ممدود لفترة معينة.
+class ReturnRecord {
+  ReturnRecord({required this.id, required this.fileId, required this.key, this.submittedAt, this.submittedBy, this.extendedTo, this.extendedBy});
+  final String id;
+  final String fileId;
+  final String key; // نوع + فترة
+  DateTime? submittedAt;
+  String? submittedBy;
+  DateTime? extendedTo;
+  String? extendedBy;
+
+  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'key': key, 'submittedAt': _s(submittedAt), 'submittedBy': submittedBy, 'extendedTo': _s(extendedTo), 'extendedBy': extendedBy};
+  factory ReturnRecord.fromMap(Map<String, dynamic> m) => ReturnRecord(
+        id: m['id'],
+        fileId: m['fileId'],
+        key: m['key'],
+        submittedAt: _d(m['submittedAt']),
+        submittedBy: m['submittedBy'],
+        extendedTo: _d(m['extendedTo']),
+        extendedBy: m['extendedBy'],
+      );
+}
+
+class Attachment {
+  Attachment({required this.id, required this.fileId, required this.name, required this.mime, required this.localPath, this.size = 0, this.addedBy = '', DateTime? addedAt, this.isPoa = false, this.poaNo = '', this.notary = '', this.uploaded = false})
+      : addedAt = addedAt ?? DateTime.now();
+  final String id;
+  final String fileId;
+  String name;
+  String mime; // image / pdf
+  String localPath;
+  int size;
+  String addedBy;
+  DateTime addedAt;
+  bool isPoa;
+  String poaNo;
+  String notary;
+  bool uploaded;
+
+  bool get isImage => mime == 'image';
+
+  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'name': name, 'mime': mime, 'localPath': localPath, 'size': size, 'addedBy': addedBy, 'addedAt': _s(addedAt), 'isPoa': isPoa, 'poaNo': poaNo, 'notary': notary, 'uploaded': uploaded};
+  factory Attachment.fromMap(Map<String, dynamic> m) => Attachment(
+        id: m['id'],
+        fileId: m['fileId'],
+        name: m['name'] ?? '',
+        mime: m['mime'] ?? 'image',
+        localPath: m['localPath'] ?? '',
+        size: (m['size'] as num?)?.toInt() ?? 0,
+        addedBy: m['addedBy'] ?? '',
+        addedAt: _d(m['addedAt']),
+        isPoa: m['isPoa'] ?? false,
+        poaNo: m['poaNo'] ?? '',
+        notary: m['notary'] ?? '',
+        uploaded: m['uploaded'] ?? false,
+      );
+}
+
+enum TaskStatus { newTask, doing, done }
+
+class TaskItem {
+  TaskItem({required this.id, this.fileId, required this.title, this.details = '', required this.assigneeId, required this.assignedById, required this.due, List<String>? reminders, this.status = TaskStatus.newTask, DateTime? createdAt, DateTime? updatedAt, this.doneNote = '', this.urgedAt, this.lastUpdate = ''})
+      : reminders = reminders ?? ['يوم الإسناد', 'منتصف المدة', 'قبل الميعاد بيوم'],
+        createdAt = createdAt ?? DateTime.now(),
+        updatedAt = updatedAt ?? DateTime.now();
+  final String id;
+  String? fileId;
+  String title;
+  String details;
+  String assigneeId;
+  String assignedById;
+  DateTime due;
+  List<String> reminders;
+  TaskStatus status;
+  DateTime createdAt;
+  DateTime updatedAt;
+  String doneNote;
+  DateTime? urgedAt;
+  String lastUpdate;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'fileId': fileId,
+        'title': title,
+        'details': details,
+        'assigneeId': assigneeId,
+        'assignedById': assignedById,
+        'due': _s(due),
+        'reminders': reminders,
+        'status': status.name,
+        'createdAt': _s(createdAt),
+        'updatedAt': _s(updatedAt),
+        'doneNote': doneNote,
+        'urgedAt': _s(urgedAt),
+        'lastUpdate': lastUpdate,
+      };
+  factory TaskItem.fromMap(Map<String, dynamic> m) => TaskItem(
+        id: m['id'],
+        fileId: m['fileId'],
+        title: m['title'] ?? '',
+        details: m['details'] ?? '',
+        assigneeId: m['assigneeId'] ?? '',
+        assignedById: m['assignedById'] ?? '',
+        due: _d(m['due']) ?? DateTime.now(),
+        reminders: _ls(m['reminders']),
+        status: TaskStatus.values.firstWhere((s) => s.name == m['status'], orElse: () => TaskStatus.newTask),
+        createdAt: _d(m['createdAt']),
+        updatedAt: _d(m['updatedAt']),
+        doneNote: m['doneNote'] ?? '',
+        urgedAt: _d(m['urgedAt']),
+        lastUpdate: m['lastUpdate'] ?? '',
+      );
+}
+
+class AppNotice {
+  AppNotice({required this.id, required this.userId, required this.kind, required this.title, required this.body, DateTime? at, this.read = false, this.ref = ''}) : at = at ?? DateTime.now();
+  final String id;
+  final String userId;
+  final String kind; // assign, urgent, cal, doc, done
+  final String title;
+  final String body;
+  final DateTime at;
+  bool read;
+  final String ref; // مثل task:ID أو form:ID
+
+  Map<String, dynamic> toMap() => {'id': id, 'userId': userId, 'kind': kind, 'title': title, 'body': body, 'at': _s(at), 'read': read, 'ref': ref};
+  factory AppNotice.fromMap(Map<String, dynamic> m) => AppNotice(id: m['id'], userId: m['userId'], kind: m['kind'] ?? 'doc', title: m['title'] ?? '', body: m['body'] ?? '', at: _d(m['at']), read: m['read'] ?? false, ref: m['ref'] ?? '');
+}
+
+class Holiday {
+  Holiday({required this.id, required this.date, required this.name});
+  final String id;
+  DateTime date;
+  String name;
+  Map<String, dynamic> toMap() => {'id': id, 'date': _s(date), 'name': name};
+  factory Holiday.fromMap(Map<String, dynamic> m) => Holiday(id: m['id'], date: _d(m['date']) ?? DateTime.now(), name: m['name'] ?? '');
+}
+
+class LogEntry {
+  LogEntry({required this.id, required this.userId, required this.action, DateTime? at}) : at = at ?? DateTime.now();
+  final String id;
+  final String userId;
+  final String action;
+  final DateTime at;
+  Map<String, dynamic> toMap() => {'id': id, 'userId': userId, 'action': action, 'at': _s(at)};
+  factory LogEntry.fromMap(Map<String, dynamic> m) => LogEntry(id: m['id'], userId: m['userId'] ?? '', action: m['action'] ?? '', at: _d(m['at']));
+}

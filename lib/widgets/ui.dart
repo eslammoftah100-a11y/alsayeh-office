@@ -1,0 +1,1099 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/icons.dart';
+import '../core/palette.dart';
+import '../services/contact.dart';
+import '../services/speech.dart';
+
+const _shadow = [BoxShadow(color: Color(0x1214161A), blurRadius: 10, offset: Offset(0, 2))];
+List<BoxShadow> cardShadow(AppPalette p) => p.dark ? const [] : _shadow;
+
+TextStyle head(double size, Color color, {FontWeight w = FontWeight.w600}) => TextStyle(fontFamily: kHeadFont, fontSize: size, color: color, fontWeight: w, height: 1.35);
+TextStyle txt(double size, Color color, {FontWeight w = FontWeight.w400, double? height}) => TextStyle(fontFamily: kBodyFont, fontSize: size, color: color, fontWeight: w, height: height);
+
+class Gap extends StatelessWidget {
+  const Gap(this.size, {super.key});
+  final double size;
+  @override
+  Widget build(BuildContext context) => SizedBox(width: size, height: size);
+}
+
+/// هيدر الشاشات الداخلية (فحمي، حواف سفلية 22).
+class TopHeader extends StatelessWidget {
+  const TopHeader({super.key, required this.title, this.sub, this.onBack, this.right = const [], this.extra, this.showBack = true});
+  final String title;
+  final String? sub;
+  final VoidCallback? onBack;
+  final List<Widget> right;
+  final Widget? extra;
+  final bool showBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      decoration: BoxDecoration(color: p.ch, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22))),
+      padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 12, 16, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          if (showBack) HBtn(icon: 'back', label: 'رجوع', onTap: onBack ?? () => Navigator.of(context).maybePop()),
+          if (showBack) const Gap(10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(title, style: head(FS.title, p.onch), maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (sub != null && sub!.isNotEmpty) Text(sub!, style: txt(FS.meta, p.onch2), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+          for (final r in right) ...[const Gap(8), r],
+        ]),
+        if (extra != null) ...[const Gap(10), extra!],
+      ]),
+    );
+  }
+}
+
+/// زر دائري 44 فوق الهيدر.
+class HBtn extends StatelessWidget {
+  const HBtn({super.key, required this.icon, required this.label, this.onTap, this.badge, this.bg, this.fg});
+  final String icon;
+  final String label;
+  final VoidCallback? onTap;
+  final String? badge;
+  final Color? bg;
+  final Color? fg;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: bg ?? p.ch2,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                AppIcon(icon, color: fg ?? p.onch, size: 19),
+                if (badge != null)
+                  Positioned(
+                    top: 3,
+                    left: 2,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 18),
+                      height: 18,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(color: const Color(0xFFE5675A), borderRadius: BorderRadius.circular(9)),
+                      alignment: Alignment.center,
+                      child: Text(badge!, style: txt(10.5, Colors.white, w: FontWeight.w700)),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// عداد الأيام الدائري.
+class Ring extends StatelessWidget {
+  const Ring({super.key, required this.days, required this.total, required this.color, this.size = 56, this.track, this.textColor, this.label = 'يوماً'});
+  final int days;
+  final int total;
+  final Color color;
+  final double size;
+  final Color? track;
+  final Color? textColor;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final frac = total <= 0 ? 1.0 : (days / total).clamp(0.04, 1.0).toDouble();
+    return Semantics(
+      label: 'باقٍ $days يوماً',
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Stack(alignment: Alignment.center, children: [
+          CustomPaint(size: Size(size, size), painter: _RingPainter(frac, color, track ?? p.line)),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('$days', style: txt((size * 0.3).floorToDouble(), color, w: FontWeight.w700, height: 1.05)),
+            Text(label, style: txt(9, textColor ?? p.mut, height: 1.05)),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.frac, this.color, this.track);
+  final double frac;
+  final Color color;
+  final Color track;
+  @override
+  void paint(Canvas canvas, Size s) {
+    final r = s.width / 2 - 4;
+    final c = Offset(s.width / 2, s.height / 2);
+    canvas.drawCircle(c, r, Paint()
+      ..color = track
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5);
+    canvas.drawArc(Rect.fromCircle(center: c, radius: r), -math.pi / 2, 2 * math.pi * frac, false, Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 5);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter o) => o.frac != frac || o.color != color || o.track != track;
+}
+
+/// لون العداد حسب قرب الميعاد.
+Color urgencyColor(AppPalette p, int days) => days <= 5 ? p.red : (days <= 13 ? p.org : p.grn);
+
+/// دائرة «متأخر».
+class LateDot extends StatelessWidget {
+  const LateDot({super.key, required this.days, this.size = 48});
+  final int days;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: p.redSoft, shape: BoxShape.circle, border: Border.all(color: p.red, width: 2)),
+      alignment: Alignment.center,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('$days', style: txt(15, p.red, w: FontWeight.w700, height: 1.05)),
+        Text('تأخير', style: txt(8.5, p.red, height: 1.05)),
+      ]),
+    );
+  }
+}
+
+class DoneDot extends StatelessWidget {
+  const DoneDot({super.key, this.size = 48});
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(width: size, height: size, decoration: BoxDecoration(color: p.wab, shape: BoxShape.circle), alignment: Alignment.center, child: AppIcon('check', color: p.grn, size: 22, weight: 2.4));
+  }
+}
+
+class AppCard extends StatelessWidget {
+  const AppCard({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(12, 10, 12, 10), this.onTap, this.border, this.radius = 18, this.color, this.opacity = 1});
+  final Widget child;
+  final EdgeInsets padding;
+  final VoidCallback? onTap;
+  final BoxBorder? border;
+  final double radius;
+  final Color? color;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Opacity(
+      opacity: opacity,
+      child: Container(
+        decoration: BoxDecoration(color: color ?? p.surf, borderRadius: BorderRadius.circular(radius), boxShadow: cardShadow(p), border: border),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(borderRadius: BorderRadius.circular(radius), onTap: onTap, child: Padding(padding: padding, child: child)),
+        ),
+      ),
+    );
+  }
+}
+
+class Pill extends StatelessWidget {
+  const Pill(this.text, {super.key, this.bg, this.fg, this.icon, this.size = FS.cap, this.border});
+  final String text;
+  final Color? bg;
+  final Color? fg;
+  final String? icon;
+  final double size;
+  final Color? border;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final c = fg ?? p.ink;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+      decoration: BoxDecoration(color: bg ?? p.chip, borderRadius: BorderRadius.circular(999), border: border != null ? Border.all(color: border!) : null),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[AppIcon(icon!, color: c, size: 12, weight: 2), const Gap(3)],
+        Text(text, style: txt(size, c, w: FontWeight.w600)),
+      ]),
+    );
+  }
+}
+
+class TaxTag extends StatelessWidget {
+  const TaxTag(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(999), border: Border.all(color: p.chl)),
+      child: Text(text, style: txt(FS.meta, p.onch, w: FontWeight.w600)),
+    );
+  }
+}
+
+class DashTag extends StatelessWidget {
+  const DashTag(this.text, {super.key, this.onTap, this.solid = false});
+  final String text;
+  final VoidCallback? onTap;
+  final bool solid;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: CustomPaint(
+        painter: solid ? null : _DashPainter(p.gold, 999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: solid ? BoxDecoration(borderRadius: BorderRadius.circular(999), border: Border.all(color: p.gold)) : null,
+          child: Text(text, style: txt(FS.meta, p.gold, w: FontWeight.w600)),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashPainter extends CustomPainter {
+  _DashPainter(this.color, this.radius, {this.width = 1});
+  final Color color;
+  final double radius;
+  final double width;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(math.min(radius, size.height / 2)));
+    final path = Path()..addRRect(r.deflate(width / 2));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width;
+    for (final m in path.computeMetrics()) {
+      var d = 0.0;
+      while (d < m.length) {
+        canvas.drawPath(m.extractPath(d, d + 4), paint);
+        d += 7;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// زر بحدود متقطعة ذهبية (إضافة نوع آخر / نموذج باسم حر).
+class DashedButton extends StatelessWidget {
+  const DashedButton({super.key, required this.text, this.onTap, this.height = 46, this.icon = 'plus'});
+  final String text;
+  final VoidCallback? onTap;
+  final double height;
+  final String icon;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: CustomPaint(
+        painter: _DashPainter(p.gold, 14, width: 1.5),
+        child: SizedBox(
+          height: height,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppIcon(icon, color: p.goldt, size: 16, weight: 2.2), const Gap(6), Text(text, style: txt(FS.body, p.goldt, w: FontWeight.w600))]),
+        ),
+      ),
+    );
+  }
+}
+
+class Kv extends StatelessWidget {
+  const Kv(this.k, this.v, {super.key, this.vColor});
+  final String k;
+  final String v;
+  final Color? vColor;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text(k, style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+      const Gap(2),
+      Text(v.isEmpty ? '—' : v, style: txt(FS.body, vColor ?? p.ink, w: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
+    ]);
+  }
+}
+
+/// زر أساسي فحمي.
+class PBtn extends StatelessWidget {
+  const PBtn(this.text, {super.key, this.icon, this.onTap, this.flex = 1, this.height = 44, this.goldBorder = false});
+  final String text;
+  final String? icon;
+  final VoidCallback? onTap;
+  final int flex;
+  final double height;
+  final bool goldBorder;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Material(
+      color: p.ch,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: goldBorder ? BorderSide(color: p.gold, width: 1.5) : BorderSide.none),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: SizedBox(
+          height: height,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (icon != null) ...[AppIcon(icon!, color: p.gold, size: 18, weight: icon == 'check' ? 2.4 : 1.8), const Gap(8)],
+            Flexible(child: Text(text, style: txt(FS.data, p.onch, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// زر بحدود ذهبية.
+class OBtn extends StatelessWidget {
+  const OBtn(this.text, {super.key, this.icon, this.onTap, this.height = 44, this.color});
+  final String text;
+  final String? icon;
+  final VoidCallback? onTap;
+  final double height;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final c = color ?? p.goldt;
+    return Material(
+      color: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: color ?? p.gold, width: 1.5)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: SizedBox(
+          height: height,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (icon != null) ...[AppIcon(icon!, color: c, size: 18), const Gap(8)],
+            Flexible(child: Text(text, style: txt(FS.data, c, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// زر ذهبي ممتلئ (الشاشات الفاخرة).
+class GoldBtn extends StatelessWidget {
+  const GoldBtn(this.text, {super.key, this.onTap, this.height = 52, this.busy = false});
+  final String text;
+  final VoidCallback? onTap;
+  final double height;
+  final bool busy;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Material(
+      color: p.gold,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: busy ? null : onTap,
+        child: SizedBox(
+          height: height,
+          child: Center(child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Color(0xFF17191C))) : Text(text, style: txt(FS.h2, const Color(0xFF17191C), w: FontWeight.w700))),
+        ),
+      ),
+    );
+  }
+}
+
+/// زر دائري صغير داخل الكروت (اتصال، واتساب، تنزيل، حذف).
+class IBtn extends StatelessWidget {
+  const IBtn({super.key, required this.icon, required this.label, this.onTap, this.bg, this.fg, this.size = 44});
+  final String icon;
+  final String label;
+  final VoidCallback? onTap;
+  final Color? bg;
+  final Color? fg;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: Material(
+          color: bg ?? p.chip,
+          shape: const CircleBorder(),
+          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: size, height: size, child: Center(child: AppIcon(icon, color: fg ?? p.ink, size: 19)))),
+        ),
+      ),
+    );
+  }
+}
+
+class CallWa extends StatelessWidget {
+  const CallWa({super.key, required this.phone, this.dark = false});
+  final String phone;
+  final bool dark;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final enabled = phone.trim().isNotEmpty;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      IBtn(icon: 'phone', label: 'اتصال', bg: dark ? p.ch2 : null, fg: dark ? p.onch : null, onTap: enabled ? () => callPhone(phone) : null),
+      const Gap(6),
+      IBtn(icon: 'wa', label: 'واتساب', bg: dark ? p.ch2 : p.wab, fg: dark ? const Color(0xFF6FD39B) : p.wai, onTap: enabled ? () => openWhatsApp(phone) : null),
+    ]);
+  }
+}
+
+class Avatar extends StatelessWidget {
+  const Avatar({super.key, required this.text, this.photo, this.size = 44, this.bg, this.fg, this.borderColor});
+  final String text;
+  final String? photo;
+  final double size;
+  final Color? bg;
+  final Color? fg;
+  final Color? borderColor;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final hasPhoto = photo != null && photo!.isNotEmpty && File(photo!).existsSync();
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: bg ?? p.ch2,
+        shape: BoxShape.circle,
+        border: borderColor != null ? Border.all(color: borderColor!, width: 1.5) : null,
+        image: hasPhoto ? DecorationImage(image: FileImage(File(photo!)), fit: BoxFit.cover) : null,
+      ),
+      alignment: Alignment.center,
+      child: hasPhoto ? null : Text(text, style: txt((size / 3 + 2).floorToDouble(), fg ?? p.onch, w: FontWeight.w700)),
+    );
+  }
+}
+
+/// رقم الملف الضريبي: 5 مربعات، وأرقام التسجيل 3 مربعات (الترتيب من اليسار لليمين).
+class FileBox extends StatelessWidget {
+  const FileBox(this.parts, {super.key, this.small = false});
+  final List<String> parts;
+  final bool small;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(mainAxisSize: small ? MainAxisSize.min : MainAxisSize.max, children: [
+        for (var i = 0; i < parts.length; i++) ...[
+          if (i > 0) Gap(small ? 4 : 6),
+          (small ? (Widget w) => w : (Widget w) => Expanded(child: w))(Container(
+            constraints: BoxConstraints(minWidth: small ? 22 : 44),
+            height: small ? 24 : 46,
+            padding: EdgeInsets.symmetric(horizontal: small ? 4 : 6),
+            decoration: BoxDecoration(color: small ? p.chip : p.bg, borderRadius: BorderRadius.circular(small ? 6 : 12), border: Border.all(color: p.line)),
+            alignment: Alignment.center,
+            child: Text(parts[i].isEmpty ? '—' : parts[i], style: txt(small ? FS.meta : FS.h2, p.ink, w: FontWeight.w600).copyWith(letterSpacing: 1, fontFeatures: const [FontFeature.tabularFigures()])),
+          )),
+        ],
+      ]),
+    );
+  }
+}
+
+/// شارة «اتمد من … إلى …».
+class ExtBadge extends StatelessWidget {
+  const ExtBadge(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(color: p.extb, borderRadius: BorderRadius.circular(999)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [AppIcon('cal', color: p.extt, size: 12, weight: 2), const Gap(4), Flexible(child: Text(text, style: txt(FS.cap, p.extt, w: FontWeight.w600)))]),
+    );
+  }
+}
+
+/// «Designed by Eslam Moftah» + الدعم الفني (أول فتح و«عن التطبيق» فقط).
+class FooterCredit extends StatelessWidget {
+  const FooterCredit({super.key, this.dark = true});
+  final bool dark;
+  static const support = '01200533683';
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final c = dark ? const Color(0xFF8F949C) : p.mut;
+    final bt = dark ? p.ch2 : p.chip;
+    Widget small(String icon, String label, Color ic, VoidCallback onTap) => Semantics(
+          button: true,
+          label: label,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(width: 44, height: 44, child: Center(child: Container(width: 28, height: 28, decoration: BoxDecoration(color: bt, shape: BoxShape.circle), alignment: Alignment.center, child: AppIcon(icon, color: ic, size: 14)))),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('Designed by Eslam Moftah', textDirection: TextDirection.ltr, style: txt(10, c).copyWith(letterSpacing: 0.4)),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text('الدعم الفني ', style: txt(10, c)),
+          Text(support, textDirection: TextDirection.ltr, style: txt(10, c)),
+          small('phone', 'اتصال بالدعم الفني', c, () => callPhone(support)),
+          small('wa', 'واتساب الدعم الفني', dark ? const Color(0xFF6FD39B) : p.wai, () => openWhatsApp(support)),
+        ]),
+      ]),
+    );
+  }
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.trailing, this.size = FS.h2, this.color});
+  final String text;
+  final Widget? trailing;
+  final double size;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Row(children: [Expanded(child: Text(text, style: head(size, color ?? p.ink))), if (trailing != null) trailing!]);
+  }
+}
+
+class LinkText extends StatelessWidget {
+  const LinkText(this.text, {super.key, this.onTap, this.icon});
+  final String text;
+  final VoidCallback? onTap;
+  final String? icon;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [if (icon != null) ...[AppIcon(icon!, color: p.goldt, size: 16, weight: 2.2), const Gap(4)], Text(text, style: txt(FS.meta, p.goldt, w: FontWeight.w600))]),
+      ),
+    );
+  }
+}
+
+/// صندوق ملاحظة بأيقونة.
+class NoteBox extends StatelessWidget {
+  const NoteBox({super.key, required this.text, this.icon = 'bell', this.bg, this.fg, this.border});
+  final String text;
+  final String icon;
+  final Color? bg;
+  final Color? fg;
+  final Color? border;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final c = fg ?? p.ink;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(color: bg ?? p.chip, borderRadius: BorderRadius.circular(14), border: border != null ? Border.all(color: border!) : null),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [AppIcon(icon, color: c, size: 17), const Gap(8), Expanded(child: Text(text, style: txt(FS.meta, c, height: 1.55)))]),
+    );
+  }
+}
+
+/// مجموعة اختيار مجزأة.
+class Seg extends StatelessWidget {
+  const Seg({super.key, required this.options, required this.selected, required this.onChanged});
+  final List<String> options;
+  final String selected;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: p.chip, borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const Gap(6),
+          Expanded(
+            child: Semantics(
+              selected: options[i] == selected,
+              button: true,
+              child: GestureDetector(
+                onTap: () => onChanged(options[i]),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: options[i] == selected ? p.ch : Colors.transparent,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: options[i] == selected ? p.gold : Colors.transparent, width: 1.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    if (options[i] == selected) ...[AppIcon('check', color: p.gold, size: 15, weight: 2.4), const Gap(6)],
+                    Flexible(child: Text(options[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.body, options[i] == selected ? p.onch : p.mut, w: options[i] == selected ? FontWeight.w600 : FontWeight.w400))),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// شرائح الفلترة (فوق الهيدر أو فوق الخلفية).
+class FilterChips extends StatelessWidget {
+  const FilterChips({super.key, required this.options, required this.selected, required this.onChanged, this.onHeader = true});
+  final List<String> options;
+  final String selected;
+  final ValueChanged<String> onChanged;
+  final bool onHeader;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const Gap(6),
+          GestureDetector(
+            onTap: () => onChanged(options[i]),
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: onHeader ? p.ch2 : (options[i] == selected ? p.ch : p.surf),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: options[i] == selected ? p.gold : (onHeader ? Colors.transparent : p.line), width: options[i] == selected ? 1.5 : 1),
+              ),
+              alignment: Alignment.center,
+              child: Text(options[i],
+                  style: txt(FS.meta, options[i] == selected ? (onHeader ? p.gold : p.onch) : (onHeader ? p.onch2 : p.mut), w: options[i] == selected ? FontWeight.w600 : FontWeight.w400)),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// حقل بحث فوق الهيدر.
+class HeaderSearch extends StatelessWidget {
+  const HeaderSearch({super.key, required this.controller, this.hint = 'بحث', this.onChanged, this.onSubmitted, this.active = false});
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final bool active;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(14), border: active ? Border.all(color: p.gold, width: 1.5) : null),
+      child: Row(children: [
+        AppIcon('search', color: active ? p.gold : p.onch2, size: 18),
+        const Gap(8),
+        Expanded(
+          child: TextField(
+            controller: controller,
+            onChanged: onChanged,
+            onSubmitted: onSubmitted,
+            textInputAction: TextInputAction.search,
+            style: txt(FS.body, p.onch),
+            cursorColor: p.gold,
+            decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: txt(FS.body, p.onch2)),
+          ),
+        ),
+        if (controller.text.isNotEmpty)
+          GestureDetector(
+            onTap: () {
+              controller.clear();
+              onChanged?.call('');
+            },
+            child: AppIcon('x', color: p.onch2, size: 16),
+          ),
+      ]),
+    );
+  }
+}
+
+/// زر الميكروفون داخل الخانة.
+class MicButton extends StatelessWidget {
+  const MicButton({super.key, required this.owner, required this.controller});
+  final Object owner;
+  final TextEditingController controller;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return ListenableBuilder(
+      listenable: Speech.instance,
+      builder: (context, _) {
+        final live = Speech.instance.isListening(owner);
+        return Semantics(
+          button: true,
+          label: live ? 'إيقاف الاستماع' : 'إدخال بالصوت',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () async {
+              final base = controller.text;
+              final err = await Speech.instance.toggle(owner, (t, fin) {
+                final sep = base.isEmpty || base.endsWith(' ') || base.endsWith('\n') ? '' : ' ';
+                controller.text = '$base$sep$t';
+                controller.selection = TextSelection.collapsed(offset: controller.text.length);
+              });
+              if (err != null && context.mounted) toast(context, err);
+            },
+            child: SizedBox(
+              width: 40,
+              height: 44,
+              child: Center(
+                child: Container(
+                  width: live ? 34 : 32,
+                  height: live ? 34 : 32,
+                  decoration: BoxDecoration(color: live ? p.red : p.chip, shape: BoxShape.circle, boxShadow: live ? [BoxShadow(color: p.red.withValues(alpha: 0.25), spreadRadius: 5)] : null),
+                  alignment: Alignment.center,
+                  child: AppIcon('mic', color: live ? Colors.white : p.ink, size: live ? 17 : 16, weight: live ? 2 : 1.8),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// خانة إدخال بالتصميم المعتمد: عنوان + خانة 44 + أيقونة + ميكروفون.
+class AppField extends StatefulWidget {
+  const AppField({
+    super.key,
+    required this.label,
+    this.controller,
+    this.icon,
+    this.hint,
+    this.placeholder,
+    this.mic = true,
+    this.keyboard,
+    this.obscure = false,
+    this.maxLength,
+    this.digitsOnly = false,
+    this.ltr = false,
+    this.onTap,
+    this.value,
+    this.dropdown = false,
+    this.lock = false,
+    this.compact = false,
+    this.multiline = false,
+    this.minLines = 3,
+    this.error,
+    this.onChanged,
+    this.labelColor,
+  });
+  final String label;
+  final TextEditingController? controller;
+  final String? icon;
+  final String? hint;
+  final String? placeholder;
+  final bool mic;
+  final TextInputType? keyboard;
+  final bool obscure;
+  final int? maxLength;
+  final bool digitsOnly;
+  final bool ltr;
+  final VoidCallback? onTap; // للقوائم والتواريخ
+  final String? value; // للعرض في وضع الاختيار
+  final bool dropdown;
+  final bool lock;
+  final bool compact;
+  final bool multiline;
+  final int minLines;
+  final String? error;
+  final ValueChanged<String>? onChanged;
+  final Color? labelColor;
+
+  @override
+  State<AppField> createState() => _AppFieldState();
+}
+
+class _AppFieldState extends State<AppField> {
+  final _focus = FocusNode();
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final active = _focus.hasFocus;
+    final isPicker = widget.onTap != null || widget.controller == null;
+    final c = widget.compact;
+    final err = widget.error;
+    final border = err != null ? Border.all(color: p.red, width: 1.5) : (active ? Border.all(color: p.gold, width: 1.5) : Border.all(color: p.line));
+    final iconColor = active ? p.goldt : p.mut;
+    Widget inner;
+    if (isPicker) {
+      final empty = (widget.value ?? '').isEmpty;
+      inner = Text(empty ? (widget.placeholder ?? 'اختر') : widget.value!, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: widget.ltr ? TextDirection.ltr : null, textAlign: widget.ltr ? TextAlign.right : TextAlign.start, style: txt(c ? 13.5 : FS.data, empty ? p.mut : p.ink));
+    } else {
+      inner = TextField(
+        controller: widget.controller,
+        focusNode: _focus,
+        keyboardType: widget.multiline ? TextInputType.multiline : widget.keyboard,
+        obscureText: widget.obscure,
+        maxLines: widget.multiline ? null : 1,
+        minLines: widget.multiline ? widget.minLines : 1,
+        maxLength: widget.maxLength,
+        onChanged: widget.onChanged,
+        textDirection: widget.ltr ? TextDirection.ltr : null,
+        textAlign: widget.ltr ? TextAlign.right : TextAlign.start,
+        inputFormatters: widget.digitsOnly ? [FilteringTextInputFormatter.digitsOnly] : null,
+        style: txt(c ? 13.5 : FS.data, p.ink, height: widget.multiline ? 1.7 : null),
+        cursorColor: p.goldt,
+        decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, counterText: '', hintText: widget.placeholder, hintStyle: txt(c ? 13.5 : FS.data, p.mut)),
+      );
+    }
+    final box = Container(
+      constraints: BoxConstraints(minHeight: 44),
+      padding: EdgeInsetsDirectional.only(start: c ? 12 : 14, end: widget.mic && !isPicker && !widget.obscure ? 4 : (c ? 12 : 14), top: widget.multiline ? 10 : 0, bottom: widget.multiline ? 10 : 0),
+      decoration: BoxDecoration(
+        color: widget.lock ? p.chip : p.surf,
+        borderRadius: BorderRadius.circular(c ? 12 : 14),
+        border: border,
+        boxShadow: active ? [BoxShadow(color: p.gold.withValues(alpha: 0.18), spreadRadius: 3)] : null,
+      ),
+      child: Row(crossAxisAlignment: widget.multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
+        if (widget.icon != null) ...[AppIcon(widget.icon!, color: iconColor, size: c ? 16 : 18), Gap(c ? 6 : 8)],
+        Expanded(child: SizedBox(height: widget.multiline ? null : 44, child: widget.multiline ? inner : Align(alignment: AlignmentDirectional.centerStart, child: inner))),
+        if (widget.lock) AppIcon('lock', color: p.mut, size: 14),
+        if (widget.dropdown) AppIcon('down', color: iconColor, size: c ? 16 : 18),
+        if (widget.mic && !isPicker && !widget.obscure && widget.controller != null) MicButton(owner: widget.controller!, controller: widget.controller!),
+      ]),
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Text(widget.label, style: txt(c ? FS.cap : FS.meta, widget.labelColor ?? (active ? p.goldt : p.ink), w: FontWeight.w600)),
+      Gap(c ? 4 : 6),
+      isPicker ? InkWell(borderRadius: BorderRadius.circular(14), onTap: widget.lock ? null : widget.onTap, child: box) : box,
+      if (err != null) ...[const Gap(4), Text(err, style: txt(FS.cap, p.red))] else if (widget.hint != null) ...[const Gap(4), Text(widget.hint!, style: txt(FS.cap, p.mut))],
+    ]);
+  }
+}
+
+/// شريط أزرار سفلي ثابت.
+class BottomActions extends StatelessWidget {
+  const BottomActions({super.key, required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      color: p.bg,
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 10 + MediaQuery.viewPaddingOf(context).bottom * 0),
+      child: Row(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) const Gap(8), Expanded(flex: children[i] is PBtn ? (children[i] as PBtn).flex : 1, child: children[i])]]),
+    );
+  }
+}
+
+void toast(BuildContext context, String msg) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(msg)));
+}
+
+Future<bool> confirm(BuildContext context, String title, String body, {String yes = 'تأكيد', bool danger = false}) async {
+  final p = AppPalette.of(context);
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title, style: head(FS.h2, p.ink)),
+      content: Text(body, style: txt(FS.body, p.mut, height: 1.6)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text('إلغاء', style: txt(FS.body, p.mut, w: FontWeight.w600))),
+        TextButton(onPressed: () => Navigator.pop(c, true), child: Text(yes, style: txt(FS.body, danger ? p.red : p.goldt, w: FontWeight.w700))),
+      ],
+    ),
+  );
+  return r ?? false;
+}
+
+/// ورقة سفلية بالتصميم المعتمد.
+Future<T?> showAppSheet<T>(BuildContext context, {required String title, String? sub, required List<Widget> Function(BuildContext) children}) {
+  final p = AppPalette.of(context);
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: p.bg,
+    barrierColor: const Color(0x8C0A0B0D),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    builder: (c) => Padding(
+      padding: EdgeInsets.fromLTRB(18, 10, 18, 24 + MediaQuery.viewInsetsOf(c).bottom),
+      child: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFC9C9C4), borderRadius: BorderRadius.circular(2)))),
+          const Gap(12),
+          Text(title, style: head(FS.h2, p.ink)),
+          if (sub != null) Text(sub, style: txt(FS.meta, p.mut)),
+          const Gap(12),
+          ...children(c).expand((w) => [w, const Gap(10)]),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// صف اختيار في الأوراق السفلية.
+class OptRow extends StatelessWidget {
+  const OptRow({super.key, required this.icon, required this.title, required this.sub, this.selected = false, this.onTap, this.tint, this.iconColor});
+  final String icon;
+  final String title;
+  final String sub;
+  final bool selected;
+  final VoidCallback? onTap;
+  final Color? tint;
+  final Color? iconColor;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Material(
+      color: p.surf,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: selected ? p.gold : p.line, width: selected ? 1.5 : 1)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(children: [
+            Container(width: 44, height: 44, decoration: BoxDecoration(color: tint ?? p.chip, borderRadius: BorderRadius.circular(12)), alignment: Alignment.center, child: AppIcon(icon, color: iconColor ?? p.ink, size: 21)),
+            const Gap(12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: txt(FS.data, p.ink, w: FontWeight.w600)), Text(sub, style: txt(FS.meta, p.mut))])),
+            selected ? AppIcon('check', color: p.goldt, size: 18, weight: 2.4) : AppIcon('chev', color: p.mut, size: 16),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// قائمة اختيار بسيطة في ورقة سفلية.
+Future<String?> pickFromList(BuildContext context, {required String title, required List<String> options, String? selected, List<String>? groups, String? addLabel}) {
+  final p = AppPalette.of(context);
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: p.surf,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    builder: (c) => ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.75),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Gap(10),
+        Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFC9C9C4), borderRadius: BorderRadius.circular(2)))),
+        Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 6), child: Text(title, style: head(FS.h2, p.ink))),
+        Flexible(
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 16), children: [
+            for (final o in options)
+              if (o.startsWith('§'))
+                Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 2), child: Text(o.substring(1), style: txt(FS.cap, p.mut, w: FontWeight.w700)))
+              else
+                InkWell(
+                  onTap: () => Navigator.pop(c, o),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    color: o == selected ? p.golds : null,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: Row(children: [Expanded(child: Text(o, style: txt(13.5, p.ink, w: o == selected ? FontWeight.w600 : FontWeight.w400))), if (o == selected) AppIcon('check', color: p.goldt, size: 16, weight: 2.4)]),
+                  ),
+                ),
+            if (addLabel != null) ...[
+              Divider(color: p.line, height: 9),
+              InkWell(
+                onTap: () => Navigator.pop(c, '__add__'),
+                child: SizedBox(height: 44, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Row(children: [AppIcon('plus', color: p.goldt, size: 18, weight: 2.2), const Gap(8), Text(addLabel, style: txt(FS.data, p.goldt, w: FontWeight.w600))]))),
+              ),
+            ],
+          ]),
+        ),
+      ]),
+    ),
+  );
+}
+
+Future<String?> askText(BuildContext context, {required String title, String label = 'الاسم', String initial = ''}) async {
+  final ctl = TextEditingController(text: initial);
+  final r = await showAppSheet<String>(context, title: title, children: (c) => [
+        AppField(label: label, controller: ctl),
+        Row(children: [Expanded(child: PBtn('حفظ', icon: 'check', onTap: () => Navigator.pop(c, ctl.text.trim()))), const Gap(8), Expanded(child: OBtn('إلغاء', onTap: () => Navigator.pop(c)))]),
+      ]);
+  return (r == null || r.isEmpty) ? null : r;
+}
+
+Future<DateTime?> pickDate(BuildContext context, {DateTime? initial, DateTime? first, DateTime? last, String? help}) {
+  final now = DateTime.now();
+  return showDatePicker(
+    context: context,
+    initialDate: initial ?? now,
+    firstDate: first ?? DateTime(now.year - 15),
+    lastDate: last ?? DateTime(now.year + 10),
+    helpText: help,
+    locale: const Locale('ar', 'EG'),
+  );
+}
+
+/// حالة فارغة.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.text, this.icon = 'info'});
+  final String text;
+  final String icon;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Column(children: [AppIcon(icon, color: p.mut, size: 30), const Gap(8), Text(text, textAlign: TextAlign.center, style: txt(FS.body, p.mut))]),
+    );
+  }
+}

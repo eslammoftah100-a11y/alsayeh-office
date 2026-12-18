@@ -1,0 +1,599 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+import '../core/palette.dart';
+import '../data/demo_data.dart';
+import '../data/local_repository.dart';
+import '../data/models.dart';
+import '../data/repository.dart';
+import '../logic/dates.dart';
+import '../logic/returns.dart';
+
+const _uuid = Uuid();
+String newId() => _uuid.v4().substring(0, 12);
+
+enum UploadState { up, wait, done }
+
+class UploadJob {
+  UploadJob({required this.id, required this.kind, required this.name, required this.sub});
+  final String id;
+  final String kind; // image / doc / brief
+  final String name;
+  String sub;
+  double progress = 0;
+  UploadState state = UploadState.up;
+}
+
+class BackupInfo {
+  BackupInfo(this.file, this.at);
+  final File file;
+  final DateTime at;
+}
+
+class AppState extends ChangeNotifier {
+  AppState({OfficeRepository? repository}) : repo = repository ?? LocalRepository();
+  final OfficeRepository repo;
+  late SharedPreferences prefs;
+  bool ready = false;
+
+  // البيانات
+  List<Member> members = [];
+  List<Client> clients = [];
+  List<OfficeFile> files = [];
+  List<TaxForm> forms = [];
+  List<ReturnRecord> returnRecords = [];
+  List<Attachment> attachments = [];
+  List<TaskItem> tasks = [];
+  List<AppNotice> notices = [];
+  List<Holiday> holidays = [];
+  List<LogEntry> logEntries = [];
+  List<String> jobs = [];
+  bool demo = true;
+
+  // الجلسة والإعدادات
+  Member? me;
+  String themeId = 'charcoal_day';
+  bool firstOpenDone = false;
+  bool biometricEnabled = false;
+  String? lastUserId;
+  final List<UploadJob> uploads = [];
+
+  AppPalette get palette => AppPalette.byId(themeId);
+
+  Future<void> init() async {
+    prefs = await SharedPreferences.getInstance();
+    themeId = prefs.getString('themeId') ?? 'charcoal_day';
+    firstOpenDone = prefs.getBool('firstOpenDone') ?? false;
+    biometricEnabled = prefs.getBool('biometricEnabled') ?? false;
+    lastUserId = prefs.getString('lastUserId');
+    await repo.init();
+    var data = await repo.loadAll();
+    if ((data[Col.members] ?? []).isEmpty) {
+      await repo.replaceAll(buildDemoData());
+      data = await repo.loadAll();
+    }
+    _apply(data);
+    final sid = prefs.getString('sessionUserId');
+    if (sid != null) me = members.where((m) => m.id == sid && m.active).firstOrNull;
+    ready = true;
+    notifyListeners();
+    await autoBackupIfDue();
+    if (me != null) await generateDailyAlerts();
+  }
+
+  void _apply(Map<String, List<Map<String, dynamic>>> d) {
+    members = (d[Col.members] ?? []).map(Member.fromMap).toList();
+    clients = (d[Col.clients] ?? []).map(Client.fromMap).toList();
+    files = (d[Col.files] ?? []).map(OfficeFile.fromMap).toList();
+    forms = (d[Col.forms] ?? []).map(TaxForm.fromMap).toList();
+    returnRecords = (d[Col.returns] ?? []).map(ReturnRecord.fromMap).toList();
+    attachments = (d[Col.attachments] ?? []).map(Attachment.fromMap).toList();
+    tasks = (d[Col.tasks] ?? []).map(TaskItem.fromMap).toList();
+    notices = (d[Col.notices] ?? []).map(AppNotice.fromMap).toList();
+    holidays = (d[Col.holidays] ?? []).map(Holiday.fromMap).toList();
+    logEntries = (d[Col.log] ?? []).map(LogEntry.fromMap).toList();
+    final settings = {for (final s in d[Col.settings] ?? <Map<String, dynamic>>[]) s['id']: s['value']};
+    jobs = (settings['jobs'] as List? ?? ['مدير المكتب', 'محامٍ', 'محاسب', 'موظف إداري', 'موظف']).map((e) => '$e').toList();
+    demo = settings['demo'] == true;
+  }
+
+  Future<void> reload() async {
+    _apply(await repo.loadAll());
+    notifyListeners();
+  }
+
+  // ---------------- المظهر والإعدادات المحلية ----------------
+  Future<void> setTheme(String id) async {
+    themeId = id;
+    await prefs.setString('themeId', id);
+    notifyListeners();
+  }
+
+  Future<void> markFirstOpenDone() async {
+    firstOpenDone = true;
+    await prefs.setBool('firstOpenDone', true);
+    notifyListeners();
+  }
+
+  Future<void> setBiometric(bool on) async {
+    biometricEnabled = on;
+    await prefs.setBool('biometricEnabled', on);
+    await prefs.setBool('biometricAsked', true);
+    notifyListeners();
+  }
+
+  bool get biometricAsked => prefs.getBool('biometricAsked') ?? false;
+  Future<void> setBiometricAsked() => prefs.setBool('biometricAsked', true);
+
+  // ---------------- الدخول ----------------
+  String normalizePhone(String s) {
+    var d = s.replaceAll(RegExp(r'[^0-9٠-٩]'), '');
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    for (var i = 0; i < 10; i++) {
+      d = d.replaceAll(ar[i], '$i');
+    }
+    if (d.startsWith('20') && d.length == 12) d = '0${d.substring(2)}';
+    return d;
+  }
+
+  String? login(String phone, String password) {
+    final ph = normalizePhone(phone);
+    final m = members.where((x) => normalizePhone(x.phone) == ph).firstOrNull;
+    if (m == null) return 'رقم التليفون غير مسجل في المكتب';
+    if (!m.active) return 'هذا الحساب موقوف، تواصل مع مالك المكتب';
+    if (m.passwordHash != hashPassword(password)) return 'كلمة المرور غير صحيحة';
+    _startSession(m);
+    return null;
+  }
+
+  Member? get lastUser => members.where((m) => m.id == lastUserId && m.active).firstOrNull;
+
+  void loginAs(Member m) => _startSession(m);
+
+  void _startSession(Member m) {
+    me = m;
+    lastUserId = m.id;
+    prefs.setString('lastUserId', m.id);
+    prefs.setString('sessionUserId', m.id);
+    log('تسجيل دخول');
+    notifyListeners();
+    generateDailyAlerts();
+  }
+
+  Future<void> logout() async {
+    log('تسجيل خروج');
+    me = null;
+    await prefs.remove('sessionUserId');
+    notifyListeners();
+  }
+
+  Future<String?> changePassword(String oldPw, String newPw) async {
+    final m = me!;
+    if (m.passwordHash != hashPassword(oldPw)) return 'كلمة المرور الحالية غير صحيحة';
+    if (newPw.length < 6) return 'كلمة المرور الجديدة 6 أحرف على الأقل';
+    m.passwordHash = hashPassword(newPw);
+    m.mustChangePassword = false;
+    await repo.upsert(Col.members, m.toMap());
+    log('تغيير كلمة المرور');
+    notifyListeners();
+    return null;
+  }
+
+  bool get canManage => me?.canManage ?? false;
+  bool get isOwner => me?.role == Role.owner;
+
+  // ---------------- السجل ----------------
+  void log(String action) {
+    if (me == null) return;
+    final e = LogEntry(id: newId(), userId: me!.id, action: action);
+    logEntries.insert(0, e);
+    if (logEntries.length > 1500) logEntries.removeRange(1500, logEntries.length);
+    repo.upsert(Col.log, e.toMap());
+  }
+
+  // ---------------- استعلامات ----------------
+  Member? member(String? id) => members.where((m) => m.id == id).firstOrNull;
+  Client? client(String? id) => clients.where((c) => c.id == id).firstOrNull;
+  OfficeFile? file(String? id) => files.where((f) => f.id == id).firstOrNull;
+  List<Member> get activeMembers => members.where((m) => m.active).toList();
+  List<Member> get managers => members.where((m) => m.active && m.canManage).toList();
+
+  /// الملفات السرية تظهر للمالك ومدير المكتب ومن عنده مهمة عليها.
+  bool canSeeFile(OfficeFile f) => !f.confidential || canManage || tasks.any((t) => t.fileId == f.id && t.assigneeId == me?.id);
+  List<OfficeFile> get visibleFiles => files.where(canSeeFile).toList()..sort((a, b) => b.code.compareTo(a.code));
+
+  List<OfficeFile> filesOfClient(String clientId) => visibleFiles.where((f) => f.clientIds.contains(clientId)).toList();
+  String clientNames(OfficeFile f) => f.clientIds.map((id) => client(id)?.name).whereType<String>().join('، ');
+  int get nextFileCode => files.isEmpty ? 1 : files.map((f) => f.code).reduce((a, b) => a > b ? a : b) + 1;
+
+  HolidayCalendar get calendar => HolidayCalendar(holidays.map((h) => h.date));
+
+  Due formDue(TaxForm f) {
+    final base = calendar.fromNotice(f.noticeDate, f.days);
+    if (f.manualDue != null) return Due(original: base.original, effective: dayOnly(f.manualDue!), alert: base.alert);
+    return base;
+  }
+
+  List<TaxForm> get openForms {
+    final ids = visibleFiles.map((f) => f.id).toSet();
+    return forms.where((f) => !f.done && ids.contains(f.fileId)).toList()..sort((a, b) => formDue(a).effective.compareTo(formDue(b).effective));
+  }
+
+  List<ReturnDue> returnsOf(OfficeFile f, DateTime from, DateTime to) {
+    final list = generateReturns(f, calendar, from, to);
+    for (final r in list) {
+      r.record = returnRecords.where((x) => x.fileId == f.id && x.key == r.key).firstOrNull;
+    }
+    return list;
+  }
+
+  List<ReturnDue> allReturns(DateTime from, DateTime to) {
+    final out = <ReturnDue>[];
+    for (final f in visibleFiles) {
+      out.addAll(returnsOf(f, from, to));
+    }
+    out.sort((a, b) => a.effectiveDue.compareTo(b.effectiveDue));
+    return out;
+  }
+
+  /// إقرارات آخر ميعادها في الشهر الحالي.
+  List<ReturnDue> get returnsThisMonth {
+    final t = today();
+    return allReturns(DateTime(t.year, t.month, 1), lastDayOfMonth(t.year, t.month));
+  }
+
+  /// نافذة المتأخرات: إقرارات فات ميعادها خلال آخر 75 يوماً ولم تُقدَّم، وبعد فتح الملف.
+  static const lateWindowDays = 75;
+  bool isLateReturn(ReturnDue r) {
+    final t = today();
+    return !r.submitted && r.effectiveDue.isBefore(t) && !r.effectiveDue.isBefore(t.subtract(const Duration(days: lateWindowDays))) && !r.effectiveDue.isBefore(dayOnly(r.file.createdAt).subtract(const Duration(days: lateWindowDays)));
+  }
+
+  List<ReturnDue> get lateReturns {
+    final t = today();
+    return allReturns(t.subtract(const Duration(days: lateWindowDays + 5)), t.subtract(const Duration(days: 1))).where(isLateReturn).toList();
+  }
+
+  List<TaskItem> get myTasks => tasks.where((t) => t.assigneeId == me?.id).toList()..sort((a, b) => a.due.compareTo(b.due));
+  List<TaskItem> get assignedTasks => tasks.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  List<AppNotice> get myNotices => notices.where((n) => n.userId == me?.id).toList()..sort((a, b) => b.at.compareTo(a.at));
+  int get unreadCount => myNotices.where((n) => !n.read).length;
+
+  /// المواعيد القريبة للرئيسية: النماذج والقرارات والجلسات القانونية.
+  List<({String title, String sub, DateTime due, int total, String fileId, String? formId, bool alert, DateTime original})> upcoming() {
+    final out = <({String title, String sub, DateTime due, int total, String fileId, String? formId, bool alert, DateTime original})>[];
+    for (final f in openForms) {
+      final d = formDue(f);
+      final file = this.file(f.fileId);
+      out.add((title: f.isDecision ? '${f.name} · ${f.taxType}' : 'آخر ميعاد للطعن على ${f.name}', sub: 'ملف ${file?.code} · ${file?.title}', due: d.effective, total: f.days, fileId: f.fileId, formId: f.id, alert: d.alert, original: d.original));
+    }
+    for (final f in visibleFiles.where((f) => !f.isTax && !f.closed)) {
+      final s = f.legalFields.entries.where((e) => e.key == 'الجلسة القادمة' || e.key == 'الميعاد القادم').map((e) => DateTime.tryParse(e.value)).whereType<DateTime>().firstOrNull;
+      if (s != null && !s.isBefore(today())) out.add((title: '${f.legalFields.containsKey('الجلسة القادمة') ? 'جلسة' : 'ميعاد'} ${f.legalType}', sub: 'ملف ${f.code} · ${f.title}', due: s, total: 30, fileId: f.id, formId: null, alert: false, original: s));
+    }
+    out.sort((a, b) => a.due.compareTo(b.due));
+    return out;
+  }
+
+  // ---------------- الحفظ ----------------
+  Future<void> saveClient(Client c) async {
+    final isNew = !clients.any((x) => x.id == c.id);
+    if (isNew) clients.add(c);
+    await repo.upsert(Col.clients, c.toMap());
+    log('${isNew ? 'إضافة' : 'تعديل'} عميل: ${c.name}');
+    notifyListeners();
+  }
+
+  Future<void> deleteClient(Client c) async {
+    clients.removeWhere((x) => x.id == c.id);
+    await repo.remove(Col.clients, c.id);
+    log('حذف عميل: ${c.name}');
+    notifyListeners();
+  }
+
+  Future<void> saveFile(OfficeFile f) async {
+    final isNew = !files.any((x) => x.id == f.id);
+    if (isNew) files.add(f);
+    await repo.upsert(Col.files, f.toMap());
+    log('${isNew ? 'فتح' : 'تعديل'} ملف ${f.code}: ${f.title}');
+    notifyListeners();
+  }
+
+  Future<void> saveForm(TaxForm f) async {
+    final isNew = !forms.any((x) => x.id == f.id);
+    if (isNew) forms.add(f);
+    await repo.upsert(Col.forms, f.toMap());
+    log('${isNew ? 'تسجيل' : 'تعديل'} ${f.name} · ملف ${file(f.fileId)?.code}');
+    notifyListeners();
+  }
+
+  Future<void> deleteForm(TaxForm f) async {
+    forms.removeWhere((x) => x.id == f.id);
+    await repo.remove(Col.forms, f.id);
+    log('حذف ${f.name} · ملف ${file(f.fileId)?.code}');
+    notifyListeners();
+  }
+
+  Future<void> setReturnSubmitted(ReturnDue r, bool submitted) async {
+    final rec = r.record ?? ReturnRecord(id: newId(), fileId: r.file.id, key: r.key);
+    rec.submittedAt = submitted ? DateTime.now() : null;
+    rec.submittedBy = submitted ? me?.id : null;
+    if (!returnRecords.contains(rec)) returnRecords.add(rec);
+    r.record = rec;
+    await repo.upsert(Col.returns, rec.toMap());
+    log('${submitted ? 'تقديم' : 'إلغاء تقديم'} ${r.title} · ملف ${r.file.code}');
+    notifyListeners();
+  }
+
+  Future<void> extendReturn(ReturnDue r, DateTime to) async {
+    final rec = r.record ?? ReturnRecord(id: newId(), fileId: r.file.id, key: r.key);
+    rec.extendedTo = dayOnly(to);
+    rec.extendedBy = me?.id;
+    if (!returnRecords.contains(rec)) returnRecords.add(rec);
+    r.record = rec;
+    await repo.upsert(Col.returns, rec.toMap());
+    log('مد ميعاد ${r.title} إلى ${dmy(to)}');
+    notifyListeners();
+  }
+
+  // ---------------- المرفقات والرفع في الخلفية ----------------
+  bool get uploading => uploads.any((u) => u.state != UploadState.done);
+
+  Future<void> addAttachment({required OfficeFile f, required String name, required Uint8List bytes, required String mime, bool isPoa = false, String poaNo = '', String notary = ''}) async {
+    final job = UploadJob(id: newId(), kind: mime == 'image' ? 'image' : 'doc', name: name, sub: 'ملف ${f.code} · ${(bytes.length / 1048576).toStringAsFixed(1)} ميجا');
+    uploads.insert(0, job);
+    notifyListeners();
+    try {
+      final path = await repo.storeFile(name, bytes, onProgress: (v) {
+        job.progress = v;
+        notifyListeners();
+      });
+      final a = Attachment(id: newId(), fileId: f.id, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', isPoa: isPoa, poaNo: poaNo, notary: notary, uploaded: repo.isRemote);
+      if (isPoa) {
+        for (final o in attachments.where((x) => x.fileId == f.id && x.isPoa)) {
+          o.isPoa = false;
+          await repo.upsert(Col.attachments, o.toMap());
+        }
+      }
+      attachments.add(a);
+      await repo.upsert(Col.attachments, a.toMap());
+      job.state = UploadState.done;
+      job.progress = 1;
+      job.sub = repo.isRemote ? 'تم الرفع ${relative(DateTime.now())}' : 'حُفظ على الجهاز · يُرفع عند ربط الخادم';
+      log('إضافة مرفق «$name» · ملف ${f.code}');
+    } catch (e) {
+      job.state = UploadState.wait;
+      job.sub = 'في الانتظار · تعذّر الحفظ';
+    }
+    notifyListeners();
+    Future<void>.delayed(const Duration(seconds: 45), () {
+      uploads.removeWhere((u) => u.id == job.id && u.state == UploadState.done);
+      notifyListeners();
+    });
+  }
+
+  Future<void> deleteAttachment(Attachment a) async {
+    attachments.removeWhere((x) => x.id == a.id);
+    await repo.remove(Col.attachments, a.id);
+    await repo.deleteFile(a.localPath);
+    log('حذف مرفق «${a.name}» · ملف ${file(a.fileId)?.code}');
+    notifyListeners();
+  }
+
+  List<Attachment> attachmentsOf(String fileId) => attachments.where((a) => a.fileId == fileId).toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+
+  // ---------------- المهام ----------------
+  Future<void> _notify(String userId, String kind, String title, String body, String ref) async {
+    final n = AppNotice(id: newId(), userId: userId, kind: kind, title: title, body: body, ref: ref);
+    notices.add(n);
+    await repo.upsert(Col.notices, n.toMap());
+  }
+
+  Future<void> assignTask(TaskItem t, {bool reassign = false}) async {
+    final isNew = !tasks.any((x) => x.id == t.id);
+    t.updatedAt = DateTime.now();
+    t.lastUpdate = reassign ? 'أُعيد إسنادها' : 'أُسندت';
+    if (isNew) tasks.add(t);
+    if (reassign) t.status = TaskStatus.newTask;
+    await repo.upsert(Col.tasks, t.toMap());
+    final f = file(t.fileId);
+    await _notify(t.assigneeId, 'assign', 'تم إسناد مهمة إليك', '${t.title}${f != null ? ' · ملف ${f.code}' : ''}', 'task:${t.id}');
+    log('${reassign ? 'إعادة إسناد' : 'إسناد'} مهمة «${t.title}» إلى ${member(t.assigneeId)?.name}');
+    notifyListeners();
+  }
+
+  Future<void> setTaskStatus(TaskItem t, TaskStatus s, {String note = ''}) async {
+    t.status = s;
+    t.updatedAt = DateTime.now();
+    t.lastUpdate = s == TaskStatus.doing ? 'بدأ التنفيذ' : (s == TaskStatus.done ? 'تم التنفيذ' : 'جديدة');
+    if (note.isNotEmpty) t.doneNote = note;
+    await repo.upsert(Col.tasks, t.toMap());
+    if (s == TaskStatus.done) {
+      for (final m in managers.where((m) => m.id != me?.id)) {
+        await _notify(m.id, 'done', 'تم تنفيذ مهمة', '${t.title} · ${me?.name}${note.isNotEmpty ? ' · $note' : ''}', 'task:${t.id}');
+      }
+    }
+    log('${t.lastUpdate}: «${t.title}»');
+    notifyListeners();
+  }
+
+  /// «تنفيذ بنفسه»: المالك أو مدير المكتب يأخذ المهمة وينهيها.
+  Future<void> doMyself(TaskItem t) async {
+    t.assigneeId = me!.id;
+    await setTaskStatus(t, TaskStatus.done, note: 'نفّذها ${me!.name} بنفسه');
+  }
+
+  Future<void> urgeByNotice(TaskItem t) async {
+    t.urgedAt = DateTime.now();
+    await repo.upsert(Col.tasks, t.toMap());
+    await _notify(t.assigneeId, 'urgent', 'استعجال من ${me?.name}', '${t.title} · الميعاد ${wdm(t.due)}', 'task:${t.id}');
+    log('استعجال مهمة «${t.title}»');
+    notifyListeners();
+  }
+
+  Future<void> markUrged(TaskItem t) async {
+    t.urgedAt = DateTime.now();
+    await repo.upsert(Col.tasks, t.toMap());
+    log('استعجال بالواتساب: «${t.title}»');
+    notifyListeners();
+  }
+
+  Future<void> deleteTask(TaskItem t) async {
+    tasks.removeWhere((x) => x.id == t.id);
+    await repo.remove(Col.tasks, t.id);
+    log('حذف مهمة «${t.title}»');
+    notifyListeners();
+  }
+
+  Future<void> markAllRead() async {
+    for (final n in myNotices.where((n) => !n.read)) {
+      n.read = true;
+      await repo.upsert(Col.notices, n.toMap());
+    }
+    notifyListeners();
+  }
+
+  Future<void> markRead(AppNotice n) async {
+    n.read = true;
+    await repo.upsert(Col.notices, n.toMap());
+    notifyListeners();
+  }
+
+  /// تنبيهات المواعيد والإقرارات (مرة يومياً لكل مستخدم على هذا الجهاز).
+  Future<void> generateDailyAlerts() async {
+    final m = me;
+    if (m == null) return;
+    final key = 'alerts-${m.id}';
+    final stamp = dmy(today());
+    if (prefs.getString(key) == stamp) return;
+    await prefs.setString(key, stamp);
+    final t = today();
+    Future<void> once(String ref, String kind, String title, String body) async {
+      if (notices.any((n) => n.userId == m.id && n.ref == ref)) return;
+      await _notify(m.id, kind, title, body, ref);
+    }
+
+    for (final f in openForms) {
+      final d = formDue(f);
+      final left = daysLeft(d.effective);
+      final fl = file(f.fileId);
+      if (d.alert && left <= 10) await once('holiday:${f.id}', 'cal', 'آخر يوم يوافق عطلة', '${f.name} · ملف ${fl?.code}: ${wdm(d.original)}${d.extended ? '، والميعاد اتمد لـ${wdm(d.effective)}' : ''}');
+      for (final k in [7, 3, 0]) {
+        if (left == k) await once('form:${f.id}:$k', 'cal', k == 0 ? 'اليوم آخر ميعاد' : 'باقٍ ${daysWord(k)} على الميعاد', '${f.name} · ملف ${fl?.code} · ${fl?.title}');
+      }
+    }
+    if (t.day == 1 || returnsThisMonth.isNotEmpty) {
+      final open = returnsThisMonth.where((r) => !r.submitted).toList();
+      if (open.isNotEmpty) await once('returns:${t.year}-${t.month}', 'doc', 'إقرارات هذا الشهر', 'متبقي ${open.length} إقرار · أقربها ${open.first.file.title}');
+      for (final r in open) {
+        final left = daysLeft(r.effectiveDue);
+        if (left == 7 || left == 3) await once('ret:${r.file.id}:${r.key}:$left', 'doc', 'تذكير بإقرار', '${r.title} · ${r.file.title} · آخر ميعاد ${dm(r.effectiveDue)}');
+      }
+    }
+    for (final task in myTasks.where((x) => x.status != TaskStatus.done)) {
+      final left = daysLeft(task.due);
+      final total = task.due.difference(dayOnly(task.createdAt)).inDays;
+      if (left == 1 && task.reminders.contains('قبل الميعاد بيوم')) await once('task:${task.id}:1', 'assign', 'تذكير بمهمة', '${task.title} · الميعاد غداً');
+      if (left == 0 && task.reminders.contains('يوم الميعاد')) await once('task:${task.id}:0', 'assign', 'اليوم ميعاد مهمة', task.title);
+      if (total > 2 && left == total ~/ 2 && task.reminders.contains('منتصف المدة')) await once('task:${task.id}:mid', 'assign', 'منتصف مدة مهمة', '${task.title} · الميعاد ${wdm(task.due)}');
+    }
+    notifyListeners();
+  }
+
+  // ---------------- الأعضاء والإعدادات ----------------
+  Future<void> saveMember(Member m) async {
+    final isNew = !members.any((x) => x.id == m.id);
+    if (isNew) members.add(m);
+    await repo.upsert(Col.members, m.toMap());
+    log('${isNew ? 'إضافة' : 'تعديل'} عضو: ${m.name}');
+    notifyListeners();
+  }
+
+  Future<void> addJob(String job) async {
+    if (job.trim().isEmpty || jobs.contains(job.trim())) return;
+    jobs.add(job.trim());
+    await repo.upsert(Col.settings, {'id': 'jobs', 'value': jobs});
+    notifyListeners();
+  }
+
+  Future<void> saveHoliday(Holiday h) async {
+    if (!holidays.any((x) => x.id == h.id)) holidays.add(h);
+    await repo.upsert(Col.holidays, h.toMap());
+    log('حفظ إجازة: ${h.name} ${dmy(h.date)}');
+    notifyListeners();
+  }
+
+  Future<void> deleteHoliday(Holiday h) async {
+    holidays.removeWhere((x) => x.id == h.id);
+    await repo.remove(Col.holidays, h.id);
+    log('حذف إجازة: ${h.name}');
+    notifyListeners();
+  }
+
+  // ---------------- النسخ الاحتياطي ----------------
+  Future<Directory> _backupDir() async {
+    final root = repo is LocalRepository ? (repo as LocalRepository).root : Directory.systemTemp;
+    final d = Directory(p.join(root.path, 'backups'));
+    await d.create(recursive: true);
+    return d;
+  }
+
+  Future<List<BackupInfo>> listBackups() async {
+    final d = await _backupDir();
+    final out = <BackupInfo>[];
+    await for (final e in d.list()) {
+      if (e is File && e.path.endsWith('.json')) out.add(BackupInfo(e, (await e.stat()).modified));
+    }
+    out.sort((a, b) => b.at.compareTo(a.at));
+    return out;
+  }
+
+  /// يحتفظ بآخر 30 نسخة فقط.
+  Future<File> backupNow({bool auto = false}) async {
+    final d = await _backupDir();
+    final n = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final f = File(p.join(d.path, 'alsayeh_backup_${n.year}${two(n.month)}${two(n.day)}_${two(n.hour)}${two(n.minute)}${two(n.second)}${auto ? '_auto' : ''}.json'));
+    await f.writeAsString(jsonEncode({'app': 'alsayeh-office', 'at': n.toIso8601String(), 'data': await repo.loadAll()}));
+    final all = await listBackups();
+    for (final old in all.skip(30)) {
+      await old.file.delete();
+    }
+    await prefs.setString('lastBackupAt', n.toIso8601String());
+    if (!auto) log('نسخ احتياطي يدوي');
+    notifyListeners();
+    return f;
+  }
+
+  DateTime? get lastBackupAt => DateTime.tryParse(prefs.getString('lastBackupAt') ?? '');
+
+  Future<void> autoBackupIfDue() async {
+    final last = lastBackupAt;
+    if (last == null || DateTime.now().difference(last).inHours >= 24) {
+      try {
+        await backupNow(auto: true);
+      } catch (_) {}
+    }
+  }
+
+  Future<String?> restoreBackup(File f) async {
+    try {
+      final raw = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      if (raw['app'] != 'alsayeh-office') return 'الملف ليس نسخة احتياطية لتطبيق السايح';
+      final data = (raw['data'] as Map<String, dynamic>).map((k, v) => MapEntry(k, (v as List).map((e) => Map<String, dynamic>.from(e)).toList()));
+      await backupNow(auto: true);
+      await repo.replaceAll(data);
+      await reload();
+      log('استرجاع نسخة احتياطية');
+      return null;
+    } catch (e) {
+      return 'تعذّر قراءة النسخة الاحتياطية';
+    }
+  }
+}

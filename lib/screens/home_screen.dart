@@ -1,0 +1,294 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../core/icons.dart';
+import '../core/palette.dart';
+import '../data/models.dart';
+import '../logic/dates.dart';
+import '../state/app_state.dart';
+import '../widgets/nav.dart';
+import '../widgets/pickers.dart';
+import '../widgets/ui.dart';
+import 'clients_screen.dart';
+import 'docs_screen.dart';
+import 'file_screen.dart';
+import 'files_screen.dart';
+import 'forms_screen.dart';
+import 'login_screen.dart';
+import 'new_file_screen.dart';
+import 'returns_screen.dart';
+import 'shell.dart';
+import 'tasks_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final _q = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final s = context.read<AppState>();
+      if (!s.biometricAsked) showFingerprintSetup(context);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final me = s.me!;
+    final now = DateTime.now();
+    final greet = now.hour < 12 ? 'صباح الخير' : 'مساء الخير';
+    final up = s.upcoming();
+    final weekEnd = today().add(const Duration(days: 7));
+    final thisWeek = up.where((u) => !u.due.isAfter(weekEnd)).length + s.myTasks.where((t) => t.status != TaskStatus.done && !t.due.isAfter(weekEnd)).length;
+    final newDecisions = s.openForms.where((f) => f.isDecision).length;
+    final activeFiles = s.visibleFiles.where((f) => !f.closed).length;
+    final rets = s.returnsThisMonth;
+    final remaining = rets.where((r) => !r.submitted).toList();
+    final alert = up.where((u) => u.alert && daysLeft(u.due) <= 10).firstOrNull;
+    final openMine = s.myTasks.where((t) => t.status != TaskStatus.done).toList();
+
+    Widget stat(String n, String t, VoidCallback onTap) => Expanded(
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(14)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(n, style: txt(FS.num + 2, p.onch, w: FontWeight.w700)), Text(t, style: txt(FS.cap, p.onch2), maxLines: 1, overflow: TextOverflow.ellipsis)]),
+            ),
+          ),
+        );
+
+    Widget quick(String icon, String label, VoidCallback onTap) => Expanded(
+          child: AppCard(
+            radius: 16,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            onTap: onTap,
+            child: Column(children: [
+              Container(width: 40, height: 40, decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(12)), alignment: Alignment.center, child: AppIcon(icon, color: p.gold, size: 19)),
+              const Gap(6),
+              Text(label, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+            ]),
+          ),
+        );
+
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(children: [
+        Container(
+          decoration: BoxDecoration(color: p.ch, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26))),
+          padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 16, 18, 18),
+          child: Column(children: [
+            Row(children: [
+              Avatar(text: me.initial, photo: me.photoPath, borderColor: p.gold),
+              const Gap(10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${weekday(now)}، ${dm(now)}', style: txt(FS.meta, p.onch2)),
+                  Text('$greet، ${me.name.startsWith('أ.') ? me.name.split(' ').take(2).join(' ') : me.name.split(' ').first}', style: head(FS.title, p.onch), maxLines: 1, overflow: TextOverflow.ellipsis),
+                ]),
+              ),
+              HBtn(icon: 'bell', label: 'الإشعارات${s.unreadCount > 0 ? '، ${s.unreadCount} جديدة' : ''}', badge: s.unreadCount > 0 ? '${s.unreadCount}' : null, onTap: () => showNotifications(context)),
+            ]),
+            const Gap(14),
+            HeaderSearch(controller: _q, hint: 'ابحث باسم العميل أو رقم الملف', onSubmitted: (v) {
+              if (v.trim().isEmpty) return;
+              push(context, FilesScreen(initialQuery: v.trim(), standalone: true));
+            }),
+            const Gap(14),
+            Row(children: [
+              stat('$activeFiles', 'ملف نشط', () => MainShell.of(context)?.select(2)),
+              const Gap(8),
+              stat('$thisWeek', 'مواعيد هذا الأسبوع', () => MainShell.of(context)?.select(3)),
+              const Gap(8),
+              stat('$newDecisions', 'قرارات لجان مفتوحة', () => MainShell.of(context)?.openIn(3, const FormsScreen(initialFilter: 'قرارات اللجان', standalone: true))),
+            ]),
+          ]),
+        ),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 16), children: [
+            SectionTitle('مواعيد تقترب', trailing: LinkText('عرض الكل', onTap: () => MainShell.of(context)?.select(3))),
+            const Gap(4),
+            if (alert != null) ...[
+              NoteBox(
+                  text: alert.original != alert.due
+                      ? 'آخر يوم لـ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) يوافق ${wdm(alert.original)}، والميعاد اتمد لـ${wdm(alert.due)}'
+                      : 'اليوم السابق لآخر ميعاد ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) عطلة، والميعاد ${wdm(alert.due)}',
+                  bg: p.extb,
+                  fg: p.extt),
+              const Gap(10),
+            ],
+            if (up.isEmpty) const EmptyState(text: 'لا توجد مواعيد مفتوحة', icon: 'cal'),
+            for (final u in up.take(3)) ...[
+              AppCard(
+                padding: const EdgeInsets.all(12),
+                onTap: () {
+                  final f = s.file(u.fileId);
+                  if (u.formId != null) {
+                    final form = s.forms.firstWhere((x) => x.id == u.formId);
+                    showFormDetail(context, form);
+                  } else if (f != null) {
+                    push(context, FileScreen(fileId: f.id));
+                  }
+                },
+                child: Row(children: [
+                  Ring(days: daysLeft(u.due).clamp(0, 999), total: u.total, color: urgencyColor(p, daysLeft(u.due))),
+                  const Gap(12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(u.title, style: txt(FS.data, p.ink, w: FontWeight.w600)), Text('${u.sub} · ${wdm(u.due)}', style: txt(FS.meta, p.mut))])),
+                  AppIcon('chev', color: p.mut, size: 18),
+                ]),
+              ),
+              const Gap(10),
+            ],
+            if (openMine.isNotEmpty) ...[
+              const Gap(4),
+              SectionTitle('مهامي', trailing: LinkText('عرض الكل', onTap: () => push(context, const MyTasksScreen()))),
+              const Gap(4),
+              AppCard(
+                onTap: () => push(context, const MyTasksScreen()),
+                child: Row(children: [
+                  Ring(days: daysLeft(openMine.first.due).clamp(0, 999), total: openMine.first.due.difference(dayOnly(openMine.first.createdAt)).inDays.clamp(1, 999), color: urgencyColor(p, daysLeft(openMine.first.due))),
+                  const Gap(12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(openMine.first.title, style: txt(FS.data, p.ink, w: FontWeight.w600)), Text('${openMine.length} مهمة مفتوحة · ميعاد الأقرب ${wdm(openMine.first.due)}', style: txt(FS.meta, p.mut))])),
+                  if (openMine.first.urgedAt != null) Pill('استعجال', bg: p.redSoft, fg: p.red, icon: 'urgent'),
+                ]),
+              ),
+              const Gap(14),
+            ],
+            const Gap(4),
+            SectionTitle('إقرارات هذا الشهر', trailing: Text('متبقي ${remaining.length} من ${rets.length}', style: txt(FS.meta, p.mut))),
+            const Gap(8),
+            AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: remaining.isEmpty
+                  ? Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(rets.isEmpty ? 'لا توجد إقرارات مستحقة هذا الشهر' : 'كل إقرارات الشهر اتقدمت', style: txt(FS.body, p.mut)))
+                  : Column(children: [
+                      for (var i = 0; i < remaining.take(3).length; i++)
+                        InkWell(
+                          onTap: () => push(context, const ObligationsScreen()),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(border: i > 0 ? Border(top: BorderSide(color: p.line)) : null),
+                            child: Row(children: [
+                              Container(width: 34, height: 34, decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(10)), alignment: Alignment.center, child: AppIcon('doc', color: p.gold, size: 17)),
+                              const Gap(10),
+                              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(remaining[i].file.title, style: txt(FS.body, p.ink, w: FontWeight.w600)), Text(remaining[i].title, style: txt(FS.cap, p.mut))])),
+                              Pill('متبقي ${daysLeft(remaining[i].effectiveDue).clamp(0, 999)}', bg: p.golds, fg: p.goldt),
+                            ]),
+                          ),
+                        ),
+                      if (remaining.length > 3) LinkText('عرض الكل (${remaining.length})', onTap: () => push(context, const ObligationsScreen())),
+                    ]),
+            ),
+            const Gap(14),
+            const SectionTitle('إجراءات سريعة'),
+            const Gap(10),
+            Row(children: [
+              quick('useradd', 'عميل جديد', () => pushFull(context, const ClientFormScreen())),
+              const Gap(8),
+              quick('folder', 'ملف جديد', () => pushFull(context, const NewFileScreen())),
+              const Gap(8),
+              quick('cam', 'تصوير مستند', () async {
+                final f = await chooseFile(context, title: 'تصوير مستند لأي ملف؟');
+                if (f != null && context.mounted) {
+                  await captureFromCamera(context, f);
+                }
+              }),
+              const Gap(8),
+              quick('cal', 'تسجيل نموذج', () async {
+                final f = await chooseFile(context, taxOnly: true, title: 'تسجيل نموذج لأي ملف؟');
+                if (f != null && context.mounted) pushFull(context, AddFormTypeScreen(fileId: f.id));
+              }),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// لوحة الإشعارات.
+Future<void> showNotifications(BuildContext context) {
+  final s = context.read<AppState>();
+  return showGeneralDialog(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'إغلاق',
+    barrierColor: const Color(0x800A0B0D),
+    pageBuilder: (c, _, _) {
+      final p = AppPalette.of(c);
+      return ListenableBuilder(
+        listenable: s,
+        builder: (c, _) {
+          final list = s.myNotices.take(30).toList();
+          return Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(c).top + 70, 12, 24),
+              child: Material(
+                color: p.surf,
+                borderRadius: BorderRadius.circular(22),
+                clipBehavior: Clip.antiAlias,
+                elevation: 12,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                      child: Row(children: [Expanded(child: Text('الإشعارات', style: head(FS.sub, p.ink))), if (s.unreadCount > 0) LinkText('تعليم الكل كمقروء', onTap: s.markAllRead)]),
+                    ),
+                    if (list.isEmpty) const EmptyState(text: 'لا توجد إشعارات', icon: 'bell'),
+                    Flexible(
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: list.length,
+                        itemBuilder: (_, i) {
+                          final n = list[i];
+                          return InkWell(
+                            onTap: () {
+                              s.markRead(n);
+                              Navigator.pop(c);
+                              if (n.ref.startsWith('task:')) {
+                                final t = s.tasks.where((x) => 'task:${x.id}' == n.ref).firstOrNull;
+                                if (t != null) push(context, t.assigneeId == s.me?.id ? const MyTasksScreen() : const AssignedTasksScreen());
+                              } else if (n.ref.startsWith('form:') || n.ref.startsWith('holiday:')) {
+                                final id = n.ref.split(':')[1];
+                                final f = s.forms.where((x) => x.id == id).firstOrNull;
+                                if (f != null) showFormDetail(context, f);
+                              } else if (n.ref.startsWith('ret') || n.ref.startsWith('returns')) {
+                                push(context, const ObligationsScreen());
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(color: n.read ? null : p.golds, border: Border(top: BorderSide(color: p.line))),
+                              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Container(width: 36, height: 36, decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(10)), alignment: Alignment.center, child: AppIcon(n.kind == 'done' ? 'check' : n.kind, color: p.gold, size: 17)),
+                                const Gap(10),
+                                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(n.title, style: txt(FS.body, p.ink, w: FontWeight.w600)), Text(n.body, style: txt(FS.meta, p.mut)), Text(relative(n.at), style: txt(10.5, p.mut))])),
+                                if (!n.read) Container(margin: const EdgeInsets.only(top: 6), width: 8, height: 8, decoration: BoxDecoration(color: p.red, shape: BoxShape.circle)),
+                              ]),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}

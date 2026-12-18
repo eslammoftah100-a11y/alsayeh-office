@@ -1,0 +1,291 @@
+import 'package:material_ui/material_ui.dart';
+
+/// ألوان الهوية المعتمدة (التصور v2). الذهبي ثابت في كل الثيمات للتفاعل فقط.
+@immutable
+class AppPalette extends ThemeExtension<AppPalette> {
+  const AppPalette({
+    required this.id,
+    required this.name,
+    required this.dark,
+    required this.deep,
+    required this.ch,
+    required this.ch2,
+    required this.chl,
+    required this.onch,
+    required this.onch2,
+    required this.bg,
+    required this.surf,
+    required this.ink,
+    required this.mut,
+    required this.line,
+    required this.chip,
+    required this.gold,
+    required this.goldt,
+    required this.golds,
+    required this.red,
+    required this.org,
+    required this.grn,
+    required this.wab,
+    required this.wai,
+    required this.extb,
+    required this.extt,
+    required this.redSoft,
+    required this.navBg,
+  });
+
+  final String id;
+  final String name;
+  final bool dark;
+  final Color deep; // خلفية الشاشات الفاخرة
+  final Color ch; // الهيدر والتنقل والكروت المميزة
+  final Color ch2; // كروت فوق الهيدر
+  final Color chl; // خطوط فوق الهيدر
+  final Color onch;
+  final Color onch2;
+  final Color bg;
+  final Color surf;
+  final Color ink;
+  final Color mut;
+  final Color line;
+  final Color chip;
+  final Color gold;
+  final Color goldt;
+  final Color golds;
+  final Color red;
+  final Color org;
+  final Color grn;
+  final Color wab;
+  final Color wai;
+  final Color extb;
+  final Color extt;
+  final Color redSoft;
+  final Color navBg;
+
+  static AppPalette of(BuildContext context) => Theme.of(context).extension<AppPalette>()!;
+
+  @override
+  AppPalette copyWith() => this;
+
+  @override
+  AppPalette lerp(AppPalette? other, double t) => t < 0.5 ? this : (other ?? this);
+
+  static const Color _gold = Color(0xFFC9A45C);
+
+  static Color _mix(Color a, Color b, double t) => Color.lerp(a, b, t)!;
+
+  static AppPalette _day({
+    required String id,
+    required String name,
+    required Color hd,
+    required Color bg,
+    required Color ink,
+    required Color mut,
+    required Color chip,
+    required Color line,
+    Color? deep,
+  }) {
+    return AppPalette(
+      id: id,
+      name: name,
+      dark: false,
+      deep: deep ?? _mix(hd, Colors.black, 0.42),
+      ch: hd,
+      ch2: _mix(hd, Colors.white, 0.08),
+      chl: _mix(hd, Colors.white, 0.16),
+      onch: Colors.white,
+      onch2: _mix(hd, Colors.white, 0.72),
+      bg: bg,
+      surf: Colors.white,
+      ink: ink,
+      mut: mut,
+      line: line,
+      chip: chip,
+      gold: _gold,
+      goldt: const Color(0xFF8A6A2A),
+      golds: const Color(0xFFF6EFE0),
+      red: const Color(0xFFC0392B),
+      org: const Color(0xFFB45F06),
+      grn: const Color(0xFF2E7D57),
+      wab: const Color(0xFFE5F3EA),
+      wai: const Color(0xFF1E7A46),
+      extb: const Color(0xFFFFF1E0),
+      extt: const Color(0xFF8A4B00),
+      redSoft: const Color(0xFFFBE4E1),
+      navBg: hd,
+    );
+  }
+
+  static AppPalette _night({
+    required String id,
+    required String name,
+    required Color hd,
+    required Color bg,
+    required Color card,
+    required Color ink,
+    required Color mut,
+    required Color nav,
+    required Color chip,
+  }) {
+    return AppPalette(
+      id: id,
+      name: name,
+      dark: true,
+      deep: _mix(bg, Colors.black, 0.25),
+      ch: hd,
+      ch2: _mix(hd, Colors.white, 0.08),
+      chl: _mix(hd, Colors.white, 0.16),
+      onch: Colors.white,
+      onch2: _mix(hd, Colors.white, 0.68),
+      bg: bg,
+      surf: card,
+      ink: ink,
+      mut: mut,
+      line: _mix(card, ink, 0.14),
+      chip: chip,
+      gold: _gold,
+      goldt: const Color(0xFFDDBB76),
+      golds: _mix(card, _gold, 0.18),
+      red: const Color(0xFFF07A6C),
+      org: const Color(0xFFE89A4C),
+      grn: const Color(0xFF5CC28A),
+      wab: _mix(card, const Color(0xFF5CC28A), 0.18),
+      wai: const Color(0xFF6FD39B),
+      extb: _mix(card, const Color(0xFFE89A4C), 0.2),
+      extt: const Color(0xFFF2B36B),
+      redSoft: _mix(card, const Color(0xFFF07A6C), 0.18),
+      navBg: nav,
+    );
+  }
+
+  static final List<AppPalette> all = [
+    _day(
+      id: 'charcoal_day',
+      name: 'فحمي · نهاري',
+      hd: const Color(0xFF23262B),
+      deep: const Color(0xFF17191C),
+      bg: const Color(0xFFF3F3F1),
+      ink: const Color(0xFF1D2024),
+      mut: const Color(0xFF5A606B),
+      chip: const Color(0xFFECECE8),
+      line: const Color(0xFFE2E2DE),
+    ),
+    _day(
+      id: 'blue_day',
+      name: 'أزرق ملكي · نهاري',
+      hd: const Color(0xFF1F4E9C),
+      bg: const Color(0xFFF2F5FA),
+      ink: const Color(0xFF14213D),
+      mut: const Color(0xFF52607A),
+      chip: const Color(0xFFE4EBF6),
+      line: const Color(0xFFDCE3EE),
+    ),
+    _day(
+      id: 'green_day',
+      name: 'أخضر زمردي · نهاري',
+      hd: const Color(0xFF0F6B4F),
+      bg: const Color(0xFFF1F6F3),
+      ink: const Color(0xFF10261E),
+      mut: const Color(0xFF4F6359),
+      chip: const Color(0xFFE1EEE7),
+      line: const Color(0xFFD7E5DD),
+    ),
+    _night(
+      id: 'charcoal_night',
+      name: 'فحمي · ليلي',
+      hd: const Color(0xFF23262B),
+      bg: const Color(0xFF17191C),
+      card: const Color(0xFF2A2D33),
+      ink: const Color(0xFFF2F2F0),
+      mut: const Color(0xFFA9AEB6),
+      nav: const Color(0xFF1E2024),
+      chip: const Color(0xFF353940),
+    ),
+    _night(
+      id: 'blue_night',
+      name: 'أزرق ملكي · ليلي',
+      hd: const Color(0xFF16264A),
+      bg: const Color(0xFF0E1626),
+      card: const Color(0xFF1B2A47),
+      ink: const Color(0xFFEEF2FA),
+      mut: const Color(0xFFA3B0C8),
+      nav: const Color(0xFF121D35),
+      chip: const Color(0xFF24365A),
+    ),
+    _night(
+      id: 'green_night',
+      name: 'أخضر زمردي · ليلي',
+      hd: const Color(0xFF12382B),
+      bg: const Color(0xFF0C1814),
+      card: const Color(0xFF17291F),
+      ink: const Color(0xFFECF5F0),
+      mut: const Color(0xFF9DB5A8),
+      nav: const Color(0xFF0F231B),
+      chip: const Color(0xFF1F3A2E),
+    ),
+  ];
+
+  static AppPalette byId(String id) => all.firstWhere((p) => p.id == id, orElse: () => all.first);
+}
+
+/// سلم المقاسات الموحد (قرار 20:07).
+class FS {
+  static const double cap = 11;
+  static const double meta = 12;
+  static const double body = 13;
+  static const double data = 14;
+  static const double sub = 15;
+  static const double h2 = 16;
+  static const double title = 18;
+  static const double num = 20;
+}
+
+const String kBodyFont = 'IBMPlexSansArabic';
+const String kHeadFont = 'ReadexPro';
+const Color kCream = Color(0xFFFBF8F2);
+
+ThemeData buildTheme(AppPalette p) {
+  final base = ThemeData(
+    useMaterial3: true,
+    brightness: p.dark ? Brightness.dark : Brightness.light,
+    fontFamily: kBodyFont,
+    scaffoldBackgroundColor: p.bg,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: p.ch,
+      brightness: p.dark ? Brightness.dark : Brightness.light,
+      primary: p.ch,
+      secondary: p.gold,
+      surface: p.surf,
+      onSurface: p.ink,
+    ),
+    extensions: [p],
+  );
+  return base.copyWith(
+    textTheme: base.textTheme.apply(bodyColor: p.ink, displayColor: p.ink, fontFamily: kBodyFont),
+    textSelectionTheme: TextSelectionThemeData(cursorColor: p.goldt, selectionColor: p.gold.withValues(alpha: 0.35), selectionHandleColor: p.gold),
+    dividerColor: p.line,
+    splashFactory: InkRipple.splashFactory,
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: p.surf,
+      headerBackgroundColor: p.ch,
+      headerForegroundColor: p.onch,
+      todayBorder: BorderSide(color: p.gold),
+      dayBackgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.gold : null),
+      dayForegroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? const Color(0xFF17191C) : p.ink),
+      confirmButtonStyle: TextButton.styleFrom(foregroundColor: p.goldt),
+      cancelButtonStyle: TextButton.styleFrom(foregroundColor: p.mut),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: p.ch,
+      contentTextStyle: TextStyle(fontFamily: kBodyFont, color: p.onch, fontSize: FS.body),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    dialogTheme: DialogThemeData(backgroundColor: p.surf, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: p.bg, modalBackgroundColor: p.bg),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.all(Colors.white),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.gold : p.chl),
+      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+    ),
+  );
+}

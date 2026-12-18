@@ -1,0 +1,94 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'repository.dart';
+
+/// تنفيذ محلي: ملف JSON واحد في مجلد التطبيق، والمرفقات في مجلد attachments.
+class LocalRepository implements OfficeRepository {
+  LocalRepository({this.rootOverride});
+  final Directory? rootOverride;
+  late Directory root;
+  late File _db;
+  Map<String, List<Map<String, dynamic>>> _data = {};
+
+  @override
+  String get storageLabel => 'على هذا الجهاز (نسخة تجريبية)';
+
+  @override
+  bool get isRemote => false;
+
+  @override
+  Future<void> init() async {
+    root = rootOverride ?? Directory(p.join((await getApplicationDocumentsDirectory()).path, 'alsayeh'));
+    await root.create(recursive: true);
+    await Directory(p.join(root.path, 'attachments')).create(recursive: true);
+    _db = File(p.join(root.path, 'data.json'));
+    if (await _db.exists()) {
+      try {
+        final raw = jsonDecode(await _db.readAsString()) as Map<String, dynamic>;
+        _data = raw.map((k, v) => MapEntry(k, (v as List).map((e) => Map<String, dynamic>.from(e)).toList()));
+      } catch (_) {
+        _data = {};
+      }
+    }
+  }
+
+  Future<void> _flush() async {
+    final tmp = File('${_db.path}.tmp');
+    await tmp.writeAsString(jsonEncode(_data));
+    await tmp.rename(_db.path);
+  }
+
+  @override
+  Future<Map<String, List<Map<String, dynamic>>>> loadAll() async => {for (final c in Col.all) c: List.of(_data[c] ?? [])};
+
+  @override
+  Future<void> upsert(String collection, Map<String, dynamic> item) async {
+    final list = _data.putIfAbsent(collection, () => []);
+    final i = list.indexWhere((e) => e['id'] == item['id']);
+    if (i >= 0) {
+      list[i] = item;
+    } else {
+      list.add(item);
+    }
+    await _flush();
+  }
+
+  @override
+  Future<void> remove(String collection, String id) async {
+    _data[collection]?.removeWhere((e) => e['id'] == id);
+    await _flush();
+  }
+
+  @override
+  Future<void> replaceAll(Map<String, List<Map<String, dynamic>>> data) async {
+    _data = data.map((k, v) => MapEntry(k, List.of(v)));
+    await _flush();
+  }
+
+  @override
+  Future<String> storeFile(String name, Uint8List bytes, {void Function(double progress)? onProgress}) async {
+    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final path = p.join(root.path, 'attachments', '${DateTime.now().millisecondsSinceEpoch}_$safe');
+    final f = File(path).openWrite();
+    const chunk = 256 * 1024;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      f.add(bytes.sublist(i, (i + chunk).clamp(0, bytes.length)));
+      onProgress?.call(((i + chunk) / bytes.length).clamp(0, 1).toDouble());
+      await Future<void>.delayed(const Duration(milliseconds: 8));
+    }
+    await f.close();
+    onProgress?.call(1);
+    return path;
+  }
+
+  @override
+  Future<void> deleteFile(String path) async {
+    final f = File(path);
+    if (await f.exists()) await f.delete();
+  }
+}
