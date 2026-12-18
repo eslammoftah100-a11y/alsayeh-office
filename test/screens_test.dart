@@ -127,6 +127,10 @@ void main() {
         await t.drag(find.byType(ListView).first, const Offset(0, -400));
         await t.pump(const Duration(milliseconds: 400));
       }));
+  testWidgets('38 home scrolling halfway', (t) => shot(t, '38_home_halfway', () => const MainShell(), act: (t) async {
+        await t.drag(find.byType(ListView).first, const Offset(0, -38));
+        await t.pump(const Duration(milliseconds: 400));
+      }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
 }

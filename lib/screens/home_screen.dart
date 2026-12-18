@@ -26,10 +26,13 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+/// ارتفاع شريط الإجراءات السريعة كاملاً ومصغّراً (بدون جزء الزوايا تحت القائمة العليا).
+const double _kQuickFull = 94;
+const double _kQuickMin = 54;
+
 class _HomeScreenState extends State<HomeScreen> {
   final _q = TextEditingController();
   final _scroll = ScrollController();
-  bool _compact = false;
   final _hk = GlobalKey();
   double _headerH = 0;
 
@@ -44,15 +47,9 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void _onScroll() {
-    final c = _scroll.hasClients && _scroll.offset > 96;
-    if (c != _compact) setState(() => _compact = c);
-  }
-
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final s = context.read<AppState>();
@@ -119,48 +116,59 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ];
 
-    // النسخة المصغّرة اللاصقة: أيقونات فقط، والضغط المطوّل يُظهر الاسم.
-    Widget mini(String icon, String label, VoidCallback onTap) => Tooltip(
-      message: label,
-      triggerMode: TooltipTriggerMode.longPress,
-      child: Material(
-        color: p.ch,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Center(child: AppIcon(icon, color: p.gold, size: 18)),
+    // الإجراءات السريعة: نفس الأزرار تصغر وترتفع بالتدريج مع النزول حتى تلتصق تحت القائمة العليا
+    // بنفس شكلها (أيقونة فقط)، وتعود كاملة عند الصعود. الضغط المطوّل يُظهر الاسم.
+    Widget tile(String icon, String label, VoidCallback onTap, double t) => Expanded(
+      child: Tooltip(
+        message: label,
+        triggerMode: TooltipTriggerMode.longPress,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Color.lerp(p.surf, p.bg, t),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.06 * (1 - t)), blurRadius: 10, offset: const Offset(0, 3))],
           ),
-        ),
-      ),
-    );
-
-    Widget quick(String icon, String label, VoidCallback onTap) => Expanded(
-      child: AppCard(
-        radius: 16,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        onTap: onTap,
-        child: Column(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(12)),
-              alignment: Alignment.center,
-              child: AppIcon(icon, color: p.gold, size: 19),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8 * (1 - t)),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(12 + 8 * t)),
+                      alignment: Alignment.center,
+                      child: AppIcon(icon, color: p.gold, size: 19 - t),
+                    ),
+                    SizedBox(height: 6 * (1 - t)),
+                    SizedBox(
+                      height: 18 * (1 - t),
+                      child: ClipRect(
+                        child: OverflowBox(
+                          alignment: Alignment.topCenter,
+                          maxHeight: 18,
+                          child: Opacity(
+                            opacity: (1 - 2 * t).clamp(0.0, 1.0),
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: txt(FS.meta, p.ink, w: FontWeight.w600, height: 1.3),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            const Gap(6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: txt(FS.meta, p.ink, w: FontWeight.w600),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -176,14 +184,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: ListView(
                     controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, _kQuickFull + 16, 16, 16),
                     children: [
-                      Row(
-                        children: [
-                          for (var i = 0; i < actions.length; i++) ...[if (i > 0) const Gap(8), quick(actions[i].$1, actions[i].$2, actions[i].$3)],
-                        ],
-                      ),
-                      const Gap(16),
                       SectionTitle('مواعيد تقترب', trailing: LinkText('عرض الكل', onTap: () => MainShell.of(context)?.select(3))),
                       const Gap(4),
                       if (alert != null) ...[
@@ -305,30 +307,29 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-          // الشريط المصغّر ينزلق من خلف القائمة العليا (القائمة تبقى في المقدمة).
+          // الإجراءات السريعة تحت القائمة العليا، والقائمة تبقى في المقدمة.
           Positioned(
             top: _headerH > 26 ? _headerH - 26 : 0,
             left: 0,
             right: 0,
-            child: IgnorePointer(
-              ignoring: !_compact,
-              child: AnimatedSlide(
-                offset: _compact ? Offset.zero : const Offset(0, -1),
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                child: AnimatedOpacity(
-                  opacity: _compact ? 1 : 0,
-                  duration: const Duration(milliseconds: 220),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(16, 33, 16, 7),
-                    decoration: BoxDecoration(
-                      color: p.bg,
-                      boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 10, offset: Offset(0, 3))],
-                    ),
-                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [for (final a in actions) mini(a.$1, a.$2, a.$3)]),
+            child: ListenableBuilder(
+              listenable: _scroll,
+              builder: (context, _) {
+                final off = _scroll.hasClients ? _scroll.offset : 0.0;
+                final t = Curves.easeOut.transform((off / (_kQuickFull - _kQuickMin)).clamp(0.0, 1.0));
+                return Container(
+                  padding: EdgeInsets.fromLTRB(16, 26 + 14 - 7 * t, 16, 7 * t),
+                  decoration: BoxDecoration(
+                    color: p.bg,
+                    boxShadow: [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.12 * t), blurRadius: 10, offset: const Offset(0, 3))],
                   ),
-                ),
-              ),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < actions.length; i++) ...[if (i > 0) const Gap(8), tile(actions[i].$1, actions[i].$2, actions[i].$3, t)],
+                    ],
+                  ),
+                );
+              },
             ),
           ),
           Positioned(
