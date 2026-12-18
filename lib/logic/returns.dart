@@ -93,9 +93,9 @@ class FormKind {
 
   String get subtitle {
     if (days <= 0) return daysText(days);
-    if (ruling) return 'الطعن خلال $days يوماً من تاريخ جلسة الحكم';
-    if (decision) return days == 60 ? 'الطعن أمام محكمة القضاء الإداري خلال 60 يوماً' : 'ميعاد $days يوماً من تاريخ الإعلان';
-    return name.contains('1/8') ? 'الإعلان بقرار لجنة الطعن · أمام محكمة القضاء الإداري' : 'الطعن خلال $days يوماً من تاريخ العلم';
+    if (ruling) return 'الطعن خلال ${daysCount(days)} من تاريخ جلسة الحكم';
+    if (decision) return days == 60 ? 'الطعن أمام محكمة القضاء الإداري خلال 60 يوماً' : 'ميعاد ${daysCount(days)} من تاريخ الإعلان';
+    return name.contains('1/8') ? 'الإعلان بقرار لجنة الطعن · أمام محكمة القضاء الإداري' : 'الطعن خلال ${daysCount(days)} من تاريخ العلم';
   }
 
   Map<String, dynamic> toMap() => {'name': name, 'days': days, 'category': category, 'taxType': taxType, 'court': court, 'custom': custom};

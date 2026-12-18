@@ -427,7 +427,7 @@ class SettingsScreen extends StatelessWidget {
               ]),
             ),
             const Gap(14),
-            OptRow(icon: 'list', title: 'سجل النظام', sub: '${s.logEntries.length} عملية مسجلة', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SystemLogScreen()))),
+            OptRow(icon: 'list', title: 'سجل النظام', sub: '${opsCount(s.logEntries.length)} مسجلة', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SystemLogScreen()))),
             const Gap(8),
             OptRow(icon: 'backup', title: 'النسخ الاحتياطي', sub: 'تلقائي يومياً + يدوي', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen()))),
             const Gap(14),
@@ -456,7 +456,7 @@ class SystemLogScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(children: [
-        TopHeader(title: 'سجل النظام', sub: '${list.length} عملية', right: [HBtn(icon: 'export', label: 'تصدير السجل', onTap: () => showExportSheet(context, logReport(s, list)))]),
+        TopHeader(title: 'سجل النظام', sub: opsCount(list.length), right: [HBtn(icon: 'export', label: 'تصدير السجل', onTap: () => showExportSheet(context, logReport(s, list)))]),
         Expanded(
           child: list.isEmpty
               ? const EmptyState(text: 'لا توجد عمليات بعد', icon: 'list')

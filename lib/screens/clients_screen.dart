@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
+import '../logic/dates.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
@@ -54,7 +55,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
         children: [
           TopHeader(
             title: 'سجل العملاء',
-            sub: '${s.clients.length} عميلاً',
+            sub: clientsCount(s.clients.length),
             showBack: false,
             right: [HBtn(icon: 'export', label: 'تصدير سجل العملاء', onTap: () => showExportSheet(context, clientsReport(s, list, _filter)))],
             extra: HeaderSearch(controller: _q, hint: 'بحث بالاسم أو التليفون أو رقم الملف', active: _q.text.isNotEmpty, onChanged: (_) => setState(() {})),
@@ -366,13 +367,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
 }
 
 /// «لا يوجد ملفات» · «ملف واحد» · «ملفان» · «3 ملفات» · «11 ملفاً».
-String filesCountText(int n) {
-  if (n == 0) return 'لا يوجد ملفات';
-  if (n == 1) return 'ملف واحد';
-  if (n == 2) return 'ملفان';
-  if (n <= 10) return '$n ملفات';
-  return '$n ملفاً';
-}
+String filesCountText(int n) => filesCount(n);
 
 /// حذف عميل (للمالك ومدير المكتب): تحذير بعدد ملفاته، ثم البصمة أو كلمة المرور.
 Future<bool> deleteClientFlow(BuildContext context, String clientId, {bool popAfter = false, bool popToFirst = false}) async {

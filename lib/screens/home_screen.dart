@@ -243,7 +243,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(openMine.first.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                                    Text('${openMine.length} مهمة مفتوحة · ميعاد الأقرب ${wdm(openMine.first.due)}', style: txt(FS.meta, p.mut)),
+                                    Text('${openMine.length == 1 ? 'مهمة واحدة مفتوحة' : openMine.length == 2 ? 'مهمتان مفتوحتان' : '${tasksCount(openMine.length)} مفتوحة'} · ميعاد الأقرب ${wdm(openMine.first.due)}', style: txt(FS.meta, p.mut)),
                                   ],
                                 ),
                               ),

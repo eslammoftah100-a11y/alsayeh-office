@@ -49,9 +49,9 @@ class MoreScreen extends StatelessWidget {
       ('brief', 'مهامي', myOpen > 0 ? '$myOpen مفتوحة' : '', () => push(context, const MyTasksScreen())),
       ('doc', 'التزامات الإقرارات', '$retLeft هذا الشهر', () => push(context, const ObligationsScreen())),
       if (s.canManage) ('chart', 'التقارير', 'للمالك ومدير المكتب', () => push(context, const ReportsScreen())),
-      if (s.canManage) ('trash', 'سلة المهملات', s.trash.isEmpty ? 'فارغة' : '${s.trash.length} · تُحذف نهائياً بعد 30 يوماً', () => push(context, const TrashScreen())),
+      if (s.canManage) ('trash', 'سلة المهملات', s.trash.isEmpty ? 'فارغة' : '${itemsCount(s.trash.length)} · تُحذف نهائياً بعد 30 يوماً', () => push(context, const TrashScreen())),
       if (s.canManage) ('backup', 'النسخ الاحتياطي', s.lastBackupAt == null ? '' : 'آخر نسخة ${relative(s.lastBackupAt!)}', () => push(context, const BackupScreen())),
-      ('users', 'أعضاء المكتب', '${s.activeMembers.length} أعضاء', () => push(context, const TeamScreen())),
+      ('users', 'أعضاء المكتب', membersCount(s.activeMembers.length), () => push(context, const TeamScreen())),
       ('info', 'عن المكتب', '', () => push(context, const AboutOfficeScreen())),
       ('palette', 'المظهر', s.palette.name, () => push(context, const ThemesScreen())),
       if (s.isOwner) ('gear', 'الإعدادات', 'للمالك فقط', () => push(context, const SettingsScreen())),
@@ -165,7 +165,7 @@ class TeamScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(children: [
-        TopHeader(title: 'أعضاء المكتب', sub: '${s.activeMembers.length} أعضاء'),
+        TopHeader(title: 'أعضاء المكتب', sub: membersCount(s.activeMembers.length)),
         Expanded(
           child: ListView(padding: const EdgeInsets.all(16), children: [
             for (final m in list) ...[

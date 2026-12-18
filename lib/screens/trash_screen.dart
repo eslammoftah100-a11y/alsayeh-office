@@ -24,7 +24,7 @@ class TrashScreen extends StatelessWidget {
         children: [
           TopHeader(
             title: 'سلة المهملات',
-            sub: list.isEmpty ? 'فارغة' : '${list.length == 1 ? 'بند واحد' : list.length == 2 ? 'بندان' : '${list.length} بنود'} · تُحذف نهائياً بعد $kTrashDays يوماً',
+            sub: list.isEmpty ? 'فارغة' : '${itemsCount(list.length)} · تُحذف نهائياً بعد ${daysCount(kTrashDays)}',
             right: [
               if (list.isNotEmpty && s.canManage)
                 HBtn(
@@ -63,7 +63,7 @@ class TrashScreen extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            Pill(x.daysLeft(now) <= 1 ? 'يُحذف اليوم' : 'باقٍ ${x.daysLeft(now)} يوماً', bg: x.daysLeft(now) <= 5 ? p.redSoft : null, fg: x.daysLeft(now) <= 5 ? p.red : null),
+                            Pill(x.daysLeft(now) <= 1 ? 'يُحذف اليوم' : 'باقٍ ${daysCount(x.daysLeft(now))}', bg: x.daysLeft(now) <= 5 ? p.redSoft : null, fg: x.daysLeft(now) <= 5 ? p.red : null),
                           ],
                         ),
                         if (s.canManage) ...[

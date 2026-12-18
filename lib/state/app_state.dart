@@ -750,7 +750,7 @@ class AppState extends ChangeNotifier {
     }
     deletedNoticeRefs.addAll(list.where((n) => n.ref.isNotEmpty && !n.ref.startsWith('task:')).map((n) => n.ref));
     await repo.upsert(Col.settings, {'id': 'deletedNotices', 'value': deletedNoticeRefs.toList()});
-    log('حذف ${gone.length == 1 ? 'إشعار' : '${list.length} إشعارات'} عند كل الأعضاء');
+    log('حذف ${gone.length == 1 ? 'إشعار' : '${gone.length} إشعارات'} عند كل الأعضاء');
     notifyListeners();
   }
 
@@ -789,7 +789,7 @@ class AppState extends ChangeNotifier {
     }
     if (t.day == 1 || returnsThisMonth.isNotEmpty) {
       final open = returnsThisMonth.where((r) => !r.submitted).toList();
-      if (open.isNotEmpty) await once('returns:${t.year}-${t.month}', 'doc', 'إقرارات هذا الشهر', 'متبقي ${open.length} إقرار · أقربها ${open.first.file.title}');
+      if (open.isNotEmpty) await once('returns:${t.year}-${t.month}', 'doc', 'إقرارات هذا الشهر', 'متبقي ${returnsCount(open.length)} · أقربها ${open.first.file.title}');
       for (final r in open) {
         final left = daysLeft(r.effectiveDue);
         if (left == 7 || left == 3) await once('ret:${r.file.id}:${r.key}:$left', 'doc', 'تذكير بإقرار', '${r.title} · ${r.file.title} · آخر ميعاد ${dm(r.effectiveDue)}');

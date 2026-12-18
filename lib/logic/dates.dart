@@ -32,6 +32,33 @@ String relative(DateTime t) {
 
 int daysLeft(DateTime due) => dayOnly(due).difference(today()).inDays;
 
+/// قواعد العدد: 1 مفرد، 2 مثنى، 3–10 جمع، 11 فأكثر مفرد منصوب.
+String countAr(int n, {required String one, required String two, required String few, required String many, String zero = ''}) {
+  if (n == 0 && zero.isNotEmpty) return zero;
+  if (n == 1) return one;
+  if (n == 2) return two;
+  final m = n % 100;
+  if (m >= 3 && m <= 10) return '$n $few';
+  return '$n $many';
+}
+
+String clientsCount(int n) => countAr(n, one: 'عميل واحد', two: 'عميلان', few: 'عملاء', many: 'عميلاً', zero: 'لا يوجد عملاء');
+String tasksCount(int n) => countAr(n, one: 'مهمة واحدة', two: 'مهمتان', few: 'مهام', many: 'مهمة', zero: 'لا توجد مهام');
+String returnsCount(int n) => countAr(n, one: 'إقرار واحد', two: 'إقراران', few: 'إقرارات', many: 'إقراراً', zero: 'لا توجد إقرارات');
+String itemsCount(int n) => countAr(n, one: 'بند واحد', two: 'بندان', few: 'بنود', many: 'بنداً', zero: 'لا توجد بنود');
+String opsCount(int n) => countAr(n, one: 'عملية واحدة', two: 'عمليتان', few: 'عمليات', many: 'عملية', zero: 'لا توجد عمليات');
+String filesCount(int n) => countAr(n, one: 'ملف واحد', two: 'ملفان', few: 'ملفات', many: 'ملفاً', zero: 'لا يوجد ملفات');
+
+String membersCount(int n) => countAr(n, one: 'عضو واحد', two: 'عضوان', few: 'أعضاء', many: 'عضواً');
+String docsCount(int n) => countAr(n, one: 'مستند واحد', two: 'مستندان', few: 'مستندات', many: 'مستنداً', zero: 'لا توجد مستندات');
+String elementsCount(int n) => countAr(n, one: 'عنصر واحد', two: 'عنصران', few: 'عناصر', many: 'عنصراً');
+
+/// مدة بالأيام بقواعد العدد: يوم واحد، يومان، 3 أيام، 11 يوماً.
+String daysCount(int n) => countAr(n, one: 'يوم واحد', two: 'يومان', few: 'أيام', many: 'يوماً');
+
+/// تاريخ لا ينكسر على سطرين.
+String nb(String v) => v.replaceAll(' ', '\u00A0');
+
 String daysWord(int n) => n == 1 ? 'يوم' : (n == 2 ? 'يومان' : (n >= 3 && n <= 10 ? '$n أيام' : '$n يوماً'));
 
 /// نتيجة حساب ميعاد بعد تطبيق العطلات.

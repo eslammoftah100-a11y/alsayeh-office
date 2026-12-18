@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/icons.dart';
 import '../core/palette.dart';
+import '../logic/dates.dart';
 import '../services/contact.dart';
 import '../services/speech.dart';
 
@@ -125,7 +126,7 @@ class HBtn extends StatelessWidget {
 
 /// عداد الأيام الدائري.
 class Ring extends StatelessWidget {
-  const Ring({super.key, required this.days, required this.total, required this.color, this.size = 56, this.track, this.textColor, this.label = 'يوماً'});
+  const Ring({super.key, required this.days, required this.total, required this.color, this.size = 56, this.track, this.textColor, this.label = ''});
   final int days;
   final int total;
   final Color color;
@@ -139,7 +140,7 @@ class Ring extends StatelessWidget {
     final p = AppPalette.of(context);
     final frac = total <= 0 ? 1.0 : (days / total).clamp(0.04, 1.0).toDouble();
     return Semantics(
-      label: 'باقٍ $days يوماً',
+      label: 'باقٍ ${daysCount(days)}',
       child: SizedBox(
         width: size,
         height: size,
@@ -151,7 +152,7 @@ class Ring extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('$days', style: txt((size * 0.3).floorToDouble(), color, w: FontWeight.w700, height: 1.05)),
-                Text(label, style: txt(9, textColor ?? p.mut, height: 1.05)),
+                Text(label.isNotEmpty ? label : (days.abs() == 1 ? 'يوم' : days.abs() == 2 ? 'يومان' : (days.abs() % 100 >= 3 && days.abs() % 100 <= 10) ? 'أيام' : 'يوماً'), style: txt(9, textColor ?? p.mut, height: 1.05)),
               ],
             ),
           ],

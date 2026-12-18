@@ -1122,7 +1122,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('ميعاد الطعن · $curDays يوماً من ${form.baseDateLabel} (يُحسب تلقائياً)', style: txt(FS.cap, p.onch2)),
+                              Text('ميعاد الطعن · ${daysCount(curDays)} من ${form.baseDateLabel} (يُحسب تلقائياً)', style: txt(FS.cap, p.onch2)),
                               const Gap(3),
                               Text(due == null ? 'اختر التاريخ لحساب آخر ميعاد' : 'آخر ميعاد: ${wdmy(due.effective)}', style: txt(FS.sub, p.onch, w: FontWeight.w700)),
                               if (due != null && due.extended) ...[const Gap(3), ExtBadge('اتمد من ${wdm(due.original)} إلى ${wdm(due.effective)}')],

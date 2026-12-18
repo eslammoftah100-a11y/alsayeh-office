@@ -228,7 +228,7 @@ const String kCatDecision = 'decision';
 const String kCatRuling = 'ruling';
 
 /// نص مدة الطعن: صفر = غير قابل للطعن، وفارغ (-1) = بلا ميعاد طعن.
-String daysText(int days) => days > 0 ? '$days يوماً' : (days == 0 ? 'غير قابل للطعن' : 'بلا ميعاد طعن');
+String daysText(int days) => days > 0 ? (days == 1 ? 'يوم واحد' : days == 2 ? 'يومان' : (days % 100 >= 3 && days % 100 <= 10) ? '$days أيام' : '$days يوماً') : (days == 0 ? 'غير قابل للطعن' : 'بلا ميعاد طعن');
 
 /// نموذج ضريبي أو قرار لجنة أو حكم محكمة، وله ميعاد طعن يُحسب من تاريخ العلم أو الإعلان أو جلسة الحكم.
 class TaxForm {

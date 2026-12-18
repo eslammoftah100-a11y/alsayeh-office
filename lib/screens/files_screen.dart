@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/palette.dart';
 import '../data/models.dart';
+import '../logic/dates.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
@@ -44,7 +45,7 @@ class _FilesScreenState extends State<FilesScreen> {
         children: [
           TopHeader(
             title: widget.standalone ? 'نتائج البحث' : 'الملفات',
-            sub: '${list.length} ملفاً',
+            sub: filesCount(list.length),
             showBack: widget.standalone,
             right: [HBtn(icon: 'export', label: 'تصدير قائمة الملفات', onTap: () => showExportSheet(context, filesReport(s, list)))],
             extra: HeaderSearch(controller: _q, hint: 'الاسم أو رقم الملف أو رقم التسجيل', active: q.isNotEmpty, onChanged: (_) => setState(() {})),

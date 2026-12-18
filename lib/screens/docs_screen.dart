@@ -30,7 +30,7 @@ class UploadIcon extends StatelessWidget {
     final prog = active.isEmpty ? 1.0 : active.map((u) => u.progress).reduce((a, b) => a + b) / active.length;
     return Semantics(
       button: true,
-      label: active.isEmpty ? 'تم الرفع' : 'جاري الرفع: ${active.length} عناصر',
+      label: active.isEmpty ? 'تم الرفع' : 'جاري الرفع: ${elementsCount(active.length)}',
       child: GestureDetector(
         onTap: () => showUploadPanel(context),
         child: SizedBox(
@@ -101,7 +101,7 @@ Future<void> showUploadPanel(BuildContext context) {
                         const Gap(8),
                         Text(s.repo.isRemote ? 'جاري الرفع' : 'الحفظ في الخلفية', style: head(FS.sub, p.ink)),
                         const Spacer(),
-                        Text('${s.uploads.length} عناصر', style: txt(FS.meta, p.mut)),
+                        Text(elementsCount(s.uploads.length), style: txt(FS.meta, p.mut)),
                       ],
                     ),
                   ),
@@ -389,7 +389,7 @@ class DocsScreen extends StatelessWidget {
                 SectionTitle(
                   'مستندات الملف',
                   size: FS.sub,
-                  trailing: Text('${docs.length} مستندات', style: txt(FS.meta, p.mut)),
+                  trailing: Text(docsCount(docs.length), style: txt(FS.meta, p.mut)),
                 ),
                 const Gap(8),
                 if (docs.isEmpty) const EmptyState(text: 'لا توجد مستندات بعد', icon: 'doc'),
