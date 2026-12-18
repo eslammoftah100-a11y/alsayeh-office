@@ -1,6 +1,8 @@
 name: بناء نسخة أندرويد تجريبية
 
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
@@ -13,6 +15,10 @@ on:
 
 permissions:
   contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  NOTES: ${{ inputs.notes || 'نسخة تجريبية' }}
 
 jobs:
   build:
@@ -31,6 +37,28 @@ jobs:
           flutter-version: '3.50.3'
           channel: stable
           cache: true
+
+      # المفتاح المؤقت: يُنشأ مرة واحدة ويُحفظ في ذاكرة GitHub Actions الخاصة بالمستودع
+      # (ليس في الكود)، فتبقى النسخ التجريبية قابلة للتحديث فوق بعضها بلا حذف.
+      - name: استرجاع المفتاح المؤقت
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: alsayeh-temp-keystore-v1
+
+      - name: إنشاء المفتاح المؤقت إن لم يوجد
+        run: |
+          if [ ! -f ~/.android/debug.keystore ]; then
+            mkdir -p ~/.android
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "::notice::أُنشئ مفتاح مؤقت جديد"
+          else
+            echo "::notice::استُخدم المفتاح المؤقت المحفوظ"
+          fi
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -i "SHA256" | head -1
 
       - name: تجهيز مفتاح التوقيع (إن وُجد في Secrets)
         env:
@@ -57,14 +85,12 @@ jobs:
           ALSAYEH_KEY_PASSWORD: ${{ secrets.ALSAYEH_KEY_PASSWORD }}
         run: |
           flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk "alsayeh-${{ inputs.tag }}-all-phones.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "alsayeh-$TAG-all-phones.apk"
           ls -la *.apk
 
       - name: نشر إصدار تجريبي (pre-release)
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-          NOTES: ${{ inputs.notes }}
         run: |
           gh release create "$TAG" "alsayeh-$TAG-all-phones.apk" \
             --prerelease --target "${{ github.sha }}" \
