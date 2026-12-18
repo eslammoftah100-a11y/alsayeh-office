@@ -320,3 +320,16 @@ ThemeData buildTheme(AppPalette p) {
     ),
   );
 }
+
+/// يجعل الشاشات المصممة على الخلفية الفحمية فاتحة في الثيمات النهارية، وتبقى غامقة في الليلية.
+class DayLight extends StatelessWidget {
+  const DayLight({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final base = t.extension<AppPalette>()!;
+    if (base.dark || base.deep == base.bg) return child;
+    return Theme(data: t.copyWith(extensions: [base.lightPanel()]), child: child);
+  }
+}

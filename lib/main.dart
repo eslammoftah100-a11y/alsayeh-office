@@ -51,7 +51,9 @@ class RootGate extends StatelessWidget {
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
     return Scaffold(
       backgroundColor: p.deep,

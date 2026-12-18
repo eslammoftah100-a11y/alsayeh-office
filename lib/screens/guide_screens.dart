@@ -12,7 +12,9 @@ class WhatsNewScreen extends StatelessWidget {
   const WhatsNewScreen({super.key, required this.onDone});
   final VoidCallback onDone;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
     final r = kCurrentRelease;
     return Scaffold(

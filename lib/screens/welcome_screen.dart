@@ -89,7 +89,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final team = s.activeMembers.take(4).toList();

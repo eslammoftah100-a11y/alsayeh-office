@@ -346,7 +346,9 @@ class AboutOfficeScreen extends StatelessWidget {
   static const address = '25 ش شامبليون، الأزاريطة، الإسكندرية';
   static const phone = '01111058099';
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
     Widget row(String icon, String t, String v, Widget? actions, {bool ltr = false}) => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -433,7 +435,9 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     return Scaffold(

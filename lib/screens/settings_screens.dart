@@ -148,7 +148,9 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final list = s.holidays.where((h) => h.date.year == year).toList()..sort((a, b) => a.date.compareTo(b.date));
