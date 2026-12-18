@@ -1,6 +1,7 @@
 import 'package:alsayeh_office/data/models.dart';
 import 'package:alsayeh_office/logic/dates.dart';
 import 'package:alsayeh_office/logic/returns.dart';
+import 'package:alsayeh_office/screens/clients_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -93,5 +94,12 @@ void main() {
     expect(k['نموذج 8 عقاري'], 'تصرفات عقارية');
     expect(k['نموذج 3 سداد'], '');
     expect(k['نموذج 1/8 طعن'], '');
+  });
+  test('files count text', () {
+    expect(filesCountText(0), 'لا يوجد ملفات');
+    expect(filesCountText(1), 'ملف واحد');
+    expect(filesCountText(2), 'ملفان');
+    expect(filesCountText(3), '3 ملفات');
+    expect(filesCountText(12), '12 ملفاً');
   });
 }

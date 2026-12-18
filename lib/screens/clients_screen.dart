@@ -36,12 +36,8 @@ class _ClientsScreenState extends State<ClientsScreen> {
     }).toList()..sort((a, b) => a.name.compareTo(b.name));
   }
 
-  String _subtitle(AppState s, Client c) {
-    final fl = s.filesOfClient(c.id);
-    final ref = s.client(c.referrerId);
-    final filesTxt = fl.isEmpty ? 'بدون ملف' : (fl.length == 1 ? 'ملف ${fl.first.codeLabel}' : '${fl.length} ملفات');
-    return ref != null ? 'عن ${ref.name} · $filesTxt' : '${clientTypeLabel[c.type]} · $filesTxt';
-  }
+  /// تحت الاسم: عدد ملفات العميل فقط.
+  String _subtitle(AppState s, Client c) => filesCountText(s.filesOfClient(c.id).length);
 
   /// الضغط على العميل يفتح بياناته الشخصية وقائمة ملفاته، والضغط على الملف يفتح صفحة الملف.
   Future<void> _open(BuildContext context, Client c) async => push(context, ClientDetailScreen(clientId: c.id));
@@ -82,18 +78,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(c.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                              Text(_subtitle(s, c), style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
-                              const Gap(3),
-                              Wrap(
-                                spacing: 4,
-                                runSpacing: 4,
-                                children: [
-                                  for (final t in {
-                                    for (final f in s.filesOfClient(c.id)) ...(f.isTax ? f.typeNames : [f.legalType]),
-                                  })
-                                    Pill(t),
-                                ],
-                              ),
+                              Text(_subtitle(s, c), style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
                             ],
                           ),
                         ),
@@ -376,4 +361,13 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
       ),
     );
   }
+}
+
+/// «لا يوجد ملفات» · «ملف واحد» · «ملفان» · «3 ملفات» · «11 ملفاً».
+String filesCountText(int n) {
+  if (n == 0) return 'لا يوجد ملفات';
+  if (n == 1) return 'ملف واحد';
+  if (n == 2) return 'ملفان';
+  if (n <= 10) return '$n ملفات';
+  return '$n ملفاً';
 }
