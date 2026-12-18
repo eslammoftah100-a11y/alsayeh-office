@@ -113,7 +113,7 @@ class FileTile extends StatelessWidget {
                     if (f.closed) ...[const Gap(6), const Pill('مغلق')],
                   ],
                 ),
-                Text(f.isTax ? '${f.isLegalEntity ? 'اعتباري' : 'فردي'} · ${f.workArea}' : 'قانوني · ${f.legalType}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(f.isTax ? '${f.isLegalEntity ? 'اعتباري' : 'فردي'}${f.activity.isNotEmpty ? ' · ${f.activity}' : ''}' : 'قانوني · ${f.legalType}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
                 const Gap(3),
                 Wrap(
                   spacing: 4,

@@ -9,6 +9,7 @@ import 'package:alsayeh_office/screens/docs_screen.dart';
 import 'package:alsayeh_office/screens/file_screen.dart';
 import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
+import 'package:alsayeh_office/screens/guide_screens.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/new_file_screen.dart';
@@ -137,6 +138,28 @@ void main() {
       }));
   testWidgets('40 home night toggle', (t) => shot(t, '40_home_night', () => const MainShell(), act: (t) async {
         await t.tap(find.byTooltip('الوضع الليلي').first);
+        await t.pump(const Duration(milliseconds: 500));
+      }));
+  testWidgets('41 onboarding 1', (t) => shot(t, '41_onboarding1', () => const WelcomeScreen()));
+  testWidgets('42 onboarding 3', (t) => shot(t, '42_onboarding3', () => const WelcomeScreen(), act: (t) async {
+        await t.tap(find.text('التالي'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('التالي'));
+        await t.pumpAndSettle();
+      }));
+  testWidgets('43 whats new', (t) => shot(t, '43_whatsnew', () => WhatsNewScreen(onDone: () {})));
+  testWidgets('44 releases', (t) => shot(t, '44_releases', () => const ReleasesScreen()));
+  testWidgets('45 guide owner', (t) => shot(t, '45_guide_owner', () => const GuideScreen()));
+  testWidgets('46 guide staff', (t) => shot(t, '46_guide_staff', () => const GuideScreen(), user: 'm3', act: (t) async {
+        await t.tap(find.text('الملفات'));
+        await t.pumpAndSettle();
+      }));
+  testWidgets('47 client form errors', (t) => shot(t, '47_client_errors', () => const ClientFormScreen(), act: (t) async {
+        await t.tap(find.text('حفظ العميل'));
+        await t.pump(const Duration(milliseconds: 500));
+      }));
+  testWidgets('48 new file errors', (t) => shot(t, '48_newfile_errors', () => const NewFileScreen(), act: (t) async {
+        await t.tap(find.text('حفظ الملف'));
         await t.pump(const Duration(milliseconds: 500));
       }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));

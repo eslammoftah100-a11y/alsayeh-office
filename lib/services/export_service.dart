@@ -307,7 +307,6 @@ Report fileReport(AppState s, OfficeFile f) {
       ['السجل التجاري', f.commercialRegister],
       ['المأمورية', f.combined ? f.mamuriya : '${f.mamuriyaIncome} / ${f.mamuriyaVat}'],
       ['بداية السنة المالية', '${f.fyStartDay} ${kMonths[f.fyStartMonth - 1]}'],
-      ['مجال العمل', f.workArea],
       for (final t in f.taxTypes) [t.name, 'آخر فحص ${t.lastExamYear.isEmpty ? '—' : t.lastExamYear} · آخر محاسبة ${t.lastAccountingYear.isEmpty ? '—' : t.lastAccountingYear} · ${t.sap ? 'ساب' : 'ورقي'}${t.base.isNotEmpty ? ' · الوعاء ${t.base}' : ''}'],
     ]);
     for (final fm in s.forms.where((x) => x.fileId == f.id)) {

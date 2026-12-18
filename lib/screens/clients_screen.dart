@@ -249,7 +249,7 @@ class ClientFormScreen extends StatefulWidget {
 class _ClientFormScreenState extends State<ClientFormScreen> {
   late final Client c;
   late final TextEditingController name, phone, notes;
-  String? nameErr;
+  final fc = FormCheck();
 
   @override
   void initState() {
@@ -263,11 +263,13 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
   }
 
   Future<void> _save() async {
-    if (name.text.trim().isEmpty) {
-      setState(() => nameErr = 'اكتب اسم العميل');
-      return;
-    }
     final s = context.read<AppState>();
+    fc.clear();
+    if (name.text.trim().isEmpty) fc.add('name', 'اسم العميل إلزامي: اكتب اسم الشركة أو الشخص كما يُعرف في المكتب');
+    if (s.clients.any((x) => x.id != c.id && x.name.trim() == name.text.trim())) fc.add('name', 'يوجد عميل مسجل بنفس الاسم، راجع سجل العملاء أو أضف ما يميّزه');
+    if (phone.text.trim().isNotEmpty && !validPhone(phone.text)) fc.add('phone', 'رقم التليفون أرقام فقط، من 8 إلى 15 رقماً (مثل 01xxxxxxxxx)');
+    setState(() {});
+    if (!fc.report(context)) return;
     c
       ..name = name.text.trim()
       ..phone = phone.text.trim()
@@ -331,7 +333,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                AppField(label: 'اسم العميل', controller: name, icon: 'users', error: nameErr),
+                fc.wrap('name', AppField(label: 'اسم العميل', controller: name, icon: 'users', required: true, error: fc.err('name'))),
                 const Gap(12),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -342,7 +344,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   ],
                 ),
                 const Gap(12),
-                AppField(label: 'التليفون (اتصال وواتساب)', controller: phone, icon: 'phone', keyboard: TextInputType.phone, ltr: true, mic: false),
+                fc.wrap('phone', AppField(label: 'التليفون (اتصال وواتساب)', controller: phone, icon: 'phone', keyboard: TextInputType.phone, ltr: true, mic: false, error: fc.err('phone'))),
                 const Gap(12),
                 if (c.type != ClientType.accountingOffice) ...[
                   AppField(

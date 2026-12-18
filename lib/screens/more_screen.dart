@@ -18,6 +18,7 @@ import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import 'returns_screen.dart';
+import 'guide_screens.dart';
 import 'settings_screens.dart';
 import 'tasks_screen.dart';
 import 'welcome_screen.dart';
@@ -54,6 +55,8 @@ class MoreScreen extends StatelessWidget {
       if (s.isOwner) ('gear', 'الإعدادات', 'للمالك فقط', () => push(context, const SettingsScreen())),
       ('cal', 'الإجازات الرسمية', 'الجمعة والسبت ثابتين', () => push(context, const HolidaysScreen())),
       ('lock', 'تغيير كلمة المرور', '', () => push(context, const ChangePasswordScreen())),
+      ('list', 'دليل المستخدم', s.isOwner ? 'كل الأقسام' : (s.canManage ? 'أقسام مدير المكتب' : 'حسب صلاحيتك'), () => push(context, const GuideScreen())),
+      ('refresh', 'ما الجديد', 'الإصدار $kAppVersion', () => push(context, const ReleasesScreen())),
       ('shield', 'عن التطبيق', 'الإصدار $kAppVersion', () => push(context, const AboutAppScreen())),
     ];
     return Scaffold(
@@ -205,6 +208,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
   String? photo;
   bool active = true;
   String? err;
+  final fc = FormCheck();
   Member? existing;
 
   @override
@@ -237,18 +241,22 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
   Future<void> _save() async {
     final s = context.read<AppState>();
     final ph = s.normalizePhone(phone.text);
-    if (name.text.trim().isEmpty || ph.length < 10) {
-      setState(() => err = 'اكتب الاسم ورقم تليفون صحيح');
-      return;
+    fc.clear();
+    if (name.text.trim().isEmpty) fc.add('name', 'اسم العضو إلزامي: اكتب الاسم الأول والثاني على الأقل');
+    if (phone.text.trim().isEmpty) {
+      fc.add('phone', 'رقم التليفون إلزامي، لأنه يُستخدم في الدخول والاتصال');
+    } else if (ph.length < 10 || !validPhone(phone.text)) {
+      fc.add('phone', 'رقم التليفون غير صحيح: اكتب 11 رقماً يبدأ بـ01، مثل 01xxxxxxxxx');
+    } else if (s.members.any((m) => m.id != existing?.id && s.normalizePhone(m.phone) == ph)) {
+      fc.add('phone', 'هذا الرقم مسجل لعضو آخر، ولا يتكرر رقم الدخول');
     }
-    if (s.members.any((m) => m.id != existing?.id && s.normalizePhone(m.phone) == ph)) {
-      setState(() => err = 'الرقم مسجل لعضو آخر');
-      return;
+    if (existing == null && pw.text.isEmpty) {
+      fc.add('pw', 'كلمة المرور إلزامية للعضو الجديد، والعضو يغيّرها بعد أول دخول');
+    } else if (pw.text.isNotEmpty && pw.text.length < 6) {
+      fc.add('pw', 'كلمة المرور 6 أحرف على الأقل، والمكتوب ${pw.text.length}');
     }
-    if (existing == null && pw.text.length < 6) {
-      setState(() => err = 'كلمة المرور 6 أحرف على الأقل');
-      return;
-    }
+    setState(() => err = null);
+    if (!fc.report(context)) return;
     final role = existing?.role == Role.owner ? Role.owner : (job == 'مدير المكتب' ? Role.manager : Role.staff);
     if (existing != null) {
       existing!
@@ -292,12 +300,12 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                 ),
               ),
               const Gap(12),
-              Expanded(child: AppField(label: 'الاسم', controller: name)),
+              Expanded(child: fc.wrap('name', AppField(label: 'الاسم', controller: name, required: true, error: fc.err('name')))),
             ]),
             const Gap(12),
-            AppField(label: 'رقم التليفون (للدخول والاتصال)', controller: phone, icon: 'contact', keyboard: TextInputType.phone, ltr: true, mic: false),
+            fc.wrap('phone', AppField(label: 'رقم التليفون (للدخول والاتصال)', controller: phone, icon: 'contact', keyboard: TextInputType.phone, ltr: true, mic: false, required: true, error: fc.err('phone'))),
             const Gap(12),
-            AppField(label: existing != null ? 'كلمة مرور جديدة (اتركها فارغة بدون تغيير)' : 'كلمة المرور (يضعها المالك أو مدير المكتب)', controller: pw, icon: 'lock', obscure: true, mic: false, hint: 'العضو يغيّرها بعد أول دخول'),
+            fc.wrap('pw', AppField(label: existing != null ? 'كلمة مرور جديدة (اتركها فارغة بدون تغيير)' : 'كلمة المرور (يضعها المالك أو مدير المكتب)', controller: pw, icon: 'lock', obscure: true, mic: false, required: existing == null, error: fc.err('pw'), hint: 'العضو يغيّرها بعد أول دخول')),
             const Gap(12),
             if (!isOwnerRow)
               AppField(label: 'الوظيفة', icon: 'brief', dropdown: true, value: job, onTap: () async {

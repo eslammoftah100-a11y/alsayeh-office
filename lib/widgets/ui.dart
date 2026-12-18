@@ -1083,8 +1083,9 @@ class MicButton extends StatelessWidget {
 
 /// خانة إدخال بالتصميم المعتمد: عنوان + خانة 44 + أيقونة + ميكروفون.
 class AppField extends StatefulWidget {
-  const AppField({super.key, required this.label, this.controller, this.icon, this.hint, this.placeholder, this.mic = true, this.keyboard, this.obscure = false, this.maxLength, this.digitsOnly = false, this.ltr = false, this.onTap, this.value, this.dropdown = false, this.lock = false, this.compact = false, this.multiline = false, this.minLines = 3, this.error, this.onChanged, this.labelColor});
+  const AppField({super.key, required this.label, this.controller, this.icon, this.hint, this.placeholder, this.mic = true, this.keyboard, this.obscure = false, this.maxLength, this.digitsOnly = false, this.ltr = false, this.onTap, this.value, this.dropdown = false, this.lock = false, this.compact = false, this.multiline = false, this.minLines = 3, this.error, this.onChanged, this.labelColor, this.required = false});
   final String label;
+  final bool required; // خانة إلزامية: تظهر بجانبها علامة *
   final TextEditingController? controller;
   final String? icon;
   final String? hint;
@@ -1184,10 +1185,19 @@ class _AppFieldState extends State<AppField> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(widget.label, style: txt(c ? FS.cap : FS.meta, widget.labelColor ?? (active ? p.goldt : p.ink), w: FontWeight.w600)),
+        Text.rich(
+          TextSpan(children: [
+            TextSpan(text: widget.label),
+            if (widget.required) TextSpan(text: ' *', style: txt(c ? FS.cap : FS.meta, p.red, w: FontWeight.w700)),
+          ]),
+          style: txt(c ? FS.cap : FS.meta, widget.labelColor ?? (err != null ? p.red : (active ? p.goldt : p.ink)), w: FontWeight.w600),
+        ),
         Gap(c ? 4 : 6),
         isPicker ? InkWell(borderRadius: BorderRadius.circular(14), onTap: widget.lock ? null : widget.onTap, child: box) : box,
-        if (err != null) ...[const Gap(4), Text(err, style: txt(FS.cap, p.red))] else if (widget.hint != null) ...[const Gap(4), Text(widget.hint!, style: txt(FS.cap, p.mut))],
+        if (err != null) ...[
+          const Gap(4),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Padding(padding: const EdgeInsets.only(top: 1), child: AppIcon('info', color: p.red, size: 13, weight: 2.2)), const Gap(4), Expanded(child: Text(err, style: txt(FS.cap, p.red, w: FontWeight.w600, height: 1.5)))]),
+        ] else if (widget.hint != null) ...[const Gap(4), Text(widget.hint!, style: txt(FS.cap, p.mut))],
       ],
     );
   }
@@ -1210,6 +1220,43 @@ class BottomActions extends StatelessWidget {
       ),
     );
   }
+}
+
+/// التحقق قبل الحفظ في كل شاشات الإدخال: يجمع الأخطاء بترتيب ظهور الخانات، ويكتب تحت كل خانة سبب الخطأ
+/// والمطلوب، وينقل الشاشة لأول خطأ، ويُظهر تنبيهاً بعدد الأخطاء.
+class FormCheck {
+  final _errors = <String, String>{};
+  final _keys = <String, GlobalKey>{};
+
+  GlobalKey key(String field) => _keys.putIfAbsent(field, () => GlobalKey());
+  String? err(String field) => _errors[field];
+  bool get ok => _errors.isEmpty;
+  void clear() => _errors.clear();
+  void add(String field, String msg) => _errors.putIfAbsent(field, () => msg);
+  void clearField(String field) => _errors.remove(field);
+
+  /// يغلّف الخانة بمفتاح حتى ينتقل إليها عند الخطأ.
+  Widget wrap(String field, Widget child) => KeyedSubtree(key: key(field), child: child);
+
+  /// يرجع true لو لا أخطاء، وإلا يُظهر التنبيه وينتقل لأول خانة فيها خطأ.
+  bool report(BuildContext context) {
+    if (_errors.isEmpty) return true;
+    final first = _errors.keys.first;
+    final ctx = _keys[first]?.currentContext;
+    if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 300), alignment: 0.15);
+    final n = _errors.length;
+    toast(context, n == 1 ? _errors[first]! : '${n == 2 ? 'يوجد خطآن' : 'يوجد $n ${n <= 10 ? 'أخطاء' : 'خطأً'}'}، أولهما: ${_errors[first]}'.replaceFirst('أولهما', n == 2 ? 'أولهما' : 'أولها'));
+    return false;
+  }
+}
+
+/// رقم تليفون مقبول: أرقام فقط بعد حذف المسافات، 8 إلى 15 رقماً، وقد يبدأ بعلامة +.
+bool validPhone(String v) => RegExp(r'^\+?[0-9]{8,15}$').hasMatch(v.replaceAll(RegExp(r'[\s-]'), ''));
+
+/// سنة من 4 أرقام في مدى معقول.
+bool validYear(String v) {
+  final y = int.tryParse(v.trim());
+  return y != null && v.trim().length == 4 && y >= 1950 && y <= DateTime.now().year + 1;
 }
 
 void toast(BuildContext context, String msg) {
@@ -1413,22 +1460,25 @@ Future<String?> pickFromList(BuildContext context, {required String title, requi
 
 Future<String?> askText(BuildContext context, {required String title, String label = 'الاسم', String initial = ''}) async {
   final ctl = TextEditingController(text: initial);
-  final r = await showAppSheet<String>(
-    context,
-    title: title,
-    children: (c) => [
-      AppField(label: label, controller: ctl),
-      Row(
-        children: [
-          Expanded(
-            child: PBtn('حفظ', icon: 'check', onTap: () => Navigator.pop(c, ctl.text.trim())),
-          ),
-          const Gap(8),
-          Expanded(child: OBtn('إلغاء', onTap: () => Navigator.pop(c))),
-        ],
-      ),
-    ],
-  );
+  String? err;
+  final r = await showAppSheet<String>(context, title: title, children: (c) => [
+        StatefulBuilder(
+          builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AppField(label: label, controller: ctl, required: true, error: err),
+            const Gap(10),
+            Row(children: [
+              Expanded(
+                child: PBtn('حفظ', icon: 'check', onTap: () {
+                  if (ctl.text.trim().isEmpty) return set(() => err = 'اكتب $label أولاً، ثم اضغط حفظ');
+                  Navigator.pop(c, ctl.text.trim());
+                }),
+              ),
+              const Gap(8),
+              Expanded(child: OBtn('إلغاء', onTap: () => Navigator.pop(c))),
+            ]),
+          ]),
+        ),
+      ]);
   return (r == null || r.isEmpty) ? null : r;
 }
 

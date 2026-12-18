@@ -11,6 +11,7 @@ import '../core/palette.dart';
 import '../data/demo_data.dart';
 import '../data/local_repository.dart';
 import '../data/models.dart';
+import '../data/releases.dart';
 import '../data/repository.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
@@ -167,6 +168,16 @@ class AppState extends ChangeNotifier {
   Future<void> markFirstOpenDone() async {
     firstOpenDone = true;
     await prefs.setBool('firstOpenDone', true);
+    await prefs.setInt('onboardedBuild', kCurrentRelease.build); // من رأى الترحيب في هذا الإصدار لا يرى «ما الجديد» له
+    notifyListeners();
+  }
+
+  /// «ما الجديد»: تظهر لكل عضو مرة واحدة عند أول فتح بعد التحديث.
+  int get lastSeenBuild => me == null ? kCurrentRelease.build : (prefs.getInt('lastSeenBuild-${me!.id}') ?? prefs.getInt('onboardedBuild') ?? 0);
+  bool get showWhatsNew => me != null && lastSeenBuild < kCurrentRelease.build;
+  Future<void> markWhatsNewSeen() async {
+    if (me == null) return;
+    await prefs.setInt('lastSeenBuild-${me!.id}', kCurrentRelease.build);
     notifyListeners();
   }
 

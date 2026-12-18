@@ -78,6 +78,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
   DateTime? due;
   final reminders = <String>{'يوم الإسناد', 'منتصف المدة', 'قبل الميعاد بيوم'};
   String? err;
+  final fc = FormCheck();
   TaskItem? existing;
 
   @override
@@ -98,10 +99,12 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
   }
 
   Future<void> _save() async {
-    if (assignee == null || title.text.trim().isEmpty || due == null) {
-      setState(() => err = 'اختر العضو واكتب عنوان المهمة وميعاد التنفيذ');
-      return;
-    }
+    fc.clear();
+    if (assignee == null) fc.add('assignee', 'اختر العضو الذي تُسند إليه المهمة');
+    if (title.text.trim().isEmpty) fc.add('title', 'عنوان المهمة إلزامي: اكتب المطلوب في سطر واحد، مثل «إعداد مذكرة الطعن»');
+    if (due == null) fc.add('due', 'ميعاد التنفيذ إلزامي: اختر التاريخ، ومنه تُحسب التذكيرات');
+    setState(() => err = null);
+    if (!fc.report(context)) return;
     final s = context.read<AppState>();
     if (existing != null) {
       existing!
@@ -138,8 +141,10 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                AppField(
+                fc.wrap('assignee', AppField(
                   label: 'إسناد إلى',
+                  required: true,
+                  error: fc.err('assignee'),
                   icon: 'users',
                   dropdown: true,
                   value: a == null ? '' : '${a.name} · ${a.job}',
@@ -148,7 +153,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                     final r = await pickFromList(context, title: 'إسناد إلى', options: people.map((m) => '${m.name} · ${m.job}').toList(), selected: a == null ? null : '${a.name} · ${a.job}');
                     if (r != null) setState(() => assignee = people.firstWhere((m) => '${m.name} · ${m.job}' == r).id);
                   },
-                ),
+                )),
                 const Gap(12),
                 AppField(
                   label: 'الملف',
@@ -162,12 +167,14 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                   },
                 ),
                 const Gap(12),
-                AppField(label: 'عنوان المهمة', controller: title),
+                fc.wrap('title', AppField(label: 'عنوان المهمة', controller: title, required: true, error: fc.err('title'))),
                 const Gap(12),
                 AppField(label: 'تفاصيل المهمة', controller: details, multiline: true),
                 const Gap(12),
-                AppField(
+                fc.wrap('due', AppField(
                   label: 'ميعاد التنفيذ',
+                  required: true,
+                  error: fc.err('due'),
                   icon: 'cal',
                   dropdown: true,
                   value: due == null ? '' : wdmy(due!),
@@ -176,7 +183,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                     final r = await pickDate(context, initial: due ?? today().add(const Duration(days: 3)), first: today());
                     if (r != null) setState(() => due = r);
                   },
-                ),
+                )),
                 const Gap(12),
                 Text('تذكيرات خلال المدة', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
                 const Gap(6),

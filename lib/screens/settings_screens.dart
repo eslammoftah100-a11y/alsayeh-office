@@ -252,7 +252,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         ),
         BottomActions(children: [
           PBtn('حفظ', icon: 'check', onTap: () async {
-            if (nw.text != again.text) return setState(() => err = 'كلمتا المرور غير متطابقتين');
+            if (old.text.isEmpty) return setState(() => err = 'اكتب كلمة المرور الحالية أولاً، للتأكد أنك صاحب الحساب');
+            if (nw.text.length < 6) return setState(() => err = 'كلمة المرور الجديدة 6 أحرف على الأقل، والمكتوب ${nw.text.length}');
+            if (nw.text != again.text) return setState(() => err = 'كلمتا المرور الجديدة والتأكيد غير متطابقتين، اكتبهما مرة أخرى');
             final e = await context.read<AppState>().changePassword(old.text, nw.text);
             if (e != null) return setState(() => err = e);
             if (context.mounted) {

@@ -340,7 +340,7 @@ Future<FormKind?> askNewKind(BuildContext context, {required String category}) a
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppField(label: label, controller: name, error: err),
+              AppField(label: label, controller: name, required: true, error: err),
               const Gap(10),
               AppField(label: 'مدة الطعن بالأيام', controller: days, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false),
               const Gap(4),
@@ -580,6 +580,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
   late final TextEditingController outNo, impact, decNo, fromD, fromM, fromY, toD, toM, toY, circuit, caseNo, jYear, verdict, days;
   bool noticeSet = false;
   String? err;
+  final fc = FormCheck();
   bool isEdit = false;
 
   @override
@@ -630,16 +631,22 @@ class _AddFormScreenState extends State<AddFormScreen> {
   }
 
   Future<void> _save() async {
-    if (!noticeSet) {
-      setState(
-        () => err = form.isRuling
-            ? 'تاريخ جلسة الحكم إلزامي'
-            : form.isDecision
-            ? 'تاريخ الإعلان إلزامي'
-            : 'تاريخ العلم إلزامي، ومنه يبدأ احتساب ميعاد الطعن',
-      );
-      return;
+    fc.clear();
+    if (form.isForm) {
+      for (final y in [fromY, toY]) {
+        if (!validYear(y.text)) fc.add('period', 'سنة الفترة 4 أرقام، مثل ${DateTime.now().year - 1}، في «من» و«إلى»');
+      }
+      if (fc.ok) {
+        DateTime? dt(TextEditingController d, TextEditingController m, TextEditingController y) => DateTime.tryParse('${y.text.padLeft(4, '0')}-${m.text.padLeft(2, '0')}-${d.text.padLeft(2, '0')}');
+        final a = dt(fromD, fromM, fromY), b = dt(toD, toM, toY);
+        if (a != null && b != null && a.isAfter(b)) fc.add('period', 'بداية الفترة بعد نهايتها: راجع «من» و«إلى»');
+      }
     }
+    if (form.isRuling && jYear.text.trim().isNotEmpty && !RegExp(r'^[0-9]{1,4}$').hasMatch(jYear.text.trim())) fc.add('jYear', 'السنة القضائية أرقام فقط، مثل 78');
+    if (!noticeSet) fc.add('notice', form.isRuling ? 'تاريخ جلسة الحكم إلزامي، ومنه يبدأ احتساب ميعاد الطعن' : form.isDecision ? 'تاريخ الإعلان إلزامي، ومنه يبدأ احتساب الميعاد' : 'تاريخ العلم إلزامي، ومنه يبدأ احتساب ميعاد الطعن');
+    if (impact.text.trim().isNotEmpty && !form.isRuling && !RegExp(r'^[0-9.,٠-٩]+$').hasMatch(impact.text.trim())) fc.add('impact', 'الأثر المالي رقم بالجنيه فقط، بدون حروف');
+    setState(() => err = fc.err('notice'));
+    if (!fc.report(context)) return;
     final s = context.read<AppState>();
     form
       ..outgoingNo = outNo.text.trim()
@@ -832,7 +839,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                     ],
                   ),
                   const Gap(4),
-                  Text('السنة 4 أرقام بحد أقصى · اليوم والشهر من السنة المالية ويُعدَّلان', style: txt(FS.cap, p.mut)),
+                  fc.err('period') != null ? fc.wrap('period', Text(fc.err('period')!, style: txt(FS.cap, p.red, w: FontWeight.w600))) : Text('السنة 4 أرقام بحد أقصى · اليوم والشهر من السنة المالية ويُعدَّلان', style: txt(FS.cap, p.mut)),
                   const Gap(10),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -897,14 +904,15 @@ class _AddFormScreenState extends State<AddFormScreen> {
                       ),
                       const Gap(8),
                       Expanded(
-                        child: AppField(label: 'السنة القضائية', controller: jYear, compact: true, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false),
+                        child: fc.wrap('jYear', AppField(label: 'السنة القضائية', controller: jYear, compact: true, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, error: fc.err('jYear'))),
                       ),
                     ],
                   ),
                 ],
                 const Gap(10),
-                AppField(
+                fc.wrap('notice', AppField(
                   label: form.baseDateLabel,
+                  required: true,
                   icon: 'cal',
                   dropdown: true,
                   compact: true,
@@ -921,7 +929,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                         err = null;
                       });
                   },
-                ),
+                )),
                 const Gap(6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -938,7 +946,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                   ),
                 ),
                 const Gap(10),
-                if (form.isRuling) AppField(label: 'منطوق الحكم', controller: verdict, multiline: true, minLines: 2, compact: true) else AppField(label: 'الأثر المالي (بالجنيه)', controller: impact, compact: true, keyboard: TextInputType.number, ltr: true),
+                if (form.isRuling) AppField(label: 'منطوق الحكم', controller: verdict, multiline: true, minLines: 2, compact: true) else fc.wrap('impact', AppField(label: 'الأثر المالي (بالجنيه)', controller: impact, compact: true, keyboard: TextInputType.number, ltr: true, error: fc.err('impact'))),
                 const Gap(10),
                 AppField(label: s.canManage ? 'مدة الطعن بالأيام (تعديل للمالك ومدير المكتب)' : 'مدة الطعن', controller: s.canManage ? days : null, value: s.canManage ? null : daysText(form.days), lock: !s.canManage, onTap: s.canManage ? null : () {}, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true, onChanged: (_) => setState(() {})),
                 if (s.canManage) ...[const Gap(4), Text('صفر = غير قابل للطعن · فارغ = بلا ميعاد طعن · يُعاد حساب الميعاد عند التعديل', style: txt(FS.cap, p.mut))],
