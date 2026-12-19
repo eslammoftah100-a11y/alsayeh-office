@@ -18,6 +18,7 @@ import 'tax_offices_screen.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
+import 'library_screen.dart';
 import 'profile_screen.dart';
 import 'returns_screen.dart';
 import 'guide_screens.dart';
@@ -53,6 +54,7 @@ class MoreScreen extends StatelessWidget {
       if (s.canManage) ('chart', 'التقارير', 'للمالك ومدير المكتب', () => push(context, const ReportsScreen())),
       if (s.canManage) ('trash', 'سلة المهملات', s.trash.isEmpty ? 'فارغة' : '${itemsCount(s.trash.length)} · تُحذف نهائياً بعد 30 يوماً', () => push(context, const TrashScreen())),
       if (s.canManage) ('backup', 'النسخ الاحتياطي', s.lastBackupAt == null ? '' : 'آخر نسخة ${relative(s.lastBackupAt!)}', () => push(context, const BackupScreen())),
+      ('folder', 'المكتبة الضريبية والقانونية', '${s.libraryItems.length} مادة', () => push(context, const LibraryScreen())),
       ('users', 'أعضاء المكتب', membersCount(s.activeMembers.length), () => push(context, const TeamScreen())),
       ('info', 'عن المكتب', '', () => push(context, const AboutOfficeScreen())),
       ('palette', 'المظهر', s.palette.name, () => push(context, const ThemesScreen())),
@@ -467,7 +469,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
               child: const LogoTile(size: 112),
             ),
             const Gap(10),
-            Center(child: Text('تطبيق السايح', style: head(FS.num + 2, p.onch, w: FontWeight.w700))),
+            Center(child: Text('للاستشارات والمنازعات الضريبية والقانونية', textAlign: TextAlign.center, style: head(FS.sub, p.onch, w: FontWeight.w700))),
             Center(child: Text('الإصدار $version', style: txt(FS.body, p.onch2))),
             const Gap(18),
             Container(

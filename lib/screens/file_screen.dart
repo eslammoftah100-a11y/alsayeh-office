@@ -715,6 +715,7 @@ class TaxFileDraft {
     mamIn = TextEditingController(text: f.mamuriyaIncome);
     mamVat = TextEditingController(text: f.mamuriyaVat);
     summary = TextEditingController(text: f.summary);
+    notes = TextEditingController(text: f.notes);
     activity = TextEditingController(text: f.activity);
     address = TextEditingController(text: f.address);
     fileNo = [for (final x in f.fileNo) TextEditingController(text: x)];
@@ -723,7 +724,7 @@ class TaxFileDraft {
     }
   }
   final OfficeFile f;
-  late final TextEditingController title, cr, reg, mam, mamIn, mamVat, summary, activity, address;
+  late final TextEditingController title, cr, reg, mam, mamIn, mamVat, summary, notes, activity, address;
   late final List<TextEditingController> fileNo;
   final typeCtl = <String, List<TextEditingController>>{}; // فحص، ربط، وعاء، رقم أعمال، أساس الربط، الضريبة
 
@@ -769,6 +770,7 @@ class TaxFileDraft {
       ..mamuriyaIncome = mamIn.text.trim()
       ..mamuriyaVat = mamVat.text.trim()
       ..summary = summary.text.trim()
+      ..notes = notes.text.trim()
       ..activity = activity.text.trim()
       ..address = address.text.trim();
     for (final t in f.taxTypes) {
@@ -997,6 +999,8 @@ class TaxFileFields extends StatelessWidget {
         ],
         const Gap(12),
         AppField(label: 'نبذة', controller: d.summary, multiline: true, minLines: 2),
+        const Gap(12),
+        AppField(label: 'ملاحظات (اختياري)', controller: d.notes, multiline: true, minLines: 2),
         if (s.canManage) ...[
           const Gap(12),
           _switch(context, 'ملف سري', 'يظهر للمالك ومدير المكتب ومن تُسند له مهمة عليه فقط', f.confidential, (v) {

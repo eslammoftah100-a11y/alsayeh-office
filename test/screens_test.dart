@@ -17,6 +17,7 @@ import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
 import 'package:alsayeh_office/widgets/ui.dart' show doneToast, MicDot, PBtn;
+import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/new_file_screen.dart';
@@ -323,7 +324,7 @@ void main() {
     await st.saveHoliday(Holiday(id: 'hz', name: 'تجربة', date: DateTime(2030, 1, 1)));
     await st.deleteHoliday(st.holidays.firstWhere((h) => h.id == 'hz'));
     AppState.onDone = null;
-    expect(got, ['تمت إضافة العميل', 'تم حفظ الإجازة', 'تم حذف الإجازة']);
+    expect(got, ['تم الحفظ', 'تم الحفظ', 'تم حذف الإجازة']);
   });
   testWidgets('66 client form multi phones', (t) => shot(t, '66_client_form_full', () => const ClientFormScreen(clientId: 'c1'), act: (t) async {
         await t.tap(find.text('إضافة رقم آخر'));
@@ -433,6 +434,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.textContaining('الفترة'), findsWidgets);
       }));
+  testWidgets('85 library empty', (t) => shot(t, '85_library', () => const LibraryScreen()));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
   test('83 final build: starts empty, then owner setup', () async {
     SharedPreferences.setMockInitialValues({'firstOpenDone': true});

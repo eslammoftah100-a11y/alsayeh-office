@@ -34,6 +34,10 @@ void main() {
     expect(TaxTypeEntry.fromMap({'name': 'دمغة'}).tax, '');
     final a = Attachment.fromMap({'id': '1', 'fileId': 'f', 'name': 'n'});
     expect(a.formId, '');
+    expect(a.category, '');
+    expect(Attachment.fromMap({...a.toMap(), 'fileId': kLibraryId, 'category': 'قوانين ولوائح'}).isLibrary, isTrue);
+    final fm = TaxForm(id: 'f', fileId: 'x', name: 'n', days: 1, noticeDate: DateTime(2026, 1, 1), notes: 'ملاحظة');
+    expect(TaxForm.fromMap(fm.toMap()).notes, 'ملاحظة');
   });
 
   test('ترتيب أنواع العملاء', () {

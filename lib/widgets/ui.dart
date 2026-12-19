@@ -1702,3 +1702,30 @@ class BodySearch extends StatelessWidget {
     );
   }
 }
+
+
+/// حالة رفع المرفق في منتصف الصفحة: دائرة خضراء تدور «جاري رفع المرفق»، ثم علامة ✓ «تم تحميل المرفق».
+class UploadStatus extends StatelessWidget {
+  const UploadStatus({super.key, required this.done, this.count = 1, this.names = const []});
+  final bool done;
+  final int count;
+  final List<String> names; // أسماء ما تم رفعه، تظهر بعد النجاح
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final many = count > 1;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+      decoration: BoxDecoration(color: p.wab, borderRadius: BorderRadius.circular(18), border: Border.all(color: p.grn.withValues(alpha: 0.5))),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        done
+            ? Container(width: 46, height: 46, decoration: BoxDecoration(color: p.grn, shape: BoxShape.circle), child: const Center(child: AppIcon('check', color: Colors.white, size: 26, weight: 2.8)))
+            : SizedBox(width: 46, height: 46, child: CircularProgressIndicator(strokeWidth: 4, color: p.grn)),
+        const Gap(10),
+        Text(done ? (many ? 'تم تحميل المرفقات' : 'تم تحميل المرفق') : (many ? 'جاري رفع المرفقات…' : 'جاري رفع المرفق…'), style: txt(FS.body, p.grn, w: FontWeight.w700)),
+        if (done && names.isNotEmpty) ...[const Gap(6), for (final n in names.take(4)) Text('• $n', textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.ink)), if (names.length > 4) Text('و${names.length - 4} أخرى', style: txt(FS.cap, p.mut))],
+      ]),
+    );
+  }
+}

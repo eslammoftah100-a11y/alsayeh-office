@@ -203,6 +203,8 @@ class FormCard extends StatelessWidget {
 Future<void> showFormDetail(BuildContext context, TaxForm f) {
   final s = context.read<AppState>();
   final file = s.file(f.fileId);
+  String? upState;
+  var upCount = 1;
   return showAppSheet(
     context,
     title: '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
@@ -241,6 +243,7 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
           ),
         ),
         if (f.isRuling && f.verdict.isNotEmpty) AppCard(padding: const EdgeInsets.all(12), child: Kv('منطوق الحكم', f.verdict)),
+        if (f.notes.isNotEmpty) AppCard(padding: const EdgeInsets.all(12), child: Kv('ملاحظات', f.notes)),
         if (f.isRuling && f.days == 0) NoteBox(icon: 'lock', text: 'حكم نهائي غير قابل للطعن', bg: p.ch, fg: p.onch),
         if (d != null && d.extended && f.manualDue == null) ExtBadge('آخر يوم ${wdm(d.original)} يوافق عطلة، والميعاد اتمد لـ${wdm(d.effective)}'),
         if (f.done) NoteBox(icon: 'check', text: '${f.doneLabel}${f.doneNote.isNotEmpty ? ' · ${f.doneNote}' : ''}', bg: p.wab, fg: p.wai),
@@ -282,9 +285,9 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
           ),
           if (d != null) Text(f.isExam ? '«مد المهلة» إذا منحت المأمورية مهلة أطول، ويُسجَّل من مدّها ولأي تاريخ' : '«مد الميعاد» للمد الرسمي المعلن، ويُسجَّل من مدّه ولأي تاريخ', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
         ],
-        ...() {
+        StatefulBuilder(builder: (c2, set) {
           final atts = s.attachmentsOfForm(f.id);
-          return [
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SectionTitle('المرفقات', size: FS.sub, trailing: Text(docsCount(atts.length), style: txt(FS.meta, p.mut))),
             for (final a in atts)
               AttachmentTile(
@@ -293,23 +296,30 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
                     ? () async {
                         if (await confirm(c, 'حذف المرفق؟', 'سيُحذف «${a.name}» من السجل ومن مستندات الملف.', yes: 'حذف', danger: true)) {
                           await s.deleteAttachment(a);
-                          if (c.mounted) popSelf(c);
+                          if (c.mounted) set(() {});
                         }
                       }
                     : null,
               ),
+            if (upState != null) UploadStatus(done: upState == 'done', count: upCount),
             OBtn(
               'إضافة مرفق',
               icon: 'plus',
               onTap: () async {
-                popSelf(c);
-                final docs = await chooseDocs(context, sub: f.name);
-                if (!context.mounted) return;
+                // تبقى الورقة مفتوحة: لا خروج للصفحة السابقة أثناء الرفع.
+                final docs = await chooseDocs(c, sub: f.name);
+                if (docs.isEmpty || !c.mounted) return;
+                upCount = docs.length;
+                set(() => upState = 'busy');
                 await s.addFormAttachments(f, docs);
+                if (!c.mounted) return;
+                set(() => upState = 'done');
+                await Future<void>.delayed(const Duration(milliseconds: 1600));
+                if (c.mounted) set(() => upState = null);
               },
             ),
-          ];
-        }(),
+          ]);
+        }),
         Row(
           children: [
             if (file != null)
@@ -683,7 +693,7 @@ class AddFormScreen extends StatefulWidget {
 
 class _AddFormScreenState extends State<AddFormScreen> {
   late TaxForm form;
-  late final TextEditingController outNo, impact, tax, decNo, fromD, fromM, fromY, toD, toM, toY, circuit, caseNo, jYear, verdict, days, examiner;
+  late final TextEditingController outNo, impact, tax, notes, decNo, fromD, fromM, fromY, toD, toM, toY, circuit, caseNo, jYear, verdict, days, examiner;
   bool noticeSet = false;
   String? err;
   final fc = FormCheck();
@@ -724,6 +734,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
     outNo = TextEditingController(text: form.outgoingNo);
     impact = TextEditingController(text: form.impact);
     tax = TextEditingController(text: form.tax);
+    notes = TextEditingController(text: form.notes);
     decNo = TextEditingController(text: form.decisionNo);
     circuit = TextEditingController(text: form.circuit);
     caseNo = TextEditingController(text: form.caseNo);
@@ -823,6 +834,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
       ..outgoingNo = outNo.text.trim()
       ..impact = impact.text.trim()
       ..tax = form.isExam ? '' : tax.text.trim()
+      ..notes = notes.text.trim()
       ..decisionNo = decNo.text.trim()
       ..circuit = circuit.text.trim()
       ..caseNo = caseNo.text.trim()
@@ -1319,6 +1331,9 @@ class _AddFormScreenState extends State<AddFormScreen> {
                 if (form.isExam && (curDays > 0 || form.examNotice)) NoteBox(text: [if (curDays > 0) 'تنبيه قبل نهاية المهلة بأسبوع وبـ3 أيام وفي آخر يوم', if (form.examNotice) 'تنبيه بموعد الفحص قبله بيوم وفي يومه'].join('، و'))
                 else if (curDays > 0) NoteBox(text: form.isRuling && form.court == kCourtAdmin ? 'الطعن على حكم القضاء الإداري خلال $curDays يوماً من تاريخ جلسة الحكم، مع تنبيه قبل الميعاد بأسبوع وبـ3 أيام وفي آخر يوم' : 'تنبيه قبل الميعاد بأسبوع وبـ3 أيام وفي آخر يوم'),
                 const Gap(14),
+                const Gap(10),
+                AppField(label: 'ملاحظات (اختياري)', controller: notes, multiline: true, minLines: 2),
+                const Gap(10),
                 _attachmentsSection(context, s),
               ],
             ),
