@@ -1,11 +1,11 @@
 {
-  "version": "1.8",
-  "build": 8,
-  "tag": "v1.8",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.8/alsayeh-v1.8-all-phones.apk",
+  "version": "1.9",
+  "build": 9,
+  "tag": "v1.9",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.9/alsayeh-v1.9-all-phones.apk",
   "notes": [
-    "سجل «ما الجديد» يحفظ تطور التطبيق منذ بدء العمل بأرقام إصدار متتابعة",
-    "إزالة كلمة «تجريبي» من شاشة «عن التطبيق»",
-    "المزامنة مع حساب المكتب وإعداد حساب المالك"
+    "المرفقات: كاميرا أو معرض أو PDF ومتعدد، وربطها بالنماذج والقرارات والأحكام",
+    "بحث شامل لحظي مع إبراز المطابق، وصفحتي الشخصية",
+    "شاشة دخول جديدة، وكلمة المرور مرتين، وحقل الضريبة، وحجم الخط"
   ]
 }
