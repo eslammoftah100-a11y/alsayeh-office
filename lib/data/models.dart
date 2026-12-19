@@ -42,24 +42,48 @@ enum ClientType { company, accountingOffice, individual }
 
 const Map<ClientType, String> clientTypeLabel = {ClientType.company: 'شركة', ClientType.accountingOffice: 'مكتب محاسبة', ClientType.individual: 'فرد'};
 
+/// صفة العميل (قرار 2026-12-19 01:19): اختيارية، ومعها «أخرى» باسم حر.
+const List<String> kClientRoles = ['مالك النشاط', 'شريك', 'وريث', 'رئيس مجلس الإدارة', 'العضو المنتدب', 'مدير عام', 'مدير مالي', 'محاسب', 'وكيل بتوكيل'];
+
 class Client {
-  Client({required this.id, required this.name, this.phone = '', this.type = ClientType.company, this.activity = '', this.address = '', this.notes = '', this.referrerId});
+  Client({required this.id, required this.name, String phone = '', List<String>? phones, this.email = '', this.profession = '', this.role = '', this.type = ClientType.company, this.activity = '', this.address = '', this.notes = '', this.referrerId})
+    : phones = [...?phones?.where((x) => x.trim().isNotEmpty), if ((phones == null || phones.isEmpty) && phone.trim().isNotEmpty) phone.trim()];
   final String id;
   String name;
-  String phone;
+  /// أرقام التليفون بالترتيب؛ الأول هو الأساسي للاتصال والواتساب.
+  List<String> phones;
+  String email;
+  String profession;
+  String role; // صفة العميل
   ClientType type;
   String activity;
   String address;
   String notes;
   String? referrerId; // مكتب المحاسبة المحيل
 
+  String get phone => phones.isEmpty ? '' : phones.first;
+  set phone(String v) {
+    final t = v.trim();
+    if (t.isEmpty) {
+      if (phones.isNotEmpty) phones.removeAt(0);
+    } else if (phones.isEmpty) {
+      phones.add(t);
+    } else {
+      phones[0] = t;
+    }
+  }
+
   String get initial => name.trim().isEmpty ? '؟' : name.trim().substring(0, 1);
 
-  Map<String, dynamic> toMap() => {'id': id, 'name': name, 'phone': phone, 'type': type.name, 'activity': activity, 'address': address, 'notes': notes, 'referrerId': referrerId};
+  Map<String, dynamic> toMap() => {'id': id, 'name': name, 'phone': phone, 'phones': phones, 'email': email, 'profession': profession, 'role': role, 'type': type.name, 'activity': activity, 'address': address, 'notes': notes, 'referrerId': referrerId};
   factory Client.fromMap(Map<String, dynamic> m) => Client(
     id: m['id'],
     name: m['name'] ?? '',
     phone: m['phone'] ?? '',
+    phones: (m['phones'] as List?)?.map((e) => '$e').toList(),
+    email: m['email'] ?? '',
+    profession: m['profession'] ?? '',
+    role: m['role'] ?? '',
     type: ClientType.values.firstWhere((t) => t.name == m['type'], orElse: () => ClientType.company),
     activity: m['activity'] ?? '',
     address: m['address'] ?? '',

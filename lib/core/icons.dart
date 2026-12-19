@@ -51,6 +51,7 @@ const Map<String, String> kIcons = {
   'backup': '<path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2M21 3v5h-5"/>',
   'chart': '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   'list': '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  'mail': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   'x': '<path d="M6 6l12 12M18 6L6 18"/>',
   'archive': '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
 };

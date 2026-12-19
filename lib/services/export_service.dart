@@ -298,10 +298,10 @@ Report clientsReport(AppState s, List<Client> list, String filter) => Report(
   title: 'سجل العملاء',
   subtitle: '${clientsCount(list.length)} · $filter',
   fileName: 'سجل العملاء',
-  headers: const ['م', 'العميل', 'النوع', 'التليفون', 'الملفات'],
-  widths: const [0.5, 2.8, 1.2, 1.6, 1.8],
+  headers: const ['م', 'العميل', 'النوع', 'الصفة', 'التليفون', 'الملفات'],
+  widths: const [0.5, 2.6, 1.1, 1.3, 1.6, 1.6],
   rows: [
-    for (var i = 0; i < list.length; i++) ['${i + 1}', list[i].name, clientTypeLabel[list[i].type]!, list[i].phone, s.filesOfClient(list[i].id).map((f) => f.codeLabel).join('، ')],
+    for (var i = 0; i < list.length; i++) ['${i + 1}', list[i].name, clientTypeLabel[list[i].type]!, list[i].role, list[i].phones.join('\n'), s.filesOfClient(list[i].id).map((f) => f.codeLabel).join('، ')],
   ],
 );
 

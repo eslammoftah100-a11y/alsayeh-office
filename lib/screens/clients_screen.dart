@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 
 import '../core/icons.dart';
@@ -34,7 +35,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
       if (_filter == 'مكاتب محاسبة' && c.type != ClientType.accountingOffice) return false;
       if (_filter == 'أفراد' && c.type != ClientType.individual) return false;
       if (q.isEmpty) return true;
-      return c.name.contains(q) || c.phone.contains(q) || s.filesOfClient(c.id).any((f) => f.code == int.tryParse(q) || f.regNo.contains(q));
+      return c.name.contains(q) || c.phones.any((x) => x.contains(q)) || c.email.contains(q) || s.filesOfClient(c.id).any((f) => f.code == int.tryParse(q) || f.regNo.contains(q));
     }).toList()..sort((a, b) => a.name.compareTo(b.name));
   }
 
@@ -170,12 +171,25 @@ class ClientDetailScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(child: Kv('التليفون', c.phone)),
-                          CallWa(phone: c.phone),
-                        ],
-                      ),
+                      if (c.phones.isEmpty) Kv('التليفون', ''),
+                      for (var i = 0; i < c.phones.length; i++) ...[
+                        if (i > 0) const Gap(8),
+                        Row(
+                          children: [
+                            Expanded(child: Kv(c.phones.length == 1 ? 'التليفون' : (i == 0 ? 'التليفون الأساسي' : 'تليفون ${i + 1}'), c.phones[i])),
+                            CallWa(phone: c.phones[i]),
+                          ],
+                        ),
+                      ],
+                      if (c.email.isNotEmpty) ...[
+                        const Gap(8),
+                        Row(
+                          children: [
+                            Expanded(child: Kv('البريد الإلكتروني', c.email)),
+                            IBtn(icon: 'mail', label: 'إرسال بريد', size: 40, onTap: () => launchUrl(Uri(scheme: 'mailto', path: c.email))),
+                          ],
+                        ),
+                      ],
                       const Gap(8),
                       Row(
                         children: [
@@ -183,6 +197,15 @@ class ClientDetailScreen extends StatelessWidget {
                           Expanded(child: Kv('محال من', ref?.name ?? '')),
                         ],
                       ),
+                      if (c.role.isNotEmpty || c.profession.isNotEmpty) ...[
+                        const Gap(8),
+                        Row(
+                          children: [
+                            Expanded(child: Kv('صفة العميل', c.role)),
+                            Expanded(child: Kv('المهنة', c.profession)),
+                          ],
+                        ),
+                      ],
                       if (c.notes.isNotEmpty) ...[const Gap(8), Kv('ملاحظات', c.notes)],
                     ],
                   ),
@@ -243,7 +266,8 @@ class ClientFormScreen extends StatefulWidget {
 
 class _ClientFormScreenState extends State<ClientFormScreen> {
   late final Client c;
-  late final TextEditingController name, phone, notes;
+  late final TextEditingController name, email, profession, notes;
+  final List<TextEditingController> phones = [];
   final fc = FormCheck();
 
   @override
@@ -253,7 +277,11 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     final existing = s.client(widget.clientId);
     c = existing != null ? Client.fromMap(existing.toMap()) : Client(id: newId(), name: widget.initialName, phone: widget.initialPhone);
     name = TextEditingController(text: c.name);
-    phone = TextEditingController(text: c.phone);
+    for (final ph in c.phones.isEmpty ? [''] : c.phones) {
+      phones.add(TextEditingController(text: ph));
+    }
+    email = TextEditingController(text: c.email);
+    profession = TextEditingController(text: c.profession);
     notes = TextEditingController(text: c.notes);
   }
 
@@ -262,18 +290,28 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     fc.clear();
     if (name.text.trim().isEmpty) fc.add('name', 'اسم العميل إلزامي: اكتب اسم الشركة أو الشخص كما يُعرف في المكتب');
     if (s.clients.any((x) => x.id != c.id && x.name.trim() == name.text.trim())) fc.add('name', 'يوجد عميل مسجل بنفس الاسم، راجع سجل العملاء أو أضف ما يميّزه');
-    if (phone.text.trim().isNotEmpty && !validPhone(phone.text)) fc.add('phone', 'رقم التليفون أرقام فقط، من 8 إلى 15 رقماً (مثل 01xxxxxxxxx)');
+    for (var i = 0; i < phones.length; i++) {
+      if (phones[i].text.trim().isNotEmpty && !validPhone(phones[i].text)) fc.add('phone$i', 'رقم التليفون ${i == 0 ? 'الأساسي' : 'رقم ${i + 1}'} أرقام فقط، من 8 إلى 15 رقماً (مثل 01xxxxxxxxx)');
+    }
+    final nums = phones.map((x) => x.text.trim()).where((x) => x.isNotEmpty).toList();
+    if (nums.toSet().length != nums.length) fc.add('phone${phones.length - 1}', 'رقم التليفون مكرر في نفس العميل');
+    if (email.text.trim().isNotEmpty && !validEmail(email.text)) fc.add('email', 'البريد الإلكتروني غير صحيح، مثل name@example.com');
     setState(() {});
     if (!fc.report(context)) return;
     c
       ..name = name.text.trim()
-      ..phone = phone.text.trim()
+      ..phones = nums
+      ..email = email.text.trim()
+      ..profession = profession.text.trim()
       ..notes = notes.text.trim();
     final existing = s.client(c.id);
     if (existing != null) {
       existing
         ..name = c.name
-        ..phone = c.phone
+        ..phones = c.phones
+        ..email = c.email
+        ..profession = c.profession
+        ..role = c.role
         ..type = c.type
         ..notes = c.notes
         ..referrerId = c.referrerId;
@@ -332,7 +370,53 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   ],
                 ),
                 const Gap(12),
-                fc.wrap('phone', AppField(label: 'التليفون (اتصال وواتساب)', controller: phone, icon: 'phone', keyboard: TextInputType.phone, ltr: true, mic: false, error: fc.err('phone'))),
+                for (var i = 0; i < phones.length; i++) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(child: fc.wrap('phone$i', AppField(label: i == 0 ? 'التليفون (اتصال وواتساب)' : 'تليفون ${i + 1}', controller: phones[i], icon: 'phone', keyboard: TextInputType.phone, ltr: true, mic: false, error: fc.err('phone$i')))),
+                      if (phones.length > 1) ...[
+                        const Gap(8),
+                        Padding(
+                          padding: EdgeInsets.only(bottom: fc.err('phone$i') != null ? 26 : 0),
+                          child: IBtn(
+                            icon: 'x',
+                            label: 'حذف الرقم',
+                            onTap: () => setState(() => phones.removeAt(i).dispose()),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const Gap(8),
+                ],
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: LinkText('إضافة رقم آخر', icon: 'plus', onTap: () => setState(() => phones.add(TextEditingController()))),
+                ),
+                const Gap(12),
+                fc.wrap('email', AppField(label: 'البريد الإلكتروني (اختياري)', controller: email, icon: 'mail', keyboard: TextInputType.emailAddress, ltr: true, mic: false, error: fc.err('email'))),
+                const Gap(12),
+                AppField(label: 'المهنة (اختياري)', controller: profession, icon: 'brief'),
+                const Gap(12),
+                AppField(
+                  label: 'صفة العميل (اختياري)',
+                  icon: 'users',
+                  dropdown: true,
+                  value: c.role,
+                  placeholder: 'اختر الصفة',
+                  onTap: () async {
+                    final opts = ['بدون', ...kClientRoles, if (c.role.isNotEmpty && !kClientRoles.contains(c.role)) c.role];
+                    final r = await pickFromList(context, title: 'صفة العميل', options: opts, selected: c.role.isEmpty ? 'بدون' : c.role, addLabel: 'أخرى (اكتب الصفة)');
+                    if (r == null || !mounted) return;
+                    if (r == '__add__') {
+                      final t = await askText(context, title: 'صفة أخرى', label: 'الصفة', initial: kClientRoles.contains(c.role) ? '' : c.role);
+                      if (t != null && t.trim().isNotEmpty) setState(() => c.role = t.trim());
+                    } else {
+                      setState(() => c.role = r == 'بدون' ? '' : r);
+                    }
+                  },
+                ),
                 const Gap(12),
                 if (c.type != ClientType.accountingOffice) ...[
                   AppField(

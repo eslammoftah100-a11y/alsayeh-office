@@ -320,6 +320,18 @@ void main() {
     AppState.onDone = null;
     expect(got, ['تمت إضافة العميل', 'تم حفظ الإجازة', 'تم حذف الإجازة']);
   });
+  testWidgets('66 client form multi phones', (t) => shot(t, '66_client_form_full', () => const ClientFormScreen(clientId: 'c1'), act: (t) async {
+        await t.tap(find.text('إضافة رقم آخر'));
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('تليفون 3'), findsOneWidget);
+        expect(find.text('رئيس مجلس الإدارة'), findsOneWidget);
+      }));
+  test('67 client phones migrate', () {
+    final old = Client.fromMap({'id': 'x', 'name': 'ع', 'phone': '0100'});
+    expect(old.phones, ['0100']);
+    final n = Client.fromMap(Client(id: 'y', name: 'ع', phones: ['1', '2'], email: 'a@b.co', role: 'وريث').toMap());
+    expect([n.phone, n.phones.length, n.email, n.role], ['1', 2, 'a@b.co', 'وريث']);
+  });
   testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await t.pumpAndSettle();

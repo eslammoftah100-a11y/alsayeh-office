@@ -1254,6 +1254,8 @@ class FormCheck {
 /// رقم تليفون مقبول: أرقام فقط بعد حذف المسافات، 8 إلى 15 رقماً، وقد يبدأ بعلامة +.
 bool validPhone(String v) => RegExp(r'^\+?[0-9]{8,15}$').hasMatch(v.replaceAll(RegExp(r'[\s-]'), ''));
 
+bool validEmail(String v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$').hasMatch(v.trim());
+
 /// سنة من 4 أرقام في مدى معقول.
 bool validYear(String v) {
   final y = int.tryParse(v.trim());
