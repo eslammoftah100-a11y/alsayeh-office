@@ -455,7 +455,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
             ),
             const Gap(10),
             Center(child: Text('تطبيق السايح', style: head(FS.num + 2, p.onch, w: FontWeight.w700))),
-            Center(child: Text('الإصدار $version · نسخة تجريبية', style: txt(FS.body, p.onch2))),
+            Center(child: Text('الإصدار $version', style: txt(FS.body, p.onch2))),
             const Gap(18),
             Container(
               padding: const EdgeInsets.all(14),
