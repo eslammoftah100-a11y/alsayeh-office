@@ -33,6 +33,7 @@ void main() {
       'tasks': tasksReport(s, s.assignedTasks),
       'summary': summaryReport(s),
       'log': logReport(s, s.logEntries),
+      'offices': taxOfficesReport(s.taxOffices, 'الكل'),
       for (final f in s.files) 'file_${f.codeLabel}': fileReport(s, f),
     };
     for (final e in reports.entries) {

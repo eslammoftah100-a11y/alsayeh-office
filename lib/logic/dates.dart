@@ -93,3 +93,4 @@ class HolidayCalendar {
 }
 
 DateTime lastDayOfMonth(int year, int month) => DateTime(year, month + 1, 0);
+String officesCount(int n) => countAr(n, one: 'مأمورية واحدة', two: 'مأموريتان', few: 'مأموريات', many: 'مأمورية', zero: 'لا توجد مأموريات');

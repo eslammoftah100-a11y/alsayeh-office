@@ -22,6 +22,8 @@ import 'package:alsayeh_office/screens/returns_screen.dart';
 import 'package:alsayeh_office/screens/settings_screens.dart';
 import 'package:alsayeh_office/main.dart' show SplashScreen;
 import 'package:alsayeh_office/screens/shell.dart';
+import 'package:alsayeh_office/screens/tax_offices_screen.dart';
+import 'package:alsayeh_office/data/tax_offices.dart';
 import 'package:alsayeh_office/screens/tasks_screen.dart';
 import 'package:alsayeh_office/screens/welcome_screen.dart';
 import 'package:alsayeh_office/state/app_state.dart';
@@ -383,6 +385,24 @@ void main() {
   });
   testWidgets('71 splash new logo', (t) => shot(t, '71_splash', () => const SplashScreen()));
   testWidgets('72 login night new logo', (t) => shot(t, '72_login_night', () => const LoginScreen(), theme: 'charcoal_night'));
+  testWidgets('73 tax offices guide', (t) => shot(t, '73_tax_offices', () => const TaxOfficesScreen()));
+  testWidgets('74 tax offices vat filter', (t) => shot(t, '74_tax_offices_vat', () => const TaxOfficesScreen(), act: (t) async {
+        await t.tap(find.text('قيمة مضافة').first);
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.byType(OfficeCard), findsNWidgets(find.byType(OfficeCard).evaluate().length));
+      }));
+  testWidgets('75 file mamuriya pickers', (t) => shot(t, '75_file_mamuriya', () => const TaxFileEditScreen(fileId: 'f3'), act: (t) async {
+        await t.scrollUntilVisible(find.text('مأمورية ضرائب القيمة المضافة'), 200, scrollable: find.byType(Scrollable).first);
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('مأمورية ضرائب الدخل'), findsOneWidget);
+        await t.tap(find.text('محرم بك ثان'));
+        await t.pump(const Duration(milliseconds: 600));
+        expect(find.text('لا يوجد'), findsOneWidget);
+      }));
+  test('76 offices seed counts', () {
+    final l = seedTaxOffices();
+    expect([l.length, l.where((o) => o.kind == TaxOfficeKind.income).length, l.where((o) => o.kind == TaxOfficeKind.vat).length, l.where((o) => o.kind == TaxOfficeKind.combined).length], [35, 23, 11, 1]);
+  });
   testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await t.pumpAndSettle();

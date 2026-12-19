@@ -11,6 +11,7 @@ import '../core/palette.dart';
 import '../data/demo_data.dart';
 import '../data/local_repository.dart';
 import '../data/models.dart';
+import '../data/tax_offices.dart';
 import '../data/releases.dart';
 import '../data/repository.dart';
 import '../logic/dates.dart';
@@ -60,6 +61,7 @@ class AppState extends ChangeNotifier {
   List<Holiday> holidays = [];
   List<FormKind> kinds = defaultFormKinds();
   List<String> courts = [kCourtAdmin, kCourtSupreme];
+  List<TaxOffice> taxOffices = seedTaxOffices();
   List<LogEntry> logEntries = [];
   List<String> jobs = [];
   bool demo = true;
@@ -126,6 +128,8 @@ class AppState extends ChangeNotifier {
     }
     deletedNoticeRefs = (settings['deletedNotices'] as List? ?? []).map((e) => '$e').toSet();
     courts = (settings['courts'] as List? ?? [kCourtAdmin, kCourtSupreme]).map((e) => '$e').toList();
+    final savedOffices = settings['taxOffices'] as List?;
+    taxOffices = savedOffices == null ? seedTaxOffices() : savedOffices.map((e) => TaxOffice.fromMap(Map<String, dynamic>.from(e))).toList();
     // النشاط والعنوان انتقلا من العميل إلى الملف: ننقلهما للملفات القديمة مرة واحدة.
     for (final f in files) {
       final c = f.clientIds.isEmpty ? null : clients.where((x) => x.id == f.clientIds.first).firstOrNull;
@@ -156,6 +160,36 @@ class AppState extends ChangeNotifier {
     log('تعديل مدة الطعن لـ«${k.name}» إلى ${daysText(days)}');
     await saveKinds();
     _done('تم حفظ مدة الطعن');
+  }
+
+  // ---------------- دليل المأموريات ----------------
+  List<TaxOffice> officesOf(TaxOfficeKind k) => taxOffices.where((o) => o.kind == k).toList()..sort((a, b) => a.sortKey.compareTo(b.sortKey));
+
+  Future<void> _saveOffices() async {
+    await repo.upsert(Col.settings, {'id': 'taxOffices', 'value': taxOffices.map((o) => o.toMap()).toList()});
+    notifyListeners();
+  }
+
+  Future<void> saveTaxOffice(TaxOffice o) async {
+    final isNew = !taxOffices.any((x) => x.id == o.id);
+    if (isNew) taxOffices.add(o);
+    log('${isNew ? 'إضافة' : 'تعديل'} مأمورية: ${o.name} (${taxOfficeKindLabel[o.kind]})');
+    await _saveOffices();
+    _done(isNew ? 'تمت إضافة المأمورية' : 'تم حفظ المأمورية');
+  }
+
+  /// مأمورية باسم جديد من قائمة الملف: تُضاف للدليل لتظهر في المرات التالية.
+  Future<void> addOfficeName(String name, TaxOfficeKind k) async {
+    final n = name.trim();
+    if (n.isEmpty || taxOffices.any((o) => o.kind == k && o.name == n)) return;
+    await saveTaxOffice(TaxOffice(id: newId(), name: n, kind: k, custom: true));
+  }
+
+  Future<void> deleteTaxOffice(TaxOffice o) async {
+    taxOffices.removeWhere((x) => x.id == o.id);
+    log('حذف مأمورية من الدليل: ${o.name}');
+    await _saveOffices();
+    _done('تم حذف المأمورية');
   }
 
   Future<void> addCourt(String name) async {

@@ -16,6 +16,7 @@ import '../services/contact.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/logo.dart';
+import 'tax_offices_screen.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
@@ -57,6 +58,7 @@ class MoreScreen extends StatelessWidget {
       ('info', 'عن المكتب', '', () => push(context, const AboutOfficeScreen())),
       ('palette', 'المظهر', s.palette.name, () => push(context, const ThemesScreen())),
       if (s.isOwner) ('gear', 'الإعدادات', 'للمالك فقط', () => push(context, const SettingsScreen())),
+      ('map', 'دليل المأموريات', 'الإسكندرية · ${officesCount(s.taxOffices.length)}', () => push(context, const TaxOfficesScreen())),
       ('cal', 'الإجازات الرسمية', 'الجمعة والسبت ثابتين', () => push(context, const HolidaysScreen())),
       ('lock', 'تغيير كلمة المرور', '', () => push(context, const ChangePasswordScreen())),
       ('list', 'دليل المستخدم', s.isOwner ? 'كل الأقسام' : (s.canManage ? 'أقسام مدير المكتب' : 'حسب صلاحيتك'), () => push(context, const GuideScreen())),

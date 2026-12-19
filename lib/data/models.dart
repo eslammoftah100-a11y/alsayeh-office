@@ -92,6 +92,37 @@ class Client {
   );
 }
 
+/// المأمورية الضريبية (دليل المأموريات بالإسكندرية، قرار 2026-12-19).
+enum TaxOfficeKind { income, vat, combined }
+
+const Map<TaxOfficeKind, String> taxOfficeKindLabel = {TaxOfficeKind.income: 'دخل', TaxOfficeKind.vat: 'قيمة مضافة', TaxOfficeKind.combined: 'مدمجة'};
+
+/// اختيار «لا يوجد» في خانة مأمورية الدخل أو القيمة المضافة (ملف بلا هذا النوع).
+const String kNoOffice = 'لا يوجد';
+
+class TaxOffice {
+  TaxOffice({required this.id, required this.name, required this.kind, this.region = '', this.address = '', this.custom = false});
+  final String id;
+  String name;
+  TaxOfficeKind kind;
+  String region;
+  String address;
+  bool custom; // أُضيفت من المكتب، ليست من دليل المصلحة
+
+  Map<String, dynamic> toMap() => {'id': id, 'name': name, 'kind': kind.name, 'region': region, 'address': address, 'custom': custom};
+  /// مفتاح الترتيب: أبجدياً، و«أول» ثم «ثان» ثم «ثالث».
+  String get sortKey => name.replaceAll(RegExp(r' أول$'), ' 1').replaceAll(RegExp(r' ثان$'), ' 2').replaceAll(RegExp(r' ثالث$'), ' 3');
+
+  factory TaxOffice.fromMap(Map<String, dynamic> m) => TaxOffice(
+    id: m['id'],
+    name: m['name'] ?? '',
+    kind: TaxOfficeKind.values.firstWhere((k) => k.name == m['kind'], orElse: () => TaxOfficeKind.income),
+    region: m['region'] ?? '',
+    address: m['address'] ?? '',
+    custom: m['custom'] == true,
+  );
+}
+
 /// أنواع الضريبة في صفحة الملف (قرار 18:57).
 const String kTaxJoin = ' + ';
 const String kStampTax = 'دمغة';
@@ -167,6 +198,16 @@ class OfficeFile {
   String mamuriya;
   String mamuriyaIncome;
   String mamuriyaVat;
+
+  /// المأمورية كما تُعرض: المدمجة باسمها، وغير المدمجة «دخل: ... · قيمة مضافة: ...».
+  String get mamuriyaText {
+    if (combined) return mamuriya.trim();
+    final parts = [
+      if (mamuriyaIncome.trim().isNotEmpty) 'دخل: ${mamuriyaIncome.trim()}',
+      if (mamuriyaVat.trim().isNotEmpty) 'قيمة مضافة: ${mamuriyaVat.trim()}',
+    ];
+    return parts.join(' · ');
+  }
   List<TaxTypeEntry> taxTypes;
   String summary; // نبذة
   bool confidential;

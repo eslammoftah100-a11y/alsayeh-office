@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/palette.dart';
 import '../data/models.dart';
+import '../data/tax_offices.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
 import '../state/app_state.dart';
@@ -306,6 +307,18 @@ Report clientsReport(AppState s, List<Client> list, String filter) => Report(
   ],
 );
 
+Report taxOfficesReport(List<TaxOffice> list, String filter) => Report(
+  title: 'دليل المأموريات الضريبية بالإسكندرية',
+  subtitle: '${officesCount(list.length)} · $filter',
+  fileName: 'دليل المأموريات بالإسكندرية',
+  headers: const ['م', 'المأمورية', 'النوع', 'المنطقة الضريبية', 'العنوان'],
+  widths: const [0.5, 2.2, 1.0, 1.7, 3.2],
+  rows: [
+    for (var i = 0; i < list.length; i++) ['${i + 1}', list[i].name, taxOfficeKindLabel[list[i].kind]!, list[i].region, list[i].address.isEmpty ? 'غير متوفر' : list[i].address],
+  ],
+  summary: 'المصدر: $kOfficesSource',
+);
+
 Report filesReport(AppState s, List<OfficeFile> list) => Report(
   title: 'الملفات',
   subtitle: filesCount(list.length),
@@ -384,7 +397,7 @@ Report fileReport(AppState s, OfficeFile f) {
   ];
   if (f.isTax) {
     final fileNo = f.fileNo.any((x) => x.trim().isNotEmpty) ? f.fileNo.map((x) => x.trim().isEmpty ? '—' : x.trim()).join(' / ') : '—';
-    final mam = f.combined ? v(f.mamuriya) : [f.mamuriyaIncome, f.mamuriyaVat].where((x) => x.trim().isNotEmpty).join(' / ');
+    final mam = f.mamuriyaText;
     rows.addAll([
       ['الكيان', f.isLegalEntity ? 'شخص اعتباري' : 'شخص طبيعي'],
       ['النشاط', v(f.activity)],

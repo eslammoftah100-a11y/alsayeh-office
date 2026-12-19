@@ -159,7 +159,7 @@ class _TaxFileView extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
-    final mam = f.combined ? f.mamuriya : [f.mamuriyaIncome, f.mamuriyaVat].where((x) => x.isNotEmpty).join(' / ');
+    final mam = f.mamuriyaText;
     final fy = '${f.fyStartDay} ${kMonths[f.fyStartMonth - 1]}';
     final forms = s.forms.where((x) => x.fileId == f.id && !x.done).length;
     final docs = s.attachmentsOf(f.id).length;
@@ -636,6 +636,37 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
   }
 }
 
+/// خانة المأمورية: قائمة من دليل المأموريات بالإسكندرية + «إضافة جديد» باسم حر،
+/// ولخانتي الدخل والقيمة المضافة خيار «لا يوجد» (قرار 2026-12-19 00:38).
+Widget _officeField(BuildContext context, TextEditingController ctl, TaxOfficeKind kind, String label, String? hint, VoidCallback refresh, {String? error}) {
+  final s = context.read<AppState>();
+  return AppField(
+    label: label,
+    icon: 'map',
+    dropdown: true,
+    value: ctl.text,
+    hint: hint,
+    error: error,
+    placeholder: 'اختر المأمورية',
+    onTap: () async {
+      final names = s.officesOf(kind).map((o) => o.name).toList();
+      if (ctl.text.isNotEmpty && ctl.text != kNoOffice && !names.contains(ctl.text)) names.add(ctl.text);
+      final opts = [if (kind != TaxOfficeKind.combined) kNoOffice, ...names];
+      final r = await pickFromList(context, title: label, options: opts, selected: ctl.text, addLabel: 'إضافة جديد');
+      if (r == null || !context.mounted) return;
+      if (r == '__add__') {
+        final n = await askText(context, title: 'مأمورية جديدة', label: 'اسم المأمورية');
+        if (n == null || n.trim().isEmpty) return;
+        await s.addOfficeName(n, kind);
+        ctl.text = n.trim();
+      } else {
+        ctl.text = r;
+      }
+      refresh();
+    },
+  );
+}
+
 /// مسودة بيانات الملف الضريبي، مشتركة بين «ملف جديد» و«تعديل بيانات الملف».
 class TaxFileDraft {
   TaxFileDraft(this.f) {
@@ -678,6 +709,7 @@ class TaxFileDraft {
     if (parts.any((x) => x.isNotEmpty) && parts.any((x) => x.isEmpty)) fc.add('fileNo', 'رقم الملف الضريبي ناقص: املأ المربعات الخمسة كلها، أو اتركها كلها فارغة');
     final r = reg.text.trim();
     if (r.isNotEmpty && r.length != 9) fc.add('reg', 'رقم التسجيل الضريبي 9 أرقام بالضبط، والمكتوب ${r.length} ${r.length <= 10 && r.length > 2 ? 'أرقام' : 'رقماً'}');
+    if (!f.combined && mamIn.text == kNoOffice && mamVat.text == kNoOffice) fc.add('mam', 'المأمورية: اختر مأمورية الدخل أو مأمورية القيمة المضافة أو كلتيهما، ولا يصح «لا يوجد» في الاثنتين');
     if (requireTypes && f.taxTypes.isEmpty) fc.add('types', 'اختر نوع ضريبة واحداً على الأقل (مثل أرباح تجارية)');
     for (final t in f.taxTypes) {
       final c = typeCtl[t.name];
@@ -840,7 +872,13 @@ class TaxFileFields extends StatelessWidget {
           },
         ),
         const Gap(12),
-        if (f.combined) AppField(label: 'المأمورية', controller: d.mam, icon: 'map', hint: 'تحاسب الدخل والقيمة المضافة وكل أنواع الضريبة') else ...[AppField(label: 'مأمورية الدخل', controller: d.mamIn, icon: 'map'), const Gap(12), AppField(label: 'مأمورية القيمة المضافة', controller: d.mamVat, icon: 'map')],
+        if (f.combined)
+          _officeField(context, d.mam, TaxOfficeKind.combined, 'المأمورية', 'تحاسب الدخل والقيمة المضافة وكل أنواع الضريبة', refresh)
+        else ...[
+          fc.wrap('mam', _officeField(context, d.mamIn, TaxOfficeKind.income, 'مأمورية ضرائب الدخل', null, refresh, error: fc.err('mam'))),
+          const Gap(12),
+          _officeField(context, d.mamVat, TaxOfficeKind.vat, 'مأمورية ضرائب القيمة المضافة', 'اختر الاثنتين أو إحداهما، و«لا يوجد» للنوع غير المسجل', refresh),
+        ],
         const Gap(12),
         if (showTypes) ...[
           const Gap(16),
