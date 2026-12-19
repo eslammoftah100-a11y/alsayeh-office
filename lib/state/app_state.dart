@@ -89,14 +89,24 @@ class AppState extends ChangeNotifier {
     biometricEnabled = prefs.getBool('biometricEnabled') ?? false;
     lastUserId = prefs.getString('lastUserId');
     await repo.init();
+    repo.onRemoteChange = _reload;
+    repo.onUploaded = _onUploaded;
     var data = await repo.loadAll();
-    if ((data[Col.members] ?? []).isEmpty && demoMode) {
-      await repo.replaceAll(buildDemoData());
-      data = await repo.loadAll();
+    if ((data[Col.members] ?? []).isEmpty) {
+      if (repo.isRemote) {
+        serverEmpty = await repo.probeEmpty() == true; // null = لا اتصال: لا نعرض الإعداد الأول
+      } else if (demoMode) {
+        await repo.replaceAll(buildDemoData());
+        data = await repo.loadAll();
+      }
     }
     _apply(data);
     final sid = prefs.getString('sessionUserId');
     if (sid != null) me = members.where((m) => m.id == sid && m.active).firstOrNull;
+    if (me != null) {
+      repo.setCredentials(me!.phone, me!.passwordHash);
+      repo.sync();
+    }
     ready = true;
     notifyListeners();
     await purgeExpiredTrash();
@@ -280,7 +290,43 @@ class AppState extends ChangeNotifier {
   }
 
   /// النسخة النهائية عند أول تشغيل: لا يوجد أي عضو بعد، فيُنشأ حساب المالك.
-  bool get needsSetup => ready && members.isEmpty;
+  bool get needsSetup => ready && members.isEmpty && serverEmpty;
+
+  /// الخادم بلا أعضاء (أول إعداد). يبقى true دائماً في النسخة المحلية.
+  bool serverEmpty = true;
+
+  /// وصول تغييرات من أعضاء آخرين: نعيد بناء الحالة من البيانات المحلية المحدّثة.
+  Future<void> _reload() async {
+    final data = await repo.loadAll();
+    _apply(data);
+    if (me != null) {
+      final id = me!.id;
+      me = members.where((m) => m.id == id && m.active).firstOrNull;
+      if (me == null) {
+        await prefs.remove('sessionUserId');
+      } else {
+        repo.setCredentials(me!.phone, me!.passwordHash);
+      }
+    }
+    notifyListeners();
+  }
+
+  /// اكتمل رفع مرفق كان ينتظر: نسجّل معرّفه على الخادم في سجل المرفق.
+  Future<void> _onUploaded(String path, String remoteId) async {
+    final a = attachments.where((x) => x.localPath == path).firstOrNull;
+    if (a == null) return;
+    a.remoteId = remoteId;
+    a.uploaded = true;
+    await repo.upsert(Col.attachments, a.toMap());
+    notifyListeners();
+  }
+
+  /// يفتح الملف محلياً، وينزّله من الخادم إن كان مرفوعاً من جهاز آخر.
+  Future<String?> ensureAttachment(Attachment a) async {
+    final path = await repo.ensureLocal(a.localPath, a.remoteId, a.name);
+    if (path != null && path != a.localPath) a.localPath = path;
+    return path;
+  }
 
   /// ينشئ حساب المالك الأول ويدخل به. كلمة المرور تُحفظ مجزّأة على الجهاز فقط.
   Future<String?> createOwner({required String name, required String phone, required String password}) async {
@@ -296,6 +342,18 @@ class AppState extends ChangeNotifier {
     log('إعداد حساب المالك');
     _startSession(m);
     return null;
+  }
+
+  /// الدخول: محلياً أولاً، ثم من الخادم لو الجهاز جديد أو تغيّرت كلمة المرور على جهاز آخر.
+  Future<String?> loginAsync(String phone, String password) async {
+    final err = login(phone, password);
+    if (err == null || !repo.isRemote) return err;
+    final r = await repo.authenticate(normalizePhone(phone), hashPassword(password));
+    if (r == 'offline') return 'لا يوجد اتصال بالإنترنت. الدخول من جهاز جديد يحتاج اتصالاً مرة واحدة';
+    if (r == 'locked') return 'الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة';
+    if (r != null) return err;
+    await _reload();
+    return login(phone, password);
   }
 
   String? login(String phone, String password) {
@@ -314,6 +372,8 @@ class AppState extends ChangeNotifier {
 
   void _startSession(Member m) {
     me = m;
+    repo.setCredentials(m.phone, m.passwordHash);
+    repo.sync();
     lastUserId = m.id;
     prefs.setString('lastUserId', m.id);
     prefs.setString('sessionUserId', m.id);
@@ -337,6 +397,7 @@ class AppState extends ChangeNotifier {
     m.passwordHash = hashPassword(newPw);
     m.mustChangePassword = false;
     await repo.upsert(Col.members, m.toMap());
+    repo.setCredentials(m.phone, m.passwordHash);
     log('تغيير كلمة المرور');
     notifyListeners();
     return null;
@@ -652,7 +713,8 @@ class AppState extends ChangeNotifier {
     if (item.isFile) {
       for (final m in (item.data['attachments'] as List? ?? [])) {
         final p = (m as Map)['localPath'];
-        if (p is String && p.isNotEmpty) await repo.deleteFile(p);
+        final rid = m['remoteId'];
+        if (p is String && p.isNotEmpty) await repo.deleteFile(p, remoteId: rid is String ? rid : null);
       }
     }
     await repo.remove(Col.trash, item.id);
@@ -741,7 +803,9 @@ class AppState extends ChangeNotifier {
           notifyListeners();
         },
       );
-      final a = Attachment(id: newId(), fileId: f.id, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', isPoa: isPoa, poaNo: poaNo, notary: notary, uploaded: repo.isRemote);
+      final a = Attachment(id: newId(), fileId: f.id, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', isPoa: isPoa, poaNo: poaNo, notary: notary);
+      a.remoteId = repo.remoteIdOf(path) ?? '';
+      a.uploaded = a.remoteId.isNotEmpty;
       if (isPoa) {
         for (final o in attachments.where((x) => x.fileId == f.id && x.isPoa)) {
           o.isPoa = false;
@@ -752,7 +816,7 @@ class AppState extends ChangeNotifier {
       await repo.upsert(Col.attachments, a.toMap());
       job.state = UploadState.done;
       job.progress = 1;
-      job.sub = repo.isRemote ? 'تم الرفع ${relative(DateTime.now())}' : 'حُفظ على الجهاز · يُرفع عند ربط الخادم';
+      job.sub = !repo.isRemote ? 'حُفظ على الجهاز فقط' : (a.uploaded ? 'تم الرفع ${relative(DateTime.now())}' : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت');
       log('إضافة مرفق «$name» · ملف ${f.codeLabel}');
       _done(isPoa ? 'تم حفظ التوكيل' : 'تم حفظ المرفق');
     } catch (e) {
@@ -769,7 +833,7 @@ class AppState extends ChangeNotifier {
   Future<void> deleteAttachment(Attachment a) async {
     attachments.removeWhere((x) => x.id == a.id);
     await repo.remove(Col.attachments, a.id);
-    await repo.deleteFile(a.localPath);
+    await repo.deleteFile(a.localPath, remoteId: a.remoteId);
     log('حذف مرفق «${a.name}» · ملف ${file(a.fileId)?.codeLabel}');
     notifyListeners();
     _done('تم حذف المرفق');

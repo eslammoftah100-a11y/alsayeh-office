@@ -473,7 +473,7 @@ class ReturnRecord {
 }
 
 class Attachment {
-  Attachment({required this.id, required this.fileId, required this.name, required this.mime, required this.localPath, this.size = 0, this.addedBy = '', DateTime? addedAt, this.isPoa = false, this.poaNo = '', this.notary = '', this.uploaded = false}) : addedAt = addedAt ?? DateTime.now();
+  Attachment({required this.id, required this.fileId, required this.name, required this.mime, required this.localPath, this.size = 0, this.addedBy = '', DateTime? addedAt, this.isPoa = false, this.poaNo = '', this.notary = '', this.uploaded = false, this.remoteId = ''}) : addedAt = addedAt ?? DateTime.now();
   final String id;
   final String fileId;
   String name;
@@ -486,11 +486,12 @@ class Attachment {
   String poaNo;
   String notary;
   bool uploaded;
+  String remoteId; // معرّف الملف على درايف المكتب
 
   bool get isImage => mime == 'image';
 
-  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'name': name, 'mime': mime, 'localPath': localPath, 'size': size, 'addedBy': addedBy, 'addedAt': _s(addedAt), 'isPoa': isPoa, 'poaNo': poaNo, 'notary': notary, 'uploaded': uploaded};
-  factory Attachment.fromMap(Map<String, dynamic> m) => Attachment(id: m['id'], fileId: m['fileId'], name: m['name'] ?? '', mime: m['mime'] ?? 'image', localPath: m['localPath'] ?? '', size: (m['size'] as num?)?.toInt() ?? 0, addedBy: m['addedBy'] ?? '', addedAt: _d(m['addedAt']), isPoa: m['isPoa'] ?? false, poaNo: m['poaNo'] ?? '', notary: m['notary'] ?? '', uploaded: m['uploaded'] ?? false);
+  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'name': name, 'mime': mime, 'localPath': localPath, 'size': size, 'addedBy': addedBy, 'addedAt': _s(addedAt), 'isPoa': isPoa, 'poaNo': poaNo, 'notary': notary, 'uploaded': uploaded, 'remoteId': remoteId};
+  factory Attachment.fromMap(Map<String, dynamic> m) => Attachment(id: m['id'], fileId: m['fileId'], name: m['name'] ?? '', mime: m['mime'] ?? 'image', localPath: m['localPath'] ?? '', size: (m['size'] as num?)?.toInt() ?? 0, addedBy: m['addedBy'] ?? '', addedAt: _d(m['addedAt']), isPoa: m['isPoa'] ?? false, poaNo: m['poaNo'] ?? '', notary: m['notary'] ?? '', uploaded: m['uploaded'] ?? false, remoteId: m['remoteId'] ?? '');
 }
 
 enum TaskStatus { newTask, doing, done }

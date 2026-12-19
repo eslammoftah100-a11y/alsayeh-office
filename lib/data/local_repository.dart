@@ -94,7 +94,26 @@ class LocalRepository implements OfficeRepository {
   }
 
   @override
-  Future<void> deleteFile(String path) async {
+  void Function()? onRemoteChange;
+  @override
+  void Function(String path, String remoteId)? onUploaded;
+  @override
+  String? remoteIdOf(String path) => null;
+  @override
+  Future<String?> ensureLocal(String path, String remoteId, String name) async => File(path).existsSync() ? path : null;
+  @override
+  Future<bool?> probeEmpty() async => true;
+  @override
+  Future<String?> authenticate(String phone, String passwordHash) async => 'offline';
+  @override
+  void setCredentials(String? phone, String? passwordHash) {}
+  @override
+  Future<void> sync() async {}
+  @override
+  String get syncSummary => 'البيانات على هذا الجهاز فقط';
+
+  @override
+  Future<void> deleteFile(String path, {String? remoteId}) async {
     final f = File(path);
     if (await f.exists()) await f.delete();
   }

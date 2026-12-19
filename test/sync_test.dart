@@ -1,0 +1,173 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:alsayeh_office/core/build_flags.dart';
+import 'package:alsayeh_office/data/demo_data.dart' show hashPassword;
+import 'package:alsayeh_office/data/local_repository.dart';
+import 'package:alsayeh_office/data/models.dart';
+import 'package:alsayeh_office/data/repository.dart';
+import 'package:alsayeh_office/data/sync_repository.dart';
+import 'package:alsayeh_office/data/sync_transport.dart';
+import 'package:alsayeh_office/state/app_state.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// خادم وهمي بنفس منطق server/Code.gs: التحقق، الإعداد الأول، آخر تعديل يفوز، قفل بعد 10 محاولات.
+class FakeServer implements SyncTransport {
+  final Map<String, Map<String, List<dynamic>>> rows = {for (final c in Col.all) c: {}}; // id ← [u, d, data, s]
+  final Map<String, Uint8List> files = {};
+  final Map<String, int> fails = {};
+  int stamp = 1000;
+  bool offline = false;
+
+  bool get membersEmpty => rows['members']!.isEmpty;
+
+  @override
+  Future<Map<String, dynamic>> call(Map<String, dynamic> body) async {
+    if (offline) throw SyncException('offline');
+    final action = body['action'];
+    if (action == 'probe') return {'ok': true, 'empty': membersEmpty};
+    _auth(body);
+    switch (action) {
+      case 'pull':
+        final since = body['since'] as int;
+        final recs = <Map<String, dynamic>>[];
+        rows.forEach((c, m) => m.forEach((id, r) {
+              if ((r[3] as int) > since) recs.add({'c': c, 'id': id, 'u': r[0], 'd': r[1] == 1, 'data': r[2], 's': r[3]});
+            }));
+        return {'ok': true, 'recs': recs};
+      case 'push':
+        stamp++;
+        var applied = 0;
+        for (final o in (body['ops'] as List)) {
+          final m = rows[o['c']]!;
+          final cur = m[o['id']];
+          if (cur == null || (cur[0] as int) <= (o['u'] as int)) {
+            m[o['id']] = [o['u'], o['d'] == true ? 1 : 0, o['d'] == true ? '' : o['data'], stamp];
+            applied++;
+          }
+        }
+        return {'ok': true, 'applied': applied};
+      case 'upload':
+        final id = 'F${files.length + 1}';
+        files[id] = base64Decode(body['b64']);
+        return {'ok': true, 'id': id};
+      case 'download':
+        return {'ok': true, 'b64': base64Encode(files[body['id']]!)};
+      case 'deleteFile':
+        files.remove(body['id']);
+        return {'ok': true};
+    }
+    throw SyncException('server', 'unknown');
+  }
+
+  void _auth(Map<String, dynamic> b) {
+    if (membersEmpty) return;
+    final phone = b['phone'];
+    if ((fails[phone] ?? 0) >= 10) throw SyncException('locked');
+    for (final r in rows['members']!.values) {
+      if (r[1] == 1) continue;
+      final d = jsonDecode(r[2]);
+      if (d['phone'] == phone && d['passwordHash'] == b['ph'] && b['ph'] != '') {
+        fails.remove(phone);
+        return;
+      }
+    }
+    fails[phone] = (fails[phone] ?? 0) + 1;
+    throw SyncException('auth');
+  }
+}
+
+Future<AppState> device(FakeServer s, String name, {int Function()? clock}) async {
+  SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'biometricAsked': true});
+  final dir = Directory.systemTemp.createTempSync('alsayeh_sync_$name');
+  final st = AppState(repository: SyncRepository(LocalRepository(rootOverride: dir), s, autoSync: false, clock: clock), demoMode: false);
+  await st.init();
+  return st;
+}
+
+Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 30));
+
+void main() {
+  test('two devices: first setup, login on a new device, sync both ways, delete', () async {
+    final server = FakeServer();
+    final a = await device(server, 'a');
+    expect(a.needsSetup, isTrue);
+    expect(await a.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123456'), isNull);
+    await a.repo.sync();
+    expect(server.membersEmpty, isFalse);
+
+    final b = await device(server, 'b');
+    expect(b.needsSetup, isFalse); // الخادم فيه أعضاء، فلا يُعرض الإعداد الأول
+    expect(await b.loginAsync(kOwnerPhone, 'wrong1'), isNotNull);
+    expect(await b.loginAsync(kOwnerPhone, '123456'), isNull);
+    expect(b.me?.role, Role.owner);
+
+    await b.saveClient(Client(id: 'c-b', name: 'عميل من جهاز ب'));
+    await b.repo.sync();
+    await a.repo.sync();
+    await settle();
+    expect(a.clients.map((c) => c.id), contains('c-b'));
+
+    // حذف يصل للجهاز الآخر
+    await a.repo.remove(Col.clients, 'c-b');
+    await a.repo.sync();
+    await b.repo.sync();
+    await settle();
+    expect(b.clients.where((c) => c.id == 'c-b'), isEmpty);
+  });
+
+  test('last write wins and offline queue', () async {
+    final server = FakeServer();
+    var ta = 100, tb = 200;
+    final a = await device(server, 'a2', clock: () => ta++);
+    await a.createOwner(name: 'م', phone: kOwnerPhone, password: '123456');
+    await a.repo.sync();
+    final b = await device(server, 'b2', clock: () => tb++);
+    await b.loginAsync(kOwnerPhone, '123456');
+
+    // الجهازان بلا اتصال ويعدّلان العميل نفسه؛ الأحدث (ب) يفوز
+    server.offline = true;
+    await a.saveClient(Client(id: 'x', name: 'نسخة أ'));
+    await b.saveClient(Client(id: 'x', name: 'نسخة ب'));
+    await a.repo.sync(); // لا اتصال: تبقى في الطابور
+    expect((a.repo as SyncRepository).pending, greaterThan(0));
+    server.offline = false;
+    await a.repo.sync(); // أ تُرسل أولاً بنسخة أقدم
+    await b.repo.sync();
+    await a.repo.sync();
+    await settle();
+    expect(a.clients.firstWhere((c) => c.id == 'x').name, 'نسخة ب');
+    expect(b.clients.firstWhere((c) => c.id == 'x').name, 'نسخة ب');
+    expect((a.repo as SyncRepository).pending, 0);
+  });
+
+  test('attachment upload and download on another device, lockout', () async {
+    final server = FakeServer();
+    final a = await device(server, 'a3');
+    await a.createOwner(name: 'م', phone: kOwnerPhone, password: '123456');
+    final f = OfficeFile(id: 'f1', code: 1, kind: FileKind.tax, clientIds: const [], title: 'ملف');
+    await a.saveFile(f);
+    await a.addAttachment(f: f, name: 'doc.pdf', bytes: Uint8List.fromList([1, 2, 3, 4]), mime: 'pdf');
+    final att = a.attachments.single;
+    expect(att.uploaded, isTrue);
+    expect(att.remoteId, isNotEmpty);
+    await a.repo.sync();
+
+    final b = await device(server, 'b3');
+    expect(await b.loginAsync(kOwnerPhone, '123456'), isNull);
+    final got = b.attachments.single;
+    final path = await b.ensureAttachment(got);
+    expect(path, isNotNull);
+    expect(File(path!).readAsBytesSync(), [1, 2, 3, 4]);
+
+    // 10 محاولات خاطئة تقفل الرقم حتى لو الكلمة صحيحة بعدها
+    final c = await device(server, 'c3');
+    for (var i = 0; i < 10; i++) {
+      await c.loginAsync(kOwnerPhone, 'bad$i');
+    }
+    expect(await c.loginAsync(kOwnerPhone, '123456'), contains('مقفل'));
+    expect(hashPassword('123456').isNotEmpty, isTrue);
+  });
+}

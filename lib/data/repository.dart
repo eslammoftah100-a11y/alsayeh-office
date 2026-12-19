@@ -36,5 +36,29 @@ abstract class OfficeRepository {
 
   /// يحفظ ملف مرفق ويعيد مساره. التقدم من 0 إلى 1.
   Future<String> storeFile(String name, Uint8List bytes, {void Function(double progress)? onProgress});
-  Future<void> deleteFile(String path);
+  Future<void> deleteFile(String path, {String? remoteId});
+
+  /// يُستدعى عند وصول تغييرات من أعضاء آخرين (الخادم المشترك فقط).
+  void Function()? onRemoteChange;
+
+  /// يُستدعى بعد اكتمال رفع مرفق كان في الانتظار: (مسار الملف المحلي، معرّفه على درايف).
+  void Function(String path, String remoteId)? onUploaded;
+
+  /// معرّف الملف على الخادم بعد رفعه (null إن لم يُرفع أو لا خادم).
+  String? remoteIdOf(String path) => null;
+
+  /// يضمن وجود الملف على هذا الجهاز (ينزّله من الخادم إن لزم) ويعيد مساره، أو null.
+  Future<String?> ensureLocal(String path, String remoteId, String name);
+
+  // ---- المزامنة (لا تفعل شيئاً في التنفيذ المحلي) ----
+  /// هل الخادم بلا أعضاء بعد (أول إعداد)؟ null = تعذّر الاتصال.
+  Future<bool?> probeEmpty();
+
+  /// دخول جهاز جديد أو كلمة مرور تغيّرت: يتحقق من الخادم ويجلب كل البيانات. يعيد null عند النجاح أو كود الخطأ.
+  Future<String?> authenticate(String phone, String passwordHash);
+  void setCredentials(String? phone, String? passwordHash);
+  Future<void> sync();
+
+  /// وصف حالة المزامنة للعرض.
+  String get syncSummary;
 }
