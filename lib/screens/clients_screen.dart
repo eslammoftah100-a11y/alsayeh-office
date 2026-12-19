@@ -319,7 +319,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     } else {
       await s.saveClient(c);
     }
-    if (mounted) Navigator.pop(context, s.client(c.id));
+    if (mounted) popSelf(context, s.client(c.id));
   }
 
   @override
@@ -341,7 +341,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   icon: 'contact',
                   label: 'من جهات الاتصال',
                   onTap: () async {
-                    Navigator.pop(context);
+                    popSelf(context);
                     await importFromContacts(context);
                   },
                 ),
@@ -441,7 +441,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
           BottomActions(
             children: [
               PBtn('حفظ العميل', icon: 'check', onTap: _save),
-              OBtn('إلغاء', onTap: () => Navigator.pop(context)),
+              OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),
         ],

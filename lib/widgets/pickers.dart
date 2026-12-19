@@ -5,6 +5,7 @@ import '../core/palette.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'ui.dart';
+import 'nav.dart';
 
 /// اختيار ملف من القائمة مع بحث (لتصوير مستند أو تسجيل نموذج من الرئيسية).
 Future<OfficeFile?> chooseFile(BuildContext context, {bool taxOnly = false, String title = 'اختر الملف'}) {
@@ -53,7 +54,7 @@ Future<OfficeFile?> chooseFile(BuildContext context, {bool taxOnly = false, Stri
                         itemBuilder: (_, i) {
                           final f = list[i];
                           return AppCard(
-                            onTap: () => Navigator.pop(c, f),
+                            onTap: () => popSelf(c, f),
                             child: Row(
                               children: [
                                 Container(

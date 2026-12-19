@@ -237,7 +237,7 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
                   onTap: () async {
                     f.done = !f.done;
                     await s.saveForm(f);
-                    if (c.mounted) Navigator.pop(c);
+                    if (c.mounted) popSelf(c);
                   },
                 ),
               ),
@@ -253,7 +253,7 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
                     f.manualDue = r;
                     f.extendedBy = s.me?.id;
                     await s.saveForm(f);
-                    if (c.mounted) Navigator.pop(c);
+                    if (c.mounted) popSelf(c);
                   },
                 ),
               ),
@@ -268,7 +268,7 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
                 child: OBtn(
                   'فتح الملف',
                   onTap: () {
-                    Navigator.pop(c);
+                    popSelf(c);
                     push(context, FileScreen(fileId: file.id));
                   },
                 ),
@@ -279,7 +279,7 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
                 'تعديل',
                 icon: 'edit',
                 onTap: () {
-                  Navigator.pop(c);
+                  popSelf(c);
                   pushFull(
                     context,
                     AddFormScreen(
@@ -301,7 +301,7 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
                 onTap: () async {
                   if (await confirm(c, 'حذف ${f.name}؟', 'سيُحذف من الملف والمواعيد نهائياً.', yes: 'حذف', danger: true)) {
                     await s.deleteForm(f);
-                    if (c.mounted) Navigator.pop(c);
+                    if (c.mounted) popSelf(c);
                   }
                 },
               ),
@@ -401,12 +401,12 @@ Future<FormKind?> askNewKind(BuildContext context, {required String category}) a
                           return;
                         }
                         final n = name.text.trim();
-                        Navigator.pop(c, FormKind(category == kCatDecision && !n.startsWith('قرار') ? 'قرار $n' : n, parseDays(days.text), category: category, court: category == kCatRuling ? n : '', taxType: category == kCatForm && taxMode == 'ثابت' ? fixedTax : '', custom: true));
+                        popSelf(c, FormKind(category == kCatDecision && !n.startsWith('قرار') ? 'قرار $n' : n, parseDays(days.text), category: category, court: category == kCatRuling ? n : '', taxType: category == kCatForm && taxMode == 'ثابت' ? fixedTax : '', custom: true));
                       },
                     ),
                   ),
                   const Gap(8),
-                  Expanded(child: OBtn('إلغاء', onTap: () => Navigator.pop(c))),
+                  Expanded(child: OBtn('إلغاء', onTap: () => popSelf(c))),
                 ],
               ),
             ],
@@ -437,10 +437,10 @@ Future<void> editKindDays(BuildContext context, FormKind k) async {
       Row(
         children: [
           Expanded(
-            child: PBtn('حفظ', icon: 'check', onTap: () => Navigator.pop(c, days.text)),
+            child: PBtn('حفظ', icon: 'check', onTap: () => popSelf(c, days.text)),
           ),
           const Gap(8),
-          Expanded(child: OBtn('إلغاء', onTap: () => Navigator.pop(c))),
+          Expanded(child: OBtn('إلغاء', onTap: () => popSelf(c))),
         ],
       ),
     ],
@@ -593,13 +593,15 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
                 'التالي',
                 onTap: sel == null
                     ? null
-                    : () => Navigator.of(context).pushReplacement(
-                        MaterialPageRoute(
-                          builder: (_) => AddFormScreen(fileId: f.id, kind: sel!),
-                        ),
-                      ),
+                    : () async {
+                        // الرجوع من التسجيل يعود لاختيار النوع؛ وبعد الحفظ يعود للملف مباشرة.
+                        final saved = await Navigator.of(context).push<bool>(
+                          MaterialPageRoute(builder: (_) => AddFormScreen(fileId: f.id, kind: sel!)),
+                        );
+                        if (saved == true && context.mounted) popSelf(context);
+                      },
               ),
-              OBtn('إلغاء', onTap: () => Navigator.pop(context)),
+              OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),
         ],
@@ -725,7 +727,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
       s.forms[s.forms.indexOf(existing)] = form;
     }
     await s.saveForm(form);
-    if (mounted) Navigator.pop(context);
+    if (mounted) popSelf(context, true);
   }
 
   Widget _datePart(BuildContext context, TextEditingController c, List<String> opts) {
@@ -1144,7 +1146,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
           BottomActions(
             children: [
               PBtn(isEdit ? 'حفظ التعديل' : 'حفظ $catWord', icon: 'check', onTap: _save),
-              OBtn('إلغاء', onTap: () => Navigator.pop(context)),
+              OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),
         ],

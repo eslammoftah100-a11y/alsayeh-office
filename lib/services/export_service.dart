@@ -16,6 +16,7 @@ import '../logic/dates.dart';
 import '../logic/returns.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
+import '../widgets/nav.dart';
 
 /// جدول تقرير يصلح للتصدير إلى Excel أو PDF.
 class Report {
@@ -260,7 +261,7 @@ Future<void> showExportSheet(BuildContext context, Report r) async {
               'تصدير',
               icon: 'export',
               onTap: () async {
-                Navigator.pop(c);
+                popSelf(c);
                 try {
                   final bytes = pdf ? await buildPdf(r, by) : buildExcel(r, by);
                   final dir = Directory.systemTemp.createTempSync('alsayeh');
@@ -282,7 +283,7 @@ Future<void> showExportSheet(BuildContext context, Report r) async {
               'طباعة',
               icon: 'print',
               onTap: () async {
-                Navigator.pop(c);
+                popSelf(c);
                 await Printing.layoutPdf(name: r.title, onLayout: (_) => buildPdf(r, by));
               },
             ),

@@ -5,6 +5,7 @@ import '../core/icons.dart';
 import '../core/palette.dart';
 import '../services/update_service.dart';
 import 'ui.dart';
+import 'nav.dart';
 
 /// رسالة «يوجد تحديث» والتنزيل داخل التطبيق بمؤشر تقدم، ثم فتح التثبيت من التطبيق نفسه.
 Future<void> showUpdateSheet(BuildContext context, UpdateInfo info) => showAppSheet<void>(
@@ -116,9 +117,9 @@ class _UpdateBodyState extends State<_UpdateBody> {
           Row(children: [
             Expanded(child: PBtn(stage == _Stage.failed ? 'إعادة المحاولة' : 'تحديث الآن', icon: 'download', onTap: apk != null && stage == _Stage.failed ? _install : _start)),
             const Gap(8),
-            Expanded(child: OBtn('لاحقاً', onTap: () => Navigator.pop(context))),
+            Expanded(child: OBtn('لاحقاً', onTap: () => popSelf(context))),
           ]),
-        if (stage == _Stage.installing) ...[const Gap(8), OBtn('إغلاق', onTap: () => Navigator.pop(context))],
+        if (stage == _Stage.installing) ...[const Gap(8), OBtn('إغلاق', onTap: () => popSelf(context))],
       ],
     );
   }

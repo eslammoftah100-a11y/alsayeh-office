@@ -222,7 +222,7 @@ class _NewFileScreenState extends State<NewFileScreen> {
         ..legalFields = fields
         ..notes = notes.text.trim();
       await s.saveFile(editing!);
-      if (mounted) Navigator.pop(context);
+      if (mounted) popSelf(context);
       return;
     }
     OfficeFile f;
@@ -240,8 +240,8 @@ class _NewFileScreenState extends State<NewFileScreen> {
     await s.saveFile(f);
     if (!mounted) return;
     final shell = MainShell.of(context);
-    Navigator.pop(context);
-    shell?.openIn(2, FileScreen(fileId: f.id));
+    popSelf(context);
+    shell?.openHere(FileScreen(fileId: f.id));
   }
 
   Widget _typeCard(BuildContext context, String icon, String t, String sub, bool sel, VoidCallback onTap) {
@@ -403,7 +403,7 @@ class _NewFileScreenState extends State<NewFileScreen> {
           BottomActions(
             children: [
               PBtn(editing != null ? 'حفظ التعديل' : 'حفظ الملف', icon: 'check', onTap: _save),
-              OBtn('إلغاء', onTap: () => Navigator.pop(context)),
+              OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),
         ],

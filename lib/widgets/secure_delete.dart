@@ -5,6 +5,7 @@ import '../core/palette.dart';
 import '../data/demo_data.dart' show hashPassword;
 import '../state/app_state.dart';
 import 'ui.dart';
+import 'nav.dart';
 
 /// حذف حساس (عميل أو ملف): تحذير وتأكيد، ثم البصمة، أو كلمة المرور إن لم تكن البصمة مفعّلة.
 Future<bool> confirmSecureDelete(BuildContext context, {required String title, required String body, String yes = 'متابعة الحذف', String note = 'يُنقل إلى سلة المهملات، ويمكن استرجاعه خلال 30 يوماً'}) async {
@@ -49,7 +50,7 @@ Future<bool> _askPassword(BuildContext context, String note) async {
               set(() => err = 'كلمة المرور غير صحيحة، ولم يُحذف شيء');
               return;
             }
-            Navigator.pop(c, true);
+            popSelf(c, true);
           }
 
           return Column(
@@ -62,7 +63,7 @@ Future<bool> _askPassword(BuildContext context, String note) async {
                 children: [
                   Expanded(child: PBtn('تأكيد الحذف', icon: 'trash', onTap: go)),
                   const Gap(8),
-                  Expanded(child: OBtn('إلغاء', onTap: () => Navigator.pop(c, false))),
+                  Expanded(child: OBtn('إلغاء', onTap: () => popSelf(c, false))),
                 ],
               ),
             ],

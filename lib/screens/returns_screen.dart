@@ -8,6 +8,7 @@ import '../logic/returns.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
+import '../widgets/nav.dart';
 
 Future<void> extendReturnDialog(BuildContext context, ReturnDue r) async {
   final s = context.read<AppState>();
@@ -93,7 +94,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
         goldBorder: true,
         onTap: () async {
           await context.read<AppState>().setReturnSubmitted(r, !r.submitted);
-          if (c.mounted) Navigator.pop(c);
+          if (c.mounted) popSelf(c);
         },
       ),
       if (!r.submitted)
@@ -101,7 +102,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
           'مد الميعاد',
           icon: 'cal',
           onTap: () async {
-            Navigator.pop(c);
+            popSelf(c);
             await extendReturnDialog(context, r);
           },
         ),

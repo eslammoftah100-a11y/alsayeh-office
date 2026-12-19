@@ -120,7 +120,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
       await s.assignTask(TaskItem(id: newId(), fileId: fileId, title: title.text.trim(), details: details.text.trim(), assigneeId: assignee!, assignedById: s.me!.id, due: due!, reminders: reminders.toList()));
     }
     if (mounted) {
-      Navigator.pop(context);
+      popSelf(context);
       doneToast('تم إسناد المهمة إلى ${s.member(assignee)?.name}', context: context);
     }
   }
@@ -222,7 +222,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
           BottomActions(
             children: [
               PBtn(existing != null ? 'إعادة الإسناد' : 'إسناد المهمة', icon: 'assign', onTap: _save),
-              OBtn('إلغاء', onTap: () => Navigator.pop(context)),
+              OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),
         ],
@@ -592,7 +592,7 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
                     await s.urgeByNotice(t);
                     if (context.mounted) {
                       doneToast('تم إرسال الاستعجال إلى ${m.name}', context: context);
-                      Navigator.pop(context);
+                      popSelf(context);
                     }
                   }
                 },

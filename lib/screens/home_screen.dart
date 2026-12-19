@@ -398,7 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         const Gap(8),
                         stat('$thisWeek', 'مواعيد هذا الأسبوع', () => MainShell.of(context)?.select(3)),
                         const Gap(8),
-                        stat('$newDecisions', 'قرارات لجان مفتوحة', () => MainShell.of(context)?.openIn(3, const FormsScreen(initialFilter: 'قرارات اللجان', standalone: true))),
+                        stat('$newDecisions', 'قرارات لجان مفتوحة', () => push(context, const FormsScreen(initialFilter: 'قرارات اللجان', standalone: true))),
                       ],
                     ),
                   ],
@@ -472,7 +472,7 @@ Future<void> showNotifications(BuildContext context) {
                             final item = InkWell(
                               onTap: () {
                                 s.markRead(n);
-                                Navigator.pop(c);
+                                popSelf(c);
                                 if (n.ref.startsWith('task:')) {
                                   final t = s.tasks.where((x) => 'task:${x.id}' == n.ref).firstOrNull;
                                   if (t != null) push(context, t.assigneeId == s.me?.id ? const MyTasksScreen() : const AssignedTasksScreen());

@@ -14,7 +14,7 @@ import 'package:alsayeh_office/screens/file_screen.dart';
 import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
-import 'package:alsayeh_office/widgets/ui.dart' show doneToast, MicDot;
+import 'package:alsayeh_office/widgets/ui.dart' show doneToast, MicDot, PBtn;
 import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/new_file_screen.dart';
@@ -335,6 +335,51 @@ void main() {
   testWidgets('68 mic listening pulse', (t) => shot(t, '68_mic_live', () => Scaffold(body: Center(child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Transform.scale(scale: 3, child: const MicDot(live: false)), const SizedBox(width: 120), Transform.scale(scale: 3, child: const MicDot(live: true))]))), act: (t) async {
         await t.pump(const Duration(milliseconds: 500));
       }));
+  testWidgets('69 back goes one step: tabs and pages', (t) => shot(t, '69_back_one_step', () => const MainShell(), act: (t) async {
+        await t.tap(find.text('العملاء').last);
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('الملفات').last);
+        await t.pump(const Duration(milliseconds: 400));
+        expect(MainShellState.current!.index, 2);
+        await t.binding.handlePopRoute();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(MainShellState.current!.index, 1, reason: 'back returns to the previous tab, not home');
+        await t.tap(find.text('شركة النور للتجارة').first);
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 150));
+        }
+        expect(find.byType(ClientDetailScreen), findsOneWidget);
+        await t.tap(find.descendant(of: find.byType(ClientDetailScreen), matching: find.text('0001')).first);
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 150));
+        }
+        expect(find.byType(FileScreen), findsOneWidget);
+        final back = find.descendant(of: find.byType(FileScreen), matching: find.byTooltip('رجوع')).first;
+        await t.tap(back);
+        await t.pump(const Duration(milliseconds: 40));
+        await t.tap(back, warnIfMissed: false);
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 150));
+        }
+        expect(MainShellState.current!.index, 1);
+        expect(find.byType(FileScreen), findsNothing);
+        expect(find.byType(ClientDetailScreen), findsOneWidget, reason: 'double tap on back goes back one page only');
+      }));
+  testWidgets('70 save button runs once on double tap', (t) async {
+    var n = 0;
+    await t.pumpWidget(MaterialApp(theme: buildTheme(AppPalette.all.first), home: Scaffold(body: Center(child: PBtn('حفظ', onTap: () async {
+      n++;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    })))));
+    await t.tap(find.text('حفظ'));
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(find.text('حفظ'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(n, 1);
+    await t.tap(find.text('حفظ'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(n, 2);
+  });
   testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await t.pumpAndSettle();

@@ -5,3 +5,19 @@ Future<T?> push<T>(BuildContext context, Widget page) => Navigator.of(context).p
 
 /// يفتح شاشة كاملة فوق التطبيق (بدون شريط التنقل) مثل ملف جديد وتسجيل نموذج.
 Future<T?> pushFull<T>(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => page));
+
+/// رجوع خطوة واحدة فقط (قرار 2026-12-19 01:15): لا يُغلق إلا الشاشة أو النافذة التي فيها الزر،
+/// فلو ضُغط الزر مرتين بسرعة أو انتهى حفظ بعد رجوع سابق لا يرجع خطوة ثانية.
+void popSelf<T>(BuildContext context, [T? result]) {
+  if (!context.mounted) return;
+  final route = ModalRoute.of(context);
+  if (route != null && !route.isCurrent) return;
+  Navigator.of(context).pop<T>(result);
+}
+
+/// مثل popSelf لكن يحترم PopScope (زر الرجوع في الهيدر).
+Future<void> backSelf(BuildContext context) async {
+  final route = ModalRoute.of(context);
+  if (route != null && !route.isCurrent) return;
+  await Navigator.of(context).maybePop();
+}

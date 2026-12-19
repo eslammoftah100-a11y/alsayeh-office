@@ -147,7 +147,7 @@ class DeepHeader extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 14, 18, 4),
       child: Row(children: [
-        HBtn(icon: 'back', label: 'رجوع', bg: p.ch, onTap: () => Navigator.of(context).maybePop()),
+        HBtn(icon: 'back', label: 'رجوع', bg: p.ch, onTap: () => backSelf(context)),
         const Gap(10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: head(FS.title + 1, p.onch)), if (sub != null) Text(sub!, style: txt(FS.meta, p.onch2))])),
       ]),
@@ -277,7 +277,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     } else {
       await s.saveMember(Member(id: newId(), name: name.text.trim(), phone: ph, passwordHash: hashPassword(pw.text), role: role, job: job, photoPath: photo, mustChangePassword: true));
     }
-    if (mounted) Navigator.pop(context);
+    if (mounted) popSelf(context);
   }
 
   @override
@@ -335,7 +335,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
             if (err != null) ...[const Gap(10), Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600))],
           ]),
         ),
-        BottomActions(children: [PBtn('حفظ العضو', icon: 'check', onTap: _save), OBtn('إلغاء', onTap: () => Navigator.pop(context))]),
+        BottomActions(children: [PBtn('حفظ العضو', icon: 'check', onTap: _save), OBtn('إلغاء', onTap: () => popSelf(context))]),
       ]),
     );
   }

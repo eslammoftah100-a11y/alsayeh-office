@@ -13,20 +13,46 @@ import 'more_screen.dart';
 /// الهيكل الرئيسي: 5 تبويبات، ولكل تبويب مسار تنقل خاص حتى يبقى شريط التنقل ظاهراً داخل الملف.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
-  static MainShellState? of(BuildContext context) => context.findAncestorStateOfType<MainShellState>();
+  /// من أي شاشة، حتى المفتوحة فوق التطبيق كله (ملف جديد مثلاً).
+  static MainShellState? of(BuildContext context) => context.findAncestorStateOfType<MainShellState>() ?? MainShellState.current;
   @override
   State<MainShell> createState() => MainShellState();
 }
 
 class MainShellState extends State<MainShell> {
+  static MainShellState? current;
   int index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    current = this;
+  }
+
+  @override
+  void dispose() {
+    if (current == this) current = null;
+    super.dispose();
+  }
+
   final _keys = List.generate(5, (_) => GlobalKey<NavigatorState>());
   static const _items = [('home', 'الرئيسية'), ('users', 'العملاء'), ('folder', 'الملفات'), ('cal', 'المواعيد'), ('grid', 'الخيارات')];
 
+  /// التبويبات بترتيب فتحها، ليرجع زر الرجوع للتبويب السابق مباشرة لا للرئيسية.
+  final List<int> _history = [];
+
   void select(int i, {bool reset = false}) {
     if (i == index || reset) _keys[i].currentState?.popUntil((r) => r.isFirst);
+    if (i != index) {
+      _history
+        ..remove(index)
+        ..add(index);
+    }
     setState(() => index = i);
   }
+
+  /// يفتح شاشة داخل التبويب الحالي، فيرجع منها للشاشة التي جاء منها.
+  void openHere(Widget page) => _keys[index].currentState?.push(MaterialPageRoute(builder: (_) => page));
 
   /// يفتح شاشة داخل تبويب معين.
   void openIn(int tab, Widget page) {
@@ -45,6 +71,8 @@ class MainShellState extends State<MainShell> {
         final nav = _keys[index].currentState;
         if (nav != null && nav.canPop()) {
           nav.pop();
+        } else if (_history.isNotEmpty) {
+          setState(() => index = _history.removeLast());
         } else if (index != 0) {
           setState(() => index = 0);
         } else {

@@ -9,6 +9,7 @@ import '../core/palette.dart';
 import '../logic/dates.dart';
 import '../services/contact.dart';
 import '../services/speech.dart';
+import 'nav.dart';
 
 const _shadow = [BoxShadow(color: Color(0x1214161A), blurRadius: 10, offset: Offset(0, 2))];
 List<BoxShadow> cardShadow(AppPalette p) => p.dark ? const [] : _shadow;
@@ -47,7 +48,7 @@ class TopHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (showBack) HBtn(icon: 'back', label: 'رجوع', onTap: onBack ?? () => Navigator.of(context).maybePop()),
+              if (showBack) HBtn(icon: 'back', label: 'رجوع', onTap: onBack ?? () => backSelf(context)),
               if (showBack) const Gap(10),
               Expanded(
                 child: Column(
@@ -431,6 +432,32 @@ class Kv extends StatelessWidget {
   }
 }
 
+/// يمنع تكرار الضغط على زر حفظ أو إرسال أثناء تنفيذه، فلا يُحفظ مرتين ولا يرجع خطوتين.
+class TapGuard extends StatefulWidget {
+  const TapGuard({super.key, required this.onTap, required this.builder});
+  final VoidCallback? onTap;
+  final Widget Function(VoidCallback? tap) builder;
+  @override
+  State<TapGuard> createState() => _TapGuardState();
+}
+
+class _TapGuardState extends State<TapGuard> {
+  bool _busy = false;
+  Future<void> _run() async {
+    if (_busy || widget.onTap == null) return;
+    _busy = true;
+    try {
+      final r = (widget.onTap as dynamic)();
+      if (r is Future) await r;
+    } finally {
+      if (mounted) _busy = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(widget.onTap == null ? null : _run);
+}
+
 /// زر أساسي فحمي.
 class PBtn extends StatelessWidget {
   const PBtn(this.text, {super.key, this.icon, this.onTap, this.flex = 1, this.height = 44, this.goldBorder = false});
@@ -449,9 +476,11 @@ class PBtn extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         side: goldBorder ? BorderSide(color: p.gold, width: 1.5) : BorderSide.none,
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+      child: TapGuard(
         onTap: onTap,
+        builder: (tap) => InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: tap,
         child: SizedBox(
           height: height,
           child: Row(
@@ -469,6 +498,7 @@ class PBtn extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -492,9 +522,11 @@ class OBtn extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(color: color ?? p.gold, width: 1.5),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+      child: TapGuard(
         onTap: onTap,
+        builder: (tap) => InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: tap,
         child: SizedBox(
           height: height,
           child: Row(
@@ -512,6 +544,7 @@ class OBtn extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -1366,11 +1399,11 @@ Future<bool> confirm(BuildContext context, String title, String body, {String ye
       content: Text(body, style: txt(FS.body, p.mut, height: 1.6)),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(c, false),
+          onPressed: () => popSelf(c, false),
           child: Text('إلغاء', style: txt(FS.body, p.mut, w: FontWeight.w600)),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(c, true),
+          onPressed: () => popSelf(c, true),
           child: Text(yes, style: txt(FS.body, danger ? p.red : p.goldt, w: FontWeight.w700)),
         ),
       ],
@@ -1507,7 +1540,7 @@ Future<String?> pickFromList(BuildContext context, {required String title, requi
                     )
                   else
                     InkWell(
-                      onTap: () => Navigator.pop(c, o),
+                      onTap: () => popSelf(c, o),
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 44),
                         color: o == selected ? p.golds : null,
@@ -1525,7 +1558,7 @@ Future<String?> pickFromList(BuildContext context, {required String title, requi
                 if (addLabel != null) ...[
                   Divider(color: p.line, height: 9),
                   InkWell(
-                    onTap: () => Navigator.pop(c, '__add__'),
+                    onTap: () => popSelf(c, '__add__'),
                     child: SizedBox(
                       height: 44,
                       child: Padding(
@@ -1562,11 +1595,11 @@ Future<String?> askText(BuildContext context, {required String title, String lab
               Expanded(
                 child: PBtn('حفظ', icon: 'check', onTap: () {
                   if (ctl.text.trim().isEmpty) return set(() => err = 'اكتب $label أولاً، ثم اضغط حفظ');
-                  Navigator.pop(c, ctl.text.trim());
+                  popSelf(c, ctl.text.trim());
                 }),
               ),
               const Gap(8),
-              Expanded(child: OBtn('إلغاء', onTap: () => Navigator.pop(c))),
+              Expanded(child: OBtn('إلغاء', onTap: () => popSelf(c))),
             ]),
           ]),
         ),

@@ -7,6 +7,7 @@ import '../core/palette.dart';
 import '../state/app_state.dart';
 import '../widgets/logo.dart';
 import '../widgets/ui.dart';
+import '../widgets/nav.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -171,10 +172,10 @@ Future<void> showFingerprintSetup(BuildContext context) async {
               final ok = await LocalAuthentication().authenticate(localizedReason: 'تأكيد البصمة لتفعيل الدخول بها', biometricOnly: true);
               if (ok) await s.setBiometric(true);
             } catch (_) {}
-            if (c.mounted) Navigator.pop(c);
+            if (c.mounted) popSelf(c);
           }),
           const Gap(10),
-          SizedBox(height: 50, child: OutlinedButton(style: OutlinedButton.styleFrom(side: BorderSide(color: p.chl), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), onPressed: () => Navigator.pop(c), child: Text('لاحقاً', style: txt(FS.sub, p.onch, w: FontWeight.w600)))),
+          SizedBox(height: 50, child: OutlinedButton(style: OutlinedButton.styleFrom(side: BorderSide(color: p.chl), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), onPressed: () => popSelf(c), child: Text('لاحقاً', style: txt(FS.sub, p.onch, w: FontWeight.w600)))),
           const Gap(12),
           Center(child: Text('تقدر تشغّلها أو توقفها من الخيارات', style: txt(FS.cap, const Color(0xFF8F949C)))),
         ]),

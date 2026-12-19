@@ -13,6 +13,7 @@ import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
 import 'more_screen.dart';
+import '../widgets/nav.dart';
 
 /// المظهر: 3 ثيمات × نهاري وليلي.
 class ThemesScreen extends StatelessWidget {
@@ -133,14 +134,14 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                 } else {
                   await s.saveHoliday(Holiday(id: newId(), date: date!, name: name.text.trim()));
                 }
-                if (c.mounted) Navigator.pop(c);
+                if (c.mounted) popSelf(c);
               }),
             ),
             if (h != null) ...[
               const Gap(8),
               Expanded(child: OBtn('حذف', color: AppPalette.of(c).red, onTap: () async {
                 await s.deleteHoliday(h);
-                if (c.mounted) Navigator.pop(c);
+                if (c.mounted) popSelf(c);
               })),
             ],
           ]),
@@ -261,7 +262,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             if (e != null) return setState(() => err = e);
             if (context.mounted) {
               doneToast('تم تغيير كلمة المرور', context: context);
-              Navigator.pop(context);
+              popSelf(context);
             }
           }),
         ]),

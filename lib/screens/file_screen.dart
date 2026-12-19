@@ -81,7 +81,7 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
             AppCard(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               onTap: () {
-                Navigator.pop(c);
+                popSelf(c);
                 switch (b.kind) {
                   case ArchiveBlockKind.task:
                     push(context, const AssignedTasksScreen());
@@ -111,7 +111,7 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
             ),
             const Gap(8),
           ],
-          OBtn('حسناً', onTap: () => Navigator.pop(c)),
+          OBtn('حسناً', onTap: () => popSelf(c)),
         ];
       },
     );
@@ -303,7 +303,7 @@ Future<void> _clientsSheet(BuildContext context, AppState s, OfficeFile f) async
         if (s.client(id) != null)
           AppCard(
             onTap: () {
-              Navigator.pop(c);
+              popSelf(c);
               push(context, ClientDetailScreen(clientId: id));
             },
             child: Row(
@@ -332,7 +332,7 @@ Future<void> _clientsSheet(BuildContext context, AppState s, OfficeFile f) async
             f.clientIds.add(others.firstWhere((o) => o.name == r).id);
           }
           await s.saveFile(f);
-          if (c.mounted) Navigator.pop(c);
+          if (c.mounted) popSelf(c);
         },
       ),
     ],
@@ -458,7 +458,7 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
                   ..turnover = turnover.text.trim()
                   ..notes = notes.text.trim();
                 await s.saveFile(f);
-                if (c.mounted) Navigator.pop(c);
+                if (c.mounted) popSelf(c);
               },
             ),
           ),
@@ -471,7 +471,7 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
                 if (await confirm(c, 'حذف ${t.name} من الملف؟', 'تختفي إقراراته من المواعيد.', yes: 'حذف', danger: true)) {
                   f.taxTypes.remove(t);
                   await s.saveFile(f);
-                  if (c.mounted) Navigator.pop(c);
+                  if (c.mounted) popSelf(c);
                 }
               },
             ),
@@ -624,10 +624,10 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
                   }
                   f.taxTypes = kept;
                   await s.saveFile(f);
-                  if (context.mounted) Navigator.pop(context);
+                  if (context.mounted) popSelf(context);
                 },
               ),
-              OBtn('إلغاء', onTap: () => Navigator.pop(context)),
+              OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),
         ],
@@ -986,7 +986,7 @@ class _TaxFileEditScreenState extends State<TaxFileEditScreen> {
     final orig = s.file(widget.fileId)!;
     s.files[s.files.indexOf(orig)] = d.f;
     await s.saveFile(d.f);
-    if (mounted) Navigator.pop(context);
+    if (mounted) popSelf(context);
   }
 
   @override
@@ -1010,7 +1010,7 @@ class _TaxFileEditScreenState extends State<TaxFileEditScreen> {
           BottomActions(
             children: [
               PBtn('حفظ', icon: 'check', onTap: _save),
-              OBtn('إلغاء', onTap: () => Navigator.pop(context)),
+              OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),
         ],

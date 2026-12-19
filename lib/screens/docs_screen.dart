@@ -17,6 +17,7 @@ import '../data/models.dart';
 import '../logic/dates.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
+import '../widgets/nav.dart';
 
 /// أيقونة الرفع في الهيدر، تظهر فقط أثناء الرفع أو التحميل.
 class UploadIcon extends StatelessWidget {
@@ -183,10 +184,10 @@ Future<void> _addBytes(BuildContext context, OfficeFile f, String name, Uint8Lis
         Row(
           children: [
             Expanded(
-              child: PBtn('نعم، توكيل', icon: 'check', onTap: () => Navigator.pop(c, true)),
+              child: PBtn('نعم، توكيل', icon: 'check', onTap: () => popSelf(c, true)),
             ),
             const Gap(8),
-            Expanded(child: OBtn('مستند عادي', onTap: () => Navigator.pop(c, false))),
+            Expanded(child: OBtn('مستند عادي', onTap: () => popSelf(c, false))),
           ],
         ),
       ],
@@ -224,7 +225,7 @@ Future<void> showAddAttachment(BuildContext context, OfficeFile f) {
         tint: p.ch,
         iconColor: p.gold,
         onTap: () {
-          Navigator.pop(c);
+          popSelf(c);
           captureFromCamera(context, f);
         },
       ),
@@ -235,7 +236,7 @@ Future<void> showAddAttachment(BuildContext context, OfficeFile f) {
         tint: p.ch,
         iconColor: p.gold,
         onTap: () async {
-          Navigator.pop(c);
+          popSelf(c);
           try {
             final xs = await ImagePicker().pickMultiImage(imageQuality: 82, maxWidth: 2400);
             for (final x in xs) {
@@ -254,7 +255,7 @@ Future<void> showAddAttachment(BuildContext context, OfficeFile f) {
         tint: p.ch,
         iconColor: p.gold,
         onTap: () async {
-          Navigator.pop(c);
+          popSelf(c);
           try {
             final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf']);
             for (final pf in r) {
@@ -267,7 +268,7 @@ Future<void> showAddAttachment(BuildContext context, OfficeFile f) {
         },
       ),
       Text('الرفع يكمل في الخلفية، ولو مفيش إنترنت يترفع لما يرجع', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
-      OBtn('إلغاء', onTap: () => Navigator.pop(c)),
+      OBtn('إلغاء', onTap: () => popSelf(c)),
     ],
   );
 }
