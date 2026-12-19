@@ -15,7 +15,7 @@ class UpdateInfo {
   final List<String> notes;
 }
 
-const kFallbackVersion = '1.0.0';
+const kFallbackVersion = '1.8.0';
 const kFallbackBuild = 8;
 
 class UpdateService {
@@ -78,3 +78,6 @@ class UpdateService {
   /// التحقق التلقائي مرة واحدة عند فتح التطبيق.
   static bool autoChecked = false;
 }
+
+/// يعرض الإصدار بلا «.0» الأخيرة: 1.8.0 ← 1.8
+String shortVersion(String v) => v.endsWith('.0') ? v.substring(0, v.length - 2) : v;
