@@ -16,7 +16,7 @@ class LocalRepository implements OfficeRepository {
   Map<String, List<Map<String, dynamic>>> _data = {};
 
   @override
-  String get storageLabel => 'على هذا الجهاز (نسخة تجريبية)';
+  String get storageLabel => 'على هذا الجهاز';
 
   @override
   bool get isRemote => false;
