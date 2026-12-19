@@ -374,6 +374,7 @@ class _TaxTypeCard extends StatelessWidget {
                     Expanded(child: Kv('آخر ربط', t.lastAccountingYear)),
                   ],
                 ),
+                if (t.tax.trim().isNotEmpty) ...[const Gap(2), Kv('الضريبة', '${t.tax}${RegExp(r'^[0-9,.]+$').hasMatch(t.tax.trim()) ? ' ج' : ''}')],
                 if (t.bindingBasis.trim().isNotEmpty) ...[const Gap(2), Kv('أساس الربط', t.bindingBasis)],
               ],
             ),
@@ -433,6 +434,7 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
   final basis = TextEditingController(text: t.bindingBasis);
   final base = TextEditingController(text: t.base);
   final turnover = TextEditingController(text: t.turnover);
+  final taxAmt = TextEditingController(text: t.tax);
   final notes = TextEditingController(text: t.notes);
   var sap = t.sap;
   await showAppSheet(
@@ -468,6 +470,8 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
               AppField(label: 'الوعاء', controller: base, compact: true),
               if (t.name == 'أرباح تجارية') ...[const Gap(10), AppField(label: 'رقم الأعمال (اختياري)', controller: turnover, compact: true)],
               const Gap(10),
+              AppField(label: 'الضريبة (بالجنيه)', controller: taxAmt, compact: true, keyboard: TextInputType.number, ltr: true),
+              const Gap(10),
               AppField(label: 'ملاحظات', controller: notes, multiline: true, minLines: 2, compact: true),
             ],
           );
@@ -489,6 +493,7 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
                   ..sap = sap && f.combined
                   ..base = base.text.trim()
                   ..turnover = turnover.text.trim()
+                  ..tax = taxAmt.text.trim()
                   ..notes = notes.text.trim();
                 await s.saveFile(f);
                 if (c.mounted) popSelf(c);
@@ -720,9 +725,9 @@ class TaxFileDraft {
   final OfficeFile f;
   late final TextEditingController title, cr, reg, mam, mamIn, mamVat, summary, activity, address;
   late final List<TextEditingController> fileNo;
-  final typeCtl = <String, List<TextEditingController>>{}; // فحص، ربط، وعاء، رقم أعمال، أساس الربط
+  final typeCtl = <String, List<TextEditingController>>{}; // فحص، ربط، وعاء، رقم أعمال، أساس الربط، الضريبة
 
-  List<TextEditingController> _typeCtl(TaxTypeEntry t) => typeCtl.putIfAbsent(t.name, () => [TextEditingController(text: t.lastExamYear), TextEditingController(text: t.lastAccountingYear), TextEditingController(text: t.base), TextEditingController(text: t.turnover), TextEditingController(text: t.bindingBasis)]);
+  List<TextEditingController> _typeCtl(TaxTypeEntry t) => typeCtl.putIfAbsent(t.name, () => [TextEditingController(text: t.lastExamYear), TextEditingController(text: t.lastAccountingYear), TextEditingController(text: t.base), TextEditingController(text: t.turnover), TextEditingController(text: t.bindingBasis), TextEditingController(text: t.tax)]);
 
   void toggleType(String name) {
     final i = f.taxTypes.indexWhere((t) => t.name == name);
@@ -774,7 +779,8 @@ class TaxFileDraft {
           ..lastAccountingYear = c[1].text.trim()
           ..base = c[2].text.trim()
           ..turnover = c[3].text.trim()
-          ..bindingBasis = c[4].text.trim();
+          ..bindingBasis = c[4].text.trim()
+          ..tax = c[5].text.trim();
       }
       if (!f.combined) t.sap = false;
     }
@@ -982,6 +988,8 @@ class TaxFileFields extends StatelessWidget {
                   const Gap(8),
                   AppField(label: 'الوعاء', controller: d.typeCtl[t.name]![2], compact: true),
                   if (t.name == 'أرباح تجارية') ...[const Gap(8), AppField(label: 'رقم الأعمال (اختياري)', controller: d.typeCtl[t.name]![3], compact: true)],
+                  const Gap(8),
+                  AppField(label: 'الضريبة (بالجنيه)', controller: d.typeCtl[t.name]![5], compact: true, keyboard: TextInputType.number, ltr: true),
                 ],
               ),
             ),

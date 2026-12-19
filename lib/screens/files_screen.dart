@@ -5,6 +5,7 @@ import '../core/palette.dart';
 import '../data/models.dart';
 import '../logic/dates.dart';
 import '../services/export_service.dart';
+import '../logic/search.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
@@ -37,7 +38,7 @@ class _FilesScreenState extends State<FilesScreen> {
       if (_filter == 'الأرشيف' && !f.archived) return false;
       if (_filter != 'الأرشيف' && f.archived && q.isEmpty) return false;
       if (q.isEmpty) return true;
-      return f.title.contains(q) || s.clientNames(f).contains(q) || (digits.isNotEmpty && (f.code == int.tryParse(digits) || f.regNo.contains(digits) || f.fileNo.join().contains(digits)));
+      return textMatches(f.title, q) || textMatches(s.clientNames(f), q) || (digits.length >= 2 && (digitsMatch(f.regNo, q) || digitsMatch(f.codeLabel, q) || digitsMatch(f.fileNo.join(), q))) || (digits.isNotEmpty && f.code == int.tryParse(digits));
     }).toList();
     return Scaffold(
       backgroundColor: p.bg,

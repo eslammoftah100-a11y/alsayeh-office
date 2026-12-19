@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -15,76 +18,132 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+enum _Btn { idle, busy, ok }
+
+class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin {
+  // الخانتان فارغتان دائماً: لا نملأ رقم آخر مستخدم، حتى بعد الخروج.
   final _phone = TextEditingController();
   final _pw = TextEditingController();
   final _phoneFocus = FocusNode();
   final _pwFocus = FocusNode();
+  late final AnimationController _enter = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
+  late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 480));
   String? _error;
-  bool _busy = false;
+  _Btn _btn = _Btn.idle;
+  bool _show = false;
 
   @override
   void initState() {
     super.initState();
     _phoneFocus.addListener(() => setState(() {}));
     _pwFocus.addListener(() => setState(() {}));
-    final last = context.read<AppState>().lastUser;
-    if (last != null) _phone.text = last.phone;
+    _enter.forward();
+  }
+
+  @override
+  void dispose() {
+    _enter.dispose();
+    _shake.dispose();
+    _phone.dispose();
+    _pw.dispose();
+    _phoneFocus.dispose();
+    _pwFocus.dispose();
+    super.dispose();
+  }
+
+  void _fail(String msg) {
+    setState(() {
+      _btn = _Btn.idle;
+      _error = msg;
+    });
+    HapticFeedback.heavyImpact();
+    _shake.forward(from: 0);
   }
 
   Future<void> _login() async {
-    if (_busy) return;
+    if (_btn != _Btn.idle) return;
+    FocusScope.of(context).unfocus();
     setState(() => _error = null);
     if (_phone.text.trim().isEmpty || _pw.text.isEmpty) {
-      setState(() => _error = 'اكتب رقم التليفون وكلمة المرور');
+      _fail('اكتب رقم التليفون وكلمة المرور');
       return;
     }
-    setState(() => _busy = true);
-    final err = await context.read<AppState>().loginAsync(_phone.text, _pw.text);
+    setState(() => _btn = _Btn.busy);
+    final s = context.read<AppState>();
+    final r = await s.checkLogin(_phone.text, _pw.text);
     if (!mounted) return;
-    setState(() {
-      _busy = false;
-      if (err != null) _error = err;
-    });
+    if (r.$1 != null) {
+      _fail(r.$1!);
+      return;
+    }
+    setState(() => _btn = _Btn.ok);
+    HapticFeedback.mediumImpact();
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    if (!mounted) return;
+    s.startSessionFor(r.$2!);
   }
 
   Future<void> _bio() async {
+    if (_btn != _Btn.idle) return;
     final s = context.read<AppState>();
     final last = s.lastUser;
     if (last == null || !s.biometricEnabled) {
-      setState(() => _error = 'فعّل الدخول بالبصمة من الخيارات بعد أول دخول بكلمة المرور');
+      _fail('فعّل الدخول بالبصمة من الخيارات بعد أول دخول بكلمة المرور');
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _error = null;
+      _btn = _Btn.busy;
+    });
     try {
       final auth = LocalAuthentication();
       final ok = await auth.authenticate(localizedReason: 'الدخول إلى تطبيق السايح', biometricOnly: true);
-      if (ok) s.loginAs(last);
+      if (!mounted) return;
+      if (ok) {
+        setState(() => _btn = _Btn.ok);
+        HapticFeedback.mediumImpact();
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        if (mounted) s.loginAs(last);
+        return;
+      }
     } catch (_) {
-      setState(() => _error = 'البصمة غير متاحة على هذا الجهاز');
+      if (mounted) _fail('البصمة غير متاحة على هذا الجهاز');
+      return;
     }
-    if (mounted) setState(() => _busy = false);
+    if (mounted) setState(() => _btn = _Btn.idle);
   }
 
   InputDecoration _dec() => const InputDecoration(isCollapsed: true, border: InputBorder.none, counterText: '');
 
-  Widget _box(BuildContext context, {required String label, required FocusNode focus, required Widget child}) {
+  /// ظهور متدرج: الشفافية والانزلاق من الأسفل في الفترة [from, from+0.5] من زمن الحركة.
+  Widget _in(double from, Widget child) {
+    final a = CurvedAnimation(parent: _enter, curve: Interval(from, (from + 0.5).clamp(0.0, 1.0), curve: Curves.easeOutCubic));
+    return FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(a), child: child));
+  }
+
+  Widget _box(BuildContext context, {required String label, required FocusNode focus, required String icon, required Widget child, Widget? trailing}) {
     final p = AppPalette.of(context);
     final a = focus.hasFocus;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(label, style: txt(FS.meta, a ? p.gold : p.onch2, w: FontWeight.w600)),
       const Gap(6),
-      Container(
-        height: 50,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+      AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        height: 52,
+        padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
         decoration: BoxDecoration(
           color: p.ch,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(15),
           border: Border.all(color: a ? p.gold : p.chl, width: a ? 1.5 : 1),
           boxShadow: a ? [BoxShadow(color: p.gold.withValues(alpha: 0.2), spreadRadius: 3)] : null,
         ),
         alignment: Alignment.center,
-        child: child,
+        child: Row(children: [
+          AppIcon(icon, color: a ? p.gold : p.onch2, size: 18),
+          const Gap(10),
+          Expanded(child: child),
+          ?trailing,
+        ]),
       ),
     ]);
   }
@@ -97,46 +156,154 @@ class _LoginScreenState extends State<LoginScreen> {
     final s = context.watch<AppState>();
     return Scaffold(
       backgroundColor: p.deep,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 32),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Center(child: LogoPanel(width: 176)),
-              const Gap(18),
-              Center(child: Text('تسجيل الدخول', style: head(FS.title + 2, p.onch))),
-              Center(child: Text('لفريق المكتب فقط', style: txt(FS.body, p.onch2))),
-              const Gap(26),
-              _box(context,
-                  label: 'رقم التليفون',
-                  focus: _phoneFocus,
-                  child: TextField(controller: _phone, focusNode: _phoneFocus, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: txt(FS.sub, p.onch), cursorColor: p.gold, decoration: _dec().copyWith(hintText: '01x xxxx xxxx', hintStyle: txt(FS.sub, p.onch2)), onSubmitted: (_) => _pwFocus.requestFocus())),
-              const Gap(14),
-              _box(context, label: 'كلمة المرور', focus: _pwFocus, child: TextField(controller: _pw, focusNode: _pwFocus, obscureText: true, style: txt(FS.sub, p.onch), cursorColor: p.gold, decoration: _dec().copyWith(hintText: '••••••••', hintStyle: txt(FS.sub, p.onch2)), onSubmitted: (_) => _login())),
-              if (_error != null) ...[const Gap(10), Text(_error!, textAlign: TextAlign.center, style: txt(FS.meta, const Color(0xFFF08A7E), w: FontWeight.w600))],
-              const Gap(18),
-              GoldBtn('دخول', onTap: _login),
-              const Gap(14),
-              Material(
-                color: p.ch,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.chl)),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: _busy ? null : _bio,
-                  child: SizedBox(height: 50, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppIcon('finger', color: p.gold, size: 20), const Gap(8), Text('الدخول بالبصمة', style: txt(FS.data, p.onch, w: FontWeight.w600))])),
+      body: Stack(children: [
+        // توهّج ذهبي هادئ خلف الشعار
+        Positioned(
+          top: -120,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: Container(
+              height: 420,
+              decoration: BoxDecoration(gradient: RadialGradient(center: Alignment.topCenter, radius: 0.9, colors: [p.gold.withValues(alpha: 0.20), p.gold.withValues(alpha: 0)])),
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 28),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _in(0.0, const Center(child: LogoPanel(width: 176))),
+                const Gap(20),
+                _in(0.1, Center(child: Text('تسجيل الدخول', style: head(FS.title + 4, p.onch)))),
+                const Gap(2),
+                _in(0.15, Center(child: Text('لفريق المكتب فقط', style: txt(FS.body, p.onch2)))),
+                const Gap(24),
+                AnimatedBuilder(
+                  animation: _shake,
+                  builder: (context, child) {
+                    final t = _shake.value;
+                    final dx = t == 0 || t == 1 ? 0.0 : math.sin(t * math.pi * 7) * 11 * (1 - t);
+                    return Transform.translate(offset: Offset(dx, 0), child: child);
+                  },
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    _in(0.25, _box(context,
+                        label: 'رقم التليفون',
+                        focus: _phoneFocus,
+                        icon: 'phone',
+                        child: TextField(controller: _phone, focusNode: _phoneFocus, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: txt(FS.sub, p.onch), cursorColor: p.gold, decoration: _dec().copyWith(hintText: 'رقم التليفون', hintStyle: txt(FS.sub, p.onch2)), onSubmitted: (_) => _pwFocus.requestFocus()))),
+                    const Gap(14),
+                    _in(0.32, _box(context,
+                        label: 'كلمة المرور',
+                        focus: _pwFocus,
+                        icon: 'lock',
+                        trailing: Semantics(
+                          button: true,
+                          label: _show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور',
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => setState(() => _show = !_show),
+                            child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon(_show ? 'eyeoff' : 'eye', color: _show ? p.gold : p.onch2, size: 20))),
+                          ),
+                        ),
+                        child: TextField(controller: _pw, focusNode: _pwFocus, obscureText: !_show, obscuringCharacter: '*', style: txt(FS.sub, p.onch), cursorColor: p.gold, decoration: _dec().copyWith(hintText: 'كلمة المرور', hintStyle: txt(FS.sub, p.onch2)), onSubmitted: (_) => _login()))),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      alignment: Alignment.topCenter,
+                      child: _error == null ? const SizedBox(width: double.infinity) : Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, textAlign: TextAlign.center, style: txt(FS.meta, const Color(0xFFF08A7E), w: FontWeight.w600))),
+                    ),
+                    const Gap(18),
+                    _in(0.4, _LoginButton(state: _btn, onTap: _login)),
+                  ]),
                 ),
-              ),
-              const Gap(26),
-              Center(child: Text('الحساب ينشئه مالك المكتب أو مدير المكتب', style: txt(FS.cap, const Color(0xFF8F949C)))),
-              if (s.demo) ...[
                 const Gap(14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(14), border: Border.all(color: p.chl)),
-                  child: Text('نسخة تجريبية ببيانات توضيحية:\nالمالك 01000000001 · مدير المكتب 01000000002 · محامٍ 01000000003\nكلمة المرور لكل الحسابات 123456', textAlign: TextAlign.center, style: txt(FS.cap, p.onch2, height: 1.7)),
-                ),
-              ],
-            ]),
+                _in(0.5, Material(
+                  color: p.ch,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.chl)),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: _btn == _Btn.idle ? _bio : null,
+                    child: SizedBox(height: 50, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppIcon('finger', color: p.gold, size: 20), const Gap(8), Text('الدخول بالبصمة', style: txt(FS.data, p.onch, w: FontWeight.w600))])),
+                  ),
+                )),
+                const Gap(22),
+                _in(0.6, Center(child: Text('الحساب ينشئه مالك المكتب أو مدير المكتب', style: txt(FS.cap, const Color(0xFF8F949C))))),
+                if (s.demo) ...[
+                  const Gap(14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(14), border: Border.all(color: p.chl)),
+                    child: Text('نسخة تجريبية ببيانات توضيحية:\nالمالك 01000000001 · مدير المكتب 01000000002 · محامٍ 01000000003\nكلمة المرور لكل الحسابات 123456', textAlign: TextAlign.center, style: txt(FS.cap, p.onch2, height: 1.7)),
+                  ),
+                ],
+                const Gap(10),
+                _in(0.7, const FooterCredit(showNumber: false)),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// زر الدخول: ذهبي متدرج بظل ناعم، يضغط للداخل عند اللمس، ويتحول إلى مؤشر «جاري تسجيل الدخول…» ثم علامة ✓ «تم تسجيل الدخول».
+class _LoginButton extends StatefulWidget {
+  const _LoginButton({required this.state, required this.onTap});
+  final _Btn state;
+  final VoidCallback onTap;
+  @override
+  State<_LoginButton> createState() => _LoginButtonState();
+}
+
+class _LoginButtonState extends State<_LoginButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final st = widget.state;
+    const dark = Color(0xFF17191C);
+    final ok = st == _Btn.ok;
+    final colors = ok ? const [Color(0xFF3FB27F), Color(0xFF2E9E6B)] : [Color.lerp(p.gold, Colors.white, 0.18)!, p.gold, Color.lerp(p.gold, Colors.black, 0.12)!];
+    final glow = ok ? const Color(0xFF2E9E6B) : p.gold;
+    final Widget label = switch (st) {
+      _Btn.idle => Row(key: const ValueKey('idle'), mainAxisSize: MainAxisSize.min, children: [Text('دخول', style: txt(FS.h2 + 1, dark, w: FontWeight.w700))]),
+      _Btn.busy => Row(key: const ValueKey('busy'), mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: dark)),
+          const Gap(10),
+          Text('جاري تسجيل الدخول…', style: txt(FS.h2, dark, w: FontWeight.w700)),
+        ]),
+      _Btn.ok => Row(key: const ValueKey('ok'), mainAxisSize: MainAxisSize.min, children: [
+          const AppIcon('check', color: Colors.white, size: 22, weight: 2.8),
+          const Gap(8),
+          Text('تم تسجيل الدخول', style: txt(FS.h2, Colors.white, w: FontWeight.w700)),
+        ]),
+    };
+    return Semantics(
+      button: true,
+      label: 'دخول',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: (_) => setState(() => _down = false),
+        onTap: st == _Btn.idle ? widget.onTap : null,
+        child: AnimatedScale(
+          scale: _down ? 0.97 : 1,
+          duration: const Duration(milliseconds: 110),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOut,
+            height: 54,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [BoxShadow(color: glow.withValues(alpha: _down ? 0.18 : 0.38), blurRadius: _down ? 8 : 20, offset: Offset(0, _down ? 3 : 8))],
+            ),
+            alignment: Alignment.center,
+            child: AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: label),
           ),
         ),
       ),

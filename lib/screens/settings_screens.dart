@@ -46,6 +46,45 @@ class ThemesScreen extends StatelessWidget {
   }
 }
 
+/// حجم الخط: أربع درجات فقط، تكبير بصري لكل النصوص دون تغيير ترتيب الأرقام والملفات والبيانات.
+class FontSizeScreen extends StatelessWidget {
+  const FontSizeScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(children: [
+        TopHeader(title: 'حجم الخط', sub: AppState.fontNames[s.fontStep]),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            Text('اختر الحجم الأنسب لعينك. يتغير شكل النصوص فقط، ولا يتغير ترتيب الأرقام ولا الملفات ولا البيانات، ويُحفظ على هذا الهاتف.', style: txt(FS.meta, p.mut, height: 1.6)),
+            const Gap(12),
+            for (var i = 0; i < AppState.fontNames.length; i++) ...[
+              OptRow(icon: 'edit', title: AppState.fontNames[i], sub: i == 0 ? 'الحجم الأصلي للتطبيق' : 'أكبر بنحو ${((AppState.fontScales[i] - 1) * 100).round()}%', selected: s.fontStep == i, tint: p.ch, iconColor: p.gold, onTap: () => s.setFontStep(i)),
+              const Gap(8),
+            ],
+            const Gap(6),
+            Text('معاينة', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
+            const Gap(6),
+            AppCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('شركة النور للتجارة', style: head(FS.h2, p.ink)),
+                const Gap(4),
+                Text('ملف 12 · أرباح تجارية · آخر ميعاد 25/12/2026', style: txt(FS.body, p.mut)),
+                const Gap(4),
+                Text('الضريبة المستحقة 125,000 ج', style: txt(FS.data, p.ink, w: FontWeight.w600)),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
 class _ThemeMini extends StatelessWidget {
   const _ThemeMini({required this.t, required this.selected, required this.onTap});
   final AppPalette t;
@@ -228,7 +267,9 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
 }
 
 class ChangePasswordScreen extends StatefulWidget {
-  const ChangePasswordScreen({super.key});
+  const ChangePasswordScreen({super.key, this.forced = false});
+  /// أول دخول بكلمة مرور مؤقتة: لا رجوع قبل التغيير (يوجد خروج من الحساب فقط).
+  final bool forced;
   @override
   State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
 }
@@ -236,24 +277,26 @@ class ChangePasswordScreen extends StatefulWidget {
 class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final old = TextEditingController(), nw = TextEditingController(), again = TextEditingController();
   String? err;
+  bool get match => again.text.isNotEmpty && nw.text == again.text;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(children: [
-        const TopHeader(title: 'تغيير كلمة المرور'),
+        TopHeader(title: widget.forced ? 'اختر كلمة مرور جديدة' : 'تغيير كلمة المرور', showBack: !widget.forced, sub: widget.forced ? 'كلمة المرور الحالية مؤقتة، ولا يمكن المتابعة قبل تغييرها' : null),
         Expanded(
           child: ListView(padding: const EdgeInsets.all(16), children: [
             AppField(label: 'كلمة المرور الحالية', controller: old, icon: 'lock', obscure: true, mic: false),
             const Gap(12),
-            AppField(label: 'كلمة المرور الجديدة', controller: nw, icon: 'lock', obscure: true, mic: false, hint: '6 أحرف على الأقل'),
+            AppField(label: 'كلمة المرور الجديدة', controller: nw, icon: 'lock', obscure: true, mic: false, hint: '6 أحرف على الأقل', onChanged: (_) => setState(() => err = null)),
             const Gap(12),
-            AppField(label: 'تأكيد كلمة المرور الجديدة', controller: again, icon: 'lock', obscure: true, mic: false),
+            AppField(label: 'تأكيد كلمة المرور الجديدة', controller: again, icon: 'lock', obscure: true, mic: false, matchOk: match, onChanged: (_) => setState(() => err = null), hint: again.text.isEmpty ? null : (match ? 'متطابقتان ✓' : 'غير متطابقتين بعد')),
             if (err != null) ...[const Gap(10), Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600))],
           ]),
         ),
         BottomActions(children: [
+          if (widget.forced) OBtn('تسجيل الخروج', icon: 'back', onTap: () => context.read<AppState>().logout()),
           PBtn('حفظ', icon: 'check', onTap: () async {
             if (old.text.isEmpty) return setState(() => err = 'اكتب كلمة المرور الحالية أولاً، للتأكد أنك صاحب الحساب');
             if (nw.text.length < 6) return setState(() => err = 'كلمة المرور الجديدة 6 أحرف على الأقل، والمكتوب ${nw.text.length}');
@@ -262,7 +305,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             if (e != null) return setState(() => err = e);
             if (context.mounted) {
               doneToast('تم تغيير كلمة المرور', context: context);
-              popSelf(context);
+              if (!widget.forced) popSelf(context);
             }
           }),
         ]),

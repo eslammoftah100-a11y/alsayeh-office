@@ -14,7 +14,7 @@ enum Role { owner, manager, staff }
 Role roleFrom(String? s) => Role.values.firstWhere((r) => r.name == s, orElse: () => Role.staff);
 
 class Member {
-  Member({required this.id, required this.name, required this.phone, required this.passwordHash, required this.role, required this.job, this.photoPath, this.active = true, this.mustChangePassword = false});
+  Member({required this.id, required this.name, required this.phone, required this.passwordHash, required this.role, required this.job, this.photoPath, this.photoRemoteId = '', this.email = '', this.active = true, this.mustChangePassword = false});
   final String id;
   String name;
   String phone;
@@ -22,6 +22,8 @@ class Member {
   Role role;
   String job;
   String? photoPath;
+  String photoRemoteId; // الصورة على درايف المكتب لتظهر على باقي الأجهزة
+  String email; // اختياري
   bool active;
   bool mustChangePassword;
 
@@ -34,11 +36,14 @@ class Member {
     return parts.take(2).join(' ');
   }
 
-  Map<String, dynamic> toMap() => {'id': id, 'name': name, 'phone': phone, 'passwordHash': passwordHash, 'role': role.name, 'job': job, 'photoPath': photoPath, 'active': active, 'mustChangePassword': mustChangePassword};
-  factory Member.fromMap(Map<String, dynamic> m) => Member(id: m['id'], name: m['name'] ?? '', phone: m['phone'] ?? '', passwordHash: m['passwordHash'] ?? '', role: roleFrom(m['role']), job: m['job'] ?? '', photoPath: m['photoPath'], active: m['active'] ?? true, mustChangePassword: m['mustChangePassword'] ?? false);
+  Map<String, dynamic> toMap() => {'id': id, 'name': name, 'phone': phone, 'passwordHash': passwordHash, 'role': role.name, 'job': job, 'photoPath': photoPath, 'photoRemoteId': photoRemoteId, 'email': email, 'active': active, 'mustChangePassword': mustChangePassword};
+  factory Member.fromMap(Map<String, dynamic> m) => Member(id: m['id'], name: m['name'] ?? '', phone: m['phone'] ?? '', passwordHash: m['passwordHash'] ?? '', role: roleFrom(m['role']), job: m['job'] ?? '', photoPath: m['photoPath'], photoRemoteId: m['photoRemoteId'] ?? '', email: m['email'] ?? '', active: m['active'] ?? true, mustChangePassword: m['mustChangePassword'] ?? false);
 }
 
 enum ClientType { company, accountingOffice, individual }
+
+/// ترتيب العرض (قراره): شركات، ثم أفراد، ثم مكاتب المحاسبة في الآخر. لا يغيّر ما هو محفوظ.
+const List<ClientType> kClientTypeOrder = [ClientType.company, ClientType.individual, ClientType.accountingOffice];
 
 const Map<ClientType, String> clientTypeLabel = {ClientType.company: 'شركة', ClientType.accountingOffice: 'مكتب محاسبة', ClientType.individual: 'فرد'};
 
@@ -134,18 +139,19 @@ const List<String> kTaxTypes = ['أرباح تجارية', 'كسب عمل', 'د�
 const List<String> kWorkAreas = ['المنازعات والطعون', 'التحصيل والحجز', 'الاستشارات والعقود', 'الوقاية الجنائية'];
 
 class TaxTypeEntry {
-  TaxTypeEntry({required this.name, this.lastExamYear = '', this.lastAccountingYear = '', this.sap = true, this.base = '', this.turnover = '', this.notes = '', this.bindingBasis = ''});
+  TaxTypeEntry({required this.name, this.lastExamYear = '', this.lastAccountingYear = '', this.sap = true, this.base = '', this.turnover = '', this.tax = '', this.notes = '', this.bindingBasis = ''});
   String name;
   String lastExamYear;
   String lastAccountingYear;
   bool sap; // ساب أو ورقي
   String base; // الوعاء
   String turnover; // رقم الأعمال (اختياري للأرباح التجارية)
+  String tax; // الضريبة (مبلغ بالجنيه)
   String notes;
   String bindingBasis; // أساس الربط (اختياري)
 
-  Map<String, dynamic> toMap() => {'name': name, 'lastExamYear': lastExamYear, 'lastAccountingYear': lastAccountingYear, 'sap': sap, 'base': base, 'turnover': turnover, 'notes': notes, 'bindingBasis': bindingBasis};
-  factory TaxTypeEntry.fromMap(Map<String, dynamic> m) => TaxTypeEntry(name: m['name'] ?? '', lastExamYear: '${m['lastExamYear'] ?? ''}', lastAccountingYear: '${m['lastAccountingYear'] ?? ''}', sap: m['sap'] ?? true, base: m['base'] ?? '', turnover: m['turnover'] ?? '', notes: m['notes'] ?? '', bindingBasis: m['bindingBasis'] ?? '');
+  Map<String, dynamic> toMap() => {'name': name, 'lastExamYear': lastExamYear, 'lastAccountingYear': lastAccountingYear, 'sap': sap, 'base': base, 'turnover': turnover, 'tax': tax, 'notes': notes, 'bindingBasis': bindingBasis};
+  factory TaxTypeEntry.fromMap(Map<String, dynamic> m) => TaxTypeEntry(name: m['name'] ?? '', lastExamYear: '${m['lastExamYear'] ?? ''}', lastAccountingYear: '${m['lastAccountingYear'] ?? ''}', sap: m['sap'] ?? true, base: m['base'] ?? '', turnover: m['turnover'] ?? '', tax: m['tax'] ?? '', notes: m['notes'] ?? '', bindingBasis: m['bindingBasis'] ?? '');
 }
 
 enum FileKind { tax, legal }
@@ -320,6 +326,7 @@ class TaxForm {
     this.outgoingDate,
     required this.noticeDate,
     this.impact = '',
+    this.tax = '',
     this.decisionNo = '',
     this.issueDate,
     this.court = '',
@@ -352,6 +359,7 @@ class TaxForm {
   DateTime? outgoingDate;
   DateTime noticeDate; // تاريخ العلم أو الإعلان أو جلسة الحكم = بداية احتساب ميعاد الطعن
   String impact; // الأثر بالجنيه
+  String tax; // الضريبة المستحقة من واقع النموذج أو القرار أو الحكم (بالجنيه)
   String decisionNo;
   DateTime? issueDate;
   String court; // المحكمة
@@ -376,6 +384,20 @@ class TaxForm {
   bool get isRuling => category == kCatRuling;
   bool get isForm => category == kCatForm;
   /// الفترة (السنوات من / إلى) في كل النماذج وقرارات اللجان وأحكام المحاكم.
+  /// اسم مرفقات السجل: اسم النموذج ثم السنوات في آخره، بالسنة فقط (مثل «نموذج 19 ضرائب 2022-2023»).
+  String get docBaseName {
+    String yr(String d) {
+      final x = d.split('/');
+      return x.length == 3 ? x[2].trim() : '';
+    }
+
+    final a = yr(periodFrom), b = yr(periodTo);
+    if (a.isEmpty && b.isEmpty) return name;
+    if (b.isEmpty || a == b) return '$name $a';
+    if (a.isEmpty) return '$name $b';
+    return '$name $a-$b';
+  }
+
   bool get hasPeriod => true;
   /// أنواع الضريبة على النموذج (نماذج السداد قد تصدر عن أكثر من نوع، وتُحفظ مفصولة بـ « + »).
   List<String> get taxList => taxType.split(kTaxJoin).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
@@ -404,6 +426,7 @@ class TaxForm {
     'outgoingDate': _s(outgoingDate),
     'noticeDate': _s(noticeDate),
     'impact': impact,
+    'tax': tax,
     'decisionNo': decisionNo,
     'issueDate': _s(issueDate),
     'court': court,
@@ -437,6 +460,7 @@ class TaxForm {
     outgoingDate: _d(m['outgoingDate']),
     noticeDate: _d(m['noticeDate']) ?? DateTime.now(),
     impact: m['impact'] ?? '',
+    tax: m['tax'] ?? '',
     decisionNo: m['decisionNo'] ?? '',
     issueDate: _d(m['issueDate']),
     court: m['court'] ?? '',
@@ -473,7 +497,7 @@ class ReturnRecord {
 }
 
 class Attachment {
-  Attachment({required this.id, required this.fileId, required this.name, required this.mime, required this.localPath, this.size = 0, this.addedBy = '', DateTime? addedAt, this.isPoa = false, this.poaNo = '', this.notary = '', this.uploaded = false, this.remoteId = ''}) : addedAt = addedAt ?? DateTime.now();
+  Attachment({required this.id, required this.fileId, required this.name, required this.mime, required this.localPath, this.size = 0, this.addedBy = '', DateTime? addedAt, this.isPoa = false, this.poaNo = '', this.notary = '', this.uploaded = false, this.remoteId = '', this.formId = ''}) : addedAt = addedAt ?? DateTime.now();
   final String id;
   final String fileId;
   String name;
@@ -487,11 +511,12 @@ class Attachment {
   String notary;
   bool uploaded;
   String remoteId; // معرّف الملف على درايف المكتب
+  String formId; // لو المرفق خاص بنموذج أو قرار أو حكم (ربط كامل مع السجل)
 
   bool get isImage => mime == 'image';
 
-  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'name': name, 'mime': mime, 'localPath': localPath, 'size': size, 'addedBy': addedBy, 'addedAt': _s(addedAt), 'isPoa': isPoa, 'poaNo': poaNo, 'notary': notary, 'uploaded': uploaded, 'remoteId': remoteId};
-  factory Attachment.fromMap(Map<String, dynamic> m) => Attachment(id: m['id'], fileId: m['fileId'], name: m['name'] ?? '', mime: m['mime'] ?? 'image', localPath: m['localPath'] ?? '', size: (m['size'] as num?)?.toInt() ?? 0, addedBy: m['addedBy'] ?? '', addedAt: _d(m['addedAt']), isPoa: m['isPoa'] ?? false, poaNo: m['poaNo'] ?? '', notary: m['notary'] ?? '', uploaded: m['uploaded'] ?? false, remoteId: m['remoteId'] ?? '');
+  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'name': name, 'mime': mime, 'localPath': localPath, 'size': size, 'addedBy': addedBy, 'addedAt': _s(addedAt), 'isPoa': isPoa, 'poaNo': poaNo, 'notary': notary, 'uploaded': uploaded, 'remoteId': remoteId, 'formId': formId};
+  factory Attachment.fromMap(Map<String, dynamic> m) => Attachment(id: m['id'], fileId: m['fileId'], name: m['name'] ?? '', mime: m['mime'] ?? 'image', localPath: m['localPath'] ?? '', size: (m['size'] as num?)?.toInt() ?? 0, addedBy: m['addedBy'] ?? '', addedAt: _d(m['addedAt']), isPoa: m['isPoa'] ?? false, poaNo: m['poaNo'] ?? '', notary: m['notary'] ?? '', uploaded: m['uploaded'] ?? false, remoteId: m['remoteId'] ?? '', formId: m['formId'] ?? '');
 }
 
 enum TaskStatus { newTask, doing, done }

@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -166,9 +165,81 @@ Future<void> showUploadPanel(BuildContext context) {
   );
 }
 
-Future<void> _addBytes(BuildContext context, OfficeFile f, String name, Uint8List bytes, String mime) async {
+enum DocSource { camera, gallery, pdf }
+
+/// يختار الملفات من المصدر: الكاميرا (تصوير متعدد: يُسأل بعد كل صورة «تصوير صفحة أخرى؟»)، أو المعرض (اختيار متعدد)، أو ملفات PDF (اختيار متعدد).
+Future<List<PickedDoc>> pickDocs(BuildContext context, DocSource src) async {
+  final out = <PickedDoc>[];
+  try {
+    switch (src) {
+      case DocSource.camera:
+        while (true) {
+          final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 82, maxWidth: 2400);
+          if (x == null) break;
+          out.add(PickedDoc(x.name, await x.readAsBytes(), 'image'));
+          if (!context.mounted) break;
+          final more = await _askMorePages(context, out.length);
+          if (!more) break;
+        }
+      case DocSource.gallery:
+        final xs = await ImagePicker().pickMultiImage(imageQuality: 82, maxWidth: 2400);
+        for (final x in xs) {
+          out.add(PickedDoc(x.name, await x.readAsBytes(), 'image'));
+        }
+      case DocSource.pdf:
+        final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf']);
+        for (final pf in r) {
+          out.add(PickedDoc(pf.name, await pf.xFile.readAsBytes(), 'pdf'));
+        }
+    }
+  } catch (_) {
+    if (context.mounted) toast(context, src == DocSource.camera ? 'الكاميرا غير متاحة' : (src == DocSource.gallery ? 'تعذّر فتح المعرض' : 'تعذّر فتح الملفات'));
+  }
+  return out;
+}
+
+Future<bool> _askMorePages(BuildContext context, int count) async {
+  final p = AppPalette.of(context);
+  final r = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      title: Text('تصوير صفحة أخرى؟', style: head(FS.h2, p.ink)),
+      content: Text(count == 1 ? 'تم تصوير صفحة واحدة.' : 'تم تصوير $count صفحات.', style: txt(FS.body, p.mut, height: 1.6)),
+      actions: [
+        TextButton(onPressed: () => popSelf(c, false), child: Text('تم، إنهاء', style: txt(FS.body, p.mut, w: FontWeight.w600))),
+        TextButton(onPressed: () => popSelf(c, true), child: Text('تصوير صفحة أخرى', style: txt(FS.body, p.goldt, w: FontWeight.w700))),
+      ],
+    ),
+  );
+  return r ?? false;
+}
+
+/// ورقة «إضافة مرفق»: كاميرا أو معرض أو PDF، وكلها متعددة. ترجع الملفات المختارة (فارغة عند الإلغاء).
+Future<List<PickedDoc>> chooseDocs(BuildContext context, {String title = 'إضافة مرفق', String? sub}) async {
+  final p = AppPalette.of(context);
+  final src = await showAppSheet<DocSource>(
+    context,
+    title: title,
+    sub: sub,
+    children: (c) => [
+      OptRow(icon: 'cam', title: 'تصوير بالكاميرا', sub: 'صفحة أو أكثر، وتُسأل بعد كل صورة', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.camera)),
+      OptRow(icon: 'image', title: 'اختيار من المعرض', sub: 'صورة أو أكثر من الموبايل', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.gallery)),
+      OptRow(icon: 'doc', title: 'ملف PDF', sub: 'ملف أو أكثر من الملفات أو التنزيلات', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.pdf)),
+      Text('الرفع يكمل في الخلفية، ولو مفيش إنترنت يترفع لما يرجع', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
+      OBtn('إلغاء', onTap: () => popSelf(c)),
+    ],
+  );
+  if (src == null || !context.mounted) return const [];
+  return pickDocs(context, src);
+}
+
+/// يحفظ مستندات الملف. التسمية تلقائية («مستند 1، مستند 2…») بلا سؤال عن اسم كل مرفق، ويمكن تغيير الاسم لاحقاً.
+/// سؤال التوكيل مرة واحدة فقط لو لم يكن للملف توكيل بعد.
+Future<void> addDocsToFile(BuildContext context, OfficeFile f, List<PickedDoc> docs) async {
+  if (docs.isEmpty) return;
   final s = context.read<AppState>();
-  var isPoa = false;
+  var poaIndex = -1;
   var poaNo = '';
   var notary = '';
   if (!s.attachmentsOf(f.id).any((a) => a.isPoa)) {
@@ -176,101 +247,40 @@ Future<void> _addBytes(BuildContext context, OfficeFile f, String name, Uint8Lis
     final nt = TextEditingController();
     final r = await showAppSheet<bool>(
       context,
-      title: 'هل هذا المستند توكيل العميل؟',
+      title: docs.length == 1 ? 'هل هذا المستند توكيل العميل؟' : 'هل أول مستند توكيل العميل؟',
       sub: 'التوكيل أول مستند في الملف ومتاح لكل الأعضاء',
       children: (c) => [
         AppField(label: 'رقم التوكيل', controller: no, compact: true, ltr: true),
         AppField(label: 'مكتب التوثيق', controller: nt, compact: true),
         Row(
           children: [
-            Expanded(
-              child: PBtn('نعم، توكيل', icon: 'check', onTap: () => popSelf(c, true)),
-            ),
+            Expanded(child: PBtn('نعم، توكيل', icon: 'check', onTap: () => popSelf(c, true))),
             const Gap(8),
             Expanded(child: OBtn('مستند عادي', onTap: () => popSelf(c, false))),
           ],
         ),
       ],
     );
-    isPoa = r ?? false;
-    poaNo = no.text.trim();
-    notary = nt.text.trim();
+    if (r == true) {
+      poaIndex = 0;
+      poaNo = no.text.trim();
+      notary = nt.text.trim();
+    }
   }
+  var n = s.attachments.where((a) => a.fileId == f.id && a.formId.isEmpty && !a.isPoa).length;
+  for (var i = 0; i < docs.length; i++) {
+    final isPoa = i == poaIndex;
+    if (!isPoa) n++;
+    await s.addAttachment(f: f, name: isPoa ? 'توكيل العميل' : 'مستند $n', bytes: docs[i].bytes, mime: docs[i].mime, isPoa: isPoa, poaNo: poaNo, notary: notary, quiet: docs.length > 1);
+  }
+  if (docs.length > 1) doneToast('تم حفظ ${docs.length} مرفقات');
+}
+
+/// «إضافة مرفق» لملف العميل (نفس الورقة من الرئيسية ومن شاشة المستندات).
+Future<void> showAddAttachment(BuildContext context, OfficeFile f) async {
+  final docs = await chooseDocs(context, sub: 'ملف ${f.codeLabel} · ${f.title}');
   if (!context.mounted) return;
-  final named = await askText(context, title: 'اسم المستند', label: 'الاسم', initial: isPoa ? 'توكيل العميل' : name);
-  await s.addAttachment(f: f, name: named ?? name, bytes: bytes, mime: mime, isPoa: isPoa, poaNo: poaNo, notary: notary);
-}
-
-Future<void> captureFromCamera(BuildContext context, OfficeFile f) async {
-  try {
-    final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 82, maxWidth: 2400);
-    if (x == null || !context.mounted) return;
-    await _addBytes(context, f, 'صورة ${dm(DateTime.now())}.jpg', await x.readAsBytes(), 'image');
-  } catch (_) {
-    if (context.mounted) toast(context, 'الكاميرا غير متاحة');
-  }
-}
-
-Future<void> showAddAttachment(BuildContext context, OfficeFile f) {
-  final p = AppPalette.of(context);
-  return showAppSheet(
-    context,
-    title: 'إضافة مرفق',
-    sub: 'ملف ${f.codeLabel} · ${f.title}',
-    children: (c) => [
-      OptRow(
-        icon: 'cam',
-        title: 'تصوير بالكاميرا',
-        sub: 'صورة جديدة للمستند',
-        tint: p.ch,
-        iconColor: p.gold,
-        onTap: () {
-          popSelf(c);
-          captureFromCamera(context, f);
-        },
-      ),
-      OptRow(
-        icon: 'image',
-        title: 'اختيار من المعرض',
-        sub: 'صورة أو أكثر من الموبايل',
-        tint: p.ch,
-        iconColor: p.gold,
-        onTap: () async {
-          popSelf(c);
-          try {
-            final xs = await ImagePicker().pickMultiImage(imageQuality: 82, maxWidth: 2400);
-            for (final x in xs) {
-              if (!context.mounted) return;
-              await _addBytes(context, f, x.name, await x.readAsBytes(), 'image');
-            }
-          } catch (_) {
-            if (context.mounted) toast(context, 'تعذّر فتح المعرض');
-          }
-        },
-      ),
-      OptRow(
-        icon: 'doc',
-        title: 'ملف PDF',
-        sub: 'من الملفات أو التنزيلات',
-        tint: p.ch,
-        iconColor: p.gold,
-        onTap: () async {
-          popSelf(c);
-          try {
-            final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf']);
-            for (final pf in r) {
-              if (!context.mounted) return;
-              await _addBytes(context, f, pf.name, await pf.xFile.readAsBytes(), 'pdf');
-            }
-          } catch (_) {
-            if (context.mounted) toast(context, 'تعذّر فتح الملفات');
-          }
-        },
-      ),
-      Text('الرفع يكمل في الخلفية، ولو مفيش إنترنت يترفع لما يرجع', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
-      OBtn('إلغاء', onTap: () => popSelf(c)),
-    ],
-  );
+  await addDocsToFile(context, f, docs);
 }
 
 Future<void> openAttachment(BuildContext context, Attachment a) async {
@@ -314,6 +324,87 @@ Future<void> printAttachment(BuildContext context, Attachment a) async {
     await Printing.layoutPdf(name: a.name, onLayout: (_) async => bytes);
   }
 }
+
+/// صف مرفق مختصر (صورة مصغرة، الاسم، فتح، تنزيل، وحذف اختياري).
+class AttachmentTile extends StatelessWidget {
+  const AttachmentTile({super.key, required this.a, this.onDelete});
+  final Attachment a;
+  final VoidCallback? onDelete;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.read<AppState>();
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      onTap: () => openAttachment(context, a),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: p.chip,
+              borderRadius: BorderRadius.circular(10),
+              image: a.isImage && File(a.localPath).existsSync() ? DecorationImage(image: ResizeImage(FileImage(File(a.localPath)), width: 120), fit: BoxFit.cover) : null,
+            ),
+            alignment: Alignment.center,
+            child: a.isImage ? null : AppIcon('doc', color: p.ink, size: 18),
+          ),
+          const Gap(10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(a.name, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text('${a.isImage ? 'صورة' : 'PDF'} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ],
+            ),
+          ),
+          IBtn(icon: 'download', label: 'تنزيل ${a.name}', onTap: () => shareAttachment(context, a)),
+          if (onDelete != null) ...[const Gap(6), IBtn(icon: 'trash', label: 'حذف ${a.name}', bg: p.redSoft, fg: p.red, onTap: onDelete)],
+        ],
+      ),
+    );
+  }
+}
+
+/// مرفق مختار لم يُحفظ بعد (في شاشة تسجيل نموذج جديد أو تعديله).
+class PendingDocTile extends StatelessWidget {
+  const PendingDocTile({super.key, required this.doc, required this.onRemove});
+  final PickedDoc doc;
+  final VoidCallback onRemove;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: p.chip, borderRadius: BorderRadius.circular(10), image: doc.isImage ? DecorationImage(image: ResizeImage(MemoryImage(doc.bytes), width: 120), fit: BoxFit.cover) : null),
+            alignment: Alignment.center,
+            child: doc.isImage ? null : AppIcon('doc', color: p.ink, size: 18),
+          ),
+          const Gap(10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(doc.name, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text('${doc.isImage ? 'صورة' : 'PDF'} · ${(doc.bytes.length / 1048576).toStringAsFixed(1)} ميجا · يُحفظ مع السجل', style: txt(FS.meta, p.mut)),
+              ],
+            ),
+          ),
+          IBtn(icon: 'x', label: 'إزالة ${doc.name}', onTap: onRemove),
+        ],
+      ),
+    );
+  }
+}
+
+String _recordKind(TaxForm f) => f.isRuling ? 'حكم' : (f.isDecision ? 'قرار' : (f.isExam ? 'نموذج فحص' : 'نموذج'));
 
 /// المستندات والتوكيلات.
 class DocsScreen extends StatelessWidget {
@@ -427,6 +518,7 @@ class DocsScreen extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               Text('${a.isImage ? 'صورة' : 'PDF'} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              if (a.formId.isNotEmpty && s.forms.any((x) => x.id == a.formId)) Text('${_recordKind(s.forms.firstWhere((x) => x.id == a.formId))}: ${s.forms.firstWhere((x) => x.id == a.formId).name}', style: txt(FS.cap, p.goldt, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
                             ],
                           ),
                         ),

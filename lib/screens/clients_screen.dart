@@ -10,6 +10,7 @@ import '../core/palette.dart';
 import '../data/models.dart';
 import '../logic/dates.dart';
 import '../services/export_service.dart';
+import '../logic/search.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/secure_delete.dart';
@@ -26,7 +27,7 @@ class ClientsScreen extends StatefulWidget {
 class _ClientsScreenState extends State<ClientsScreen> {
   final _q = TextEditingController();
   String _filter = 'الكل';
-  static const _filters = ['الكل', 'شركات', 'مكاتب محاسبة', 'أفراد'];
+  static const _filters = ['الكل', 'شركات', 'أفراد', 'مكاتب محاسبة'];
 
   List<Client> _list(AppState s) {
     final q = _q.text.trim();
@@ -35,8 +36,11 @@ class _ClientsScreenState extends State<ClientsScreen> {
       if (_filter == 'مكاتب محاسبة' && c.type != ClientType.accountingOffice) return false;
       if (_filter == 'أفراد' && c.type != ClientType.individual) return false;
       if (q.isEmpty) return true;
-      return c.name.contains(q) || c.phones.any((x) => x.contains(q)) || c.email.contains(q) || s.filesOfClient(c.id).any((f) => f.code == int.tryParse(q) || f.regNo.contains(q));
-    }).toList()..sort((a, b) => a.name.compareTo(b.name));
+      return textMatches(c.name, q) || c.phones.any((x) => textMatches(x, q) || digitsMatch(x, q)) || textMatches(c.email, q) || s.filesOfClient(c.id).any((f) => textMatches(f.title, q) || f.code == int.tryParse(q) || digitsMatch(f.regNo, q));
+    }).toList()..sort((a, b) {
+      final t = kClientTypeOrder.indexOf(a.type).compareTo(kClientTypeOrder.indexOf(b.type));
+      return t != 0 ? t : a.name.compareTo(b.name);
+    });
   }
 
   /// تحت الاسم: عدد ملفات العميل فقط.
@@ -366,7 +370,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   children: [
                     Text('نوع العميل', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
                     const Gap(6),
-                    Seg(options: ClientType.values.map((t) => clientTypeLabel[t]!).toList(), selected: clientTypeLabel[c.type]!, onChanged: (v) => setState(() {
+                    Seg(options: kClientTypeOrder.map((t) => clientTypeLabel[t]!).toList(), selected: clientTypeLabel[c.type]!, onChanged: (v) => setState(() {
                       c.type = clientTypeLabel.entries.firstWhere((e) => e.value == v).key;
                       if (c.type != ClientType.individual && c.role == kRoleOwner) c.role = '';
                     })),

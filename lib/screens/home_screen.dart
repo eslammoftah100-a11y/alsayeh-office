@@ -8,6 +8,7 @@ import '../core/palette.dart';
 import '../data/models.dart';
 import '../logic/dates.dart';
 import '../state/app_state.dart';
+import '../widgets/logo.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
 import '../services/update_service.dart';
@@ -16,10 +17,10 @@ import '../widgets/update_sheet.dart';
 import 'clients_screen.dart';
 import 'docs_screen.dart';
 import 'file_screen.dart';
-import 'files_screen.dart';
 import 'forms_screen.dart';
 import 'login_screen.dart';
 import 'new_file_screen.dart';
+import 'search_screen.dart';
 import 'returns_screen.dart';
 import 'shell.dart';
 import 'tasks_screen.dart';
@@ -118,10 +119,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ('folder', 'ملف جديد', () => pushFull(context, const NewFileScreen())),
       (
         'cam',
-        'تصوير مستند',
+        'إضافة مستند',
         () async {
-          final f = await chooseFile(context, title: 'تصوير مستند لأي ملف؟');
-          if (f != null && context.mounted) await captureFromCamera(context, f);
+          final f = await chooseFile(context, title: 'إضافة مستند لأي ملف؟');
+          if (f != null && context.mounted) await showAddAttachment(context, f);
         },
       ),
       (
@@ -366,7 +367,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Row(
                       children: [
-                        Avatar(text: me.initial, photo: me.photoPath, borderColor: p.gold),
+                        const LogoTile(size: 48, shadow: false),
                         const Gap(10),
                         Expanded(
                           child: Column(
@@ -385,11 +386,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     const Gap(14),
                     HeaderSearch(
                       controller: _q,
-                      hint: 'ابحث باسم العميل أو رقم الملف',
-                      onSubmitted: (v) {
-                        if (v.trim().isEmpty) return;
-                        push(context, FilesScreen(initialQuery: v.trim(), standalone: true));
-                      },
+                      hint: 'ابحث باسم العميل أو رقم التسجيل أو الملف',
+                      readOnly: true,
+                      onTap: () => push(context, const SearchScreen()),
                     ),
                     const Gap(14),
                     Row(
