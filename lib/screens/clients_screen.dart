@@ -97,7 +97,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
           BottomActions(
             children: [
               PBtn('عميل جديد', icon: 'plus', onTap: () => pushFull(context, const ClientFormScreen())),
-              OBtn('من جهات الاتصال', icon: 'contact', onTap: () => importFromContacts(context)),
+              PBtn('من جهات الاتصال', icon: 'contact', onTap: () => importFromContacts(context)),
             ],
           ),
         ],

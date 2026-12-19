@@ -45,6 +45,8 @@ const Map<ClientType, String> clientTypeLabel = {ClientType.company: 'شركة',
 /// صفة العميل (قراره 2026-12-19 07:26): رئيس مجلس إدارة، عضو منتدب، شريك، مالك (للفردي فقط)، وريث،
 /// و«آخر» لإضافة مسمى جديد يُحفظ للاستخدام بعد ذلك.
 const String kRoleOwner = 'مالك';
+/// أسس الربط المعتمدة لنوع الضريبة (مع «إضافة جديد» تُحفظ في الإعدادات).
+const List<String> kBindingBases = ['ربط عدم طعن', 'ربط لجنة داخلية', 'ربط قرار لجنة طعن', 'ربط حكم محكمة', 'ربط لجنة إنهاء منازعات'];
 const List<String> kClientRoles = ['رئيس مجلس إدارة', 'عضو منتدب', 'شريك', kRoleOwner, 'وريث'];
 
 class Client {
@@ -132,7 +134,7 @@ const List<String> kTaxTypes = ['أرباح تجارية', 'كسب عمل', 'د�
 const List<String> kWorkAreas = ['المنازعات والطعون', 'التحصيل والحجز', 'الاستشارات والعقود', 'الوقاية الجنائية'];
 
 class TaxTypeEntry {
-  TaxTypeEntry({required this.name, this.lastExamYear = '', this.lastAccountingYear = '', this.sap = true, this.base = '', this.turnover = '', this.notes = ''});
+  TaxTypeEntry({required this.name, this.lastExamYear = '', this.lastAccountingYear = '', this.sap = true, this.base = '', this.turnover = '', this.notes = '', this.bindingBasis = ''});
   String name;
   String lastExamYear;
   String lastAccountingYear;
@@ -140,9 +142,10 @@ class TaxTypeEntry {
   String base; // الوعاء
   String turnover; // رقم الأعمال (اختياري للأرباح التجارية)
   String notes;
+  String bindingBasis; // أساس الربط (اختياري)
 
-  Map<String, dynamic> toMap() => {'name': name, 'lastExamYear': lastExamYear, 'lastAccountingYear': lastAccountingYear, 'sap': sap, 'base': base, 'turnover': turnover, 'notes': notes};
-  factory TaxTypeEntry.fromMap(Map<String, dynamic> m) => TaxTypeEntry(name: m['name'] ?? '', lastExamYear: '${m['lastExamYear'] ?? ''}', lastAccountingYear: '${m['lastAccountingYear'] ?? ''}', sap: m['sap'] ?? true, base: m['base'] ?? '', turnover: m['turnover'] ?? '', notes: m['notes'] ?? '');
+  Map<String, dynamic> toMap() => {'name': name, 'lastExamYear': lastExamYear, 'lastAccountingYear': lastAccountingYear, 'sap': sap, 'base': base, 'turnover': turnover, 'notes': notes, 'bindingBasis': bindingBasis};
+  factory TaxTypeEntry.fromMap(Map<String, dynamic> m) => TaxTypeEntry(name: m['name'] ?? '', lastExamYear: '${m['lastExamYear'] ?? ''}', lastAccountingYear: '${m['lastAccountingYear'] ?? ''}', sap: m['sap'] ?? true, base: m['base'] ?? '', turnover: m['turnover'] ?? '', notes: m['notes'] ?? '', bindingBasis: m['bindingBasis'] ?? '');
 }
 
 enum FileKind { tax, legal }

@@ -62,6 +62,7 @@ class AppState extends ChangeNotifier {
   List<FormKind> kinds = defaultFormKinds();
   List<String> courts = [kCourtAdmin, kCourtSupreme];
   List<TaxOffice> taxOffices = seedTaxOffices();
+  List<String> bindingBases = []; // أسس ربط أضافها المكتب
   List<String> clientRoles = []; // مسميات صفة العميل المضافة من المكتب
   List<LogEntry> logEntries = [];
   List<String> jobs = [];
@@ -129,6 +130,7 @@ class AppState extends ChangeNotifier {
     }
     deletedNoticeRefs = (settings['deletedNotices'] as List? ?? []).map((e) => '$e').toSet();
     courts = (settings['courts'] as List? ?? [kCourtAdmin, kCourtSupreme]).map((e) => '$e').toList();
+    bindingBases = (settings['bindingBases'] as List? ?? []).map((e) => '$e').toList();
     clientRoles = (settings['clientRoles'] as List? ?? []).map((e) => '$e').toList();
     final savedOffices = settings['taxOffices'] as List?;
     taxOffices = savedOffices == null ? seedTaxOffices() : savedOffices.map((e) => TaxOffice.fromMap(Map<String, dynamic>.from(e))).toList();
@@ -162,6 +164,16 @@ class AppState extends ChangeNotifier {
     log('تعديل مدة الطعن لـ«${k.name}» إلى ${daysText(days)}');
     await saveKinds();
     _done('تم حفظ مدة الطعن');
+  }
+
+  /// أساس ربط جديد («إضافة جديد»): يُحفظ مشتركاً لكل أنواع الضريبة.
+  Future<void> addBindingBasis(String name) async {
+    final r = name.trim();
+    if (r.isEmpty || kBindingBases.contains(r) || bindingBases.contains(r)) return;
+    bindingBases.add(r);
+    await repo.upsert(Col.settings, {'id': 'bindingBases', 'value': bindingBases});
+    log('إضافة أساس ربط: $r');
+    notifyListeners();
   }
 
   /// مسمى جديد لصفة العميل («آخر»): يُحفظ ليظهر في القائمة بعد ذلك.

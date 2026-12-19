@@ -371,9 +371,10 @@ class _TaxTypeCard extends StatelessWidget {
                   children: [
                     Expanded(child: Kv('الوعاء', t.base)),
                     if (commercial) Expanded(child: Kv('رقم الأعمال', t.turnover.isEmpty ? 'اختياري' : t.turnover)),
-                    Expanded(child: Kv('آخر محاسبة', t.lastAccountingYear)),
+                    Expanded(child: Kv('آخر ربط', t.lastAccountingYear)),
                   ],
                 ),
+                if (t.bindingBasis.trim().isNotEmpty) ...[const Gap(2), Kv('أساس الربط', t.bindingBasis)],
               ],
             ),
           ),
@@ -396,11 +397,40 @@ class _TaxTypeCard extends StatelessWidget {
   }
 }
 
-/// تعديل بيانات نوع الضريبة: آخر سنة فحص، آخر سنة محاسبة، ساب أو ورقي، الوعاء، رقم الأعمال، ملاحظات.
+/// خانة «أساس الربط» (اختيارية): قائمة ثابتة + «إضافة جديد» تُحفظ ويشترك فيها كل أنواع الضريبة.
+Widget bindingBasisField(BuildContext context, TextEditingController ctl, VoidCallback refresh) {
+  final s = context.read<AppState>();
+  const none = 'بدون';
+  return AppField(
+    label: 'أساس الربط (اختياري)',
+    icon: 'doc',
+    dropdown: true,
+    value: ctl.text,
+    placeholder: 'اختر أساس الربط',
+    onTap: () async {
+      final names = [...kBindingBases, ...s.bindingBases];
+      if (ctl.text.isNotEmpty && !names.contains(ctl.text)) names.add(ctl.text);
+      final r = await pickFromList(context, title: 'أساس الربط', options: [none, ...names], selected: ctl.text.isEmpty ? none : ctl.text, addLabel: 'إضافة جديد');
+      if (r == null || !context.mounted) return;
+      if (r == '__add__') {
+        final n = await askText(context, title: 'أساس ربط جديد', label: 'اسم أساس الربط');
+        if (n == null || n.trim().isEmpty) return;
+        await s.addBindingBasis(n);
+        ctl.text = n.trim();
+      } else {
+        ctl.text = r == none ? '' : r;
+      }
+      refresh();
+    },
+  );
+}
+
+/// تعديل بيانات نوع الضريبة: آخر فحص، آخر ربط، أساس الربط، ساب أو ورقي، الوعاء، رقم الأعمال، ملاحظات.
 Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) async {
   final s = context.read<AppState>();
   final exam = TextEditingController(text: t.lastExamYear);
   final acc = TextEditingController(text: t.lastAccountingYear);
+  final basis = TextEditingController(text: t.bindingBasis);
   final base = TextEditingController(text: t.base);
   final turnover = TextEditingController(text: t.turnover);
   final notes = TextEditingController(text: t.notes);
@@ -419,14 +449,16 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
               Row(
                 children: [
                   Expanded(
-                    child: AppField(label: 'آخر سنة فحص', controller: exam, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true),
+                    child: AppField(label: 'آخر فحص', controller: exam, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true),
                   ),
                   const Gap(8),
                   Expanded(
-                    child: AppField(label: 'آخر سنة محاسبة', controller: acc, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true),
+                    child: AppField(label: 'آخر ربط', controller: acc, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true),
                   ),
                 ],
               ),
+              const Gap(10),
+              bindingBasisField(c, basis, () => set(() {})),
               const Gap(10),
               Text('طريقة الفحص', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
               const Gap(6),
@@ -448,11 +480,12 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
               'حفظ',
               icon: 'check',
               onTap: () async {
-                if (exam.text.trim().isNotEmpty && !validYear(exam.text)) return toast(c, 'آخر سنة فحص: اكتب سنة من 4 أرقام، مثل 2021');
-                if (acc.text.trim().isNotEmpty && !validYear(acc.text)) return toast(c, 'آخر سنة محاسبة: اكتب سنة من 4 أرقام، مثل 2023');
+                if (exam.text.trim().isNotEmpty && !validYear(exam.text)) return toast(c, 'آخر فحص: اكتب سنة من 4 أرقام، مثل 2021');
+                if (acc.text.trim().isNotEmpty && !validYear(acc.text)) return toast(c, 'آخر ربط: اكتب سنة من 4 أرقام، مثل 2023');
                 t
                   ..lastExamYear = exam.text.trim()
                   ..lastAccountingYear = acc.text.trim()
+                  ..bindingBasis = basis.text.trim()
                   ..sap = sap && f.combined
                   ..base = base.text.trim()
                   ..turnover = turnover.text.trim()
@@ -608,7 +641,7 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
                   },
                 ),
                 const Gap(12),
-                NoteBox(icon: 'doc', bg: p.surf, fg: p.mut, border: p.line, text: 'كل نوع له نفس الخانات: آخر سنة فحص، آخر سنة محاسبة، ساب أو ورقي، الوعاء، ملاحظات. التصرفات العقارية والضريبة العقارية بدون مواعيد إقرارات حالياً.'),
+                NoteBox(icon: 'doc', bg: p.surf, fg: p.mut, border: p.line, text: 'كل نوع له نفس الخانات: آخر فحص، آخر ربط، أساس الربط، ساب أو ورقي، الوعاء، ملاحظات. التصرفات العقارية والضريبة العقارية بدون مواعيد إقرارات حالياً.'),
               ],
             ),
           ),
@@ -687,9 +720,9 @@ class TaxFileDraft {
   final OfficeFile f;
   late final TextEditingController title, cr, reg, mam, mamIn, mamVat, summary, activity, address;
   late final List<TextEditingController> fileNo;
-  final typeCtl = <String, List<TextEditingController>>{}; // فحص، محاسبة، وعاء، رقم أعمال
+  final typeCtl = <String, List<TextEditingController>>{}; // فحص، ربط، وعاء، رقم أعمال، أساس الربط
 
-  List<TextEditingController> _typeCtl(TaxTypeEntry t) => typeCtl.putIfAbsent(t.name, () => [TextEditingController(text: t.lastExamYear), TextEditingController(text: t.lastAccountingYear), TextEditingController(text: t.base), TextEditingController(text: t.turnover)]);
+  List<TextEditingController> _typeCtl(TaxTypeEntry t) => typeCtl.putIfAbsent(t.name, () => [TextEditingController(text: t.lastExamYear), TextEditingController(text: t.lastAccountingYear), TextEditingController(text: t.base), TextEditingController(text: t.turnover), TextEditingController(text: t.bindingBasis)]);
 
   void toggleType(String name) {
     final i = f.taxTypes.indexWhere((t) => t.name == name);
@@ -714,8 +747,8 @@ class TaxFileDraft {
     for (final t in f.taxTypes) {
       final c = typeCtl[t.name];
       if (c == null) continue;
-      if (c[0].text.trim().isNotEmpty && !validYear(c[0].text)) fc.add('exam-${t.name}', 'آخر سنة فحص لـ${t.name}: اكتب سنة من 4 أرقام، مثل 2021');
-      if (c[1].text.trim().isNotEmpty && !validYear(c[1].text)) fc.add('acc-${t.name}', 'آخر سنة محاسبة لـ${t.name}: اكتب سنة من 4 أرقام، مثل 2023');
+      if (c[0].text.trim().isNotEmpty && !validYear(c[0].text)) fc.add('exam-${t.name}', 'آخر فحص لـ${t.name}: اكتب سنة من 4 أرقام، مثل 2021');
+      if (c[1].text.trim().isNotEmpty && !validYear(c[1].text)) fc.add('acc-${t.name}', 'آخر ربط لـ${t.name}: اكتب سنة من 4 أرقام، مثل 2023');
     }
   }
 
@@ -740,7 +773,8 @@ class TaxFileDraft {
           ..lastExamYear = c[0].text.trim()
           ..lastAccountingYear = c[1].text.trim()
           ..base = c[2].text.trim()
-          ..turnover = c[3].text.trim();
+          ..turnover = c[3].text.trim()
+          ..bindingBasis = c[4].text.trim();
       }
       if (!f.combined) t.sap = false;
     }
@@ -926,14 +960,16 @@ class TaxFileFields extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: fc.wrap('exam-${t.name}', AppField(label: 'آخر سنة فحص', controller: d.typeCtl[t.name]![0], keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true, error: fc.err('exam-${t.name}'))),
+                        child: fc.wrap('exam-${t.name}', AppField(label: 'آخر فحص', controller: d.typeCtl[t.name]![0], keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true, error: fc.err('exam-${t.name}'))),
                       ),
                       const Gap(8),
                       Expanded(
-                        child: fc.wrap('acc-${t.name}', AppField(label: 'آخر سنة محاسبة', controller: d.typeCtl[t.name]![1], keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true, error: fc.err('acc-${t.name}'))),
+                        child: fc.wrap('acc-${t.name}', AppField(label: 'آخر ربط', controller: d.typeCtl[t.name]![1], keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true, error: fc.err('acc-${t.name}'))),
                       ),
                     ],
                   ),
+                  const Gap(8),
+                  bindingBasisField(context, d.typeCtl[t.name]![4], refresh),
                   const Gap(8),
                   Seg(
                     options: f.combined ? const ['ساب', 'ورقي'] : const ['ورقي'],
