@@ -15,8 +15,8 @@ class UpdateInfo {
   final List<String> notes;
 }
 
-const kFallbackVersion = '0.1.5';
-const kFallbackBuild = 6;
+const kFallbackVersion = '1.0.0';
+const kFallbackBuild = 7;
 
 class UpdateService {
   static const latestUrl = 'https://raw.githubusercontent.com/eslammoftah100-a11y/alsayeh-office/main/latest.json';

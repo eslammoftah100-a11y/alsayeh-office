@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:alsayeh_office/core/build_flags.dart';
+import 'package:alsayeh_office/screens/setup_screen.dart';
 import 'package:alsayeh_office/data/models.dart';
 import 'package:alsayeh_office/logic/returns.dart';
 import 'package:alsayeh_office/core/palette.dart';
@@ -74,7 +76,7 @@ void main() {
     await tester.runAsync(() async {
       SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'biometricAsked': true, 'themeId': theme, 'sessionUserId': user, 'lastBackupAt': DateTime.now().toIso8601String()});
       final dir = Directory.systemTemp.createTempSync('alsayeh_test');
-      state = AppState(repository: LocalRepository(rootOverride: dir));
+      state = AppState(repository: LocalRepository(rootOverride: dir), demoMode: true);
       await state.init();
     });
     await tester.pumpWidget(app(build()));
@@ -314,7 +316,7 @@ void main() {
   test('65 every action reports done', () async {
     final got = <String>[];
     SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'sessionUserId': 'm1'});
-    final st = AppState(repository: LocalRepository(rootOverride: Directory.systemTemp.createTempSync('alsayeh_done')));
+    final st = AppState(repository: LocalRepository(rootOverride: Directory.systemTemp.createTempSync('alsayeh_done')), demoMode: true);
     await st.init();
     AppState.onDone = got.add;
     await st.saveClient(Client(id: 'ztest', name: 'عميل تجربة'));
@@ -432,4 +434,29 @@ void main() {
         expect(find.textContaining('الفترة'), findsWidgets);
       }));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
+  test('83 final build: starts empty, then owner setup', () async {
+    SharedPreferences.setMockInitialValues({'firstOpenDone': true});
+    final dir = Directory.systemTemp.createTempSync('alsayeh_final');
+    final st = AppState(repository: LocalRepository(rootOverride: dir), demoMode: false);
+    await st.init();
+    expect(st.members, isEmpty);
+    expect(st.clients, isEmpty);
+    expect(st.needsSetup, isTrue);
+    expect(await st.createOwner(name: 'إسلام السايح', phone: '0111105809', password: '123456'), isNotNull);
+    expect(await st.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123'), isNotNull);
+    expect(await st.createOwner(name: '', phone: kOwnerPhone, password: '123456'), isNotNull);
+    expect(await st.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123456'), isNull);
+    expect(st.me?.role, Role.owner);
+    expect(st.me?.phone, kOwnerPhone);
+    expect(st.needsSetup, isFalse);
+    expect(await st.createOwner(name: 'آخر', phone: kOwnerPhone, password: '654321'), isNotNull);
+    expect(st.login(kOwnerPhone, 'wrong1'), isNotNull);
+    expect(st.login(kOwnerPhone, '123456'), isNull);
+    // الحفظ دائم: جلسة جديدة على نفس المجلد تجد المالك ولا تُنشئ بيانات توضيحية.
+    final again = AppState(repository: LocalRepository(rootOverride: dir), demoMode: false);
+    await again.init();
+    expect(again.members.length, 1);
+    expect(again.needsSetup, isFalse);
+  });
+  testWidgets('84 owner setup screen', (t) => shot(t, '84_owner_setup', () => const OwnerSetupScreen(), user: ''));
 }

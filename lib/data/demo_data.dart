@@ -11,18 +11,25 @@ String hashPassword(String password) => sha256.convert(utf8.encode('alsayeh-offi
 
 /// بيانات تجريبية توضيحية فقط (أسماء التصور المعتمد). لا تحتوي بيانات عملاء حقيقية.
 /// كلمة مرور كل الحسابات التجريبية: 123456
-Map<String, List<Map<String, dynamic>>> buildDemoData() {
+///
+/// [withStaff] = false: يبقى المالك وحده (m1) دون حسابات أعضاء المكتب؛ وتُنسب
+/// السجلات التجريبية (النماذج/المهام/الإقرارات) إليه، ليُنشئ المالك الأعضاء بنفسه.
+Map<String, List<Map<String, dynamic>>> buildDemoData({bool withStaff = true}) {
   final t = today();
   DateTime d(int days) => t.add(Duration(days: days));
   final pw = hashPassword('123456');
 
-  final members = [
+  final allMembers = [
     Member(id: 'm1', name: 'أ. إسلام السايح', phone: '01000000001', passwordHash: pw, role: Role.owner, job: 'المالك'),
     Member(id: 'm2', name: 'أحمد سامي', phone: '01000000002', passwordHash: pw, role: Role.manager, job: 'مدير المكتب'),
     Member(id: 'm3', name: 'محمد علي', phone: '01000000003', passwordHash: pw, role: Role.staff, job: 'محامٍ'),
     Member(id: 'm4', name: 'محمود حسن', phone: '01000000004', passwordHash: pw, role: Role.staff, job: 'محاسب'),
     Member(id: 'm5', name: 'كريم عادل', phone: '01000000005', passwordHash: pw, role: Role.staff, job: 'موظف إداري'),
   ];
+
+  final members = withStaff ? allMembers : allMembers.take(1).toList();
+  // يحلّ معرّف العضو المحذوف محلّه المالك.
+  String mm(String id) => withStaff ? id : 'm1';
 
   final clients = [
     Client(id: 'c1', name: 'شركة النور للتجارة', phones: ['01000001001', '01000001011'], email: 'info@example.com', role: 'رئيس مجلس إدارة', type: ClientType.company),
@@ -49,18 +56,18 @@ Map<String, List<Map<String, dynamic>>> buildDemoData() {
   ];
 
   final forms = [
-    TaxForm(id: 'fm1', fileId: 'f1', isDecision: false, name: 'نموذج 19 ضرائب', days: 30, taxType: 'أرباح تجارية', noticeDate: d(-27), outgoingNo: '4512', outgoingDate: d(-30), periodFrom: '1/1/2019', periodTo: '31/12/2021', impact: '[المبلغ]', createdBy: 'm1'),
-    TaxForm(id: 'fm2', fileId: 'f3', isDecision: true, name: 'قرار لجنة طعن', days: 60, taxType: 'قيمة مضافة', noticeDate: d(-22), issueDate: d(-25), decisionNo: '[—]', impact: '[المبلغ]', createdBy: 'm2'),
-    TaxForm(id: 'fm4', fileId: 'f1', category: kCatRuling, name: 'حكم أول درجة', days: 60, taxType: 'أرباح تجارية', court: kCourtAdmin, circuit: '[رقم الدائرة]', caseNo: '[رقم الدعوى]', judicialYear: '78', noticeDate: d(-12), verdict: '[منطوق الحكم]', createdBy: 'm1'),
-    TaxForm(id: 'fm5', fileId: 'f1', category: kCatExam, examNotice: true, name: 'نموذج 4 فحص', days: 7, taxType: 'أرباح تجارية', sap: true, outgoingNo: '7781', outgoingDate: d(-3), noticeDate: d(-3), examDate: d(12), examMode: 'مكتبي', periodFrom: '1/1/2022', periodTo: '31/12/2023', createdBy: 'm1'),
-    TaxForm(id: 'fm6', fileId: 'f3', category: kCatExam, name: 'نموذج 4/3 فحص', days: 15, taxType: 'قيمة مضافة', sap: false, outgoingNo: '3390', outgoingDate: d(-8), noticeDate: d(-4), periodFrom: '1/1/2021', periodTo: '31/12/2022', examiner: '[اسم المأمور]', createdBy: 'm2'),
-    TaxForm(id: 'fm3', fileId: 'f2', isDecision: false, name: 'نموذج 38 مرتبات', days: 30, taxType: 'كسب عمل', noticeDate: d(-9), impact: '[المبلغ]', createdBy: 'm1'),
+    TaxForm(id: 'fm1', fileId: 'f1', isDecision: false, name: 'نموذج 19 ضرائب', days: 30, taxType: 'أرباح تجارية', noticeDate: d(-27), outgoingNo: '4512', outgoingDate: d(-30), periodFrom: '1/1/2019', periodTo: '31/12/2021', impact: '[المبلغ]', createdBy: mm('m1')),
+    TaxForm(id: 'fm2', fileId: 'f3', isDecision: true, name: 'قرار لجنة طعن', days: 60, taxType: 'قيمة مضافة', noticeDate: d(-22), issueDate: d(-25), decisionNo: '[—]', impact: '[المبلغ]', createdBy: mm('m2')),
+    TaxForm(id: 'fm4', fileId: 'f1', category: kCatRuling, name: 'حكم أول درجة', days: 60, taxType: 'أرباح تجارية', court: kCourtAdmin, circuit: '[رقم الدائرة]', caseNo: '[رقم الدعوى]', judicialYear: '78', noticeDate: d(-12), verdict: '[منطوق الحكم]', createdBy: mm('m1')),
+    TaxForm(id: 'fm5', fileId: 'f1', category: kCatExam, examNotice: true, name: 'نموذج 4 فحص', days: 7, taxType: 'أرباح تجارية', sap: true, outgoingNo: '7781', outgoingDate: d(-3), noticeDate: d(-3), examDate: d(12), examMode: 'مكتبي', periodFrom: '1/1/2022', periodTo: '31/12/2023', createdBy: mm('m1')),
+    TaxForm(id: 'fm6', fileId: 'f3', category: kCatExam, name: 'نموذج 4/3 فحص', days: 15, taxType: 'قيمة مضافة', sap: false, outgoingNo: '3390', outgoingDate: d(-8), noticeDate: d(-4), periodFrom: '1/1/2021', periodTo: '31/12/2022', examiner: '[اسم المأمور]', createdBy: mm('m2')),
+    TaxForm(id: 'fm3', fileId: 'f2', isDecision: false, name: 'نموذج 38 مرتبات', days: 30, taxType: 'كسب عمل', noticeDate: d(-9), impact: '[المبلغ]', createdBy: mm('m1')),
   ];
 
   final tasks = [
-    TaskItem(id: 't1', fileId: 'f3', title: 'إعداد صحيفة الطعن على قرار لجنة الطعن', details: 'مراجعة أسباب القرار وإعداد المذكرة بالدفوع، وتجهيز المستندات للتقديم قبل الميعاد', assigneeId: 'm3', assignedById: 'm1', due: d(6), createdAt: d(-1), updatedAt: DateTime.now().subtract(const Duration(hours: 2)), lastUpdate: 'أُسندت'),
-    TaskItem(id: 't2', fileId: 'f1', title: 'مراجعة إقرار القيمة المضافة', assigneeId: 'm4', assignedById: 'm2', due: d(11), status: TaskStatus.doing, createdAt: d(-3), updatedAt: d(-1).add(const Duration(hours: 11)), lastUpdate: 'بدأ التنفيذ'),
-    TaskItem(id: 't3', fileId: 'f6', title: 'تجهيز صور التوكيلات', assigneeId: 'm5', assignedById: 'm1', due: d(2), status: TaskStatus.done, createdAt: d(-4), updatedAt: DateTime.now().subtract(const Duration(minutes: 40)), lastUpdate: 'تم التنفيذ', doneNote: 'التوكيلات اتصورت ورُفعت على الملف'),
+    TaskItem(id: 't1', fileId: 'f3', title: 'إعداد صحيفة الطعن على قرار لجنة الطعن', details: 'مراجعة أسباب القرار وإعداد المذكرة بالدفوع، وتجهيز المستندات للتقديم قبل الميعاد', assigneeId: mm('m3'), assignedById: mm('m1'), due: d(6), createdAt: d(-1), updatedAt: DateTime.now().subtract(const Duration(hours: 2)), lastUpdate: 'أُسندت'),
+    TaskItem(id: 't2', fileId: 'f1', title: 'مراجعة إقرار القيمة المضافة', assigneeId: mm('m4'), assignedById: mm('m2'), due: d(11), status: TaskStatus.doing, createdAt: d(-3), updatedAt: d(-1).add(const Duration(hours: 11)), lastUpdate: 'بدأ التنفيذ'),
+    TaskItem(id: 't3', fileId: 'f6', title: 'تجهيز صور التوكيلات', assigneeId: mm('m5'), assignedById: mm('m1'), due: d(2), status: TaskStatus.done, createdAt: d(-4), updatedAt: DateTime.now().subtract(const Duration(minutes: 40)), lastUpdate: 'تم التنفيذ', doneNote: 'التوكيلات اتصورت ورُفعت على الملف'),
   ];
 
   // الإجازات الرسمية الثابتة للسنة الحالية والقادمة (تُعدَّل حسب إعلان الحكومة).
@@ -81,7 +88,7 @@ Map<String, List<Map<String, dynamic>>> buildDemoData() {
     for (var i = 0; i < past.length; i++) {
       final r = past[i];
       if (f.id == 'f5' && i == past.length - 1) continue;
-      returns.add(ReturnRecord(id: 'r${ri++}', fileId: f.id, key: r.key, submittedAt: r.due.effective.subtract(const Duration(days: 6)), submittedBy: ri.isEven ? 'm4' : 'm2'));
+      returns.add(ReturnRecord(id: 'r${ri++}', fileId: f.id, key: r.key, submittedAt: r.due.effective.subtract(const Duration(days: 6)), submittedBy: mm(ri.isEven ? 'm4' : 'm2')));
     }
   }
 

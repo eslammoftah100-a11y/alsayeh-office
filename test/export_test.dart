@@ -21,7 +21,7 @@ void main() {
 
     await fam('IBMPlexSansArabic', ['IBMPlexSansArabic-Regular.ttf', 'IBMPlexSansArabic-Medium.ttf', 'IBMPlexSansArabic-SemiBold.ttf', 'IBMPlexSansArabic-Bold.ttf']);
     SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'biometricAsked': true, 'sessionUserId': 'm1'});
-    final s = AppState(repository: LocalRepository(rootOverride: Directory.systemTemp.createTempSync('alsayeh_exp')));
+    final s = AppState(repository: LocalRepository(rootOverride: Directory.systemTemp.createTempSync('alsayeh_exp')), demoMode: true);
     await s.init();
     final out = Directory('build/exports')..createSync(recursive: true);
     final t = DateTime.now();

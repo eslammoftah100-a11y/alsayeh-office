@@ -440,7 +440,11 @@ class SettingsScreen extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text('الخادم', style: txt(FS.data, p.ink, w: FontWeight.w600)),
                 const Gap(4),
-                Text(s.repo.isRemote ? 'متصل بحساب المكتب' : 'غير مربوط بعد: البيانات على هذا الجهاز. الربط بحساب جوجل الخاص بالمكتب في المرحلة القادمة.', style: txt(FS.meta, p.mut, height: 1.6)),
+                Text(s.repo.isRemote ? 'متصل بحساب المكتب على جوجل. ${s.repo.syncSummary}' : 'غير مربوط: البيانات على هذا الجهاز فقط.', style: txt(FS.meta, p.mut, height: 1.6)),
+                if (s.repo.isRemote) ...[const Gap(8), OBtn('مزامنة الآن', icon: 'refresh', onTap: () async {
+                  await s.repo.sync();
+                  doneToast(s.repo.syncSummary, context: context);
+                })],
               ]),
             ),
           ]),

@@ -1,0 +1,329 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+
+import 'local_repository.dart';
+import 'repository.dart';
+import 'sync_transport.dart';
+
+/// مزامنة محلية أولاً مع شيت ودرايف المكتب عبر وسيط Apps Script.
+/// - كل كتابة تُحفظ على الجهاز فوراً، وتدخل طابور إرسال يُرفع عند توفر الإنترنت.
+/// - تعارض تعديلين على السجل نفسه: الأحدث (updated_at) يفوز.
+/// - الجلب يتم بحسب synced_at الذي يضعه الخادم، فلا تتأثر الأجهزة بفرق ساعاتها.
+class SyncRepository implements OfficeRepository {
+  SyncRepository(this.local, this.transport, {this.autoSync = true, int Function()? clock}) : _now = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+  final LocalRepository local;
+  final SyncTransport transport;
+  final bool autoSync;
+  final int Function() _now;
+
+  @override
+  void Function()? onRemoteChange;
+  @override
+  void Function(String path, String remoteId)? onUploaded;
+
+  late File _metaFile;
+  int _since = 0;
+  final Map<String, Map<String, int>> _stamps = {}; // مجموعة ← معرّف ← updated_at
+  final Map<String, Map<String, dynamic>> _outbox = {}; // 'c|id' ← عملية
+  final List<Map<String, dynamic>> _uploads = []; // ملفات تنتظر الرفع: path, name, mime
+  final Map<String, String> _fileIds = {}; // مسار محلي ← معرّف درايف
+  String? _phone;
+  String? _ph;
+  bool _syncing = false;
+  bool _again = false;
+  Timer? _timer;
+  Timer? _debounce;
+  DateTime? lastSyncAt;
+  String? lastError;
+  Future<void> _metaQueue = Future.value();
+
+  @override
+  String get storageLabel => 'حساب المكتب على جوجل (مع نسخة على الجهاز)';
+  @override
+  bool get isRemote => true;
+
+  int get pending => _outbox.length + _uploads.length;
+
+  @override
+  String get syncSummary {
+    if (lastError == 'auth') return 'تعذّر التحقق من الحساب، سجّل الدخول من جديد';
+    if (lastError == 'locked') return 'الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة';
+    final t = lastSyncAt == null ? 'لم تتم مزامنة بعد' : 'آخر مزامنة ${_hm(lastSyncAt!)}';
+    final off = lastError == 'offline' ? ' · لا يوجد اتصال' : '';
+    final pend = pending > 0 ? ' · $pending في الانتظار' : '';
+    return '$t$off$pend';
+  }
+
+  String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  @override
+  Future<void> init() async {
+    await local.init();
+    _metaFile = File(p.join(local.root.path, 'sync.json'));
+    if (await _metaFile.exists()) {
+      try {
+        final m = jsonDecode(await _metaFile.readAsString()) as Map<String, dynamic>;
+        _since = (m['since'] as num?)?.toInt() ?? 0;
+        (m['stamps'] as Map? ?? {}).forEach((c, v) => _stamps[c] = (v as Map).map((k, x) => MapEntry('$k', (x as num).toInt())));
+        (m['outbox'] as Map? ?? {}).forEach((k, v) => _outbox['$k'] = Map<String, dynamic>.from(v as Map));
+        for (final u in (m['uploads'] as List? ?? [])) {
+          _uploads.add(Map<String, dynamic>.from(u as Map));
+        }
+        (m['fileIds'] as Map? ?? {}).forEach((k, v) => _fileIds['$k'] = '$v');
+      } catch (_) {}
+    }
+    if (autoSync) _timer = Timer.periodic(const Duration(seconds: 45), (_) => sync());
+  }
+
+  Future<void> _saveMeta() {
+    final data = jsonEncode({'since': _since, 'stamps': _stamps, 'outbox': _outbox, 'uploads': _uploads, 'fileIds': _fileIds});
+    final next = _metaQueue.then((_) async {
+      final tmp = File('${_metaFile.path}.tmp');
+      await tmp.writeAsString(data);
+      await tmp.rename(_metaFile.path);
+    });
+    _metaQueue = next.catchError((_) {});
+    return next;
+  }
+
+  void _enqueue(String c, String id, Map<String, dynamic>? item, bool deleted) {
+    final u = _now();
+    (_stamps[c] ??= {})[id] = u;
+    _outbox['$c|$id'] = {'c': c, 'id': id, 'u': u, 'd': deleted, 'data': deleted ? '' : jsonEncode(item)};
+  }
+
+  void _kick() {
+    if (!autoSync) return;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(seconds: 2), sync);
+  }
+
+  @override
+  Future<Map<String, List<Map<String, dynamic>>>> loadAll() => local.loadAll();
+
+  @override
+  Future<void> upsert(String collection, Map<String, dynamic> item) async {
+    await local.upsert(collection, item);
+    _enqueue(collection, '${item['id']}', item, false);
+    await _saveMeta();
+    _kick();
+  }
+
+  @override
+  Future<void> remove(String collection, String id) async {
+    await local.remove(collection, id);
+    _enqueue(collection, id, null, true);
+    await _saveMeta();
+    _kick();
+  }
+
+  @override
+  Future<void> replaceAll(Map<String, List<Map<String, dynamic>>> data) async {
+    final old = await local.loadAll();
+    for (final c in Col.all) {
+      final newIds = {for (final it in data[c] ?? const <Map<String, dynamic>>[]) '${it['id']}'};
+      for (final it in old[c] ?? const <Map<String, dynamic>>[]) {
+        if (!newIds.contains('${it['id']}')) _enqueue(c, '${it['id']}', null, true);
+      }
+      for (final it in data[c] ?? const <Map<String, dynamic>>[]) {
+        _enqueue(c, '${it['id']}', it, false);
+      }
+    }
+    await local.replaceAll(data);
+    await _saveMeta();
+    _kick();
+  }
+
+  // ---------------- الملفات ----------------
+  String _mimeOf(String name) {
+    final n = name.toLowerCase();
+    if (n.endsWith('.pdf')) return 'application/pdf';
+    if (n.endsWith('.png')) return 'image/png';
+    return 'image/jpeg';
+  }
+
+  @override
+  Future<String> storeFile(String name, Uint8List bytes, {void Function(double progress)? onProgress}) async {
+    final path = await local.storeFile(name, bytes, onProgress: (v) => onProgress?.call(v * 0.5));
+    _uploads.add({'path': path, 'name': name, 'mime': _mimeOf(name)});
+    await _saveMeta();
+    await _flushUploads(onProgress: onProgress);
+    onProgress?.call(1);
+    return path;
+  }
+
+  Future<void> _flushUploads({void Function(double)? onProgress}) async {
+    for (final u in List.of(_uploads)) {
+      final f = File('${u['path']}');
+      if (!f.existsSync()) {
+        _uploads.remove(u);
+        continue;
+      }
+      try {
+        onProgress?.call(0.7);
+        final r = await transport.call({..._creds(), 'action': 'upload', 'name': u['name'], 'mime': u['mime'], 'b64': base64Encode(await f.readAsBytes())});
+        _fileIds['${u['path']}'] = '${r['id']}';
+        _uploads.remove(u);
+        await _saveMeta();
+        onUploaded?.call('${u['path']}', '${r['id']}');
+      } on SyncException catch (e) {
+        lastError = e.code;
+        return; // نكمل لاحقاً
+      }
+    }
+    await _saveMeta();
+  }
+
+  @override
+  String? remoteIdOf(String path) => _fileIds[path];
+
+  @override
+  Future<String?> ensureLocal(String path, String remoteId, String name) async {
+    if (path.isNotEmpty && File(path).existsSync()) return path;
+    if (remoteId.isEmpty) return null;
+    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final target = p.join(local.root.path, 'attachments', '${remoteId}_$safe');
+    if (File(target).existsSync()) return target;
+    try {
+      final r = await transport.call({..._creds(), 'action': 'download', 'id': remoteId});
+      await File(target).writeAsBytes(base64Decode('${r['b64']}'));
+      _fileIds[target] = remoteId;
+      return target;
+    } on SyncException catch (e) {
+      lastError = e.code;
+      return null;
+    }
+  }
+
+  @override
+  Future<void> deleteFile(String path, {String? remoteId}) async {
+    await local.deleteFile(path);
+    _uploads.removeWhere((u) => u['path'] == path);
+    final rid = remoteId ?? _fileIds[path];
+    _fileIds.remove(path);
+    await _saveMeta();
+    if (rid != null && rid.isNotEmpty) {
+      try {
+        await transport.call({..._creds(), 'action': 'deleteFile', 'id': rid});
+      } on SyncException catch (_) {}
+    }
+  }
+
+  // ---------------- المزامنة ----------------
+  Map<String, dynamic> _creds() => {'phone': _phone ?? '', 'ph': _ph ?? ''};
+
+  @override
+  void setCredentials(String? phone, String? passwordHash) {
+    _phone = phone;
+    _ph = passwordHash;
+  }
+
+  @override
+  Future<bool?> probeEmpty() async {
+    try {
+      final r = await transport.call({'action': 'probe'});
+      return r['empty'] == true;
+    } on SyncException catch (e) {
+      lastError = e.code;
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> authenticate(String phone, String passwordHash) async {
+    setCredentials(phone, passwordHash);
+    try {
+      final changed = await _pull(full: true);
+      lastError = null;
+      lastSyncAt = DateTime.now();
+      if (changed) onRemoteChange?.call();
+      return null;
+    } on SyncException catch (e) {
+      lastError = e.code;
+      return e.code;
+    }
+  }
+
+  @override
+  Future<void> sync() async {
+    if (_syncing) {
+      _again = true;
+      return;
+    }
+    _syncing = true;
+    try {
+      do {
+        _again = false;
+        await _syncOnce();
+      } while (_again);
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  Future<void> _syncOnce() async {
+    try {
+      await _push();
+      final changed = await _pull();
+      await _flushUploads();
+      lastError = null;
+      lastSyncAt = DateTime.now();
+      if (changed) onRemoteChange?.call();
+    } on SyncException catch (e) {
+      lastError = e.code;
+    }
+  }
+
+  Future<void> _push() async {
+    while (_outbox.isNotEmpty) {
+      final batch = _outbox.values.take(100).map((o) => Map<String, dynamic>.from(o)).toList();
+      await transport.call({..._creds(), 'action': 'push', 'ops': batch});
+      for (final o in batch) {
+        final k = '${o['c']}|${o['id']}';
+        // لو تغيّر السجل أثناء الإرسال تبقى عمليته الأحدث في الطابور.
+        if (_outbox[k]?['u'] == o['u']) _outbox.remove(k);
+      }
+      await _saveMeta();
+    }
+  }
+
+  Future<bool> _pull({bool full = false}) async {
+    final r = await transport.call({..._creds(), 'action': 'pull', 'since': full ? 0 : _since});
+    var changed = false;
+    var maxS = _since;
+    for (final raw in (r['recs'] as List? ?? const [])) {
+      final rec = Map<String, dynamic>.from(raw as Map);
+      final c = '${rec['c']}';
+      final id = '${rec['id']}';
+      final u = (rec['u'] as num).toInt();
+      final s = (rec['s'] as num?)?.toInt() ?? 0;
+      if (s > maxS) maxS = s;
+      final mine = _stamps[c]?[id] ?? 0;
+      final pendingU = (_outbox['$c|$id']?['u'] as num?)?.toInt() ?? 0;
+      if (u <= mine || u <= pendingU) continue; // نسختنا أحدث أو مساوية
+      if (rec['d'] == true) {
+        await local.remove(c, id);
+      } else {
+        try {
+          await local.upsert(c, Map<String, dynamic>.from(jsonDecode('${rec['data']}') as Map));
+        } catch (_) {
+          continue;
+        }
+      }
+      (_stamps[c] ??= {})[id] = u;
+      changed = true;
+    }
+    _since = maxS;
+    await _saveMeta();
+    return changed;
+  }
+
+  void dispose() {
+    _timer?.cancel();
+    _debounce?.cancel();
+  }
+}

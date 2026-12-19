@@ -1,8 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'core/build_flags.dart';
 import 'core/palette.dart';
+import 'data/local_repository.dart';
+import 'data/sync_repository.dart';
+import 'data/sync_transport.dart';
 import 'screens/login_screen.dart';
+import 'screens/setup_screen.dart';
 import 'screens/shell.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/guide_screens.dart';
@@ -12,7 +17,8 @@ import 'widgets/ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final state = AppState();
+  final local = LocalRepository();
+  final state = AppState(repository: kSyncUrl.isEmpty ? local : SyncRepository(local, HttpSyncTransport(kSyncUrl)));
   AppState.onDone = (m) => doneToast(m);
   runApp(ChangeNotifierProvider.value(value: state, child: const AlsayehApp()));
   await state.init();
@@ -46,6 +52,7 @@ class RootGate extends StatelessWidget {
     final s = context.watch<AppState>();
     if (!s.ready) return const SplashScreen();
     if (!s.firstOpenDone) return const WelcomeScreen();
+    if (s.needsSetup) return const OwnerSetupScreen();
     if (s.me == null) return const LoginScreen();
     if (s.showWhatsNew) return WhatsNewScreen(onDone: s.markWhatsNewSeen);
     return MainShell(key: ValueKey(s.me!.id));

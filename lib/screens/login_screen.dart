@@ -32,14 +32,20 @@ class _LoginScreenState extends State<LoginScreen> {
     if (last != null) _phone.text = last.phone;
   }
 
-  void _login() {
+  Future<void> _login() async {
+    if (_busy) return;
     setState(() => _error = null);
     if (_phone.text.trim().isEmpty || _pw.text.isEmpty) {
       setState(() => _error = 'اكتب رقم التليفون وكلمة المرور');
       return;
     }
-    final err = context.read<AppState>().login(_phone.text, _pw.text);
-    if (err != null) setState(() => _error = err);
+    setState(() => _busy = true);
+    final err = await context.read<AppState>().loginAsync(_phone.text, _pw.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (err != null) _error = err;
+    });
   }
 
   Future<void> _bio() async {

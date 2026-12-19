@@ -274,23 +274,26 @@ Future<void> showAddAttachment(BuildContext context, OfficeFile f) {
 }
 
 Future<void> openAttachment(BuildContext context, Attachment a) async {
-  if (!File(a.localPath).existsSync()) {
-    toast(context, 'الملف غير موجود على هذا الجهاز');
+  final path = await context.read<AppState>().ensureAttachment(a);
+  if (path == null) {
+    if (context.mounted) toast(context, 'الملف غير متاح الآن: تأكد من الاتصال بالإنترنت');
     return;
   }
-  final r = await OpenFilex.open(a.localPath);
+  final r = await OpenFilex.open(path);
   if (r.type != ResultType.done && context.mounted) toast(context, 'لا يوجد تطبيق يفتح هذا الملف');
 }
 
 Future<void> shareAttachment(BuildContext context, Attachment a) async {
-  if (!File(a.localPath).existsSync()) return;
-  final res = await SharePlus.instance.share(ShareParams(files: [XFile(a.localPath)], fileNameOverrides: ['${a.name}${a.isImage ? (a.name.endsWith('.jpg') ? '' : '.jpg') : (a.name.endsWith('.pdf') ? '' : '.pdf')}'], title: a.name));
+  final path = await context.read<AppState>().ensureAttachment(a);
+  if (path == null) return;
+  final res = await SharePlus.instance.share(ShareParams(files: [XFile(path)], fileNameOverrides: ['${a.name}${a.isImage ? (a.name.endsWith('.jpg') ? '' : '.jpg') : (a.name.endsWith('.pdf') ? '' : '.pdf')}'], title: a.name));
   if (res.status == ShareResultStatus.success) doneToast('تم إرسال ${a.name}');
 }
 
 Future<void> printAttachment(BuildContext context, Attachment a) async {
-  final f = File(a.localPath);
-  if (!f.existsSync()) return;
+  final path = await context.read<AppState>().ensureAttachment(a);
+  if (path == null) return;
+  final f = File(path);
   final bytes = await f.readAsBytes();
   if (a.isImage) {
     await Printing.layoutPdf(
