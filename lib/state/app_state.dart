@@ -45,6 +45,7 @@ class PickedDoc {
   final String name;
   final Uint8List bytes;
   final String mime; // image / pdf
+  String? customName; // اسم اختاره المستخدم للمرفق (اختياري)
   bool get isImage => mime == 'image';
 }
 
@@ -193,7 +194,7 @@ class AppState extends ChangeNotifier {
     k.days = days;
     log('تعديل مدة الطعن لـ«${k.name}» إلى ${daysText(days)}');
     await saveKinds();
-    _done('تم حفظ مدة الطعن');
+    _done('تم حفظ التعديل');
   }
 
   /// أساس ربط جديد («إضافة جديد»): يُحفظ مشتركاً لكل أنواع الضريبة.
@@ -229,7 +230,7 @@ class AppState extends ChangeNotifier {
     if (isNew) taxOffices.add(o);
     log('${isNew ? 'إضافة' : 'تعديل'} مأمورية: ${o.name} (${taxOfficeKindLabel[o.kind]})');
     await _saveOffices();
-    _done(isNew ? 'تمت إضافة المأمورية' : 'تم حفظ المأمورية');
+    _done(isNew ? 'تم الحفظ' : 'تم حفظ التعديل');
   }
 
   /// مأمورية باسم جديد من قائمة الملف: تُضاف للدليل لتظهر في المرات التالية.
@@ -620,7 +621,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.clients, c.toMap());
     log('${isNew ? 'إضافة' : 'تعديل'} عميل: ${c.name}');
     notifyListeners();
-    _done(isNew ? 'تمت إضافة العميل' : 'تم حفظ بيانات العميل');
+    _done(isNew ? 'تم الحفظ' : 'تم حفظ التعديل');
   }
 
   // ---------------- الحذف وسلة المهملات ----------------
@@ -790,7 +791,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.files, f.toMap());
     log('${isNew ? 'فتح' : 'تعديل'} ملف ${f.codeLabel}: ${f.title}');
     notifyListeners();
-    _done(isNew ? 'تم فتح الملف ${f.codeLabel}' : 'تم حفظ الملف');
+    _done(isNew ? 'تم الحفظ وفتح الملف ${f.codeLabel}' : 'تم حفظ التعديل');
   }
 
   Future<void> saveForm(TaxForm f) async {
@@ -799,7 +800,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.forms, f.toMap());
     log('${isNew ? 'تسجيل' : 'تعديل'} ${f.name} · ملف ${file(f.fileId)?.codeLabel}');
     notifyListeners();
-    _done('تم حفظ ${f.isRuling ? 'الحكم' : (f.isDecision ? 'القرار' : 'النموذج')}');
+    _done(isNew ? 'تم الحفظ' : 'تم حفظ التعديل');
   }
 
   Future<void> deleteForm(TaxForm f) async {
@@ -887,9 +888,33 @@ class AppState extends ChangeNotifier {
     attachments.removeWhere((x) => x.id == a.id);
     await repo.remove(Col.attachments, a.id);
     await repo.deleteFile(a.localPath, remoteId: a.remoteId);
-    log('حذف مرفق «${a.name}» · ملف ${file(a.fileId)?.codeLabel}');
+    log(a.isLibrary ? 'حذف من المكتبة «${a.name}»' : 'حذف مرفق «${a.name}» · ملف ${file(a.fileId)?.codeLabel}');
     notifyListeners();
     _done('تم حذف المرفق');
+  }
+
+  // ---------------- المكتبة الضريبية والقانونية ----------------
+  List<Attachment> get libraryItems => attachments.where((a) => a.isLibrary).toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+
+  /// يحفظ مادة في المكتبة (الاسم إلزامي ويُتحقق منه قبل الاستدعاء).
+  Future<void> addLibraryItem({required String name, required String category, required Uint8List bytes, required String mime}) async {
+    final path = await repo.storeFile(name, bytes);
+    final a = Attachment(id: newId(), fileId: kLibraryId, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', category: category);
+    a.remoteId = repo.remoteIdOf(path) ?? '';
+    a.uploaded = a.remoteId.isNotEmpty;
+    attachments.add(a);
+    await repo.upsert(Col.attachments, a.toMap());
+    log('إضافة إلى المكتبة «$name»');
+    notifyListeners();
+  }
+
+  Future<void> renameLibraryItem(Attachment a, String name, String category) async {
+    a.name = name;
+    a.category = category;
+    await repo.upsert(Col.attachments, a.toMap());
+    log('تعديل مادة في المكتبة «$name»');
+    notifyListeners();
+    _done('تم حفظ التعديل');
   }
 
   List<Attachment> attachmentsOfForm(String formId) => attachments.where((a) => a.formId == formId).toList()..sort((a, b) => a.addedAt.compareTo(b.addedAt));
@@ -903,7 +928,7 @@ class AppState extends ChangeNotifier {
     final total = existing + docs.length;
     final base = f.docBaseName;
     for (var i = 0; i < docs.length; i++) {
-      final name = total == 1 ? base : '$base (${existing + i + 1})';
+      final name = docs[i].customName ?? (total == 1 ? base : '$base (${existing + i + 1})');
       await addAttachment(f: file, name: name, bytes: docs[i].bytes, mime: docs[i].mime, formId: f.id, quiet: true);
     }
     _done(docs.length == 1 ? 'تم حفظ المرفق' : 'تم حفظ ${docs.length} مرفقات');
@@ -1072,7 +1097,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.members, m.toMap());
     log('${isNew ? 'إضافة' : 'تعديل'} عضو: ${m.name}');
     notifyListeners();
-    _done(isNew ? 'تمت إضافة العضو' : 'تم حفظ بيانات العضو');
+    _done(isNew ? 'تم الحفظ' : 'تم حفظ التعديل');
   }
 
   /// صور الأعضاء المرفوعة من جهاز آخر: تُنزَّل للجهاز ويُحدَّث مسارها محلياً فقط.
@@ -1108,7 +1133,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.members, m.toMap());
     log('تعديل البيانات الشخصية');
     notifyListeners();
-    _done('تم حفظ بياناتك');
+    _done('تم حفظ التعديل');
     return null;
   }
 
@@ -1121,11 +1146,12 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> saveHoliday(Holiday h) async {
-    if (!holidays.any((x) => x.id == h.id)) holidays.add(h);
+    final isNewH = !holidays.any((x) => x.id == h.id);
+    if (isNewH) holidays.add(h);
     await repo.upsert(Col.holidays, h.toMap());
     log('حفظ إجازة: ${h.name} ${dmy(h.date)}');
     notifyListeners();
-    _done('تم حفظ الإجازة');
+    _done(isNewH ? 'تم الحفظ' : 'تم حفظ التعديل');
   }
 
   Future<void> deleteHoliday(Holiday h) async {

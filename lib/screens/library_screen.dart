@@ -1,0 +1,196 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../core/icons.dart';
+import '../core/palette.dart';
+import '../data/models.dart';
+import '../logic/dates.dart';
+import '../logic/search.dart';
+import '../state/app_state.dart';
+import '../widgets/nav.dart';
+import '../widgets/ui.dart';
+import 'docs_screen.dart';
+
+/// المكتبة الضريبية والقانونية: مواد خاصة بالمكتب (كتب دورية، تعليمات تنفيذية، قوانين)، ببحث مستقل عن العملاء والملفات.
+class LibraryScreen extends StatefulWidget {
+  const LibraryScreen({super.key});
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> {
+  final _q = TextEditingController();
+  String _cat = 'الكل';
+
+  /// اسم المادة إلزامي لكل ملف، مع اختيار التصنيف. الإغلاق بلا حفظ = تخطي هذا الملف.
+  Future<({String name, String cat})?> _askMeta(BuildContext context, PickedDoc d, int i, int total) async {
+    final p = AppPalette.of(context);
+    final ctl = TextEditingController();
+    var cat = kLibraryCategories.first;
+    String? err;
+    return showAppSheet<({String name, String cat})>(
+      context,
+      title: total == 1 ? 'اسم المادة (إلزامي)' : 'اسم المادة ${i + 1} من $total (إلزامي)',
+      sub: 'اكتب اسماً واضحاً تبحث به لاحقاً، مثل: الكتاب الدوري 12 لسنة 2024',
+      children: (c) => [
+        StatefulBuilder(
+          builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (d.isImage) Center(child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(d.bytes, height: 120, fit: BoxFit.cover, cacheHeight: 240))) else Center(child: AppIcon('doc', color: p.gold, size: 44)),
+            const Gap(10),
+            AppField(label: 'اسم المادة', controller: ctl, required: true, error: err, onChanged: (_) => set(() => err = null)),
+            const Gap(10),
+            Text('التصنيف', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+            const Gap(6),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final k in kLibraryCategories)
+                GestureDetector(
+                  onTap: () => set(() => cat = k),
+                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), decoration: BoxDecoration(color: cat == k ? p.gold.withValues(alpha: 0.18) : p.chip, borderRadius: BorderRadius.circular(999), border: Border.all(color: cat == k ? p.gold : Colors.transparent)), child: Text(k, style: txt(FS.meta, cat == k ? p.goldt : p.ink))),
+                ),
+            ]),
+            const Gap(14),
+            PBtn('حفظ في المكتبة', icon: 'check', onTap: () {
+              if (ctl.text.trim().isEmpty) return set(() => err = 'اسم المادة إلزامي: اكتب اسماً قبل الحفظ');
+              popSelf(c, (name: ctl.text.trim(), cat: cat));
+            }),
+          ]),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _add(BuildContext context) async {
+    final s = context.read<AppState>();
+    final docs = await chooseDocs(context, title: 'إضافة إلى المكتبة', sub: 'صور من الكاميرا أو المعرض أو ملفات PDF', askName: false);
+    if (docs.isEmpty || !context.mounted) return;
+    final metas = <({String name, String cat})?>[];
+    for (var i = 0; i < docs.length; i++) {
+      if (!context.mounted) return;
+      metas.add(await _askMeta(context, docs[i], i, docs.length));
+    }
+    if (!context.mounted) return;
+    final todo = [for (var i = 0; i < docs.length; i++) if (metas[i] != null) i];
+    if (todo.isEmpty) return;
+    final state = ValueNotifier<bool>(false);
+    final nav = Navigator.of(context, rootNavigator: true);
+    unawaited(showDialog<void>(context: context, barrierDismissible: false, barrierColor: const Color(0x80000000), builder: (_) => PopScope(canPop: false, child: Center(child: Material(color: Colors.transparent, child: SizedBox(width: 260, child: ValueListenableBuilder<bool>(valueListenable: state, builder: (_, d, _) => UploadStatus(done: d, count: todo.length, names: d ? [for (final i in todo) metas[i]!.name] : const []))))))));
+    try {
+      for (final i in todo) {
+        await s.addLibraryItem(name: metas[i]!.name, category: metas[i]!.cat, bytes: docs[i].bytes, mime: docs[i].mime);
+      }
+      state.value = true;
+      await Future<void>.delayed(const Duration(milliseconds: 2200));
+    } finally {
+      nav.pop();
+    }
+    doneToast(todo.length == 1 ? 'تم رفع المادة بنجاح' : 'تم رفع ${todo.length} مواد بنجاح');
+  }
+
+  Future<void> _edit(BuildContext context, Attachment a) async {
+    final p = AppPalette.of(context);
+    final s = context.read<AppState>();
+    final ctl = TextEditingController(text: a.name);
+    var cat = a.category.isEmpty ? kLibraryCategories.last : a.category;
+    String? err;
+    await showAppSheet<void>(
+      context,
+      title: 'تعديل المادة',
+      children: (c) => [
+        StatefulBuilder(
+          builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AppField(label: 'اسم المادة', controller: ctl, required: true, error: err),
+            const Gap(10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final k in kLibraryCategories)
+                GestureDetector(
+                  onTap: () => set(() => cat = k),
+                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), decoration: BoxDecoration(color: cat == k ? p.gold.withValues(alpha: 0.18) : p.chip, borderRadius: BorderRadius.circular(999), border: Border.all(color: cat == k ? p.gold : Colors.transparent)), child: Text(k, style: txt(FS.meta, cat == k ? p.goldt : p.ink))),
+                ),
+            ]),
+            const Gap(14),
+            PBtn('حفظ', icon: 'check', onTap: () async {
+              if (ctl.text.trim().isEmpty) return set(() => err = 'اسم المادة إلزامي');
+              await s.renameLibraryItem(a, ctl.text.trim(), cat);
+              if (c.mounted) popSelf(c);
+            }),
+          ]),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final q = _q.text.trim();
+    final all = s.libraryItems;
+    final list = all.where((a) => (_cat == 'الكل' || a.category == _cat) && (q.isEmpty || textMatches(a.name, q) || textMatches(a.category, q))).toList();
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(children: [
+        TopHeader(
+          title: 'المكتبة الضريبية والقانونية',
+          sub: '${list.length} من ${all.length} مادة · خاصة بالمكتب',
+          extra: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            HeaderSearch(controller: _q, hint: 'ابحث في المكتبة بالاسم أو جزء منه', active: q.isNotEmpty, onChanged: (_) => setState(() {})),
+            const Gap(10),
+            FilterChips(options: ['الكل', ...kLibraryCategories], selected: _cat, onChanged: (v) => setState(() => _cat = v)),
+          ]),
+        ),
+        Expanded(
+          child: list.isEmpty
+              ? EmptyState(text: all.isEmpty ? 'المكتبة فارغة: أضف الكتب الدورية والتعليمات والقوانين المهمة' : 'لا توجد مواد مطابقة', icon: 'folder')
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  itemCount: list.length,
+                  separatorBuilder: (_, _) => const Gap(10),
+                  itemBuilder: (c, i) {
+                    final a = list[i];
+                    final mine = s.canManage || a.addedBy == s.me?.id;
+                    return AppCard(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                      onTap: () => openAttachment(context, a),
+                      child: Row(children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(color: p.chip, borderRadius: BorderRadius.circular(10), image: a.isImage && File(a.localPath).existsSync() ? DecorationImage(image: ResizeImage(FileImage(File(a.localPath)), width: 130), fit: BoxFit.cover) : null),
+                          alignment: Alignment.center,
+                          child: a.isImage ? null : AppIcon('doc', color: p.ink, size: 20),
+                        ),
+                        const Gap(10),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            HText(a.name, q, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 2),
+                            Text('${a.category.isEmpty ? 'أخرى' : a.category} · ${a.isImage ? 'صورة' : 'PDF'} · ${dm(a.addedAt)}', style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ]),
+                        ),
+                        IBtn(icon: 'download', label: 'تنزيل ${a.name}', onTap: () => shareAttachment(context, a)),
+                        if (mine) ...[
+                          const Gap(4),
+                          IBtn(icon: 'edit', label: 'تعديل ${a.name}', onTap: () => _edit(context, a)),
+                          const Gap(4),
+                          IBtn(
+                            icon: 'trash',
+                            label: 'حذف ${a.name}',
+                            bg: p.redSoft,
+                            fg: p.red,
+                            onTap: () async {
+                              if (await confirm(context, 'حذف من المكتبة؟', 'سيُحذف «${a.name}» نهائياً من مكتبة المكتب.', yes: 'حذف', danger: true)) await s.deleteAttachment(a);
+                            },
+                          ),
+                        ],
+                      ]),
+                    );
+                  },
+                ),
+        ),
+        BottomActions(children: [PBtn('إضافة إلى المكتبة', icon: 'plus', onTap: () => _add(context))]),
+      ]),
+    );
+  }
+}

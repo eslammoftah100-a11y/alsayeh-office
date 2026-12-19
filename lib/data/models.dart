@@ -327,6 +327,7 @@ class TaxForm {
     required this.noticeDate,
     this.impact = '',
     this.tax = '',
+    this.notes = '',
     this.decisionNo = '',
     this.issueDate,
     this.court = '',
@@ -360,6 +361,7 @@ class TaxForm {
   DateTime noticeDate; // تاريخ العلم أو الإعلان أو جلسة الحكم = بداية احتساب ميعاد الطعن
   String impact; // الأثر بالجنيه
   String tax; // الضريبة المستحقة من واقع النموذج أو القرار أو الحكم (بالجنيه)
+  String notes; // ملاحظات (اختياري)
   String decisionNo;
   DateTime? issueDate;
   String court; // المحكمة
@@ -426,7 +428,7 @@ class TaxForm {
     'outgoingDate': _s(outgoingDate),
     'noticeDate': _s(noticeDate),
     'impact': impact,
-    'tax': tax,
+    'tax': tax, 'notes': notes,
     'decisionNo': decisionNo,
     'issueDate': _s(issueDate),
     'court': court,
@@ -460,7 +462,7 @@ class TaxForm {
     outgoingDate: _d(m['outgoingDate']),
     noticeDate: _d(m['noticeDate']) ?? DateTime.now(),
     impact: m['impact'] ?? '',
-    tax: m['tax'] ?? '',
+    tax: m['tax'] ?? '', notes: m['notes'] ?? '',
     decisionNo: m['decisionNo'] ?? '',
     issueDate: _d(m['issueDate']),
     court: m['court'] ?? '',
@@ -496,8 +498,12 @@ class ReturnRecord {
   factory ReturnRecord.fromMap(Map<String, dynamic> m) => ReturnRecord(id: m['id'], fileId: m['fileId'], key: m['key'], submittedAt: _d(m['submittedAt']), submittedBy: m['submittedBy'], extendedTo: _d(m['extendedTo']), extendedBy: m['extendedBy']);
 }
 
+/// معرّف «ملف» وهمي لمواد المكتبة الضريبية والقانونية (تُخزَّن كمرفقات بلا ملف عميل).
+const String kLibraryId = '__library__';
+const List<String> kLibraryCategories = ['كتب دورية', 'تعليمات تنفيذية', 'قوانين ولوائح', 'أخرى'];
+
 class Attachment {
-  Attachment({required this.id, required this.fileId, required this.name, required this.mime, required this.localPath, this.size = 0, this.addedBy = '', DateTime? addedAt, this.isPoa = false, this.poaNo = '', this.notary = '', this.uploaded = false, this.remoteId = '', this.formId = ''}) : addedAt = addedAt ?? DateTime.now();
+  Attachment({required this.id, required this.fileId, required this.name, required this.mime, required this.localPath, this.size = 0, this.addedBy = '', DateTime? addedAt, this.isPoa = false, this.poaNo = '', this.notary = '', this.uploaded = false, this.remoteId = '', this.formId = '', this.category = ''}) : addedAt = addedAt ?? DateTime.now();
   final String id;
   final String fileId;
   String name;
@@ -511,12 +517,14 @@ class Attachment {
   String notary;
   bool uploaded;
   String remoteId; // معرّف الملف على درايف المكتب
+  String category; // تصنيف مادة المكتبة (فارغ لمرفقات الملفات)
   String formId; // لو المرفق خاص بنموذج أو قرار أو حكم (ربط كامل مع السجل)
 
   bool get isImage => mime == 'image';
+  bool get isLibrary => fileId == kLibraryId;
 
-  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'name': name, 'mime': mime, 'localPath': localPath, 'size': size, 'addedBy': addedBy, 'addedAt': _s(addedAt), 'isPoa': isPoa, 'poaNo': poaNo, 'notary': notary, 'uploaded': uploaded, 'remoteId': remoteId, 'formId': formId};
-  factory Attachment.fromMap(Map<String, dynamic> m) => Attachment(id: m['id'], fileId: m['fileId'], name: m['name'] ?? '', mime: m['mime'] ?? 'image', localPath: m['localPath'] ?? '', size: (m['size'] as num?)?.toInt() ?? 0, addedBy: m['addedBy'] ?? '', addedAt: _d(m['addedAt']), isPoa: m['isPoa'] ?? false, poaNo: m['poaNo'] ?? '', notary: m['notary'] ?? '', uploaded: m['uploaded'] ?? false, remoteId: m['remoteId'] ?? '', formId: m['formId'] ?? '');
+  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'name': name, 'mime': mime, 'localPath': localPath, 'size': size, 'addedBy': addedBy, 'addedAt': _s(addedAt), 'isPoa': isPoa, 'poaNo': poaNo, 'notary': notary, 'uploaded': uploaded, 'remoteId': remoteId, 'formId': formId, 'category': category};
+  factory Attachment.fromMap(Map<String, dynamic> m) => Attachment(id: m['id'], fileId: m['fileId'], name: m['name'] ?? '', mime: m['mime'] ?? 'image', localPath: m['localPath'] ?? '', size: (m['size'] as num?)?.toInt() ?? 0, addedBy: m['addedBy'] ?? '', addedAt: _d(m['addedAt']), isPoa: m['isPoa'] ?? false, poaNo: m['poaNo'] ?? '', notary: m['notary'] ?? '', uploaded: m['uploaded'] ?? false, remoteId: m['remoteId'] ?? '', formId: m['formId'] ?? '', category: m['category'] ?? '');
 }
 
 enum TaskStatus { newTask, doing, done }

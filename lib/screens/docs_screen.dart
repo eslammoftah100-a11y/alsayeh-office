@@ -1,9 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -16,6 +16,7 @@ import '../data/models.dart';
 import '../logic/dates.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
+import 'viewer_screen.dart';
 import '../widgets/nav.dart';
 
 /// أيقونة الرفع في الهيدر، تظهر فقط أثناء الرفع أو التحميل.
@@ -216,7 +217,7 @@ Future<bool> _askMorePages(BuildContext context, int count) async {
 }
 
 /// ورقة «إضافة مرفق»: كاميرا أو معرض أو PDF، وكلها متعددة. ترجع الملفات المختارة (فارغة عند الإلغاء).
-Future<List<PickedDoc>> chooseDocs(BuildContext context, {String title = 'إضافة مرفق', String? sub}) async {
+Future<List<PickedDoc>> chooseDocs(BuildContext context, {String title = 'إضافة مرفق', String? sub, bool askName = true, String nameHint = 'مستند'}) async {
   final p = AppPalette.of(context);
   final src = await showAppSheet<DocSource>(
     context,
@@ -231,56 +232,89 @@ Future<List<PickedDoc>> chooseDocs(BuildContext context, {String title = 'إضا
     ],
   );
   if (src == null || !context.mounted) return const [];
-  return pickDocs(context, src);
+  final docs = await pickDocs(context, src);
+  if (docs.isEmpty || !askName || !context.mounted) return docs;
+  await askDocsName(context, docs, hint: nameHint);
+  return docs;
 }
 
-/// يحفظ مستندات الملف. التسمية تلقائية («مستند 1، مستند 2…») بلا سؤال عن اسم كل مرفق، ويمكن تغيير الاسم لاحقاً.
-/// سؤال التوكيل مرة واحدة فقط لو لم يكن للملف توكيل بعد.
-Future<void> addDocsToFile(BuildContext context, OfficeFile f, List<PickedDoc> docs) async {
+/// اسم اختياري للمرفق ليسهل البحث عنه لاحقاً: الفارغ = الاسم التلقائي. مع عدة مرفقات يُضاف رقم تسلسلي.
+Future<void> askDocsName(BuildContext context, List<PickedDoc> docs, {String hint = 'مستند'}) async {
+  final p = AppPalette.of(context);
+  final ctl = TextEditingController();
+  final go = await showAppSheet<bool>(
+    context,
+    title: docs.length == 1 ? 'اسم المرفق (اختياري)' : 'اسم المرفقات (اختياري)',
+    sub: 'اكتب اسماً تبحث به لاحقاً، مثل: توكيل خاص، عقد إيجار. اتركه فارغاً للاسم التلقائي.',
+    children: (c) => [
+      AppField(label: 'الاسم', controller: ctl, compact: true, placeholder: hint),
+      if (docs.length > 1) Text('يُضاف رقم تسلسلي لكل مرفق: (1)، (2)…', style: txt(FS.cap, p.mut)),
+      Row(children: [
+        Expanded(child: PBtn('حفظ', icon: 'check', onTap: () => popSelf(c, true))),
+        const Gap(8),
+        Expanded(child: OBtn('تخطي', onTap: () => popSelf(c, false))),
+      ]),
+    ],
+  );
+  final base = ctl.text.trim();
+  if (go != true || base.isEmpty) return;
+  for (var i = 0; i < docs.length; i++) {
+    docs[i].customName = docs.length == 1 ? base : '$base (${i + 1})';
+  }
+}
+
+/// يحفظ مستندات الملف. التسمية تلقائية («مستند 1…») أو بالاسم الاختياري الذي كتبه المستخدم.
+/// سؤال التوكيل لا يظهر إلا عند «إضافة التوكيل» صراحةً (poa = true): أول مستند هو التوكيل.
+Future<void> addDocsToFile(BuildContext context, OfficeFile f, List<PickedDoc> docs, {bool poa = false}) async {
   if (docs.isEmpty) return;
   final s = context.read<AppState>();
-  var poaIndex = -1;
   var poaNo = '';
   var notary = '';
-  if (!s.attachmentsOf(f.id).any((a) => a.isPoa)) {
+  if (poa) {
     final no = TextEditingController();
     final nt = TextEditingController();
     final r = await showAppSheet<bool>(
       context,
-      title: docs.length == 1 ? 'هل هذا المستند توكيل العميل؟' : 'هل أول مستند توكيل العميل؟',
+      title: 'بيانات التوكيل',
       sub: 'التوكيل أول مستند في الملف ومتاح لكل الأعضاء',
       children: (c) => [
         AppField(label: 'رقم التوكيل', controller: no, compact: true, ltr: true),
         AppField(label: 'مكتب التوثيق', controller: nt, compact: true),
-        Row(
-          children: [
-            Expanded(child: PBtn('نعم، توكيل', icon: 'check', onTap: () => popSelf(c, true))),
-            const Gap(8),
-            Expanded(child: OBtn('مستند عادي', onTap: () => popSelf(c, false))),
-          ],
-        ),
+        Row(children: [
+          Expanded(child: PBtn('حفظ التوكيل', icon: 'check', onTap: () => popSelf(c, true))),
+          const Gap(8),
+          Expanded(child: OBtn('إلغاء', onTap: () => popSelf(c, false))),
+        ]),
       ],
     );
-    if (r == true) {
-      poaIndex = 0;
-      poaNo = no.text.trim();
-      notary = nt.text.trim();
-    }
+    if (r != true) return;
+    poaNo = no.text.trim();
+    notary = nt.text.trim();
   }
+  if (!context.mounted) return;
+  final state = ValueNotifier<bool>(false);
+  final nav = Navigator.of(context, rootNavigator: true);
+  // مؤشر الرفع في منتصف الصفحة بدون الخروج منها
+  unawaited(showDialog<void>(context: context, barrierDismissible: false, barrierColor: const Color(0x80000000), builder: (_) => PopScope(canPop: false, child: Center(child: Material(color: Colors.transparent, child: SizedBox(width: 260, child: ValueListenableBuilder<bool>(valueListenable: state, builder: (_, d, _) => UploadStatus(done: d, count: docs.length))))))));
   var n = s.attachments.where((a) => a.fileId == f.id && a.formId.isEmpty && !a.isPoa).length;
-  for (var i = 0; i < docs.length; i++) {
-    final isPoa = i == poaIndex;
-    if (!isPoa) n++;
-    await s.addAttachment(f: f, name: isPoa ? 'توكيل العميل' : 'مستند $n', bytes: docs[i].bytes, mime: docs[i].mime, isPoa: isPoa, poaNo: poaNo, notary: notary, quiet: docs.length > 1);
+  try {
+    for (var i = 0; i < docs.length; i++) {
+      final isPoa = poa && i == 0;
+      if (!isPoa) n++;
+      await s.addAttachment(f: f, name: isPoa ? 'توكيل العميل' : (docs[i].customName ?? 'مستند $n'), bytes: docs[i].bytes, mime: docs[i].mime, isPoa: isPoa, poaNo: poaNo, notary: notary, quiet: true);
+    }
+    state.value = true;
+    await Future<void>.delayed(const Duration(milliseconds: 1300));
+  } finally {
+    nav.pop();
   }
-  if (docs.length > 1) doneToast('تم حفظ ${docs.length} مرفقات');
 }
 
 /// «إضافة مرفق» لملف العميل (نفس الورقة من الرئيسية ومن شاشة المستندات).
-Future<void> showAddAttachment(BuildContext context, OfficeFile f) async {
-  final docs = await chooseDocs(context, sub: 'ملف ${f.codeLabel} · ${f.title}');
+Future<void> showAddAttachment(BuildContext context, OfficeFile f, {bool poa = false}) async {
+  final docs = await chooseDocs(context, title: poa ? 'إضافة التوكيل' : 'إضافة مرفق', sub: 'ملف ${f.codeLabel} · ${f.title}', askName: !poa);
   if (!context.mounted) return;
-  await addDocsToFile(context, f, docs);
+  await addDocsToFile(context, f, docs, poa: poa);
 }
 
 Future<void> openAttachment(BuildContext context, Attachment a) async {
@@ -289,8 +323,9 @@ Future<void> openAttachment(BuildContext context, Attachment a) async {
     if (context.mounted) toast(context, 'الملف غير متاح الآن: تأكد من الاتصال بالإنترنت');
     return;
   }
-  final r = await OpenFilex.open(path);
-  if (r.type != ResultType.done && context.mounted) toast(context, 'لا يوجد تطبيق يفتح هذا الملف');
+  if (!context.mounted) return;
+  // عرض داخل التطبيق بدل «فتح بواسطة»
+  await push(context, AttachmentViewer(path: path, name: a.name, isImage: a.isImage, onShare: () => shareAttachment(context, a), onPrint: () => printAttachment(context, a)));
 }
 
 Future<void> shareAttachment(BuildContext context, Attachment a) async {
@@ -477,7 +512,7 @@ class DocsScreen extends StatelessWidget {
                           ],
                         )
                       else
-                        _darkBtn(context, 'إضافة التوكيل', 'plus', () => showAddAttachment(context, f), gold: true),
+                        _darkBtn(context, 'إضافة التوكيل', 'plus', () => showAddAttachment(context, f, poa: true), gold: true),
                     ],
                   ),
                 ),

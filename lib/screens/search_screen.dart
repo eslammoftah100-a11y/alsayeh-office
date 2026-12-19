@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import 'clients_screen.dart';
+import 'docs_screen.dart';
 import 'file_screen.dart';
 import 'forms_screen.dart';
 import 'tasks_screen.dart';
@@ -55,7 +56,7 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
   for (final x in s.forms) {
     final f = vis[x.fileId];
     if (f == null) continue;
-    final hay = [x.name, x.decisionNo, x.outgoingNo, x.caseNo, x.court, x.taxType, x.verdict];
+    final hay = [x.name, x.decisionNo, x.outgoingNo, x.caseNo, x.court, x.taxType, x.verdict, x.notes];
     final hit = hay.any(t) || t(f.title) || d(f.regNo) || d(x.decisionNo) || d(x.caseNo) || d(x.outgoingNo);
     if (!hit) continue;
     final extra = [if (x.decisionNo.isNotEmpty) 'رقم ${x.decisionNo}', if (x.caseNo.isNotEmpty) 'دعوى ${x.caseNo}', if (x.court.isNotEmpty) x.court];
@@ -66,6 +67,13 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
     if (f == null) continue;
     if (t(r.key) || t(f.title) || d(f.regNo)) {
       out.add(SearchHit('الإقرارات', 'cal', r.key, f.title, (ctx) => push(ctx, FileScreen(fileId: f.id))));
+    }
+  }
+  for (final a in s.attachments) {
+    final f = vis[a.fileId];
+    if (f == null) continue;
+    if (t(a.name) || (a.isPoa && t('توكيل'))) {
+      out.add(SearchHit('المرفقات', a.isImage ? 'image' : 'doc', a.name, f.title, (ctx) => openAttachment(ctx, a)));
     }
   }
   for (final k in s.tasks) {
