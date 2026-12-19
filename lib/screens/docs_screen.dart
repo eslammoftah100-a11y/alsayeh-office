@@ -283,7 +283,8 @@ Future<void> openAttachment(BuildContext context, Attachment a) async {
 
 Future<void> shareAttachment(BuildContext context, Attachment a) async {
   if (!File(a.localPath).existsSync()) return;
-  await SharePlus.instance.share(ShareParams(files: [XFile(a.localPath)], fileNameOverrides: ['${a.name}${a.isImage ? (a.name.endsWith('.jpg') ? '' : '.jpg') : (a.name.endsWith('.pdf') ? '' : '.pdf')}'], title: a.name));
+  final res = await SharePlus.instance.share(ShareParams(files: [XFile(a.localPath)], fileNameOverrides: ['${a.name}${a.isImage ? (a.name.endsWith('.jpg') ? '' : '.jpg') : (a.name.endsWith('.pdf') ? '' : '.pdf')}'], title: a.name));
+  if (res.status == ShareResultStatus.success) doneToast('تم إرسال ${a.name}');
 }
 
 Future<void> printAttachment(BuildContext context, Attachment a) async {

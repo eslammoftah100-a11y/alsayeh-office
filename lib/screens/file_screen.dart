@@ -64,7 +64,7 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
   if (f.archived) {
     if (await confirm(context, 'إرجاع الملف من الأرشيف؟', 'يعود الملف ${f.codeLabel} «${f.title}» إلى الملفات النشطة برقمه نفسه، وتعود مواعيده وتنبيهاته.', yes: 'إرجاع')) {
       await s.archiveFile(f, false);
-      if (context.mounted) toast(context, 'أُرجع الملف ${f.codeLabel} من الأرشيف');
+      if (context.mounted) doneToast('تم إرجاع الملف ${f.codeLabel} من الأرشيف', context: context);
     }
     return;
   }
@@ -120,7 +120,7 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
   if (!context.mounted) return;
   if (await confirm(context, 'نقل الملف إلى الأرشيف؟', 'انتهت كل إجراءات الملف ${f.codeLabel} «${f.title}». سيُنقل إلى الأرشيف برقمه نفسه، ولا يُعطى رقمه لأي ملف آخر. يبقى للعرض فقط، وتتوقف مواعيده وتنبيهاته، ويمكن إرجاعه في أي وقت.', yes: 'نقل إلى الأرشيف')) {
     await s.archiveFile(f, true);
-    if (context.mounted) toast(context, 'نُقل الملف ${f.codeLabel} إلى الأرشيف');
+    if (context.mounted) doneToast('تم نقل الملف ${f.codeLabel} إلى الأرشيف', context: context);
   }
 }
 
@@ -147,7 +147,7 @@ Future<bool> deleteFileFlow(BuildContext context, String fileId, {bool popAfter 
   final nav = Navigator.of(context);
   if (popAfter && nav.canPop()) nav.pop();
   await s.deleteOfficeFile(f);
-  if (nav.mounted) toast(nav.context, 'نُقل الملف ${f.codeLabel} إلى سلة المهملات');
+  if (nav.mounted) doneToast('تم نقل الملف ${f.codeLabel} إلى سلة المهملات', context: nav.context);
   return true;
 }
 

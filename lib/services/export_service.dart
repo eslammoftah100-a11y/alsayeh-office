@@ -267,7 +267,9 @@ Future<void> showExportSheet(BuildContext context, Report r) async {
                   final file = File('${dir.path}/${_safe(r.fileName)} ${dmy(DateTime.now())}.${pdf ? 'pdf' : 'xlsx'}');
                   await file.writeAsBytes(bytes);
                   s.log('تصدير ${r.title} (${pdf ? 'PDF' : 'Excel'})');
-                  await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], title: r.title));
+                  final res = await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], title: r.title));
+                  if (res.status == ShareResultStatus.success) doneToast('تم إرسال ${r.title}');
+                  if (res.status == ShareResultStatus.unavailable) doneToast('تم تجهيز ${r.title} ${pdf ? 'PDF' : 'Excel'}');
                 } catch (e) {
                   if (context.mounted) toast(context, 'تعذّر التصدير');
                 }

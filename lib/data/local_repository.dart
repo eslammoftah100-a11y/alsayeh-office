@@ -37,10 +37,17 @@ class LocalRepository implements OfficeRepository {
     }
   }
 
-  Future<void> _flush() async {
-    final tmp = File('${_db.path}.tmp');
-    await tmp.writeAsString(jsonEncode(_data));
-    await tmp.rename(_db.path);
+  /// الكتابة على القرص بالتتابع: لو جاء حفظان معاً لا يتصادمان على الملف المؤقت
+  /// (كان الحفظ المتزامن يفشل أحياناً بخطأ «الملف غير موجود»).
+  Future<void> _queue = Future.value();
+  Future<void> _flush() {
+    final next = _queue.then((_) async {
+      final tmp = File('${_db.path}.tmp');
+      await tmp.writeAsString(jsonEncode(_data));
+      await tmp.rename(_db.path);
+    });
+    _queue = next.catchError((_) {});
+    return next;
   }
 
   @override

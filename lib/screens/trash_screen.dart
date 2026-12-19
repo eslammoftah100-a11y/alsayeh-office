@@ -33,7 +33,7 @@ class TrashScreen extends StatelessWidget {
                   onTap: () async {
                     if (await confirmSecureDelete(context, title: 'تفريغ سلة المهملات؟', body: 'سيُحذف نهائياً كل ما في السلة (${list.length})، ومعه صور ومستندات الملفات المحذوفة. لا يمكن التراجع بعد ذلك.\n\nبعد التأكيد سيُطلب منك البصمة أو كلمة المرور.', yes: 'تفريغ', note: 'الحذف النهائي لا يمكن التراجع عنه')) {
                       await s.emptyTrash();
-                      if (context.mounted) toast(context, 'فُرّغت سلة المهملات');
+                      if (context.mounted) doneToast('تم تفريغ سلة المهملات', context: context);
                     }
                   },
                 ),
@@ -77,7 +77,7 @@ class TrashScreen extends StatelessWidget {
                                   height: 40,
                                   onTap: () async {
                                     await s.restoreTrash(x);
-                                    if (context.mounted) toast(context, x.isFile ? 'استُرجع الملف ${codeStr(x.code)} برقمه' : 'استُرجع ${x.title}');
+                                    if (context.mounted) doneToast(x.isFile ? 'تم استرجاع الملف ${codeStr(x.code)} برقمه' : 'تم استرجاع ${x.title}', context: context);
                                   },
                                 ),
                               ),
@@ -90,7 +90,7 @@ class TrashScreen extends StatelessWidget {
                                   onTap: () async {
                                     if (await confirmSecureDelete(context, title: 'حذف نهائي؟', body: 'سيُحذف «${x.title}» نهائياً${x.isFile ? ' ومعه صور ومستندات الملف' : ''}، ولا يمكن استرجاعه بعد ذلك.${x.isFile ? ' ورقم الملف ${codeStr(x.code)} لا يُعطى لأي ملف آخر.' : ''}\n\nبعد التأكيد سيُطلب منك البصمة أو كلمة المرور.', yes: 'حذف نهائي', note: 'الحذف النهائي لا يمكن التراجع عنه')) {
                                       await s.purgeTrash(x);
-                                      if (context.mounted) toast(context, 'حُذف نهائياً');
+                                      if (context.mounted) doneToast('تم الحذف نهائياً', context: context);
                                     }
                                   },
                                 ),

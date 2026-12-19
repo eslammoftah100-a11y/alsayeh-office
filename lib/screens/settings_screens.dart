@@ -260,7 +260,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             final e = await context.read<AppState>().changePassword(old.text, nw.text);
             if (e != null) return setState(() => err = e);
             if (context.mounted) {
-              toast(context, 'تم تغيير كلمة المرور');
+              doneToast('تم تغيير كلمة المرور', context: context);
               Navigator.pop(context);
             }
           }),
@@ -296,7 +296,7 @@ class _BackupScreenState extends State<BackupScreen> {
     if (!await confirm(context, 'استرجاع النسخة؟', 'البيانات الحالية تُستبدل بهذه النسخة، ونعمل نسخة احتياطية من الحالية قبلها.', yes: 'استرجاع', danger: true)) return;
     if (!mounted) return;
     final e = await context.read<AppState>().restoreBackup(f);
-    if (mounted) toast(context, e ?? 'تم استرجاع النسخة');
+    if (mounted) e == null ? doneToast('تم استرجاع النسخة', context: context) : toast(context, e);
     await _load();
   }
 
@@ -319,7 +319,10 @@ class _BackupScreenState extends State<BackupScreen> {
                   Container(width: 40, height: 40, decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(12)), alignment: Alignment.center, child: AppIcon('backup', color: p.gold, size: 19)),
                   const Gap(10),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${wdmy(b.at)} · ${hm(b.at)}', style: txt(FS.body, p.ink, w: FontWeight.w600)), Text(b.file.path.contains('_auto') ? 'تلقائية' : 'يدوية', style: txt(FS.cap, p.mut))])),
-                  IBtn(icon: 'export', label: 'مشاركة النسخة', onTap: () => SharePlus.instance.share(ShareParams(files: [XFile(b.file.path)]))),
+                  IBtn(icon: 'export', label: 'مشاركة النسخة', onTap: () async {
+                    final res = await SharePlus.instance.share(ShareParams(files: [XFile(b.file.path)]));
+                    if (res.status == ShareResultStatus.success) doneToast('تم إرسال النسخة');
+                  }),
                   const Gap(6),
                   IBtn(icon: 'refresh', label: 'استرجاع', onTap: () => _restore(b.file)),
                 ]),
@@ -348,7 +351,7 @@ class _BackupScreenState extends State<BackupScreen> {
                   await s.backupNow();
                   await _load();
                   if (mounted) setState(() => busy = false);
-                  if (context.mounted) toast(context, 'تم النسخ الاحتياطي');
+                  if (context.mounted) doneToast('تم النسخ الاحتياطي', context: context);
                 }),
         ]),
       ]),

@@ -121,7 +121,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
     }
     if (mounted) {
       Navigator.pop(context);
-      toast(context, 'تم إسناد المهمة إلى ${s.member(assignee)?.name}');
+      doneToast('تم إسناد المهمة إلى ${s.member(assignee)?.name}', context: context);
     }
   }
 
@@ -591,7 +591,7 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
                   } else {
                     await s.urgeByNotice(t);
                     if (context.mounted) {
-                      toast(context, 'تم إرسال الاستعجال إلى ${m.name}');
+                      doneToast('تم إرسال الاستعجال إلى ${m.name}', context: context);
                       Navigator.pop(context);
                     }
                   }

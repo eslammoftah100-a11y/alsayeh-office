@@ -7,10 +7,12 @@ import 'screens/shell.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/guide_screens.dart';
 import 'state/app_state.dart';
+import 'widgets/ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState();
+  AppState.onDone = (m) => doneToast(m);
   runApp(ChangeNotifierProvider.value(value: state, child: const AlsayehApp()));
   await state.init();
 }
@@ -24,6 +26,7 @@ class AlsayehApp extends StatelessWidget {
     final pal = s.ready ? s.palette : AppPalette.all.first;
     return MaterialApp(
       title: 'السايح',
+      scaffoldMessengerKey: appMessenger,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(pal),
       locale: const Locale('ar', 'EG'),

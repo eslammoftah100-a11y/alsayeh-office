@@ -1266,6 +1266,33 @@ void toast(BuildContext context, String msg) {
     ..showSnackBar(SnackBar(content: Text(msg)));
 }
 
+/// مفتاح الرسائل العام، لتظهر «تم ...» بعد أي إجراء حتى لو أُغلقت الشاشة.
+final appMessenger = GlobalKey<ScaffoldMessengerState>();
+
+/// رسالة تمام الإجراء: علامة صح + نص، فوق كل الشاشات.
+void doneToast(String msg, {BuildContext? context}) {
+  final m = appMessenger.currentState ?? (context != null && context.mounted ? ScaffoldMessenger.maybeOf(context) : null);
+  if (m == null) return;
+  final ctx = appMessenger.currentContext ?? context!;
+  final p = AppPalette.of(ctx);
+  m
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      duration: const Duration(milliseconds: 2600),
+      content: Row(children: [
+        Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(color: p.gold, shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: AppIcon('check', color: p.ch, size: 16, weight: 2.6),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Text(msg)),
+      ]),
+    ));
+}
+
 Future<bool> confirm(BuildContext context, String title, String body, {String yes = 'تأكيد', bool danger = false}) async {
   final p = AppPalette.of(context);
   final r = await showDialog<bool>(

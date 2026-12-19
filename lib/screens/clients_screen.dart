@@ -391,6 +391,6 @@ Future<bool> deleteClientFlow(BuildContext context, String clientId, {bool popAf
     nav.pop();
   }
   await s.deleteClient(c);
-  if (nav.mounted) toast(nav.context, 'نُقل ${c.name} إلى سلة المهملات');
+  if (nav.mounted) doneToast('تم نقل ${c.name} إلى سلة المهملات', context: nav.context);
   return true;
 }

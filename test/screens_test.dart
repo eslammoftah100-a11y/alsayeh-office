@@ -14,6 +14,7 @@ import 'package:alsayeh_office/screens/file_screen.dart';
 import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
+import 'package:alsayeh_office/widgets/ui.dart' show doneToast;
 import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/new_file_screen.dart';
@@ -302,6 +303,23 @@ void main() {
         expect(find.text('تحديث الآن'), findsOneWidget);
       }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
+  testWidgets('64 done toast', (t) => shot(t, '64_done_toast', () => Builder(builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => doneToast('تم حفظ النموذج', context: c), child: const Text('open'))))), act: (t) async {
+        await t.tap(find.text('open'));
+        await t.pump(const Duration(milliseconds: 500));
+        expect(find.text('تم حفظ النموذج'), findsOneWidget);
+      }));
+  test('65 every action reports done', () async {
+    final got = <String>[];
+    SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'sessionUserId': 'm1'});
+    final st = AppState(repository: LocalRepository(rootOverride: Directory.systemTemp.createTempSync('alsayeh_done')));
+    await st.init();
+    AppState.onDone = got.add;
+    await st.saveClient(Client(id: 'ztest', name: 'عميل تجربة'));
+    await st.saveHoliday(Holiday(id: 'hz', name: 'تجربة', date: DateTime(2030, 1, 1)));
+    await st.deleteHoliday(st.holidays.firstWhere((h) => h.id == 'hz'));
+    AppState.onDone = null;
+    expect(got, ['تمت إضافة العميل', 'تم حفظ الإجازة', 'تم حذف الإجازة']);
+  });
   testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await t.pumpAndSettle();

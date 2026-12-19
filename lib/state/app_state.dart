@@ -40,6 +40,10 @@ class BackupInfo {
 class AppState extends ChangeNotifier {
   AppState({OfficeRepository? repository}) : repo = repository ?? LocalRepository();
   final OfficeRepository repo;
+
+  /// تعرض رسالة «تم ...» بعد كل إجراء (تُضبط في main).
+  static void Function(String msg)? onDone;
+  void _done(String msg) => onDone?.call(msg);
   late SharedPreferences prefs;
   bool ready = false;
 
@@ -144,12 +148,14 @@ class AppState extends ChangeNotifier {
     kinds.add(k);
     log('إضافة نوع «${k.name}» · مدة الطعن ${daysText(k.days)}');
     await saveKinds();
+    _done('تمت إضافة «${k.name}»');
   }
 
   Future<void> setKindDays(FormKind k, int days) async {
     k.days = days;
     log('تعديل مدة الطعن لـ«${k.name}» إلى ${daysText(days)}');
     await saveKinds();
+    _done('تم حفظ مدة الطعن');
   }
 
   Future<void> addCourt(String name) async {
@@ -158,6 +164,7 @@ class AppState extends ChangeNotifier {
     courts.add(n);
     await repo.upsert(Col.settings, {'id': 'courts', 'value': courts});
     notifyListeners();
+    _done('تمت إضافة المحكمة');
   }
 
   Future<void> reload() async {
@@ -193,6 +200,7 @@ class AppState extends ChangeNotifier {
     await prefs.setBool('biometricEnabled', on);
     await prefs.setBool('biometricAsked', true);
     notifyListeners();
+    _done(on ? 'تم تفعيل الدخول بالبصمة' : 'تم إيقاف الدخول بالبصمة');
   }
 
   bool get biometricAsked => prefs.getBool('biometricAsked') ?? false;
@@ -238,6 +246,7 @@ class AppState extends ChangeNotifier {
     me = null;
     await prefs.remove('sessionUserId');
     notifyListeners();
+    _done('تم تسجيل الخروج');
   }
 
   Future<String?> changePassword(String oldPw, String newPw) async {
@@ -405,6 +414,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.clients, c.toMap());
     log('${isNew ? 'إضافة' : 'تعديل'} عميل: ${c.name}');
     notifyListeners();
+    _done(isNew ? 'تمت إضافة العميل' : 'تم حفظ بيانات العميل');
   }
 
   // ---------------- الحذف وسلة المهملات ----------------
@@ -573,6 +583,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.files, f.toMap());
     log('${isNew ? 'فتح' : 'تعديل'} ملف ${f.codeLabel}: ${f.title}');
     notifyListeners();
+    _done(isNew ? 'تم فتح الملف ${f.codeLabel}' : 'تم حفظ الملف');
   }
 
   Future<void> saveForm(TaxForm f) async {
@@ -581,6 +592,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.forms, f.toMap());
     log('${isNew ? 'تسجيل' : 'تعديل'} ${f.name} · ملف ${file(f.fileId)?.codeLabel}');
     notifyListeners();
+    _done('تم حفظ ${f.isRuling ? 'الحكم' : (f.isDecision ? 'القرار' : 'النموذج')}');
   }
 
   Future<void> deleteForm(TaxForm f) async {
@@ -588,6 +600,7 @@ class AppState extends ChangeNotifier {
     await repo.remove(Col.forms, f.id);
     log('حذف ${f.name} · ملف ${file(f.fileId)?.codeLabel}');
     notifyListeners();
+    _done('تم حذف ${f.isRuling ? 'الحكم' : (f.isDecision ? 'القرار' : 'النموذج')}');
   }
 
   Future<void> setReturnSubmitted(ReturnDue r, bool submitted) async {
@@ -599,6 +612,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.returns, rec.toMap());
     log('${submitted ? 'تقديم' : 'إلغاء تقديم'} ${r.title} · ملف ${r.file.codeLabel}');
     notifyListeners();
+    _done(submitted ? 'تم تسجيل تقديم الإقرار' : 'تم إلغاء تقديم الإقرار');
   }
 
   Future<void> extendReturn(ReturnDue r, DateTime to) async {
@@ -610,6 +624,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.returns, rec.toMap());
     log('مد ميعاد ${r.title} إلى ${dmy(to)}');
     notifyListeners();
+    _done('تم مد الميعاد إلى ${dmy(to)}');
   }
 
   // ---------------- المرفقات والرفع في الخلفية ----------------
@@ -641,6 +656,7 @@ class AppState extends ChangeNotifier {
       job.progress = 1;
       job.sub = repo.isRemote ? 'تم الرفع ${relative(DateTime.now())}' : 'حُفظ على الجهاز · يُرفع عند ربط الخادم';
       log('إضافة مرفق «$name» · ملف ${f.codeLabel}');
+      _done(isPoa ? 'تم حفظ التوكيل' : 'تم حفظ المرفق');
     } catch (e) {
       job.state = UploadState.wait;
       job.sub = 'في الانتظار · تعذّر الحفظ';
@@ -658,6 +674,7 @@ class AppState extends ChangeNotifier {
     await repo.deleteFile(a.localPath);
     log('حذف مرفق «${a.name}» · ملف ${file(a.fileId)?.codeLabel}');
     notifyListeners();
+    _done('تم حذف المرفق');
   }
 
   List<Attachment> attachmentsOf(String fileId) => attachments.where((a) => a.fileId == fileId).toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
@@ -680,6 +697,7 @@ class AppState extends ChangeNotifier {
     await _notify(t.assigneeId, 'assign', 'تم إسناد مهمة إليك', '${t.title}${f != null ? ' · ملف ${f.codeLabel}' : ''}', 'task:${t.id}');
     log('${reassign ? 'إعادة إسناد' : 'إسناد'} مهمة «${t.title}» إلى ${member(t.assigneeId)?.name}');
     notifyListeners();
+    _done('تم إسناد المهمة إلى ${member(t.assigneeId)?.name ?? ''}');
   }
 
   Future<void> setTaskStatus(TaskItem t, TaskStatus s, {String note = ''}) async {
@@ -695,6 +713,7 @@ class AppState extends ChangeNotifier {
     }
     log('${t.lastUpdate}: «${t.title}»');
     notifyListeners();
+    _done(s == TaskStatus.done ? 'تم تنفيذ المهمة' : (s == TaskStatus.doing ? 'تم بدء التنفيذ' : 'تم إرجاع المهمة إلى جديدة'));
   }
 
   /// «تنفيذ بنفسه»: المالك أو مدير المكتب يأخذ المهمة وينهيها.
@@ -709,6 +728,7 @@ class AppState extends ChangeNotifier {
     await _notify(t.assigneeId, 'urgent', 'استعجال من ${me?.name}', '${t.title} · الميعاد ${wdm(t.due)}', 'task:${t.id}');
     log('استعجال مهمة «${t.title}»');
     notifyListeners();
+    _done('تم إرسال الاستعجال');
   }
 
   Future<void> markUrged(TaskItem t) async {
@@ -723,6 +743,7 @@ class AppState extends ChangeNotifier {
     await repo.remove(Col.tasks, t.id);
     log('حذف مهمة «${t.title}»');
     notifyListeners();
+    _done('تم حذف المهمة');
   }
 
   Future<void> markAllRead() async {
@@ -731,6 +752,7 @@ class AppState extends ChangeNotifier {
       await repo.upsert(Col.notices, n.toMap());
     }
     notifyListeners();
+    _done('تم تعليم الكل كمقروء');
   }
 
   /// حذف إشعار عند كل الأعضاء (للمالك ومدير المكتب فقط): يُحذف كل إشعار لنفس الحدث.
@@ -752,6 +774,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.settings, {'id': 'deletedNotices', 'value': deletedNoticeRefs.toList()});
     log('حذف ${gone.length == 1 ? 'إشعار' : '${gone.length} إشعارات'} عند كل الأعضاء');
     notifyListeners();
+    _done(gone.length == 1 ? 'تم حذف الإشعار' : 'تم حذف الإشعارات');
   }
 
   /// النهاري والليلي من أعلى الرئيسية، مع بقاء لون الثيم كما هو.
@@ -812,6 +835,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.members, m.toMap());
     log('${isNew ? 'إضافة' : 'تعديل'} عضو: ${m.name}');
     notifyListeners();
+    _done(isNew ? 'تمت إضافة العضو' : 'تم حفظ بيانات العضو');
   }
 
   Future<void> addJob(String job) async {
@@ -819,6 +843,7 @@ class AppState extends ChangeNotifier {
     jobs.add(job.trim());
     await repo.upsert(Col.settings, {'id': 'jobs', 'value': jobs});
     notifyListeners();
+    _done('تمت إضافة الوظيفة');
   }
 
   Future<void> saveHoliday(Holiday h) async {
@@ -826,6 +851,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.holidays, h.toMap());
     log('حفظ إجازة: ${h.name} ${dmy(h.date)}');
     notifyListeners();
+    _done('تم حفظ الإجازة');
   }
 
   Future<void> deleteHoliday(Holiday h) async {
@@ -833,6 +859,7 @@ class AppState extends ChangeNotifier {
     await repo.remove(Col.holidays, h.id);
     log('حذف إجازة: ${h.name}');
     notifyListeners();
+    _done('تم حذف الإجازة');
   }
 
   // ---------------- النسخ الاحتياطي ----------------
