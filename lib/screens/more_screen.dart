@@ -17,6 +17,7 @@ import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
+import '../widgets/update_sheet.dart';
 import 'returns_screen.dart';
 import 'guide_screens.dart';
 import 'settings_screens.dart';
@@ -475,13 +476,13 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.gold, width: 1.5)),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: busy ? null : (update != null ? () => openWeb(update!.url) : _check),
+                    onTap: busy ? null : (update != null ? () => showUpdateSheet(context, update!) : _check),
                     child: SizedBox(
                       height: 50,
                       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                         busy ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: p.gold)) : AppIcon(update != null ? 'download' : 'refresh', color: p.gold, size: 19),
                         const Gap(8),
-                        Text(update != null ? 'تنزيل التحديث' : 'التحقق من التحديث', style: txt(FS.sub, p.gold, w: FontWeight.w600)),
+                        Text(update != null ? 'تحديث الآن' : 'التحقق من التحديث', style: txt(FS.sub, p.gold, w: FontWeight.w600)),
                       ]),
                     ),
                   ),

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -8,7 +10,9 @@ import '../logic/dates.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
+import '../services/update_service.dart';
 import '../widgets/ui.dart';
+import '../widgets/update_sheet.dart';
 import 'clients_screen.dart';
 import 'docs_screen.dart';
 import 'file_screen.dart';
@@ -53,8 +57,22 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final s = context.read<AppState>();
-      if (!s.biometricAsked) showFingerprintSetup(context);
+      if (!s.biometricAsked) {
+        showFingerprintSetup(context);
+      } else {
+        _autoUpdateCheck();
+      }
     });
+  }
+
+  /// عند فتح التطبيق: يتحقق مرة واحدة من وجود تحديث، ويُظهر رسالة «يوجد تحديث» للتنزيل والتثبيت من داخل التطبيق.
+  Future<void> _autoUpdateCheck() async {
+    if (UpdateService.autoChecked || Platform.environment.containsKey('FLUTTER_TEST')) return;
+    UpdateService.autoChecked = true;
+    try {
+      final info = await UpdateService.check();
+      if (info != null && mounted) await showUpdateSheet(context, info);
+    } catch (_) {}
   }
 
   @override

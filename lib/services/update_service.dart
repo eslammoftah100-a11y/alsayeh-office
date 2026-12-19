@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// زر التحديث مثل التطبيقات السابقة: latest.json في المستودع يحدد آخر نسخة ورابطها.
 class UpdateInfo {
@@ -36,4 +39,42 @@ class UpdateService {
     final cur = await current();
     return info.build > cur.build ? info : null;
   }
+
+  /// تنزيل ملف التحديث داخل التطبيق (في مجلده الخاص، بلا صلاحيات تخزين)، مع نسبة التقدم من 0 إلى 1.
+  static Future<File> download(UpdateInfo info, void Function(int received, int total) onProgress) async {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/updates')..createSync(recursive: true);
+    for (final old in dir.listSync()) {
+      try {
+        old.deleteSync();
+      } catch (_) {}
+    }
+    final file = File('${dir.path}/alsayeh-${info.build}.apk');
+    final client = http.Client();
+    try {
+      final res = await client.send(http.Request('GET', Uri.parse(info.url))).timeout(const Duration(seconds: 30));
+      if (res.statusCode != 200) throw Exception('http ${res.statusCode}');
+      final total = res.contentLength ?? 0;
+      var got = 0;
+      final sink = file.openWrite();
+      await for (final chunk in res.stream) {
+        sink.add(chunk);
+        got += chunk.length;
+        onProgress(got, total);
+      }
+      await sink.close();
+      if (total > 0 && got < total) throw Exception('incomplete');
+      return file;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// يفتح شاشة تثبيت أندرويد للملف المنزَّل. أندرويد يطلب تأكيد «تثبيت» دائماً، ويطلب أول مرة السماح للتطبيق بالتثبيت.
+  static Future<bool> install(File apk) async {
+    final r = await OpenFilex.open(apk.path, type: 'application/vnd.android.package-archive');
+    return r.type == ResultType.done;
+  }
+
+  /// التحقق التلقائي مرة واحدة عند فتح التطبيق.
+  static bool autoChecked = false;
 }

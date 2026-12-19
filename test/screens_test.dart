@@ -7,6 +7,8 @@ import 'package:alsayeh_office/core/palette.dart';
 import 'package:alsayeh_office/data/local_repository.dart';
 import 'package:alsayeh_office/screens/clients_screen.dart';
 import 'package:alsayeh_office/screens/trash_screen.dart';
+import 'package:alsayeh_office/services/update_service.dart';
+import 'package:alsayeh_office/widgets/update_sheet.dart';
 import 'package:alsayeh_office/screens/docs_screen.dart';
 import 'package:alsayeh_office/screens/file_screen.dart';
 import 'package:alsayeh_office/screens/files_screen.dart';
@@ -293,6 +295,11 @@ void main() {
   testWidgets('t green_night trash', (t) => shot(t, 't_green_night_trash', () => const TrashScreen(), theme: 'green_night'));
   testWidgets('61 payment form stamp always', (t) => shot(t, '61_form3_stamp', () => AddFormScreen(fileId: 'f5', kind: FormKind('نموذج 3 سداد', 30)), act: (t) async {
         expect(find.text('دمغة'), findsOneWidget);
+      }));
+  testWidgets('62 update sheet', (t) => shot(t, '62_update_sheet', () => Builder(builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => showUpdateSheet(c, UpdateInfo(version: '0.1.4', build: 5, url: 'https://example.invalid/a.apk', notes: ['تحديث من داخل التطبيق', 'ضريبة الدمغة في نماذج السداد'])), child: const Text('open'))))), act: (t) async {
+        await t.tap(find.text('open'));
+        await t.pump(const Duration(milliseconds: 600));
+        expect(find.text('تحديث الآن'), findsOneWidget);
       }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
