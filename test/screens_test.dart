@@ -403,6 +403,21 @@ void main() {
     final l = seedTaxOffices();
     expect([l.length, l.where((o) => o.kind == TaxOfficeKind.income).length, l.where((o) => o.kind == TaxOfficeKind.vat).length, l.where((o) => o.kind == TaxOfficeKind.combined).length], [35, 23, 11, 1]);
   });
+  testWidgets('77 exam 4 sap', (t) => shot(t, '77_exam4_sap', () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 4 فحص', -1, category: kCatExam, examNotice: true)), act: (t) async {
+        expect(find.textContaining('موعد الفحص', findRichText: true), findsWidgets);
+        expect(find.text('تاريخ الصادر'), findsNothing, reason: 'sap: no separate receipt field');
+      }));
+  testWidgets('78 exam 4/3 paper', (t) => shot(t, '78_exam43_paper', () => AddFormScreen(fileId: 'f3', kind: FormKind('نموذج 4/3 فحص', -1, category: kCatExam)), act: (t) async {
+        await t.scrollUntilVisible(find.textContaining('تاريخ استلام الخطاب', findRichText: true).first, 200, scrollable: find.byType(Scrollable).first);
+        expect(find.textContaining('مهلة توفير البيانات', findRichText: true), findsWidgets);
+      }));
+  testWidgets('79 file forms with exams', (t) => shot(t, '79_forms_exams', () => const FormsScreen(fileId: 'f1')));
+  testWidgets('80 type picker exams', (t) => shot(t, '80_types_exam', () => const AddFormTypeScreen(fileId: 'f1', focus: kCatExam)));
+  test('81 exam base date: sap from outgoing, paper from receipt', () {
+    final a = TaxForm(id: 'a', fileId: 'f', category: kCatExam, name: 'x', days: 10, sap: true, noticeDate: DateTime(2026, 1, 1));
+    final b = TaxForm(id: 'b', fileId: 'f', category: kCatExam, name: 'x', days: 10, sap: false, noticeDate: DateTime(2026, 1, 1));
+    expect([a.baseDateLabel, b.baseDateLabel, a.dueWord, TaxForm.fromMap((a..examNotice = true).toMap()).doneLabel], ['تاريخ الصادر', 'تاريخ استلام الخطاب', 'المهلة', 'تم الفحص']);
+  });
   testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await t.pumpAndSettle();

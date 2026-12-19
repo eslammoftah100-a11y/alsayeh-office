@@ -340,7 +340,11 @@ class AppState extends ChangeNotifier {
     for (final x in forms.where((x) => x.fileId == f.id && !x.done && x.appealable)) {
       final d = formDue(x).effective;
       if (d.isBefore(t)) continue;
-      out.add(ArchiveBlocker(ArchiveBlockKind.form, '${x.name}${x.taxType.isNotEmpty ? ' · ${x.taxType}' : ''}', 'ميعاد الطعن جارٍ حتى ${d.day}/${d.month}/${d.year}', x.id));
+      out.add(ArchiveBlocker(ArchiveBlockKind.form, '${x.name}${x.taxType.isNotEmpty ? ' · ${x.taxType}' : ''}', '${x.isExam ? 'المهلة جارية' : 'ميعاد الطعن جارٍ'} حتى ${d.day}/${d.month}/${d.year}', x.id));
+    }
+    for (final x in upcomingExams.where((x) => x.fileId == f.id)) {
+      final d = x.examDate!;
+      out.add(ArchiveBlocker(ArchiveBlockKind.form, '${x.name}${x.taxType.isNotEmpty ? ' · ${x.taxType}' : ''}', 'موعد الفحص ${d.day}/${d.month}/${d.year}', x.id));
     }
     if (f.isTax) {
       for (final r in returnsOf(f, t.subtract(const Duration(days: lateWindowDays + 5)), t.subtract(const Duration(days: 1))).where(isLateReturn)) {
@@ -370,6 +374,12 @@ class AppState extends ChangeNotifier {
   List<TaxForm> get openForms {
     final ids = visibleFiles.where((f) => !f.archived).map((f) => f.id).toSet();
     return forms.where((f) => !f.done && f.appealable && ids.contains(f.fileId)).toList()..sort((a, b) => formDue(a).effective.compareTo(formDue(b).effective));
+  }
+
+  /// نماذج 4 فحص التي لم يمر موعد فحصها ولم يُسجَّل أنه تم.
+  List<TaxForm> get upcomingExams {
+    final ids = visibleFiles.where((f) => !f.archived).map((f) => f.id).toSet();
+    return forms.where((f) => f.isExam && f.examNotice && !f.done && f.examDate != null && !dayOnly(f.examDate!).isBefore(today()) && ids.contains(f.fileId)).toList()..sort((a, b) => a.examDate!.compareTo(b.examDate!));
   }
 
   List<ReturnDue> returnsOf(OfficeFile f, DateTime from, DateTime to) {
@@ -419,7 +429,9 @@ class AppState extends ChangeNotifier {
       final d = formDue(f);
       final file = this.file(f.fileId);
       out.add((
-        title: f.isRuling
+        title: f.isExam
+            ? 'آخر يوم في مهلة ${f.name}${f.examNotice ? ' (طلب موعد آخر)' : ' (تجهيز المستندات)'}'
+            : f.isRuling
             ? 'آخر ميعاد للطعن على ${f.name}${f.court.isNotEmpty ? ' · ${f.court}' : ''}'
             : f.isDecision
             ? '${f.name} · ${f.taxType}'
@@ -432,6 +444,11 @@ class AppState extends ChangeNotifier {
         alert: d.alert,
         original: d.original,
       ));
+    }
+    // موعد الفحص نفسه (نموذج 4) يظهر في المواعيد إلى أن يمر أو يُسجَّل «تم الفحص».
+    for (final f in upcomingExams) {
+      final file = this.file(f.fileId);
+      out.add((title: 'موعد الفحص ${f.examMode} · ${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}', sub: 'ملف ${file?.codeLabel} · ${file?.title}', due: dayOnly(f.examDate!), total: 30, fileId: f.fileId, formId: f.id, alert: false, original: dayOnly(f.examDate!)));
     }
     for (final f in visibleFiles.where((f) => !f.isTax && !f.closed)) {
       final s = f.legalFields.entries.where((e) => e.key == 'الجلسة القادمة' || e.key == 'الميعاد القادم').map((e) => DateTime.tryParse(e.value)).whereType<DateTime>().firstOrNull;
@@ -843,6 +860,11 @@ class AppState extends ChangeNotifier {
       for (final k in [7, 3, 0]) {
         if (left == k) await once('form:${f.id}:$k', 'cal', k == 0 ? 'اليوم آخر ميعاد' : 'باقٍ ${daysWord(k)} على الميعاد', '${f.name} · ملف ${fl?.codeLabel} · ${fl?.title}');
       }
+    }
+    for (final f in upcomingExams) {
+      final left = daysLeft(f.examDate!);
+      final fl = file(f.fileId);
+      if (left == 1 || left == 0) await once('exam:${f.id}:$left', 'cal', left == 0 ? 'اليوم موعد الفحص' : 'غداً موعد الفحص', '${f.examMode} · ${f.name} · ملف ${fl?.codeLabel} · ${fl?.title}');
     }
     if (t.day == 1 || returnsThisMonth.isNotEmpty) {
       final open = returnsThisMonth.where((r) => !r.submitted).toList();

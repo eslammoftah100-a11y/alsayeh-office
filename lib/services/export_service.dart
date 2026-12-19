@@ -332,7 +332,7 @@ Report filesReport(AppState s, List<OfficeFile> list) => Report(
 
 Report formsReport(AppState s, List<TaxForm> list) => Report(
   title: 'المواعيد والنماذج',
-  subtitle: '${itemsCount(list.length)} من النماذج والقرارات والأحكام · مرتبة بأقرب ميعاد',
+  subtitle: '${itemsCount(list.length)} من النماذج والفحص والقرارات والأحكام · مرتبة بأقرب ميعاد',
   fileName: 'المواعيد',
   headers: const ['م', 'الملف', 'البند', 'تاريخ البدء', 'آخر ميعاد', 'الحالة'],
   widths: const [0.4, 2.1, 2, 1.6, 1.7, 1.3],
@@ -347,8 +347,8 @@ Report formsReport(AppState s, List<TaxForm> list) => Report(
         final d = s.formDue(f);
         final file = s.file(f.fileId);
         final left = daysLeft(d.effective);
-        if (!f.appealable) return ['${i + 1}', '${file?.codeLabel} · ${file?.title}', '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}', nb(dmy(f.noticeDate)), '—', daysText(f.days)];
-        return ['${i + 1}', '${file?.codeLabel} · ${file?.title}', '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}', nb(dmy(f.noticeDate)), '${weekday(d.effective)} ${nb(dmy(d.effective))}', f.done ? 'تم الطعن' : (left < 0 ? 'فات الميعاد منذ ${daysCount(-left)}' : (left == 0 ? 'آخر يوم اليوم' : 'باقٍ ${daysCount(left)}'))];
+        if (!f.appealable) return ['${i + 1}', '${file?.codeLabel} · ${file?.title}', '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}', nb(dmy(f.noticeDate)), f.isExam && f.examNotice && f.examDate != null ? 'الفحص ${weekday(f.examDate!)} ${nb(dmy(f.examDate!))}' : '—', f.done ? f.doneLabel : (f.isExam ? 'بلا مهلة' : daysText(f.days))];
+        return ['${i + 1}', '${file?.codeLabel} · ${file?.title}', '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}', nb(dmy(f.noticeDate)), '${weekday(d.effective)} ${nb(dmy(d.effective))}', f.done ? f.doneLabel : (left < 0 ? 'فات الميعاد منذ ${daysCount(-left)}' : (left == 0 ? 'آخر يوم اليوم' : 'باقٍ ${daysCount(left)}'))];
       }(),
   ],
 );
@@ -411,7 +411,7 @@ Report fileReport(AppState s, OfficeFile f) {
     ]);
     if (f.archived) rows.add(['الحالة', 'مؤرشف${f.archivedAt != null ? ' منذ ${dmy(f.archivedAt!)}' : ''}']);
     for (final fm in s.forms.where((x) => x.fileId == f.id)) {
-      rows.add(['${fm.name}${fm.taxType.isNotEmpty ? ' · ${fm.taxType}' : ''}', '${fm.baseDateLabel}: ${nb(dmy(fm.noticeDate))} · ${fm.appealable ? 'آخر ميعاد: ${weekday(s.formDue(fm).effective)} ${nb(dmy(s.formDue(fm).effective))}' : daysText(fm.days)}${fm.isRuling && fm.verdict.isNotEmpty ? ' · المنطوق: ${fm.verdict}' : ''}${fm.done ? ' · تم الطعن' : ''}']);
+      rows.add(['${fm.name}${fm.taxType.isNotEmpty ? ' · ${fm.taxType}' : ''}', '${fm.isExam && fm.examNotice && fm.examDate != null ? 'موعد الفحص ${fm.examMode}: ${weekday(fm.examDate!)} ${nb(dmy(fm.examDate!))} · ' : ''}${fm.baseDateLabel}: ${nb(dmy(fm.noticeDate))} · ${fm.appealable ? '${fm.isExam ? 'آخر يوم في المهلة' : 'آخر ميعاد'}: ${weekday(s.formDue(fm).effective)} ${nb(dmy(s.formDue(fm).effective))}' : (fm.isExam ? 'بلا مهلة' : daysText(fm.days))}${fm.isRuling && fm.verdict.isNotEmpty ? ' · المنطوق: ${fm.verdict}' : ''}${fm.isExam && fm.examiner.isNotEmpty ? ' · المأمور: ${fm.examiner}' : ''}${fm.done ? ' · ${fm.doneLabel}' : ''}']);
     }
   } else {
     rows.add(['نوع العمل', v(f.legalType)]);

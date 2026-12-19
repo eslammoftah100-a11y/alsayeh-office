@@ -292,6 +292,8 @@ class OfficeFile {
 const String kCatForm = 'form';
 const String kCatDecision = 'decision';
 const String kCatRuling = 'ruling';
+/// نماذج الفحص (قرار 2026-12-19 07:11): 4 فحص (إخطار بموعد الفحص) و4/3 فحص (إخطار بتجهيز المستندات).
+const String kCatExam = 'exam';
 
 /// نص مدة الطعن: صفر = غير قابل للطعن، وفارغ (-1) = بلا ميعاد طعن.
 String daysText(int days) => days > 0 ? (days == 1 ? 'يوم واحد' : days == 2 ? 'يومان' : (days % 100 >= 3 && days % 100 <= 10) ? '$days أيام' : '$days يوماً') : (days == 0 ? 'غير قابل للطعن' : 'بلا ميعاد طعن');
@@ -325,6 +327,10 @@ class TaxForm {
     this.done = false,
     this.doneNote = '',
     this.createdBy = '',
+    this.examNotice = false,
+    this.examDate,
+    this.examMode = 'مكتبي',
+    this.examiner = '',
     DateTime? createdAt,
   }) : category = category ?? (isDecision ? kCatDecision : kCatForm),
        createdAt = createdAt ?? DateTime.now();
@@ -353,8 +359,14 @@ class TaxForm {
   bool done;
   String doneNote;
   String createdBy;
+  // نماذج الفحص
+  bool examNotice; // نموذج 4: إخطار بموعد الفحص (له تاريخ فحص)
+  DateTime? examDate; // يوم الفحص
+  String examMode; // مكتبي / ميداني
+  String examiner; // المأمور المختص بالفحص (اختياري)
   DateTime createdAt;
 
+  bool get isExam => category == kCatExam;
   bool get isDecision => category == kCatDecision;
   bool get isRuling => category == kCatRuling;
   bool get isForm => category == kCatForm;
@@ -363,7 +375,14 @@ class TaxForm {
   /// أنواع الضريبة على النموذج (نماذج السداد قد تصدر عن أكثر من نوع، وتُحفظ مفصولة بـ « + »).
   List<String> get taxList => taxType.split(kTaxJoin).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
   bool get appealable => days > 0;
-  String get baseDateLabel => isRuling ? 'تاريخ جلسة الحكم' : (isDecision ? 'تاريخ الإعلان' : 'تاريخ العلم');
+  /// بداية الاحتساب: الحكم من جلسته، والقرار من إعلانه، والنموذج من العلم.
+  /// نماذج الفحص (قراره 07:14): الساب من تاريخ الصادر لأنه يظهر على حساب الممول في نفس اليوم،
+  /// والورقي من تاريخ استلام الخطاب لأنه يصل بالبريد.
+  String get baseDateLabel => isExam ? (sap ? 'تاريخ الصادر' : 'تاريخ استلام الخطاب') : (isRuling ? 'تاريخ جلسة الحكم' : (isDecision ? 'تاريخ الإعلان' : 'تاريخ العلم'));
+  /// «ميعاد الطعن» في النماذج والقرارات والأحكام، و«المهلة» في نماذج الفحص.
+  String get dueWord => isExam ? 'المهلة' : 'ميعاد الطعن';
+  /// ما يُسجَّل عند الانتهاء.
+  String get doneLabel => isExam ? (examNotice ? 'تم الفحص' : 'تم تقديم المستندات') : 'تم الطعن';
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -392,6 +411,10 @@ class TaxForm {
     'done': done,
     'doneNote': doneNote,
     'createdBy': createdBy,
+    'examNotice': examNotice,
+    'examDate': _s(examDate),
+    'examMode': examMode,
+    'examiner': examiner,
     'createdAt': _s(createdAt),
   };
   factory TaxForm.fromMap(Map<String, dynamic> m) => TaxForm(
@@ -421,6 +444,10 @@ class TaxForm {
     done: m['done'] ?? false,
     doneNote: m['doneNote'] ?? '',
     createdBy: m['createdBy'] ?? '',
+    examNotice: m['examNotice'] ?? false,
+    examDate: _d(m['examDate']),
+    examMode: m['examMode'] ?? 'مكتبي',
+    examiner: m['examiner'] ?? '',
     createdAt: _d(m['createdAt']),
   );
 }

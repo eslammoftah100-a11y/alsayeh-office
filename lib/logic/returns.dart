@@ -80,26 +80,29 @@ List<ReturnDue> generateReturns(OfficeFile f, HolidayCalendar cal, DateTime from
 /// أنواع النماذج والقرارات والأحكام. مدة الطعن غير ثابتة: يعدّلها المالك ومدير المكتب،
 /// وعند إضافة نوع جديد يكتب المُدخل مدته، أو صفر (غير قابل للطعن)، أو يتركها فارغة (-1).
 class FormKind {
-  FormKind(this.name, this.days, {this.category = kCatForm, this.taxType = '', this.court = '', this.custom = false});
+  FormKind(this.name, this.days, {this.category = kCatForm, this.taxType = '', this.court = '', this.custom = false, this.examNotice = false});
   String name;
   int days;
   String category;
   String taxType;
   String court; // المحكمة الافتراضية للحكم
   bool custom;
+  bool examNotice; // نموذج فحص له موعد فحص (نموذج 4)
 
+  bool get exam => category == kCatExam;
   bool get decision => category == kCatDecision;
   bool get ruling => category == kCatRuling;
 
   String get subtitle {
+    if (exam) return examNotice ? 'إخطار بموعد الفحص المكتبي أو الميداني، ومهلة طلب موعد آخر' : 'إخطار بتجهيز البيانات والمستندات في مهلة تحددها المأمورية';
     if (days <= 0) return daysText(days);
     if (ruling) return 'الطعن خلال ${daysCount(days)} من تاريخ جلسة الحكم';
     if (decision) return days == 60 ? 'الطعن أمام محكمة القضاء الإداري خلال 60 يوماً' : 'ميعاد ${daysCount(days)} من تاريخ الإعلان';
     return name.contains('1/8') ? 'الإعلان بقرار لجنة الطعن · أمام محكمة القضاء الإداري' : 'الطعن خلال ${daysCount(days)} من تاريخ العلم';
   }
 
-  Map<String, dynamic> toMap() => {'name': name, 'days': days, 'category': category, 'taxType': taxType, 'court': court, 'custom': custom};
-  factory FormKind.fromMap(Map<String, dynamic> m) => FormKind(m['name'] ?? '', (m['days'] as num?)?.toInt() ?? -1, category: m['category'] ?? kCatForm, taxType: m['taxType'] ?? '', court: m['court'] ?? '', custom: m['custom'] ?? false);
+  Map<String, dynamic> toMap() => {'name': name, 'days': days, 'category': category, 'taxType': taxType, 'court': court, 'custom': custom, 'examNotice': examNotice};
+  factory FormKind.fromMap(Map<String, dynamic> m) => FormKind(m['name'] ?? '', (m['days'] as num?)?.toInt() ?? -1, category: m['category'] ?? kCatForm, taxType: m['taxType'] ?? '', court: m['court'] ?? '', custom: m['custom'] ?? false, examNotice: m['examNotice'] ?? false);
 }
 
 const String kCourtAdmin = 'محكمة القضاء الإداري';
@@ -114,6 +117,8 @@ List<FormKind> defaultFormKinds() => [
   FormKind('نموذج 3 سداد', 30),
   FormKind('نموذج 3/1 سداد', 30),
   FormKind('نموذج 1/8 طعن', 60),
+  FormKind('نموذج 4 فحص', -1, category: kCatExam, examNotice: true),
+  FormKind('نموذج 4/3 فحص', -1, category: kCatExam),
   FormKind('قرار لجنة داخلية', 0, category: kCatDecision),
   FormKind('قرار لجنة داخلية متخصصة', 0, category: kCatDecision),
   FormKind('قرار لجنة طعن', 60, category: kCatDecision),

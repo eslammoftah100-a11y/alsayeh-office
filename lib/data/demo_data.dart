@@ -52,6 +52,8 @@ Map<String, List<Map<String, dynamic>>> buildDemoData() {
     TaxForm(id: 'fm1', fileId: 'f1', isDecision: false, name: 'نموذج 19 ضرائب', days: 30, taxType: 'أرباح تجارية', noticeDate: d(-27), outgoingNo: '4512', outgoingDate: d(-30), periodFrom: '1/1/2019', periodTo: '31/12/2021', impact: '[المبلغ]', createdBy: 'm1'),
     TaxForm(id: 'fm2', fileId: 'f3', isDecision: true, name: 'قرار لجنة طعن', days: 60, taxType: 'قيمة مضافة', noticeDate: d(-22), issueDate: d(-25), decisionNo: '[—]', impact: '[المبلغ]', createdBy: 'm2'),
     TaxForm(id: 'fm4', fileId: 'f1', category: kCatRuling, name: 'حكم أول درجة', days: 60, taxType: 'أرباح تجارية', court: kCourtAdmin, circuit: '[رقم الدائرة]', caseNo: '[رقم الدعوى]', judicialYear: '78', noticeDate: d(-12), verdict: '[منطوق الحكم]', createdBy: 'm1'),
+    TaxForm(id: 'fm5', fileId: 'f1', category: kCatExam, examNotice: true, name: 'نموذج 4 فحص', days: 7, taxType: 'أرباح تجارية', sap: true, outgoingNo: '7781', outgoingDate: d(-3), noticeDate: d(-3), examDate: d(12), examMode: 'مكتبي', periodFrom: '1/1/2022', periodTo: '31/12/2023', createdBy: 'm1'),
+    TaxForm(id: 'fm6', fileId: 'f3', category: kCatExam, name: 'نموذج 4/3 فحص', days: 15, taxType: 'قيمة مضافة', sap: false, outgoingNo: '3390', outgoingDate: d(-8), noticeDate: d(-4), periodFrom: '1/1/2021', periodTo: '31/12/2022', examiner: '[اسم المأمور]', createdBy: 'm2'),
     TaxForm(id: 'fm3', fileId: 'f2', isDecision: false, name: 'نموذج 38 مرتبات', days: 30, taxType: 'كسب عمل', noticeDate: d(-9), impact: '[المبلغ]', createdBy: 'm1'),
   ];
 
