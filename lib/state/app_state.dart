@@ -39,6 +39,15 @@ class BackupInfo {
   final DateTime at;
 }
 
+/// ملف مختار قبل حفظه كمرفق.
+class PickedDoc {
+  PickedDoc(this.name, this.bytes, this.mime);
+  final String name;
+  final Uint8List bytes;
+  final String mime; // image / pdf
+  bool get isImage => mime == 'image';
+}
+
 class AppState extends ChangeNotifier {
   AppState({OfficeRepository? repository, this.demoMode = kDemoBuild}) : repo = repository ?? LocalRepository();
   final OfficeRepository repo;
@@ -70,11 +79,17 @@ class AppState extends ChangeNotifier {
   List<String> clientRoles = []; // مسميات صفة العميل المضافة من المكتب
   List<LogEntry> logEntries = [];
   List<String> jobs = [];
-  bool demo = true;
+  /// صندوق الحسابات التجريبية في شاشة الدخول: لنسخة العرض فقط، ولا يُقرأ من الشيت أبداً.
+  bool get demo => demoMode;
 
   // الجلسة والإعدادات
   Member? me;
   String themeId = 'charcoal_day';
+  /// درجة تكبير الخط (0 = عادي … 3 = أكبر): تكبير بصري فقط، لا يغيّر ترتيب الأرقام أو الملفات أو البيانات.
+  int fontStep = 0;
+  static const fontScales = [1.0, 1.08, 1.16, 1.24];
+  static const fontNames = ['عادي', 'كبير قليلاً', 'كبير', 'أكبر'];
+  double get fontScale => fontScales[fontStep.clamp(0, fontScales.length - 1)];
   bool firstOpenDone = false;
   bool biometricEnabled = false;
   String? lastUserId;
@@ -85,6 +100,7 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     prefs = await SharedPreferences.getInstance();
     themeId = prefs.getString('themeId') ?? 'charcoal_day';
+    fontStep = (prefs.getInt('fontStep') ?? 0).clamp(0, fontScales.length - 1);
     firstOpenDone = prefs.getBool('firstOpenDone') ?? false;
     biometricEnabled = prefs.getBool('biometricEnabled') ?? false;
     lastUserId = prefs.getString('lastUserId');
@@ -101,6 +117,7 @@ class AppState extends ChangeNotifier {
       }
     }
     _apply(data);
+    _hydratePhotos();
     final sid = prefs.getString('sessionUserId');
     if (sid != null) me = members.where((m) => m.id == sid && m.active).firstOrNull;
     if (me != null) {
@@ -128,7 +145,6 @@ class AppState extends ChangeNotifier {
     trash = (d[Col.trash] ?? []).map(TrashItem.fromMap).toList()..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     final settings = {for (final s in d[Col.settings] ?? <Map<String, dynamic>>[]) s['id']: s['value']};
     jobs = (settings['jobs'] as List? ?? ['مدير المكتب', 'محامٍ', 'محاسب', 'موظف إداري', 'موظف']).map((e) => '$e').toList();
-    demo = settings['demo'] == true;
     lastFileCode = (settings['lastFileCode'] as num?)?.toInt() ?? 0;
     final savedKinds = settings['formKinds'] as List?;
     kinds = savedKinds == null ? defaultFormKinds() : savedKinds.map((e) => FormKind.fromMap(Map<String, dynamic>.from(e))).toList();
@@ -245,6 +261,12 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------- المظهر والإعدادات المحلية ----------------
+  Future<void> setFontStep(int step) async {
+    fontStep = step.clamp(0, fontScales.length - 1);
+    await prefs.setInt('fontStep', fontStep);
+    notifyListeners();
+  }
+
   Future<void> setTheme(String id) async {
     themeId = id;
     await prefs.setString('themeId', id);
@@ -299,6 +321,7 @@ class AppState extends ChangeNotifier {
   Future<void> _reload() async {
     final data = await repo.loadAll();
     _apply(data);
+    _hydratePhotos();
     if (me != null) {
       final id = me!.id;
       me = members.where((m) => m.id == id && m.active).firstOrNull;
@@ -313,6 +336,12 @@ class AppState extends ChangeNotifier {
 
   /// اكتمل رفع مرفق كان ينتظر: نسجّل معرّفه على الخادم في سجل المرفق.
   Future<void> _onUploaded(String path, String remoteId) async {
+    final mem = members.where((x) => x.photoPath == path && x.photoRemoteId.isEmpty).firstOrNull;
+    if (mem != null) {
+      mem.photoRemoteId = remoteId;
+      await repo.upsert(Col.members, mem.toMap());
+      notifyListeners();
+    }
     final a = attachments.where((x) => x.localPath == path).firstOrNull;
     if (a == null) return;
     a.remoteId = remoteId;
@@ -346,23 +375,40 @@ class AppState extends ChangeNotifier {
 
   /// الدخول: محلياً أولاً، ثم من الخادم لو الجهاز جديد أو تغيّرت كلمة المرور على جهاز آخر.
   Future<String?> loginAsync(String phone, String password) async {
-    final err = login(phone, password);
-    if (err == null || !repo.isRemote) return err;
-    final r = await repo.authenticate(normalizePhone(phone), hashPassword(password));
-    if (r == 'offline') return 'لا يوجد اتصال بالإنترنت. الدخول من جهاز جديد يحتاج اتصالاً مرة واحدة';
-    if (r == 'locked') return 'الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة';
-    if (r != null) return err;
+    final r = await checkLogin(phone, password);
+    if (r.$1 != null) return r.$1;
+    _startSession(r.$2!);
+    return null;
+  }
+
+  /// يتحقق من بيانات الدخول دون بدء الجلسة (حتى تظهر علامة النجاح على الزر قبل الانتقال). يرجع (خطأ، العضو).
+  Future<(String?, Member?)> checkLogin(String phone, String password) async {
+    var r = _findLogin(phone, password);
+    if (r.$1 == null || !repo.isRemote) return r;
+    final a = await repo.authenticate(normalizePhone(phone), hashPassword(password));
+    if (a == 'offline') return ('لا يوجد اتصال بالإنترنت. الدخول من جهاز جديد يحتاج اتصالاً مرة واحدة', null);
+    if (a == 'locked') return ('الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة', null);
+    if (a != null) return r;
     await _reload();
-    return login(phone, password);
+    return _findLogin(phone, password);
+  }
+
+  /// بدء الجلسة لعضو تحقق منه checkLogin.
+  void startSessionFor(Member m) => _startSession(m);
+
+  (String?, Member?) _findLogin(String phone, String password) {
+    final ph = normalizePhone(phone);
+    final m = members.where((x) => normalizePhone(x.phone) == ph).firstOrNull;
+    if (m == null) return ('رقم التليفون غير مسجل في المكتب', null);
+    if (!m.active) return ('هذا الحساب موقوف، تواصل مع مالك المكتب', null);
+    if (m.passwordHash != hashPassword(password)) return ('كلمة المرور غير صحيحة', null);
+    return (null, m);
   }
 
   String? login(String phone, String password) {
-    final ph = normalizePhone(phone);
-    final m = members.where((x) => normalizePhone(x.phone) == ph).firstOrNull;
-    if (m == null) return 'رقم التليفون غير مسجل في المكتب';
-    if (!m.active) return 'هذا الحساب موقوف، تواصل مع مالك المكتب';
-    if (m.passwordHash != hashPassword(password)) return 'كلمة المرور غير صحيحة';
-    _startSession(m);
+    final r = _findLogin(phone, password);
+    if (r.$1 != null) return r.$1;
+    _startSession(r.$2!);
     return null;
   }
 
@@ -374,6 +420,7 @@ class AppState extends ChangeNotifier {
     me = m;
     repo.setCredentials(m.phone, m.passwordHash);
     repo.sync();
+    _hydratePhotos();
     lastUserId = m.id;
     prefs.setString('lastUserId', m.id);
     prefs.setString('sessionUserId', m.id);
@@ -758,6 +805,11 @@ class AppState extends ChangeNotifier {
   Future<void> deleteForm(TaxForm f) async {
     forms.removeWhere((x) => x.id == f.id);
     await repo.remove(Col.forms, f.id);
+    // المستندات المرتبطة تبقى في ملف العميل (لا حذف لمستندات)، وتنفصل عن السجل المحذوف.
+    for (final a in attachments.where((x) => x.formId == f.id)) {
+      a.formId = '';
+      await repo.upsert(Col.attachments, a.toMap());
+    }
     log('حذف ${f.name} · ملف ${file(f.fileId)?.codeLabel}');
     notifyListeners();
     _done('تم حذف ${f.isRuling ? 'الحكم' : (f.isDecision ? 'القرار' : 'النموذج')}');
@@ -790,7 +842,8 @@ class AppState extends ChangeNotifier {
   // ---------------- المرفقات والرفع في الخلفية ----------------
   bool get uploading => uploads.any((u) => u.state != UploadState.done);
 
-  Future<void> addAttachment({required OfficeFile f, required String name, required Uint8List bytes, required String mime, bool isPoa = false, String poaNo = '', String notary = ''}) async {
+  /// ملف مختار من الكاميرا أو المعرض أو الـPDF، قبل حفظه كمرفق.
+  Future<void> addAttachment({required OfficeFile f, required String name, required Uint8List bytes, required String mime, bool isPoa = false, String poaNo = '', String notary = '', String formId = '', bool quiet = false}) async {
     final job = UploadJob(id: newId(), kind: mime == 'image' ? 'image' : 'doc', name: name, sub: 'ملف ${f.codeLabel} · ${(bytes.length / 1048576).toStringAsFixed(1)} ميجا');
     uploads.insert(0, job);
     notifyListeners();
@@ -803,7 +856,7 @@ class AppState extends ChangeNotifier {
           notifyListeners();
         },
       );
-      final a = Attachment(id: newId(), fileId: f.id, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', isPoa: isPoa, poaNo: poaNo, notary: notary);
+      final a = Attachment(id: newId(), fileId: f.id, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', isPoa: isPoa, poaNo: poaNo, notary: notary, formId: formId);
       a.remoteId = repo.remoteIdOf(path) ?? '';
       a.uploaded = a.remoteId.isNotEmpty;
       if (isPoa) {
@@ -818,7 +871,7 @@ class AppState extends ChangeNotifier {
       job.progress = 1;
       job.sub = !repo.isRemote ? 'حُفظ على الجهاز فقط' : (a.uploaded ? 'تم الرفع ${relative(DateTime.now())}' : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت');
       log('إضافة مرفق «$name» · ملف ${f.codeLabel}');
-      _done(isPoa ? 'تم حفظ التوكيل' : 'تم حفظ المرفق');
+      if (!quiet) _done(isPoa ? 'تم حفظ التوكيل' : 'تم حفظ المرفق');
     } catch (e) {
       job.state = UploadState.wait;
       job.sub = 'في الانتظار · تعذّر الحفظ';
@@ -837,6 +890,23 @@ class AppState extends ChangeNotifier {
     log('حذف مرفق «${a.name}» · ملف ${file(a.fileId)?.codeLabel}');
     notifyListeners();
     _done('تم حذف المرفق');
+  }
+
+  List<Attachment> attachmentsOfForm(String formId) => attachments.where((a) => a.formId == formId).toList()..sort((a, b) => a.addedAt.compareTo(b.addedAt));
+
+  /// يحفظ مرفقات نموذج أو قرار أو حكم: الاسم تلقائي (اسم السجل + السنوات، وبرقم تسلسلي لو أكثر من مرفق)،
+  /// والمرفق مرتبط بالسجل ويظهر أيضاً في مستندات الملف.
+  Future<void> addFormAttachments(TaxForm f, List<PickedDoc> docs) async {
+    final file = this.file(f.fileId);
+    if (file == null || docs.isEmpty) return;
+    final existing = attachmentsOfForm(f.id).length;
+    final total = existing + docs.length;
+    final base = f.docBaseName;
+    for (var i = 0; i < docs.length; i++) {
+      final name = total == 1 ? base : '$base (${existing + i + 1})';
+      await addAttachment(f: file, name: name, bytes: docs[i].bytes, mime: docs[i].mime, formId: f.id, quiet: true);
+    }
+    _done(docs.length == 1 ? 'تم حفظ المرفق' : 'تم حفظ ${docs.length} مرفقات');
   }
 
   List<Attachment> attachmentsOf(String fileId) => attachments.where((a) => a.fileId == fileId).toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
@@ -1003,6 +1073,43 @@ class AppState extends ChangeNotifier {
     log('${isNew ? 'إضافة' : 'تعديل'} عضو: ${m.name}');
     notifyListeners();
     _done(isNew ? 'تمت إضافة العضو' : 'تم حفظ بيانات العضو');
+  }
+
+  /// صور الأعضاء المرفوعة من جهاز آخر: تُنزَّل للجهاز ويُحدَّث مسارها محلياً فقط.
+  void _hydratePhotos() {
+    for (final m in members) {
+      if (m.photoRemoteId.isEmpty) continue;
+      final p = m.photoPath;
+      if (p != null && p.isNotEmpty && File(p).existsSync()) continue;
+      repo.ensureLocal(p ?? '', m.photoRemoteId, 'photo_${m.id}.jpg').then((path) {
+        if (path != null && File(path).existsSync()) {
+          m.photoPath = path;
+          notifyListeners();
+        }
+      }).catchError((_) {});
+    }
+  }
+
+  /// صفحتي الشخصية: الاسم والبريد والصورة (الهاتف لا يتغير من هنا).
+  Future<String?> updateMyProfile({required String name, required String email, Uint8List? photoBytes}) async {
+    final m = me;
+    if (m == null) return 'لا يوجد حساب مفتوح';
+    final n = name.trim();
+    if (n.isEmpty) return 'الاسم إلزامي';
+    final e = email.trim();
+    if (e.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e)) return 'البريد الإلكتروني غير صحيح، مثل name@example.com';
+    m.name = n;
+    m.email = e;
+    if (photoBytes != null) {
+      final path = await repo.storeFile('photo_${m.id}_${DateTime.now().millisecondsSinceEpoch}.jpg', photoBytes);
+      m.photoPath = path;
+      m.photoRemoteId = repo.remoteIdOf(path) ?? '';
+    }
+    await repo.upsert(Col.members, m.toMap());
+    log('تعديل البيانات الشخصية');
+    notifyListeners();
+    _done('تم حفظ بياناتك');
+    return null;
   }
 
   Future<void> addJob(String job) async {

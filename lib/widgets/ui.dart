@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/icons.dart';
+import '../logic/search.dart';
 import '../core/palette.dart';
 import '../logic/dates.dart';
 import '../services/contact.dart';
@@ -801,8 +802,10 @@ class ExtBadge extends StatelessWidget {
 
 /// «Designed by Eslam Moftah» + الدعم الفني (أول فتح و«عن التطبيق» فقط).
 class FooterCredit extends StatelessWidget {
-  const FooterCredit({super.key, this.dark = true});
+  const FooterCredit({super.key, this.dark = true, this.showNumber = true});
   final bool dark;
+  /// شاشة الدخول تُخفي الرقم وتُبقي أيقونتي الاتصال والواتساب فقط.
+  final bool showNumber;
   static const support = '01200533683';
   @override
   Widget build(BuildContext context) {
@@ -839,8 +842,8 @@ class FooterCredit extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text('الدعم الفني ', style: txt(10, c)),
-              Text(support, textDirection: TextDirection.ltr, style: txt(10, c)),
+              Text(showNumber ? 'الدعم الفني ' : 'الدعم الفني', style: txt(10, c)),
+              if (showNumber) Text(support, textDirection: TextDirection.ltr, style: txt(10, c)),
               small('phone', 'اتصال بالدعم الفني', c, () => callPhone(support)),
               small('wa', 'واتساب الدعم الفني', dark ? const Color(0xFF6FD39B) : p.wai, () => openWhatsApp(support)),
             ],
@@ -1019,7 +1022,11 @@ class FilterChips extends StatelessWidget {
 
 /// حقل بحث فوق الهيدر.
 class HeaderSearch extends StatelessWidget {
-  const HeaderSearch({super.key, required this.controller, this.hint = 'بحث', this.onChanged, this.onSubmitted, this.active = false});
+  const HeaderSearch({super.key, required this.controller, this.hint = 'بحث', this.onChanged, this.onSubmitted, this.active = false, this.autofocus = false, this.readOnly = false, this.onTap, this.focusNode});
+  final bool autofocus;
+  final bool readOnly; // شريط يفتح شاشة البحث عند الضغط
+  final VoidCallback? onTap;
+  final FocusNode? focusNode;
   final TextEditingController controller;
   final String hint;
   final ValueChanged<String>? onChanged;
@@ -1043,6 +1050,10 @@ class HeaderSearch extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
+              autofocus: autofocus,
+              readOnly: readOnly,
+              onTap: onTap,
               onChanged: onChanged,
               onSubmitted: onSubmitted,
               textInputAction: TextInputAction.search,
@@ -1179,8 +1190,9 @@ class MicDotState extends State<MicDot> with SingleTickerProviderStateMixin {
 
 /// خانة إدخال بالتصميم المعتمد: عنوان + خانة 44 + أيقونة + ميكروفون.
 class AppField extends StatefulWidget {
-  const AppField({super.key, required this.label, this.controller, this.icon, this.hint, this.placeholder, this.mic = true, this.keyboard, this.obscure = false, this.maxLength, this.digitsOnly = false, this.ltr = false, this.onTap, this.value, this.dropdown = false, this.lock = false, this.compact = false, this.multiline = false, this.minLines = 3, this.error, this.onChanged, this.labelColor, this.required = false});
+  const AppField({super.key, required this.label, this.controller, this.icon, this.hint, this.placeholder, this.mic = true, this.keyboard, this.obscure = false, this.maxLength, this.digitsOnly = false, this.ltr = false, this.onTap, this.value, this.dropdown = false, this.lock = false, this.compact = false, this.multiline = false, this.minLines = 3, this.error, this.onChanged, this.labelColor, this.required = false, this.matchOk = false});
   final String label;
+  final bool matchOk; // علامة ✓ خضراء (مطابقة كلمة المرور)
   final bool required; // خانة إلزامية: تظهر بجانبها علامة *
   final TextEditingController? controller;
   final String? icon;
@@ -1209,6 +1221,7 @@ class AppField extends StatefulWidget {
 
 class _AppFieldState extends State<AppField> {
   final _focus = FocusNode();
+  bool _show = false;
   @override
   void initState() {
     super.initState();
@@ -1239,7 +1252,8 @@ class _AppFieldState extends State<AppField> {
         controller: widget.controller,
         focusNode: _focus,
         keyboardType: widget.multiline ? TextInputType.multiline : widget.keyboard,
-        obscureText: widget.obscure,
+        obscureText: widget.obscure && !_show,
+        obscuringCharacter: '*',
         maxLines: widget.multiline ? null : 1,
         minLines: widget.multiline ? widget.minLines : 1,
         maxLength: widget.maxLength,
@@ -1271,6 +1285,13 @@ class _AppFieldState extends State<AppField> {
               child: widget.multiline ? inner : Align(alignment: AlignmentDirectional.centerStart, child: inner),
             ),
           ),
+          if (widget.matchOk) ...[Gap(6), AppIcon('check', color: p.grn, size: 18, weight: 2.6)],
+          if (widget.obscure && !isPicker)
+            InkResponse(
+              onTap: () => setState(() => _show = !_show),
+              radius: 20,
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: AppIcon(_show ? 'eye' : 'eyeoff', color: p.mut, size: 18)),
+            ),
           if (widget.lock) AppIcon('lock', color: p.mut, size: 14),
           if (widget.dropdown) AppIcon('down', color: iconColor, size: c ? 16 : 18),
           if (widget.mic && !isPicker && !widget.obscure && widget.controller != null) MicButton(owner: widget.controller!, controller: widget.controller!),
@@ -1629,6 +1650,55 @@ class EmptyState extends StatelessWidget {
           Text(text, textAlign: TextAlign.center, style: txt(FS.body, p.mut)),
         ],
       ),
+    );
+  }
+}
+
+
+/// نص يبرز الجزء المطابق للبحث بخلفية صفراء.
+class HText extends StatelessWidget {
+  const HText(this.text, this.query, {super.key, required this.style, this.maxLines = 1, this.textDirection});
+  final String text;
+  final String query;
+  final TextStyle style;
+  final int maxLines;
+  final TextDirection? textDirection;
+  @override
+  Widget build(BuildContext context) {
+    final r = highlightRanges(text, query);
+    if (r.isEmpty) return Text(text, style: style, maxLines: maxLines, overflow: TextOverflow.ellipsis, textDirection: textDirection);
+    final spans = <InlineSpan>[];
+    var at = 0;
+    for (final (a, b) in r) {
+      if (a > at) spans.add(TextSpan(text: text.substring(at, a)));
+      spans.add(TextSpan(text: text.substring(a, b), style: const TextStyle(backgroundColor: Color(0xFFFFE259), color: Color(0xFF1E2023), fontWeight: FontWeight.w700)));
+      at = b;
+    }
+    if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+    return Text.rich(TextSpan(children: spans), style: style, maxLines: maxLines, overflow: TextOverflow.ellipsis, textDirection: textDirection);
+  }
+}
+
+/// خانة بحث داخل جسم الشاشة (لأقسام لا يتسع هيدرها)، تبحث في القسم نفسه فقط.
+class BodySearch extends StatelessWidget {
+  const BodySearch({super.key, required this.controller, required this.hint, required this.onChanged});
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final active = controller.text.isNotEmpty;
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(color: p.surf, borderRadius: BorderRadius.circular(14), border: Border.all(color: active ? p.gold : p.line, width: active ? 1.5 : 1)),
+      child: Row(children: [
+        AppIcon('search', color: active ? p.gold : p.mut, size: 18),
+        const Gap(8),
+        Expanded(child: TextField(controller: controller, onChanged: onChanged, textInputAction: TextInputAction.search, style: txt(FS.body, p.ink), cursorColor: p.gold, decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: txt(FS.body, p.mut)))),
+        if (active) GestureDetector(onTap: () { controller.clear(); onChanged(''); }, child: AppIcon('x', color: p.mut, size: 16)),
+      ]),
     );
   }
 }

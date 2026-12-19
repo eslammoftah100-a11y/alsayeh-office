@@ -96,7 +96,7 @@ void main() {
   }
 
   testWidgets('01 welcome', (t) => shot(t, '01_welcome', () => const WelcomeScreen()));
-  testWidgets('02 login', (t) => shot(t, '02_login', () => const LoginScreen()));
+  testWidgets('02 login', (t) => shot(t, '02_login', () => const LoginScreen(), act: (t) => t.pump(const Duration(milliseconds: 1500))));
   testWidgets('03 home (shell)', (t) => shot(t, '03_home', () => const MainShell()));
   testWidgets('04 clients', (t) => shot(t, '04_clients', () => const ClientsScreen()));
   testWidgets('05 files', (t) => shot(t, '05_files', () => const FilesScreen()));
@@ -429,7 +429,7 @@ void main() {
         expect(find.textContaining('إضافة مسمى جديد'), findsOneWidget);
       }));
   testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
-        await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
+        await t.scrollUntilVisible(find.textContaining('الفترة'), 200, scrollable: find.byType(Scrollable).first);
         await t.pumpAndSettle();
         expect(find.textContaining('الفترة'), findsWidgets);
       }));

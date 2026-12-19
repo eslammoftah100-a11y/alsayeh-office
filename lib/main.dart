@@ -7,6 +7,7 @@ import 'data/local_repository.dart';
 import 'data/sync_repository.dart';
 import 'data/sync_transport.dart';
 import 'screens/login_screen.dart';
+import 'screens/settings_screens.dart';
 import 'screens/setup_screen.dart';
 import 'screens/shell.dart';
 import 'screens/welcome_screen.dart';
@@ -39,6 +40,12 @@ class AlsayehApp extends StatelessWidget {
       locale: const Locale('ar', 'EG'),
       supportedLocales: const [Locale('ar', 'EG'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        // تكبير الخط من «حجم الخط»: فوق إعداد الهاتف، بحد أعلى 1.5 حتى لا تنكسر الشاشات.
+        final scale = (mq.textScaler.scale(1) * s.fontScale).clamp(0.8, 1.5);
+        return MediaQuery(data: mq.copyWith(textScaler: TextScaler.linear(scale)), child: child ?? const SizedBox.shrink());
+      },
       home: const RootGate(),
     );
   }
@@ -54,6 +61,7 @@ class RootGate extends StatelessWidget {
     if (!s.firstOpenDone) return const WelcomeScreen();
     if (s.needsSetup) return const OwnerSetupScreen();
     if (s.me == null) return const LoginScreen();
+    if (s.me!.mustChangePassword) return const ChangePasswordScreen(forced: true);
     if (s.showWhatsNew) return WhatsNewScreen(onDone: s.markWhatsNewSeen);
     return MainShell(key: ValueKey(s.me!.id));
   }

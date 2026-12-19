@@ -5,6 +5,7 @@ import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
 import '../logic/dates.dart';
+import '../logic/search.dart';
 import '../services/contact.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
@@ -240,6 +241,7 @@ class MyTasksScreen extends StatefulWidget {
 
 class _MyTasksScreenState extends State<MyTasksScreen> {
   String filter = 'الكل';
+  final _q = TextEditingController();
   final notes = <String, TextEditingController>{};
 
   @override
@@ -251,6 +253,8 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
     if (filter == 'جارية') list = list.where((t) => t.status == TaskStatus.doing).toList();
     if (filter == 'تمت') list = list.where((t) => t.status == TaskStatus.done).toList();
     if (filter == 'الكل') list = [...list.where((t) => t.status != TaskStatus.done), ...list.where((t) => t.status == TaskStatus.done)];
+    final q = _q.text.trim();
+    if (q.isNotEmpty) list = list.where((t) => textMatches(t.title, q) || textMatches(t.details, q) || textMatches(s.member(t.assigneeId)?.name ?? '', q) || textMatches(s.file(t.fileId)?.title ?? '', q)).toList();
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -264,6 +268,8 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                BodySearch(controller: _q, hint: 'بحث في المهام: عنوان، موظف، ملف', onChanged: (_) => setState(() {})),
+                const Gap(12),
                 if (list.isEmpty) const EmptyState(text: 'لا توجد مهام هنا', icon: 'assign'),
                 for (final t in list) ...[_card(context, s, t), const Gap(10)],
               ],
@@ -353,6 +359,7 @@ class AssignedTasksScreen extends StatefulWidget {
 
 class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
   String filter = 'الكل';
+  final _q = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
@@ -363,6 +370,8 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
     if (filter == 'جارية') list = list.where((t) => t.status != TaskStatus.done && !t.due.isBefore(t0)).toList();
     if (filter == 'متأخرة') list = list.where((t) => t.status != TaskStatus.done && t.due.isBefore(t0)).toList();
     if (filter == 'تمت') list = list.where((t) => t.status == TaskStatus.done).toList();
+    final q = _q.text.trim();
+    if (q.isNotEmpty) list = list.where((t) => textMatches(t.title, q) || textMatches(t.details, q) || textMatches(s.member(t.assigneeId)?.name ?? '', q) || textMatches(s.file(t.fileId)?.title ?? '', q)).toList();
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -377,6 +386,8 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                BodySearch(controller: _q, hint: 'بحث في المهام: عنوان، موظف، ملف', onChanged: (_) => setState(() {})),
+                const Gap(12),
                 if (list.isEmpty) const EmptyState(text: 'لا توجد مهام هنا', icon: 'assign'),
                 for (final t in list) ...[_card(context, s, t), const Gap(10)],
               ],

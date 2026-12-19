@@ -3,8 +3,6 @@ import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as pth;
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../core/icons.dart';
@@ -20,6 +18,7 @@ import 'tax_offices_screen.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
+import 'profile_screen.dart';
 import 'returns_screen.dart';
 import 'guide_screens.dart';
 import 'settings_screens.dart';
@@ -57,6 +56,7 @@ class MoreScreen extends StatelessWidget {
       ('users', 'أعضاء المكتب', membersCount(s.activeMembers.length), () => push(context, const TeamScreen())),
       ('info', 'عن المكتب', '', () => push(context, const AboutOfficeScreen())),
       ('palette', 'المظهر', s.palette.name, () => push(context, const ThemesScreen())),
+      ('edit', 'حجم الخط', AppState.fontNames[s.fontStep], () => push(context, const FontSizeScreen())),
       if (s.isOwner) ('gear', 'الإعدادات', 'للمالك فقط', () => push(context, const SettingsScreen())),
       ('map', 'دليل المأموريات', 'الإسكندرية · ${officesCount(s.taxOffices.length)}', () => push(context, const TaxOfficesScreen())),
       ('cal', 'الإجازات الرسمية', 'الجمعة والسبت ثابتين', () => push(context, const HolidaysScreen())),
@@ -68,11 +68,16 @@ class MoreScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.deep,
       body: ListView(padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 22, 18, 18), children: [
-        Row(children: [
-          Avatar(text: me.initial, photo: me.photoPath, size: 56, borderColor: p.gold),
-          const Gap(12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(me.name, style: head(FS.title + 1, p.onch)), Text(me.job, style: txt(FS.meta, p.gold))])),
-        ]),
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => push(context, const ProfileScreen()),
+          child: Row(children: [
+            Avatar(text: me.initial, photo: me.photoPath, size: 56, borderColor: p.gold),
+            const Gap(12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(me.name, style: head(FS.title + 1, p.onch)), Text(me.job, style: txt(FS.meta, p.gold)), Text('صفحتي الشخصية', style: txt(FS.cap, p.onch2))])),
+            AppIcon('chev', color: p.onch2, size: 16),
+          ]),
+        ),
         const Gap(18),
         Container(
           decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.chl)),
@@ -209,7 +214,8 @@ class AddMemberScreen extends StatefulWidget {
 }
 
 class _AddMemberScreenState extends State<AddMemberScreen> {
-  late final TextEditingController name, phone, pw;
+  late final TextEditingController name, phone, pw, email;
+  String photoRid = '';
   String job = 'محاسب';
   String? photo;
   bool active = true;
@@ -225,19 +231,20 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     name = TextEditingController(text: existing?.name ?? '');
     phone = TextEditingController(text: existing?.phone ?? '');
     pw = TextEditingController();
+    email = TextEditingController(text: existing?.email ?? '');
+    photoRid = existing?.photoRemoteId ?? '';
     job = existing?.job ?? 'محاسب';
     photo = existing?.photoPath;
     active = existing?.active ?? true;
   }
 
   Future<void> _photo() async {
+    final repo = context.read<AppState>().repo;
     try {
       final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80, maxWidth: 600);
       if (x == null) return;
-      final dir = Directory(pth.join((await getApplicationDocumentsDirectory()).path, 'alsayeh', 'photos'));
-      await dir.create(recursive: true);
-      final path = pth.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}.jpg');
-      await File(path).writeAsBytes(await x.readAsBytes());
+      final path = await repo.storeFile('photo_${DateTime.now().millisecondsSinceEpoch}.jpg', await x.readAsBytes());
+      photoRid = repo.remoteIdOf(path) ?? '';
       setState(() => photo = path);
     } catch (_) {
       if (mounted) toast(context, 'تعذّر اختيار الصورة');
@@ -256,6 +263,8 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     } else if (s.members.any((m) => m.id != existing?.id && s.normalizePhone(m.phone) == ph)) {
       fc.add('phone', 'هذا الرقم مسجل لعضو آخر، ولا يتكرر رقم الدخول');
     }
+    final em = email.text.trim();
+    if (em.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(em)) fc.add('email', 'البريد الإلكتروني غير صحيح، مثل name@example.com');
     if (existing == null && pw.text.isEmpty) {
       fc.add('pw', 'كلمة المرور إلزامية للعضو الجديد، والعضو يغيّرها بعد أول دخول');
     } else if (pw.text.isNotEmpty && pw.text.length < 6) {
@@ -271,6 +280,8 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
         ..job = existing!.role == Role.owner ? existing!.job : job
         ..role = role
         ..photoPath = photo
+        ..photoRemoteId = photoRid
+        ..email = email.text.trim()
         ..active = existing!.role == Role.owner ? true : active;
       if (pw.text.isNotEmpty) {
         existing!.passwordHash = hashPassword(pw.text);
@@ -278,7 +289,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
       }
       await s.saveMember(existing!);
     } else {
-      await s.saveMember(Member(id: newId(), name: name.text.trim(), phone: ph, passwordHash: hashPassword(pw.text), role: role, job: job, photoPath: photo, mustChangePassword: true));
+      await s.saveMember(Member(id: newId(), name: name.text.trim(), phone: ph, passwordHash: hashPassword(pw.text), role: role, job: job, photoPath: photo, photoRemoteId: photoRid, email: email.text.trim(), mustChangePassword: true));
     }
     if (mounted) popSelf(context);
   }
@@ -310,6 +321,8 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
             ]),
             const Gap(12),
             fc.wrap('phone', AppField(label: 'رقم التليفون (للدخول والاتصال)', controller: phone, icon: 'contact', keyboard: TextInputType.phone, ltr: true, mic: false, required: true, error: fc.err('phone'))),
+            const Gap(12),
+            fc.wrap('email', AppField(label: 'البريد الإلكتروني (اختياري)', controller: email, icon: 'info', keyboard: TextInputType.emailAddress, ltr: true, mic: false, error: fc.err('email'))),
             const Gap(12),
             fc.wrap('pw', AppField(label: existing != null ? 'كلمة مرور جديدة (اتركها فارغة بدون تغيير)' : 'كلمة المرور (يضعها المالك أو مدير المكتب)', controller: pw, icon: 'lock', obscure: true, mic: false, required: existing == null, error: fc.err('pw'), hint: 'العضو يغيّرها بعد أول دخول')),
             const Gap(12),

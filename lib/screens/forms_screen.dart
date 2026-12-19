@@ -7,12 +7,14 @@ import '../core/palette.dart';
 import '../data/models.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
+import '../logic/search.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
 import '../widgets/ui.dart';
 import 'file_screen.dart';
+import 'docs_screen.dart';
 
 /// النماذج والمواعيد (تبويب «المواعيد» أو نماذج ملف واحد).
 class FormsScreen extends StatefulWidget {
@@ -26,6 +28,7 @@ class FormsScreen extends StatefulWidget {
 
 class _FormsScreenState extends State<FormsScreen> {
   late String filter = widget.fileId != null ? 'الكل' : widget.initialFilter;
+  final _q = TextEditingController();
 
   static const _sections = [(kCatForm, 'النماذج', 'doc'), (kCatExam, 'نماذج الفحص', 'search'), (kCatDecision, 'قرارات اللجان', 'scale'), (kCatRuling, 'أحكام المحاكم', 'scale')];
 
@@ -41,6 +44,13 @@ class _FormsScreenState extends State<FormsScreen> {
     if (filter == 'أحكام المحاكم') list = list.where((f) => f.isRuling).toList();
     if (filter == 'نماذج الفحص') list = list.where((f) => f.isExam).toList();
     if (filter == 'تم الطعن') list = list.where((f) => f.done && !f.isExam).toList();
+    final q = _q.text.trim();
+    if (q.isNotEmpty) {
+      list = list.where((f) {
+        final fl = s.file(f.fileId);
+        return [f.name, f.decisionNo, f.outgoingNo, f.caseNo, f.court, f.taxType, fl?.title ?? ''].any((h) => textMatches(h, q)) || (fl != null && digitsOf(q).length >= 2 && digitsMatch(fl.regNo, q));
+      }).toList();
+    }
     int rank(TaxForm f) => f.done ? 2 : (f.appealable ? 0 : 1);
     list.sort((a, b) {
       final r = rank(a).compareTo(rank(b));
@@ -63,6 +73,8 @@ class _FormsScreenState extends State<FormsScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               children: [
+                BodySearch(controller: _q, hint: 'بحث في هذا القسم: اسم، رقم قرار أو دعوى، رقم تسجيل', onChanged: (_) => setState(() {})),
+                const Gap(12),
                 if (perFile)
                   for (final sec in _sections) ...[
                     SectionTitle(
@@ -220,6 +232,7 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
                 if (f.isDecision && f.decisionNo.isNotEmpty) ('رقم القرار', f.decisionNo),
                 if (f.issueDate != null) ('تاريخ الصدور', dmy(f.issueDate!)),
                 if (!f.isRuling && !f.isExam) ('الأثر المالي', f.impact),
+                if (!f.isExam && f.tax.isNotEmpty) ('الضريبة المستحقة', '${f.tax}${RegExp(r'^[0-9,.]+$').hasMatch(f.tax) ? ' ج' : ''}'),
                 if (creator != null) ('سجّله', creator.name),
                 if (f.extendedBy != null) (f.isExam ? 'مد المهلة' : 'مد الميعاد', s.member(f.extendedBy)?.name ?? ''),
               ])
@@ -269,6 +282,34 @@ Future<void> showFormDetail(BuildContext context, TaxForm f) {
           ),
           if (d != null) Text(f.isExam ? '«مد المهلة» إذا منحت المأمورية مهلة أطول، ويُسجَّل من مدّها ولأي تاريخ' : '«مد الميعاد» للمد الرسمي المعلن، ويُسجَّل من مدّه ولأي تاريخ', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
         ],
+        ...() {
+          final atts = s.attachmentsOfForm(f.id);
+          return [
+            SectionTitle('المرفقات', size: FS.sub, trailing: Text(docsCount(atts.length), style: txt(FS.meta, p.mut))),
+            for (final a in atts)
+              AttachmentTile(
+                a: a,
+                onDelete: s.canManage
+                    ? () async {
+                        if (await confirm(c, 'حذف المرفق؟', 'سيُحذف «${a.name}» من السجل ومن مستندات الملف.', yes: 'حذف', danger: true)) {
+                          await s.deleteAttachment(a);
+                          if (c.mounted) popSelf(c);
+                        }
+                      }
+                    : null,
+              ),
+            OBtn(
+              'إضافة مرفق',
+              icon: 'plus',
+              onTap: () async {
+                popSelf(c);
+                final docs = await chooseDocs(context, sub: f.name);
+                if (!context.mounted) return;
+                await s.addFormAttachments(f, docs);
+              },
+            ),
+          ];
+        }(),
         Row(
           children: [
             if (file != null)
@@ -642,13 +683,14 @@ class AddFormScreen extends StatefulWidget {
 
 class _AddFormScreenState extends State<AddFormScreen> {
   late TaxForm form;
-  late final TextEditingController outNo, impact, decNo, fromD, fromM, fromY, toD, toM, toY, circuit, caseNo, jYear, verdict, days, examiner;
+  late final TextEditingController outNo, impact, tax, decNo, fromD, fromM, fromY, toD, toM, toY, circuit, caseNo, jYear, verdict, days, examiner;
   bool noticeSet = false;
   String? err;
   final fc = FormCheck();
   bool isEdit = false;
   Set<String> taxSel = {};
   bool multiTax = false;
+  final List<PickedDoc> pending = []; // مرفقات مختارة تُحفظ بعد حفظ السجل
 
   @override
   void initState() {
@@ -681,6 +723,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
     multiTax = taxSel.length > 1;
     outNo = TextEditingController(text: form.outgoingNo);
     impact = TextEditingController(text: form.impact);
+    tax = TextEditingController(text: form.tax);
     decNo = TextEditingController(text: form.decisionNo);
     circuit = TextEditingController(text: form.circuit);
     caseNo = TextEditingController(text: form.caseNo);
@@ -705,6 +748,46 @@ class _AddFormScreenState extends State<AddFormScreen> {
     toY = TextEditingController(text: tp[2]);
   }
 
+  /// قسم «المرفقات»: كاميرا أو معرض أو PDF (متعددة)، وتُسمّى تلقائياً باسم السجل وسنواته، وتُحفظ بعد حفظ السجل.
+  Widget _attachmentsSection(BuildContext context, AppState s) {
+    final p = AppPalette.of(context);
+    final saved = isEdit ? s.attachmentsOfForm(form.id) : <Attachment>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle('المرفقات', size: FS.sub, trailing: Text(docsCount(saved.length + pending.length), style: txt(FS.meta, p.mut))),
+        const Gap(8),
+        for (final a in saved) ...[
+          AttachmentTile(
+            a: a,
+            onDelete: s.canManage
+                ? () async {
+                    if (await confirm(context, 'حذف المرفق؟', 'سيُحذف «${a.name}» من السجل ومن مستندات الملف.', yes: 'حذف', danger: true)) {
+                      await s.deleteAttachment(a);
+                      if (mounted) setState(() {});
+                    }
+                  }
+                : null,
+          ),
+          const Gap(8),
+        ],
+        for (var i = 0; i < pending.length; i++) ...[
+          PendingDocTile(doc: pending[i], onRemove: () => setState(() => pending.removeAt(i))),
+          const Gap(8),
+        ],
+        if (saved.isEmpty && pending.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('اختياري: صور أو PDF للنموذج. تُسمّى تلقائياً باسم السجل وسنواته، وتظهر أيضاً في مستندات الملف.', style: txt(FS.cap, p.mut, height: 1.6))),
+        OBtn(
+          'إضافة مرفق',
+          icon: 'plus',
+          onTap: () async {
+            final d = await chooseDocs(context, sub: form.name);
+            if (mounted && d.isNotEmpty) setState(() => pending.addAll(d));
+          },
+        ),
+      ],
+    );
+  }
+
   Future<void> _save() async {
     fc.clear();
     if (form.hasPeriod) {
@@ -726,6 +809,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
       if (!form.examNotice && parseDays(days.text) <= 0) fc.add('days', 'المهلة بالأيام إلزامية كما حددتها المأمورية في الخطاب، مثل 15');
     } else if (!noticeSet) fc.add('notice', form.isRuling ? 'تاريخ جلسة الحكم إلزامي، ومنه يبدأ احتساب ميعاد الطعن' : form.isDecision ? 'تاريخ الإعلان إلزامي، ومنه يبدأ احتساب الميعاد' : 'تاريخ العلم إلزامي، ومنه يبدأ احتساب ميعاد الطعن');
     if (impact.text.trim().isNotEmpty && !form.isRuling && !form.isExam && !RegExp(r'^[0-9.,٠-٩]+$').hasMatch(impact.text.trim())) fc.add('impact', 'الأثر المالي رقم بالجنيه فقط، بدون حروف');
+    if (tax.text.trim().isNotEmpty && !form.isExam && !RegExp(r'^[0-9.,٠-٩]+$').hasMatch(tax.text.trim())) fc.add('taxAmt', 'الضريبة المستحقة رقم بالجنيه فقط، بدون حروف');
     final s = context.read<AppState>();
     final file = s.file(widget.fileId)!;
     if ((form.isForm || form.isExam) && _fixedTax(s).isEmpty && taxSel.isEmpty) fc.add('tax', 'اختر نوع ضريبة واحداً على الأقل، أو اضغط مطولاً لاختيار أكثر من نوع');
@@ -738,6 +822,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
     form
       ..outgoingNo = outNo.text.trim()
       ..impact = impact.text.trim()
+      ..tax = form.isExam ? '' : tax.text.trim()
       ..decisionNo = decNo.text.trim()
       ..circuit = circuit.text.trim()
       ..caseNo = caseNo.text.trim()
@@ -760,6 +845,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
       s.forms[s.forms.indexOf(existing)] = form;
     }
     await s.saveForm(form);
+    if (pending.isNotEmpty) await s.addFormAttachments(form, List.of(pending));
     if (mounted) popSelf(context, true);
   }
 
@@ -1192,6 +1278,10 @@ class _AddFormScreenState extends State<AddFormScreen> {
                 ),
                 const Gap(10),
                 if (form.isExam) AppField(label: 'المأمور المختص بالفحص (اختياري)', controller: examiner, icon: 'users', compact: true) else if (form.isRuling) AppField(label: 'منطوق الحكم', controller: verdict, multiline: true, minLines: 2, compact: true) else fc.wrap('impact', AppField(label: 'الأثر المالي (بالجنيه)', controller: impact, compact: true, keyboard: TextInputType.number, ltr: true, error: fc.err('impact'))),
+                if (!form.isExam) ...[
+                  const Gap(10),
+                  fc.wrap('taxAmt', AppField(label: 'الضريبة المستحقة من واقع ${form.isRuling ? 'الحكم' : (form.isDecision ? 'القرار' : 'النموذج')} (بالجنيه)', controller: tax, compact: true, keyboard: TextInputType.number, ltr: true, error: fc.err('taxAmt'))),
+                ],
                 const Gap(10),
                 if (form.isExam) ...[
                   fc.wrap('days', AppField(label: form.examNotice ? 'مهلة طلب تحديد موعد آخر (بالأيام)' : 'مهلة توفير البيانات والمستندات (بالأيام)', required: !form.examNotice, controller: days, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true, error: fc.err('days'), onChanged: (_) => setState(() {}))),
@@ -1228,6 +1318,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
                 const Gap(10),
                 if (form.isExam && (curDays > 0 || form.examNotice)) NoteBox(text: [if (curDays > 0) 'تنبيه قبل نهاية المهلة بأسبوع وبـ3 أيام وفي آخر يوم', if (form.examNotice) 'تنبيه بموعد الفحص قبله بيوم وفي يومه'].join('، و'))
                 else if (curDays > 0) NoteBox(text: form.isRuling && form.court == kCourtAdmin ? 'الطعن على حكم القضاء الإداري خلال $curDays يوماً من تاريخ جلسة الحكم، مع تنبيه قبل الميعاد بأسبوع وبـ3 أيام وفي آخر يوم' : 'تنبيه قبل الميعاد بأسبوع وبـ3 أيام وفي آخر يوم'),
+                const Gap(14),
+                _attachmentsSection(context, s),
               ],
             ),
           ),

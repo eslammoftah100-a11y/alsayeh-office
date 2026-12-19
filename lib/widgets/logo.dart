@@ -17,10 +17,36 @@ class LogoPanel extends StatelessWidget {
           borderRadius: BorderRadius.circular(width * 0.16),
           boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 26, spreadRadius: -6, offset: Offset(0, 12))],
         ),
-        child: Image.asset('assets/images/logo_light.png', width: width, height: width * 719 / 800, fit: BoxFit.contain),
+        child: _CenteredAsset(name: 'logo_light', width: width, oldRatio: 719 / 800, widen: 881 / 800),
       ),
     );
   }
+}
+
+/// ملفات الشعار أُعيد توسيطها (تمت إضافة حافة شفافة على جانب واحد حتى يقع محور القلم والاسم في منتصف الصورة)،
+/// فعرض الملف أكبر قليلاً من الأصل. هذا المكوّن يُبقي الحجم المرئي كما كان ويجعل المحور في منتصف الصندوق تماماً.
+class _CenteredAsset extends StatelessWidget {
+  const _CenteredAsset({required this.name, required this.width, required this.oldRatio, required this.widen});
+  final String name;
+  final double width;
+  final double oldRatio;
+  final double widen;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final w = width.isFinite ? width : box.maxWidth;
+        final h = w * oldRatio;
+        return SizedBox(
+          width: w,
+          height: h,
+          child: OverflowBox(
+            minWidth: w * widen,
+            maxWidth: w * widen,
+            minHeight: h,
+            maxHeight: h,
+            child: Image.asset('assets/images/$name.png', fit: BoxFit.contain, semanticLabel: 'شعار السايح'),
+          ),
+        );
+      });
 }
 
 /// اللوجو بلا إطار: النسخة الفاتحة فوق الخلفيات الفاتحة، والغامقة فوق الغامقة.
@@ -32,8 +58,8 @@ class AppLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = onDark ?? Theme.of(context).brightness == Brightness.dark;
-    final (name, ratio) = switch (part) { LogoPart.full => ('logo', 719 / 800), LogoPart.mark => ('mark', 642 / 800), LogoPart.emblem => ('emblem', 394 / 640) };
-    return Image.asset('assets/images/${name}_${dark ? 'dark' : 'light'}.png', width: width, height: width * ratio, fit: BoxFit.contain, semanticLabel: 'شعار السايح');
+    final (name, ratio, widen) = switch (part) { LogoPart.full => ('logo', 719 / 800, 881 / 800), LogoPart.mark => ('mark', 642 / 800, 881 / 800), LogoPart.emblem => ('emblem', 394 / 640, 702 / 640) };
+    return _CenteredAsset(name: '${name}_${dark ? 'dark' : 'light'}', width: width, oldRatio: ratio, widen: widen);
   }
 }
 
@@ -41,8 +67,9 @@ enum LogoPart { full, mark, emblem }
 
 /// مربع الأيقونة: الشعار و«السايح» فقط على أبيض بحواف دائرية، مثل أيقونة التطبيق.
 class LogoTile extends StatelessWidget {
-  const LogoTile({super.key, this.size = 104});
+  const LogoTile({super.key, this.size = 104, this.shadow = true});
   final double size;
+  final bool shadow;
   @override
   Widget build(BuildContext context) => Container(
         width: size,
@@ -51,7 +78,7 @@ class LogoTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(size * 0.26),
-          boxShadow: const [BoxShadow(color: Color(0x59000000), blurRadius: 30, offset: Offset(0, 12))],
+          boxShadow: shadow ? const [BoxShadow(color: Color(0x59000000), blurRadius: 30, offset: Offset(0, 12))] : null,
         ),
         child: const AppLogo(width: double.infinity, part: LogoPart.mark, onDark: false),
       );
