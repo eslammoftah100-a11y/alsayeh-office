@@ -33,7 +33,6 @@ class SyncRepository implements OfficeRepository {
   final Map<String, String> _fileIds = {}; // مسار محلي ← معرّف درايف
   String? _phone;
   String? _ph;
-  bool _syncing = false;
   bool _again = false;
   Timer? _timer;
   Timer? _debounce;
@@ -248,20 +247,27 @@ class SyncRepository implements OfficeRepository {
     }
   }
 
+  Future<void>? _running;
+
+  /// إن كانت مزامنة جارية يُطلب دورٌ إضافي وتنتظر النداءة نهاية الدورة كلها (ليرى المستدعي أثر تعديلاته).
   @override
-  Future<void> sync() async {
-    if (_syncing) {
+  Future<void> sync() {
+    final r = _running;
+    if (r != null) {
       _again = true;
-      return;
+      return r;
     }
-    _syncing = true;
+    return _running = _runSync();
+  }
+
+  Future<void> _runSync() async {
     try {
       do {
         _again = false;
         await _syncOnce();
       } while (_again);
     } finally {
-      _syncing = false;
+      _running = null;
     }
   }
 
