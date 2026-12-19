@@ -44,7 +44,7 @@ class WhatsNewScreen extends StatelessWidget {
                     child: Text('ما الجديد في التطبيق', style: head(FS.title + 1, p.onch, w: FontWeight.w700)),
                   ),
                   const Gap(4),
-                  Center(child: Text('الإصدار ${r.version} · ${r.date}', style: txt(FS.meta, p.onch2))),
+                  Center(child: Text('الإصدار ${r.version}', style: txt(FS.meta, p.onch2))),
                   const Gap(18),
                   _ReleaseCard(r: r),
                 ],
@@ -71,7 +71,6 @@ class _ReleaseCard extends StatelessWidget {
     final p = AppPalette.of(context);
     final bg = light ? p.surf : p.ch;
     final fg = light ? p.ink : p.onch;
-    final fg2 = light ? p.mut : p.onch2;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -87,8 +86,6 @@ class _ReleaseCard extends StatelessWidget {
               children: [
                 Text('الإصدار ${r.version}', style: head(FS.sub, fg)),
                 if (current) ...[const Gap(8), Pill('الحالي', bg: p.ch, fg: p.gold)],
-                const Spacer(),
-                Text(r.date, style: txt(FS.cap, fg2)),
               ],
             ),
             const Gap(8),

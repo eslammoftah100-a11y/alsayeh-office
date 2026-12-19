@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/palette.dart';
+import '../core/build_flags.dart';
 import '../data/demo_data.dart';
 import '../data/local_repository.dart';
 import '../data/models.dart';
@@ -39,8 +40,11 @@ class BackupInfo {
 }
 
 class AppState extends ChangeNotifier {
-  AppState({OfficeRepository? repository}) : repo = repository ?? LocalRepository();
+  AppState({OfficeRepository? repository, this.demoMode = kDemoBuild}) : repo = repository ?? LocalRepository();
   final OfficeRepository repo;
+
+  /// نسخة تجريبية تبدأ بالبيانات التوضيحية؛ النهائية تبدأ فارغة وتطلب إعداد المالك.
+  final bool demoMode;
 
   /// تعرض رسالة «تم ...» بعد كل إجراء (تُضبط في main).
   static void Function(String msg)? onDone;
@@ -86,7 +90,7 @@ class AppState extends ChangeNotifier {
     lastUserId = prefs.getString('lastUserId');
     await repo.init();
     var data = await repo.loadAll();
-    if ((data[Col.members] ?? []).isEmpty) {
+    if ((data[Col.members] ?? []).isEmpty && demoMode) {
       await repo.replaceAll(buildDemoData());
       data = await repo.loadAll();
     }
@@ -273,6 +277,25 @@ class AppState extends ChangeNotifier {
     }
     if (d.startsWith('20') && d.length == 12) d = '0${d.substring(2)}';
     return d;
+  }
+
+  /// النسخة النهائية عند أول تشغيل: لا يوجد أي عضو بعد، فيُنشأ حساب المالك.
+  bool get needsSetup => ready && members.isEmpty;
+
+  /// ينشئ حساب المالك الأول ويدخل به. كلمة المرور تُحفظ مجزّأة على الجهاز فقط.
+  Future<String?> createOwner({required String name, required String phone, required String password}) async {
+    if (members.isNotEmpty) return 'تم إعداد المالك من قبل';
+    final n = name.trim();
+    final ph = normalizePhone(phone);
+    if (n.isEmpty) return 'اكتب اسم المالك';
+    if (ph.length != 11) return 'رقم التليفون 11 رقماً بالضبط';
+    if (password.length < 6) return 'كلمة المرور 6 خانات على الأقل';
+    final m = Member(id: 'm1', name: n, phone: ph, passwordHash: hashPassword(password), role: Role.owner, job: 'المالك');
+    members.add(m);
+    await repo.upsert(Col.members, m.toMap());
+    log('إعداد حساب المالك');
+    _startSession(m);
+    return null;
   }
 
   String? login(String phone, String password) {

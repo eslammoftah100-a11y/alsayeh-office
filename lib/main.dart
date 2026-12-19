@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'core/palette.dart';
 import 'screens/login_screen.dart';
+import 'screens/setup_screen.dart';
 import 'screens/shell.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/guide_screens.dart';
@@ -46,6 +47,7 @@ class RootGate extends StatelessWidget {
     final s = context.watch<AppState>();
     if (!s.ready) return const SplashScreen();
     if (!s.firstOpenDone) return const WelcomeScreen();
+    if (s.needsSetup) return const OwnerSetupScreen();
     if (s.me == null) return const LoginScreen();
     if (s.showWhatsNew) return WhatsNewScreen(onDone: s.markWhatsNewSeen);
     return MainShell(key: ValueKey(s.me!.id));
