@@ -293,6 +293,8 @@ class TaxForm {
   bool get isDecision => category == kCatDecision;
   bool get isRuling => category == kCatRuling;
   bool get isForm => category == kCatForm;
+  /// الفترة (السنوات من / إلى) في كل النماذج وقرارات اللجان وأحكام المحاكم.
+  bool get hasPeriod => true;
   /// أنواع الضريبة على النموذج (نماذج السداد قد تصدر عن أكثر من نوع، وتُحفظ مفصولة بـ « + »).
   List<String> get taxList => taxType.split(kTaxJoin).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
   bool get appealable => days > 0;

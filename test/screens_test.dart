@@ -302,5 +302,10 @@ void main() {
         expect(find.text('تحديث الآن'), findsOneWidget);
       }));
   testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
+  testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
+        await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
+        await t.pumpAndSettle();
+        expect(find.textContaining('الفترة'), findsWidgets);
+      }));
   testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
 }

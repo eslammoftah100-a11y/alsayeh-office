@@ -683,7 +683,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
 
   Future<void> _save() async {
     fc.clear();
-    if (form.isForm || form.isRuling) {
+    if (form.hasPeriod) {
       for (final y in [fromY, toY]) {
         if (!validYear(y.text)) fc.add('period', 'سنة الفترة 4 أرقام، مثل ${DateTime.now().year - 1}، في «من» و«إلى»');
       }
@@ -709,8 +709,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
       ..caseNo = caseNo.text.trim()
       ..judicialYear = jYear.text.trim()
       ..verdict = verdict.text.trim()
-      ..periodFrom = form.isForm || form.isRuling ? '${fromD.text}/${fromM.text}/${fromY.text}' : ''
-      ..periodTo = form.isForm || form.isRuling ? '${toD.text}/${toM.text}/${toY.text}' : '';
+      ..periodFrom = form.hasPeriod ? '${fromD.text}/${fromM.text}/${fromY.text}' : ''
+      ..periodTo = form.hasPeriod ? '${toD.text}/${toM.text}/${toY.text}' : '';
     if (s.canManage) form.days = parseDays(days.text);
     final fixedTax = _fixedTax(s);
     if (fixedTax.isNotEmpty) {
@@ -979,7 +979,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                   Seg(options: file.combined ? const ['ساب', 'ورقي'] : const ['ورقي'], selected: form.sap && file.combined ? 'ساب' : 'ورقي', onChanged: (v) => setState(() => form.sap = v == 'ساب')),
                   const Gap(10),
                 ],
-                if (form.isForm || form.isRuling) ...[
+                if (form.hasPeriod) ...[
                   Row(
                     children: [
                       Expanded(
