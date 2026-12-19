@@ -67,7 +67,7 @@ Future<_Ras> _ras(String text, {required double width, double size = 11, FontWei
 
 Future<Uint8List> buildPdf(Report r, String printedBy) async {
   final regular = pw.Font.ttf(await rootBundle.load('assets/fonts/IBMPlexSansArabic-Regular.ttf'));
-  final logo = pw.MemoryImage((await rootBundle.load('assets/images/logo.png')).buffer.asUint8List());
+  final logo = pw.MemoryImage((await rootBundle.load('assets/images/logo_light.png')).buffer.asUint8List());
   const ink = Color(0xFF1D2024);
   const mut = Color(0xFF5A606B);
   const ch = PdfColor.fromInt(0xFF23262B);

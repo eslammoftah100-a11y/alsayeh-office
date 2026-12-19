@@ -7,6 +7,7 @@ import 'screens/shell.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/guide_screens.dart';
 import 'state/app_state.dart';
+import 'widgets/logo.dart';
 import 'widgets/ui.dart';
 
 Future<void> main() async {
@@ -61,11 +62,7 @@ class SplashScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.deep,
       body: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(color: kCream, borderRadius: BorderRadius.circular(24), border: Border.all(color: p.gold, width: 1.5)),
-          child: Image.asset('assets/images/logo.png', width: 140),
-        ),
+        child: const LogoPanel(width: 148),
       ),
     );
   }

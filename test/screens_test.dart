@@ -20,6 +20,7 @@ import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/new_file_screen.dart';
 import 'package:alsayeh_office/screens/returns_screen.dart';
 import 'package:alsayeh_office/screens/settings_screens.dart';
+import 'package:alsayeh_office/main.dart' show SplashScreen;
 import 'package:alsayeh_office/screens/shell.dart';
 import 'package:alsayeh_office/screens/tasks_screen.dart';
 import 'package:alsayeh_office/screens/welcome_screen.dart';
@@ -380,6 +381,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     expect(n, 2);
   });
+  testWidgets('71 splash new logo', (t) => shot(t, '71_splash', () => const SplashScreen()));
+  testWidgets('72 login night new logo', (t) => shot(t, '72_login_night', () => const LoginScreen(), theme: 'charcoal_night'));
   testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await t.pumpAndSettle();

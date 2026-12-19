@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- شاشة الافتتاح (أندرويد 11 وأقدم): اللوجو الأبيض كاملاً في مربع دائري الحواف في المنتصف -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item><color android:color="#17191C" /></item>
-    <item android:width="120dp" android:height="120dp" android:gravity="center">
-        <bitmap android:gravity="fill" android:src="@mipmap/ic_launcher" />
-    </item>
+    <item><bitmap android:gravity="center" android:src="@drawable/splash_card" /></item>
 </layer-list>

@@ -15,6 +15,7 @@ import '../logic/dates.dart';
 import '../services/contact.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
+import '../widgets/logo.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
@@ -448,13 +449,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(22, 18, 22, 8), children: [
             Center(
-              child: Container(
-                width: 104,
-                height: 104,
-                decoration: BoxDecoration(color: kCream, borderRadius: BorderRadius.circular(30), border: Border.all(color: p.gold, width: 1.5), boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 30, offset: Offset(0, 12))]),
-                alignment: Alignment.center,
-                child: Image.asset('assets/images/emblem.png', width: 84, height: 51, fit: BoxFit.contain),
-              ),
+              child: const LogoTile(size: 112),
             ),
             const Gap(10),
             Center(child: Text('تطبيق السايح', style: head(FS.num + 2, p.onch, w: FontWeight.w700))),
