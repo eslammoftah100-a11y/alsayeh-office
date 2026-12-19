@@ -421,7 +421,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
   @override
   void initState() {
     super.initState();
-    UpdateService.current().then((v) => mounted ? setState(() => version = v.version) : null);
+    UpdateService.current().then((v) => mounted ? setState(() => version = shortVersion(v.version)) : null);
   }
 
   Future<void> _check() async {
