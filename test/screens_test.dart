@@ -14,7 +14,7 @@ import 'package:alsayeh_office/screens/file_screen.dart';
 import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
-import 'package:alsayeh_office/widgets/ui.dart' show doneToast;
+import 'package:alsayeh_office/widgets/ui.dart' show doneToast, MicDot;
 import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/new_file_screen.dart';
@@ -332,6 +332,9 @@ void main() {
     final n = Client.fromMap(Client(id: 'y', name: 'ع', phones: ['1', '2'], email: 'a@b.co', role: 'وريث').toMap());
     expect([n.phone, n.phones.length, n.email, n.role], ['1', 2, 'a@b.co', 'وريث']);
   });
+  testWidgets('68 mic listening pulse', (t) => shot(t, '68_mic_live', () => Scaffold(body: Center(child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Transform.scale(scale: 3, child: const MicDot(live: false)), const SizedBox(width: 120), Transform.scale(scale: 3, child: const MicDot(live: true))]))), act: (t) async {
+        await t.pump(const Duration(milliseconds: 500));
+      }));
   testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await t.pumpAndSettle();

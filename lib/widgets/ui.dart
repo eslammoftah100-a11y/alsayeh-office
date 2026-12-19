@@ -1039,7 +1039,6 @@ class MicButton extends StatelessWidget {
   final TextEditingController controller;
   @override
   Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
     return ListenableBuilder(
       listenable: Speech.instance,
       builder: (context, _) {
@@ -1061,23 +1060,86 @@ class MicButton extends StatelessWidget {
             child: SizedBox(
               width: 40,
               height: 44,
-              child: Center(
-                child: Container(
-                  width: live ? 34 : 32,
-                  height: live ? 34 : 32,
-                  decoration: BoxDecoration(
-                    color: live ? p.red : p.chip,
-                    shape: BoxShape.circle,
-                    boxShadow: live ? [BoxShadow(color: p.red.withValues(alpha: 0.25), spreadRadius: 5)] : null,
-                  ),
-                  alignment: Alignment.center,
-                  child: AppIcon('mic', color: live ? Colors.white : p.ink, size: live ? 17 : 16, weight: live ? 2 : 1.8),
-                ),
-              ),
+              child: Center(child: MicDot(live: live)),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// دائرة الميكروفون: عند الاستماع تتحول للأحمر وحولها موجتان تتسعان باستمرار
+/// وتكبر مع مستوى الصوت، فيظهر أنه جاهز ويسمع.
+class MicDot extends StatefulWidget {
+  const MicDot({required this.live});
+  final bool live;
+  @override
+  State<MicDot> createState() => MicDotState();
+}
+
+class MicDotState extends State<MicDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.live) _a.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant MicDot old) {
+    super.didUpdateWidget(old);
+    if (widget.live && !_a.isAnimating) _a.repeat();
+    if (!widget.live && _a.isAnimating) _a.stop();
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final live = widget.live;
+    final dot = AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      width: live ? 34 : 32,
+      height: live ? 34 : 32,
+      decoration: BoxDecoration(color: live ? p.red : p.chip, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: AppIcon('mic', color: live ? Colors.white : p.ink, size: live ? 17 : 16, weight: live ? 2 : 1.8),
+    );
+    if (!live) return dot;
+    return ValueListenableBuilder<double>(
+      valueListenable: Speech.instance.level,
+      builder: (context, lv, child) => AnimatedBuilder(
+        animation: _a,
+        builder: (context, _) => SizedBox(
+          width: 40,
+          height: 44,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              for (final off in const [0.0, 0.5])
+                Builder(builder: (_) {
+                  final t = (_a.value + off) % 1.0;
+                  final d = 34 + 22 * t + 8 * lv;
+                  return Container(
+                    width: d,
+                    height: d,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: p.red.withValues(alpha: 0.28 * (1 - t))),
+                  );
+                }),
+              Transform.scale(scale: 1 + 0.08 * lv, child: child),
+            ],
+          ),
+        ),
+      ),
+      child: dot,
     );
   }
 }
