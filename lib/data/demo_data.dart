@@ -25,8 +25,8 @@ Map<String, List<Map<String, dynamic>>> buildDemoData() {
   ];
 
   final clients = [
-    Client(id: 'c1', name: 'شركة النور للتجارة', phones: ['01000001001', '01000001011'], email: 'info@example.com', role: 'رئيس مجلس الإدارة', type: ClientType.company),
-    Client(id: 'c2', name: 'أحمد محمود عبد الله', phone: '01000001002', profession: 'مهندس', role: 'مالك النشاط', type: ClientType.individual),
+    Client(id: 'c1', name: 'شركة النور للتجارة', phones: ['01000001001', '01000001011'], email: 'info@example.com', role: 'رئيس مجلس إدارة', type: ClientType.company),
+    Client(id: 'c2', name: 'أحمد محمود عبد الله', phone: '01000001002', profession: 'مهندس', role: 'مالك', type: ClientType.individual),
     Client(id: 'c3', name: 'مكتب محاسبة الرواد', phone: '01000001003', type: ClientType.accountingOffice),
     Client(id: 'c4', name: 'مصنع الأمل للبلاستيك', phone: '01000001004', type: ClientType.company, referrerId: 'c3'),
     Client(id: 'c5', name: 'سامي حسن', phone: '01000001005', type: ClientType.individual),

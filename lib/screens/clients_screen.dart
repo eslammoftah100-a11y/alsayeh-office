@@ -366,7 +366,10 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   children: [
                     Text('نوع العميل', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
                     const Gap(6),
-                    Seg(options: ClientType.values.map((t) => clientTypeLabel[t]!).toList(), selected: clientTypeLabel[c.type]!, onChanged: (v) => setState(() => c.type = clientTypeLabel.entries.firstWhere((e) => e.value == v).key)),
+                    Seg(options: ClientType.values.map((t) => clientTypeLabel[t]!).toList(), selected: clientTypeLabel[c.type]!, onChanged: (v) => setState(() {
+                      c.type = clientTypeLabel.entries.firstWhere((e) => e.value == v).key;
+                      if (c.type != ClientType.individual && c.role == kRoleOwner) c.role = '';
+                    })),
                   ],
                 ),
                 const Gap(12),
@@ -406,12 +409,16 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   value: c.role,
                   placeholder: 'اختر الصفة',
                   onTap: () async {
-                    final opts = ['بدون', ...kClientRoles, if (c.role.isNotEmpty && !kClientRoles.contains(c.role)) c.role];
-                    final r = await pickFromList(context, title: 'صفة العميل', options: opts, selected: c.role.isEmpty ? 'بدون' : c.role, addLabel: 'أخرى (اكتب الصفة)');
+                    // «مالك» للعميل الفردي فقط.
+                    final base = [for (final r in kClientRoles) if (r != kRoleOwner || c.type == ClientType.individual) r, ...s.clientRoles];
+                    final opts = ['بدون', ...base, if (c.role.isNotEmpty && !base.contains(c.role)) c.role];
+                    final r = await pickFromList(context, title: 'صفة العميل', options: opts, selected: c.role.isEmpty ? 'بدون' : c.role, addLabel: 'آخر (إضافة مسمى جديد)');
                     if (r == null || !mounted) return;
                     if (r == '__add__') {
-                      final t = await askText(context, title: 'صفة أخرى', label: 'الصفة', initial: kClientRoles.contains(c.role) ? '' : c.role);
-                      if (t != null && t.trim().isNotEmpty) setState(() => c.role = t.trim());
+                      final t = await askText(context, title: 'صفة أخرى', label: 'المسمى');
+                      if (t == null || t.trim().isEmpty) return;
+                      await s.addClientRole(t);
+                      setState(() => c.role = t.trim());
                     } else {
                       setState(() => c.role = r == 'بدون' ? '' : r);
                     }

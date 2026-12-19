@@ -327,7 +327,7 @@ void main() {
         await t.tap(find.text('إضافة رقم آخر'));
         await t.pump(const Duration(milliseconds: 300));
         expect(find.text('تليفون 3'), findsOneWidget);
-        expect(find.text('رئيس مجلس الإدارة'), findsOneWidget);
+        expect(find.text('رئيس مجلس إدارة'), findsOneWidget);
       }));
   test('67 client phones migrate', () {
     final old = Client.fromMap({'id': 'x', 'name': 'ع', 'phone': '0100'});
@@ -418,6 +418,14 @@ void main() {
     final b = TaxForm(id: 'b', fileId: 'f', category: kCatExam, name: 'x', days: 10, sap: false, noticeDate: DateTime(2026, 1, 1));
     expect([a.baseDateLabel, b.baseDateLabel, a.dueWord, TaxForm.fromMap((a..examNotice = true).toMap()).doneLabel], ['تاريخ الصادر', 'تاريخ استلام الخطاب', 'المهلة', 'تم الفحص']);
   });
+  testWidgets('82 client roles: owner only for individual', (t) => shot(t, '82_client_roles', () => const ClientFormScreen(clientId: 'c1'), act: (t) async {
+        await t.scrollUntilVisible(find.text('رئيس مجلس إدارة'), 200, scrollable: find.byType(Scrollable).first);
+        await t.tap(find.text('رئيس مجلس إدارة'));
+        await t.pump(const Duration(milliseconds: 600));
+        expect(find.text('عضو منتدب'), findsOneWidget);
+        expect(find.text('مالك'), findsNothing, reason: 'company client: no owner role');
+        expect(find.textContaining('إضافة مسمى جديد'), findsOneWidget);
+      }));
   testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
         await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await t.pumpAndSettle();

@@ -42,8 +42,10 @@ enum ClientType { company, accountingOffice, individual }
 
 const Map<ClientType, String> clientTypeLabel = {ClientType.company: 'شركة', ClientType.accountingOffice: 'مكتب محاسبة', ClientType.individual: 'فرد'};
 
-/// صفة العميل (قرار 2026-12-19 01:19): اختيارية، ومعها «أخرى» باسم حر.
-const List<String> kClientRoles = ['مالك النشاط', 'شريك', 'وريث', 'رئيس مجلس الإدارة', 'العضو المنتدب', 'مدير عام', 'مدير مالي', 'محاسب', 'وكيل بتوكيل'];
+/// صفة العميل (قراره 2026-12-19 07:26): رئيس مجلس إدارة، عضو منتدب، شريك، مالك (للفردي فقط)، وريث،
+/// و«آخر» لإضافة مسمى جديد يُحفظ للاستخدام بعد ذلك.
+const String kRoleOwner = 'مالك';
+const List<String> kClientRoles = ['رئيس مجلس إدارة', 'عضو منتدب', 'شريك', kRoleOwner, 'وريث'];
 
 class Client {
   Client({required this.id, required this.name, String phone = '', List<String>? phones, this.email = '', this.profession = '', this.role = '', this.type = ClientType.company, this.activity = '', this.address = '', this.notes = '', this.referrerId})

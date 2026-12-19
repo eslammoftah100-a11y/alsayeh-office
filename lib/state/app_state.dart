@@ -62,6 +62,7 @@ class AppState extends ChangeNotifier {
   List<FormKind> kinds = defaultFormKinds();
   List<String> courts = [kCourtAdmin, kCourtSupreme];
   List<TaxOffice> taxOffices = seedTaxOffices();
+  List<String> clientRoles = []; // مسميات صفة العميل المضافة من المكتب
   List<LogEntry> logEntries = [];
   List<String> jobs = [];
   bool demo = true;
@@ -128,6 +129,7 @@ class AppState extends ChangeNotifier {
     }
     deletedNoticeRefs = (settings['deletedNotices'] as List? ?? []).map((e) => '$e').toSet();
     courts = (settings['courts'] as List? ?? [kCourtAdmin, kCourtSupreme]).map((e) => '$e').toList();
+    clientRoles = (settings['clientRoles'] as List? ?? []).map((e) => '$e').toList();
     final savedOffices = settings['taxOffices'] as List?;
     taxOffices = savedOffices == null ? seedTaxOffices() : savedOffices.map((e) => TaxOffice.fromMap(Map<String, dynamic>.from(e))).toList();
     // النشاط والعنوان انتقلا من العميل إلى الملف: ننقلهما للملفات القديمة مرة واحدة.
@@ -160,6 +162,16 @@ class AppState extends ChangeNotifier {
     log('تعديل مدة الطعن لـ«${k.name}» إلى ${daysText(days)}');
     await saveKinds();
     _done('تم حفظ مدة الطعن');
+  }
+
+  /// مسمى جديد لصفة العميل («آخر»): يُحفظ ليظهر في القائمة بعد ذلك.
+  Future<void> addClientRole(String role) async {
+    final r = role.trim();
+    if (r.isEmpty || kClientRoles.contains(r) || clientRoles.contains(r)) return;
+    clientRoles.add(r);
+    await repo.upsert(Col.settings, {'id': 'clientRoles', 'value': clientRoles});
+    log('إضافة صفة عميل: $r');
+    notifyListeners();
   }
 
   // ---------------- دليل المأموريات ----------------
