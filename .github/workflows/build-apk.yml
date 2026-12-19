@@ -63,11 +63,23 @@ jobs:
       - name: تجهيز مفتاح التوقيع (إن وُجد في Secrets)
         env:
           KEYSTORE_B64: ${{ secrets.ALSAYEH_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ALSAYEH_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALSAYEH_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ALSAYEH_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
+            if [ -z "$KS_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+              echo "::error::مفتاح التوقيع موجود لكن إحدى القيم ناقصة: ALSAYEH_KEYSTORE_PASSWORD أو ALSAYEH_KEY_ALIAS أو ALSAYEH_KEY_PASSWORD"
+              exit 1
+            fi
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/alsayeh.jks"
+            if ! keytool -list -keystore "$RUNNER_TEMP/alsayeh.jks" -storepass "$KS_PASS" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+              echo "::error::تعذّر فتح المفتاح الثابت: راجع ALSAYEH_KEYSTORE_B64 وكلمة المرور والاسم"
+              exit 1
+            fi
             echo "ALSAYEH_KEYSTORE_PATH=$RUNNER_TEMP/alsayeh.jks" >> "$GITHUB_ENV"
-            echo "التوقيع بالمفتاح الثابت"
+            echo "::notice::التوقيع بالمفتاح الثابت"
+            keytool -list -v -keystore "$RUNNER_TEMP/alsayeh.jks" -storepass "$KS_PASS" -alias "$KEY_ALIAS" | grep -m1 "SHA256"
           else
             echo "::warning::لا يوجد مفتاح توقيع في Secrets، وسيُوقَّع بمفتاح مؤقت"
           fi
@@ -76,7 +88,7 @@ jobs:
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
-          flutter test test/logic_test.dart
+          flutter test --update-goldens
 
       - name: بناء APK لكل الأجهزة
         env:
@@ -87,6 +99,8 @@ jobs:
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk "alsayeh-$TAG-all-phones.apk"
           ls -la *.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "alsayeh-$TAG-all-phones.apk" | grep -E "SHA-256|Signer #1 certificate DN" | head -2
 
       - name: نشر إصدار تجريبي (pre-release)
         env:

@@ -407,7 +407,7 @@ Report fileReport(AppState s, OfficeFile f) {
       ['السجل التجاري', v(f.commercialRegister)],
       ['المأمورية', v(mam)],
       ['بداية السنة المالية', '${f.fyStartDay} ${kMonths[f.fyStartMonth - 1]}'],
-      for (final t in f.taxTypes) [t.name, 'آخر فحص: ${yr(t.lastExamYear)} · آخر محاسبة: ${yr(t.lastAccountingYear)} · ${t.sap ? 'ساب' : 'ورقي'}${t.base.trim().isNotEmpty ? ' · الوعاء: ${t.base.trim()}' : ''}'],
+      for (final t in f.taxTypes) [t.name, 'آخر فحص: ${yr(t.lastExamYear)} · آخر ربط: ${yr(t.lastAccountingYear)}${t.bindingBasis.trim().isNotEmpty ? ' (${t.bindingBasis.trim()})' : ''} · ${t.sap ? 'ساب' : 'ورقي'}${t.base.trim().isNotEmpty ? ' · الوعاء: ${t.base.trim()}' : ''}'],
     ]);
     if (f.archived) rows.add(['الحالة', 'مؤرشف${f.archivedAt != null ? ' منذ ${dmy(f.archivedAt!)}' : ''}']);
     for (final fm in s.forms.where((x) => x.fileId == f.id)) {
