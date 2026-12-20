@@ -117,13 +117,13 @@ class MoreScreen extends StatelessWidget {
               Container(
                 width: 38,
                 height: 38,
-                decoration: BoxDecoration(color: it.highlight ? p.grn.withValues(alpha: 0.16) : p.ch2, borderRadius: BorderRadius.circular(12), border: it.highlight ? Border.all(color: p.grn, width: 1.4) : null),
+                decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(12)),
                 alignment: Alignment.center,
                 child: AppIcon(it.icon, color: it.highlight ? p.grn : p.gold, size: 19),
               ),
               const Gap(12),
-              Expanded(child: Text(it.title, style: txt(FS.data, p.onch, w: it.highlight ? FontWeight.w700 : FontWeight.w500))),
-              Text(it.sub, style: txt(FS.cap, it.highlight ? p.grn : p.onch2)),
+              Expanded(child: Text(it.title, style: txt(FS.data, p.onch, w: FontWeight.w500))),
+              Text(it.sub, style: txt(FS.cap, p.onch2)),
               const Gap(6),
               AppIcon('chev', color: p.onch2, size: 16),
             ]),
@@ -153,11 +153,7 @@ class MoreScreen extends StatelessWidget {
               decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.chl)),
               clipBehavior: Clip.antiAlias,
               child: Column(children: [
-                for (var i = 0; i < g.$2.length; i++)
-                  if (g.$2[i].highlight)
-                    Container(margin: const EdgeInsets.all(6), decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: p.grn, width: 1.6)), clipBehavior: Clip.antiAlias, child: row(g.$2[i], true))
-                  else
-                    row(g.$2[i], i == 0 || g.$2[i - 1].highlight),
+                for (var i = 0; i < g.$2.length; i++) row(g.$2[i], i == 0),
               ]),
             ),
           ],
@@ -184,7 +180,7 @@ class _MoreItem {
   final String title;
   final String sub;
   final VoidCallback? onTap;
-  final bool highlight; // بريد الضرائب: حواف خضراء ليظهر وسط البنود
+  final bool highlight; // بريد الضرائب: أيقونته وحدها خضراء، بنفس شكل باقي الأيقونات (قراره 2026-12-21)
   final bool biometric;
 }
 
