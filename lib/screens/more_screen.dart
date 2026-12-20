@@ -19,6 +19,7 @@ import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
 import 'library_screen.dart';
+import 'mail_screen.dart';
 import 'profile_screen.dart';
 import 'returns_screen.dart';
 import 'guide_screens.dart';
@@ -47,26 +48,90 @@ class MoreScreen extends StatelessWidget {
     final running = s.tasks.where((t) => t.status != TaskStatus.done).length;
     final myOpen = s.myTasks.where((t) => t.status != TaskStatus.done).length;
     final retLeft = s.returnsThisMonth.where((r) => !r.submitted).length;
-    final items = <(String, String, String, VoidCallback)>[
-      if (s.canManage) ('assign', 'المهام المسندة', '$running جارية', () => push(context, const AssignedTasksScreen())),
-      ('brief', 'مهامي', myOpen > 0 ? '$myOpen مفتوحة' : '', () => push(context, const MyTasksScreen())),
-      ('doc', 'التزامات الإقرارات', '$retLeft هذا الشهر', () => push(context, const ObligationsScreen())),
-      if (s.canManage) ('chart', 'التقارير', 'للمالك ومدير المكتب', () => push(context, const ReportsScreen())),
-      if (s.canManage) ('trash', 'سلة المهملات', s.trash.isEmpty ? 'فارغة' : '${itemsCount(s.trash.length)} · تُحذف نهائياً بعد 30 يوماً', () => push(context, const TrashScreen())),
-      if (s.canManage) ('backup', 'النسخ الاحتياطي', s.lastBackupAt == null ? '' : 'آخر نسخة ${relative(s.lastBackupAt!)}', () => push(context, const BackupScreen())),
-      ('folder', 'المكتبة الضريبية والقانونية', '${s.libraryItems.length} مادة', () => push(context, const LibraryScreen())),
-      ('users', 'أعضاء المكتب', membersCount(s.activeMembers.length), () => push(context, const TeamScreen())),
-      ('info', 'عن المكتب', '', () => push(context, const AboutOfficeScreen())),
-      ('palette', 'المظهر', s.palette.name, () => push(context, const ThemesScreen())),
-      ('edit', 'حجم الخط', AppState.fontNames[s.fontStep], () => push(context, const FontSizeScreen())),
-      if (s.isOwner) ('gear', 'الإعدادات', 'للمالك فقط', () => push(context, const SettingsScreen())),
-      ('map', 'دليل المأموريات', 'الإسكندرية · ${officesCount(s.taxOffices.length)}', () => push(context, const TaxOfficesScreen())),
-      ('cal', 'الإجازات الرسمية', 'الجمعة والسبت ثابتين', () => push(context, const HolidaysScreen())),
-      ('lock', 'تغيير كلمة المرور', '', () => push(context, const ChangePasswordScreen())),
-      ('list', 'دليل المستخدم', s.isOwner ? 'كل الأقسام' : (s.canManage ? 'أقسام مدير المكتب' : 'حسب صلاحيتك'), () => push(context, const GuideScreen())),
-      ('refresh', 'ما الجديد', 'الإصدار $kAppVersion', () => push(context, const ReleasesScreen())),
-      ('shield', 'عن التطبيق', 'الإصدار $kAppVersion', () => push(context, const AboutAppScreen())),
+    final mailNew = s.mailMsgs.where((m) => s.mailCheckedAt != null && DateTime.now().difference(m.at).inDays < 3).length;
+    // أربع مجموعات بعنوان صغير فوق كل مجموعة؛ البنود حسب الصلاحية، والمجموعة الفارغة لا يظهر عنوانها.
+    final groups = <(String, List<_MoreItem>)>[
+      ('العمل اليومي', [
+        if (s.canSeeMail) _MoreItem('mail', 'بريد الضرائب', mailNew > 0 ? '$mailNew حديثة' : 'رسائل المنظومة للعملاء', () => push(context, const TaxMailScreen()), highlight: true),
+        ('brief', 'مهامي', myOpen > 0 ? '$myOpen مفتوحة' : '', () => push(context, const MyTasksScreen())).item,
+        if (s.canManage) ('assign', 'المهام المسندة', '$running جارية', () => push(context, const AssignedTasksScreen())).item,
+        ('doc', 'التزامات الإقرارات', '$retLeft هذا الشهر', () => push(context, const ObligationsScreen())).item,
+        ('folder', 'المكتبة الضريبية والقانونية', '${s.libraryItems.length} مادة', () => push(context, const LibraryScreen())).item,
+        ('map', 'دليل المأموريات', 'الإسكندرية · ${officesCount(s.taxOffices.length)}', () => push(context, const TaxOfficesScreen())).item,
+      ]),
+      ('إدارة المكتب', [
+        ('users', 'أعضاء المكتب', membersCount(s.activeMembers.length), () => push(context, const TeamScreen())).item,
+        if (s.canManage) ('chart', 'التقارير', 'للمالك ومدير المكتب', () => push(context, const ReportsScreen())).item,
+        if (s.canManage) ('backup', 'النسخ الاحتياطي', s.lastBackupAt == null ? '' : 'آخر نسخة ${relative(s.lastBackupAt!)}', () => push(context, const BackupScreen())).item,
+        if (s.canManage) ('trash', 'سلة المهملات', s.trash.isEmpty ? 'فارغة' : '${itemsCount(s.trash.length)} · تُحذف نهائياً بعد 30 يوماً', () => push(context, const TrashScreen())).item,
+        ('cal', 'الإجازات الرسمية', 'الجمعة والسبت ثابتين', () => push(context, const HolidaysScreen())).item,
+        if (s.isOwner) ('gear', 'الإعدادات', 'للمالك فقط', () => push(context, const SettingsScreen())).item,
+      ]),
+      ('الحساب والمظهر', [
+        ('lock', 'تغيير كلمة المرور', '', () => push(context, const ChangePasswordScreen())).item,
+        const _MoreItem('finger', 'الدخول بالبصمة أو الوجه', 'الوجه يظهر في الهواتف التي تدعمه فقط', null, biometric: true),
+        ('palette', 'المظهر', s.palette.name, () => push(context, const ThemesScreen())).item,
+        ('edit', 'حجم الخط', AppState.fontNames[s.fontStep], () => push(context, const FontSizeScreen())).item,
+      ]),
+      ('المساعدة والتعريف', [
+        ('list', 'دليل المستخدم', s.isOwner ? 'كل الأقسام' : (s.canManage ? 'أقسام مدير المكتب' : 'حسب صلاحيتك'), () => push(context, const GuideScreen())).item,
+        ('refresh', 'ما الجديد', 'الإصدار $kAppVersion', () => push(context, const ReleasesScreen())).item,
+        ('info', 'عن المكتب', '', () => push(context, const AboutOfficeScreen())).item,
+        ('shield', 'عن التطبيق', 'الإصدار $kAppVersion', () => push(context, const AboutAppScreen())).item,
+      ]),
     ];
+    Widget row(_MoreItem it, bool first) {
+      if (it.biometric) {
+        return Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+          decoration: BoxDecoration(border: first ? null : Border(top: BorderSide(color: p.chl))),
+          child: Row(children: [
+            Container(width: 38, height: 38, decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(12)), alignment: Alignment.center, child: AppIcon('finger', color: p.gold, size: 19)),
+            const Gap(12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(it.title, style: txt(FS.data, p.onch, w: FontWeight.w500)), Text(it.sub, style: txt(FS.cap, p.onch2))])),
+            Switch(
+              value: s.biometricEnabled,
+              onChanged: (v) async {
+                if (!v) return s.setBiometric(false);
+                try {
+                  final ok = await LocalAuthentication().authenticate(localizedReason: 'تأكيد البصمة أو الوجه لتفعيل الدخول بهما', biometricOnly: true);
+                  if (ok) await s.setBiometric(true);
+                } catch (_) {
+                  if (context.mounted) toast(context, 'البصمة والوجه غير متاحين على هذا الجهاز');
+                }
+              },
+            ),
+          ]),
+        );
+      }
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: it.onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 50),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(border: first ? null : Border(top: BorderSide(color: p.chl))),
+            child: Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: it.highlight ? p.grn.withValues(alpha: 0.16) : p.ch2, borderRadius: BorderRadius.circular(12), border: it.highlight ? Border.all(color: p.grn, width: 1.4) : null),
+                alignment: Alignment.center,
+                child: AppIcon(it.icon, color: it.highlight ? p.grn : p.gold, size: 19),
+              ),
+              const Gap(12),
+              Expanded(child: Text(it.title, style: txt(FS.data, p.onch, w: it.highlight ? FontWeight.w700 : FontWeight.w500))),
+              Text(it.sub, style: txt(FS.cap, it.highlight ? p.grn : p.onch2)),
+              const Gap(6),
+              AppIcon('chev', color: p.onch2, size: 16),
+            ]),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: p.deep,
       body: ListView(padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 22, 18, 18), children: [
@@ -80,55 +145,22 @@ class MoreScreen extends StatelessWidget {
             AppIcon('chev', color: p.onch2, size: 16),
           ]),
         ),
-        const Gap(18),
-        Container(
-          decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.chl)),
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: [
-            for (var i = 0; i < items.length; i++)
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: items[i].$4,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 50),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(border: i > 0 ? Border(top: BorderSide(color: p.chl)) : null),
-                    child: Row(children: [
-                      Container(width: 38, height: 38, decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(12)), alignment: Alignment.center, child: AppIcon(items[i].$1, color: p.gold, size: 19)),
-                      const Gap(12),
-                      Expanded(child: Text(items[i].$2, style: txt(FS.data, p.onch, w: FontWeight.w500))),
-                      Text(items[i].$3, style: txt(FS.cap, p.onch2)),
-                      const Gap(6),
-                      AppIcon('chev', color: p.onch2, size: 16),
-                    ]),
-                  ),
-                ),
-              ),
+        for (final g in groups)
+          if (g.$2.isNotEmpty) ...[
+            const Gap(16),
+            Padding(padding: const EdgeInsetsDirectional.only(start: 6, bottom: 6), child: Text(g.$1, style: txt(FS.meta, p.gold, w: FontWeight.w600))),
             Container(
-              constraints: const BoxConstraints(minHeight: 56),
-              padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: p.chl))),
-              child: Row(children: [
-                Container(width: 38, height: 38, decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(12)), alignment: Alignment.center, child: AppIcon('finger', color: p.gold, size: 19)),
-                const Gap(12),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('الدخول بالبصمة', style: txt(FS.data, p.onch, w: FontWeight.w500)), Text('البصمة محفوظة على جهازك فقط', style: txt(FS.cap, p.onch2))])),
-                Switch(
-                  value: s.biometricEnabled,
-                  onChanged: (v) async {
-                    if (!v) return s.setBiometric(false);
-                    try {
-                      final ok = await LocalAuthentication().authenticate(localizedReason: 'تأكيد البصمة لتفعيل الدخول بها', biometricOnly: true);
-                      if (ok) await s.setBiometric(true);
-                    } catch (_) {
-                      if (context.mounted) toast(context, 'البصمة غير متاحة على هذا الجهاز');
-                    }
-                  },
-                ),
+              decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.chl)),
+              clipBehavior: Clip.antiAlias,
+              child: Column(children: [
+                for (var i = 0; i < g.$2.length; i++)
+                  if (g.$2[i].highlight)
+                    Container(margin: const EdgeInsets.all(6), decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: p.grn, width: 1.6)), clipBehavior: Clip.antiAlias, child: row(g.$2[i], true))
+                  else
+                    row(g.$2[i], i == 0 || g.$2[i - 1].highlight),
               ]),
             ),
-          ]),
-        ),
+          ],
         const Gap(14),
         Material(
           color: Colors.transparent,
@@ -144,6 +176,20 @@ class MoreScreen extends StatelessWidget {
       ]),
     );
   }
+}
+
+class _MoreItem {
+  const _MoreItem(this.icon, this.title, this.sub, this.onTap, {this.highlight = false, this.biometric = false});
+  final String icon;
+  final String title;
+  final String sub;
+  final VoidCallback? onTap;
+  final bool highlight; // بريد الضرائب: حواف خضراء ليظهر وسط البنود
+  final bool biometric;
+}
+
+extension on (String, String, String, VoidCallback) {
+  _MoreItem get item => _MoreItem($1, $2, $3, $4);
 }
 
 /// رأس الشاشات الفاخرة (عن المكتب، عن التطبيق، الإجازات).

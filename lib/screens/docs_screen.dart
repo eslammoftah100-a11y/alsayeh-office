@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -15,6 +17,7 @@ import '../core/palette.dart';
 import '../data/models.dart';
 import '../logic/dates.dart';
 import '../state/app_state.dart';
+import '../widgets/secure_delete.dart';
 import '../widgets/ui.dart';
 import 'viewer_screen.dart';
 import '../widgets/nav.dart';
@@ -177,7 +180,7 @@ Future<List<PickedDoc>> pickDocs(BuildContext context, DocSource src) async {
         while (true) {
           final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 82, maxWidth: 2400);
           if (x == null) break;
-          out.add(PickedDoc(x.name, await x.readAsBytes(), 'image'));
+          out.add(PickedDoc(x.name, await x.readAsBytes(), 'image', fromCamera: true));
           if (!context.mounted) break;
           final more = await _askMorePages(context, out.length);
           if (!more) break;
@@ -188,9 +191,9 @@ Future<List<PickedDoc>> pickDocs(BuildContext context, DocSource src) async {
           out.add(PickedDoc(x.name, await x.readAsBytes(), 'image'));
         }
       case DocSource.pdf:
-        final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf']);
+        final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf', 'doc', 'docx']);
         for (final pf in r) {
-          out.add(PickedDoc(pf.name, await pf.xFile.readAsBytes(), 'pdf'));
+          out.add(PickedDoc(pf.name, await pf.xFile.readAsBytes(), mimeOfName(pf.name)));
         }
     }
   } catch (_) {
@@ -226,7 +229,7 @@ Future<List<PickedDoc>> chooseDocs(BuildContext context, {String title = 'إضا
     children: (c) => [
       OptRow(icon: 'cam', title: 'تصوير بالكاميرا', sub: 'صفحة أو أكثر، وتُسأل بعد كل صورة', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.camera)),
       OptRow(icon: 'image', title: 'اختيار من المعرض', sub: 'صورة أو أكثر من الموبايل', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.gallery)),
-      OptRow(icon: 'doc', title: 'ملف PDF', sub: 'ملف أو أكثر من الملفات أو التنزيلات', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.pdf)),
+      OptRow(icon: 'doc', title: 'ملف PDF أو Word', sub: 'ملف أو أكثر من الملفات أو التنزيلات', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.pdf)),
       Text('الرفع يكمل في الخلفية، ولو مفيش إنترنت يترفع لما يرجع', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
       OBtn('إلغاء', onTap: () => popSelf(c)),
     ],
@@ -238,28 +241,32 @@ Future<List<PickedDoc>> chooseDocs(BuildContext context, {String title = 'إضا
   return docs;
 }
 
-/// اسم اختياري للمرفق ليسهل البحث عنه لاحقاً: الفارغ = الاسم التلقائي. مع عدة مرفقات يُضاف رقم تسلسلي.
+/// اسم المرفق اختياري: يمتلئ تلقائياً باسم الملف الحقيقي (بدون الامتداد) ويُعدَّل قبل الحفظ.
+/// صورة الكاميرا لا اسم حقيقياً لها فتبقى فارغة = الاسم التلقائي. مع عدة ملفات يظهر الاسم الحقيقي لكل ملف.
 Future<void> askDocsName(BuildContext context, List<PickedDoc> docs, {String hint = 'مستند'}) async {
-  final p = AppPalette.of(context);
-  final ctl = TextEditingController();
+  final ctls = [for (final d in docs) TextEditingController(text: d.realName)];
   final go = await showAppSheet<bool>(
     context,
-    title: docs.length == 1 ? 'اسم المرفق (اختياري)' : 'اسم المرفقات (اختياري)',
-    sub: 'اكتب اسماً تبحث به لاحقاً، مثل: توكيل خاص، عقد إيجار. اتركه فارغاً للاسم التلقائي.',
-    children: (c) => [
-      AppField(label: 'الاسم', controller: ctl, compact: true, placeholder: hint),
-      if (docs.length > 1) Text('يُضاف رقم تسلسلي لكل مرفق: (1)، (2)…', style: txt(FS.cap, p.mut)),
-      Row(children: [
-        Expanded(child: PBtn('حفظ', icon: 'check', onTap: () => popSelf(c, true))),
-        const Gap(8),
-        Expanded(child: OBtn('تخطي', onTap: () => popSelf(c, false))),
-      ]),
-    ],
+    title: docs.length == 1 ? 'اسم المرفق (اختياري)' : 'أسماء المرفقات (اختيارية)',
+    sub: docs.length == 1 ? 'الاسم الذي تبحث به لاحقاً' : '${docs.length} ملفات، ولكل ملف اسمه الحقيقي',
+    children: (c) {
+      final p = AppPalette.of(c);
+      return [
+        for (var i = 0; i < docs.length; i++) ...[
+          if (docs.length > 1) Text(docs[i].fromCamera ? 'صورة ${i + 1} من الكاميرا' : 'الملف ${i + 1}: ${docs[i].name}', style: txt(FS.meta, p.goldt, w: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
+          AppField(label: docs.length == 1 ? 'الاسم' : 'اسم الملف ${i + 1}', controller: ctls[i], compact: true, placeholder: docs[i].fromCamera ? '$hint (اسم تلقائي)' : hint),
+          Text(docs[i].fromCamera ? 'اتركه فارغاً للاسم التلقائي، أو اكتب اسماً' : 'يمكنك تعديل اسم الملف قبل حفظه', style: txt(FS.cap, p.mut, w: FontWeight.w300)),
+        ],
+        Row(children: [
+          Expanded(child: PBtn('حفظ', icon: 'check', onTap: () => popSelf(c, true))),
+          const Gap(8),
+          Expanded(child: OBtn('الاسم التلقائي', onTap: () => popSelf(c, false))),
+        ]),
+      ];
+    },
   );
-  final base = ctl.text.trim();
-  if (go != true || base.isEmpty) return;
   for (var i = 0; i < docs.length; i++) {
-    docs[i].customName = docs.length == 1 ? base : '$base (${i + 1})';
+    docs[i].customName = go == true ? ctls[i].text.trim() : (go == null ? docs[i].realName : '');
   }
 }
 
@@ -301,7 +308,8 @@ Future<void> addDocsToFile(BuildContext context, OfficeFile f, List<PickedDoc> d
     for (var i = 0; i < docs.length; i++) {
       final isPoa = poa && i == 0;
       if (!isPoa) n++;
-      await s.addAttachment(f: f, name: isPoa ? 'توكيل العميل' : (docs[i].customName ?? 'مستند $n'), bytes: docs[i].bytes, mime: docs[i].mime, isPoa: isPoa, poaNo: poaNo, notary: notary, quiet: true);
+      final c = docs[i].customName?.trim() ?? '';
+      await s.addAttachment(f: f, name: isPoa ? 'توكيل العميل' : (c.isNotEmpty ? c : 'مستند $n'), bytes: docs[i].bytes, mime: docs[i].mime, ext: docs[i].ext, isPoa: isPoa, poaNo: poaNo, notary: notary, quiet: true);
     }
     state.value = true;
     await Future<void>.delayed(const Duration(milliseconds: 1300));
@@ -324,6 +332,12 @@ Future<void> openAttachment(BuildContext context, Attachment a) async {
     return;
   }
   if (!context.mounted) return;
+  if (a.isWord) {
+    // العارض الداخلي لا يعرض Word: يُفتح بتطبيق على الهاتف (Word أو غيره)
+    final res = await OpenFilex.open(await _withExt(path, a.shareName));
+    if (res.type != ResultType.done && context.mounted) toast(context, 'لا يوجد تطبيق يفتح ملفات Word على الهاتف: شاركه أو ثبّت Microsoft Word');
+    return;
+  }
   // عرض داخل التطبيق بدل «فتح بواسطة»
   await push(context, AttachmentViewer(path: path, name: a.name, isImage: a.isImage, onShare: () => shareAttachment(context, a), onPrint: () => printAttachment(context, a)));
 }
@@ -331,13 +345,43 @@ Future<void> openAttachment(BuildContext context, Attachment a) async {
 Future<void> shareAttachment(BuildContext context, Attachment a) async {
   final path = await context.read<AppState>().ensureAttachment(a);
   if (path == null) return;
-  final res = await SharePlus.instance.share(ShareParams(files: [XFile(path)], fileNameOverrides: ['${a.name}${a.isImage ? (a.name.endsWith('.jpg') ? '' : '.jpg') : (a.name.endsWith('.pdf') ? '' : '.pdf')}'], title: a.name));
+  final res = await SharePlus.instance.share(ShareParams(files: [XFile(path)], fileNameOverrides: [a.shareName], title: a.name));
   if (res.status == ShareResultStatus.success) doneToast('تم إرسال ${a.name}');
+}
+
+/// نسخة مؤقتة بالامتداد الصحيح لفتح الملف بتطبيق آخر.
+Future<String> _withExt(String path, String shareName) async {
+  final dot = shareName.lastIndexOf('.');
+  final ext = dot < 0 ? '' : shareName.substring(dot).toLowerCase();
+  if (ext.isEmpty || path.toLowerCase().endsWith(ext)) return path;
+  final dir = await getTemporaryDirectory();
+  final out = File('${dir.path}/${shareName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}');
+  await File(path).copy(out.path);
+  return out.path;
+}
+
+/// حذف أي مرفق أو مادة في المكتبة: صفحة تحذير، ثم البصمة أو الوجه، أو كلمة المرور (للمالك ومدير المكتب).
+Future<bool> deleteAttachmentFlow(BuildContext context, Attachment a) async {
+  final s = context.read<AppState>();
+  final where = a.isLibrary ? 'من المكتبة الضريبية والقانونية' : (a.isPoa ? 'من الملف (التوكيل)' : (a.taskId.isNotEmpty ? 'من المهمة' : (a.formId.isNotEmpty ? 'من السجل ومن مستندات الملف' : 'من مستندات الملف')));
+  final ok = await confirmSecureDelete(
+    context,
+    title: a.isLibrary ? 'حذف من المكتبة؟' : (a.isPoa ? 'حذف التوكيل؟' : 'حذف المرفق؟'),
+    body: 'سيُحذف «${a.name}» (${a.kindLabel}) $where، ومن حساب المكتب.\n\nالحذف نهائي ولا يُنقل إلى سلة المهملات.\n\nبعد التأكيد سيُطلب منك البصمة أو الوجه، أو كلمة المرور.',
+    note: 'الحذف النهائي لا يمكن التراجع عنه',
+  );
+  if (!ok) return false;
+  await s.deleteAttachment(a);
+  return true;
 }
 
 Future<void> printAttachment(BuildContext context, Attachment a) async {
   final path = await context.read<AppState>().ensureAttachment(a);
   if (path == null) return;
+  if (a.isWord) {
+    await OpenFilex.open(await _withExt(path, a.shareName));
+    return;
+  }
   final f = File(path);
   final bytes = await f.readAsBytes();
   if (a.isImage) {
@@ -391,7 +435,7 @@ class AttachmentTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(a.name, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text('${a.isImage ? 'صورة' : 'PDF'} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text('${a.kindLabel} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
@@ -427,8 +471,8 @@ class PendingDocTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(doc.name, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text('${doc.isImage ? 'صورة' : 'PDF'} · ${(doc.bytes.length / 1048576).toStringAsFixed(1)} ميجا · يُحفظ مع السجل', style: txt(FS.meta, p.mut)),
+                Text((doc.customName ?? '').isNotEmpty ? doc.customName! : doc.name, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text('${doc.kindLabel} · ${(doc.bytes.length / 1048576).toStringAsFixed(1)} ميجا · يُحفظ عند الحفظ', style: txt(FS.meta, p.mut)),
               ],
             ),
           ),
@@ -552,7 +596,7 @@ class DocsScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              Text('${a.isImage ? 'صورة' : 'PDF'} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              Text('${a.kindLabel} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
                               if (a.formId.isNotEmpty && s.forms.any((x) => x.id == a.formId)) Text('${_recordKind(s.forms.firstWhere((x) => x.id == a.formId))}: ${s.forms.firstWhere((x) => x.id == a.formId).name}', style: txt(FS.cap, p.goldt, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
                             ],
                           ),
@@ -565,9 +609,7 @@ class DocsScreen extends StatelessWidget {
                             label: 'حذف ${a.name}',
                             bg: p.redSoft,
                             fg: p.red,
-                            onTap: () async {
-                              if (await confirm(context, 'حذف المستند؟', 'سيُحذف «${a.name}» من الملف.', yes: 'حذف', danger: true)) await s.deleteAttachment(a);
-                            },
+                            onTap: () => deleteAttachmentFlow(context, a),
                           ),
                         ],
                       ],
@@ -581,9 +623,7 @@ class DocsScreen extends StatelessWidget {
                     alignment: AlignmentDirectional.centerStart,
                     child: LinkText(
                       'حذف التوكيل',
-                      onTap: () async {
-                        if (await confirm(context, 'حذف التوكيل؟', 'سيُحذف التوكيل من الملف.', yes: 'حذف', danger: true)) await s.deleteAttachment(poa);
-                      },
+                      onTap: () => deleteAttachmentFlow(context, poa),
                     ),
                   ),
               ],

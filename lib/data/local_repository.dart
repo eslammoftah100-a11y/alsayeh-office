@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'repository.dart';
+import 'sync_transport.dart';
 
 /// تنفيذ محلي: ملف JSON واحد في مجلد التطبيق، والمرفقات في مجلد attachments.
 class LocalRepository implements OfficeRepository {
@@ -117,4 +118,7 @@ class LocalRepository implements OfficeRepository {
     final f = File(path);
     if (await f.exists()) await f.delete();
   }
+
+  @override
+  Future<Map<String, dynamic>> serverCall(Map<String, dynamic> body) async => throw SyncException('offline', 'no server');
 }

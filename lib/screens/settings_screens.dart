@@ -12,6 +12,7 @@ import '../logic/dates.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
+import 'mail_screen.dart';
 import 'more_screen.dart';
 import '../widgets/nav.dart';
 
@@ -314,7 +315,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   }
 }
 
-/// النسخ الاحتياطي: تلقائي يومياً + يدوي، آخر 30 نسخة (المالك ومدير المكتب).
+/// النسخ الاحتياطي: تلقائي يومياً 11 مساءً + يدوي، آخر 15 نسخة (المالك ومدير المكتب).
 class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});
   @override
@@ -351,10 +352,10 @@ class _BackupScreenState extends State<BackupScreen> {
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(children: [
-        const TopHeader(title: 'النسخ الاحتياطي', sub: 'تلقائي كل يوم · آخر 30 نسخة'),
+        const TopHeader(title: 'النسخ الاحتياطي', sub: 'تلقائي كل يوم 11 مساءً · آخر 15 نسخة'),
         Expanded(
           child: ListView(padding: const EdgeInsets.all(16), children: [
-            NoteBox(icon: 'info', bg: p.golds, fg: p.goldt, text: 'نسخة تلقائية كل يوم عند فتح التطبيق، ويُحتفظ بآخر 30 نسخة. ${s.repo.isRemote ? 'النسخ محفوظة على حساب المكتب.' : 'في النسخة التجريبية تُحفظ على هذا الجهاز، فاحفظ نسخة خارجه بزر «مشاركة».'}'),
+            NoteBox(icon: 'info', bg: p.golds, fg: p.goldt, text: 'نسخة تلقائية كل يوم الساعة 11 مساءً، ولو كان التطبيق مقفولاً وقتها تُعمل عند أول فتح بعده. يُحتفظ بآخر 15 نسخة، والأقدم تُحذف تلقائياً. القادمة ${wdm(AppState.nextBackupSlot(DateTime.now()))} 11 مساءً. ${s.repo.isRemote ? 'البيانات نفسها محفوظة على حساب المكتب، والنسخ على هذا الهاتف.' : 'تُحفظ على هذا الجهاز، فاحفظ نسخة خارجه بزر «مشاركة».'}'),
             const Gap(12),
             if (list.isEmpty) const EmptyState(text: 'لا توجد نسخ بعد', icon: 'backup'),
             for (final b in list) ...[
@@ -476,7 +477,9 @@ class SettingsScreen extends StatelessWidget {
             const Gap(14),
             OptRow(icon: 'list', title: 'سجل النظام', sub: '${opsCount(s.logEntries.length)} مسجلة', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SystemLogScreen()))),
             const Gap(8),
-            OptRow(icon: 'backup', title: 'النسخ الاحتياطي', sub: 'تلقائي يومياً + يدوي', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen()))),
+            OptRow(icon: 'backup', title: 'النسخ الاحتياطي', sub: 'تلقائي يومياً 11 مساءً + يدوي', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen()))),
+            const Gap(10),
+            OptRow(icon: 'mail', title: 'عنوان مرسل المنظومة', sub: s.mailSender.isEmpty ? 'لم يُحدَّد بعد · لبريد الضرائب' : s.mailSender, onTap: () => showMailSettings(context)),
             const Gap(14),
             AppCard(
               padding: const EdgeInsets.all(12),

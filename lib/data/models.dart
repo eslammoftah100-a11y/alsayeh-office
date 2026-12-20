@@ -136,7 +136,7 @@ class TaxOffice {
 const String kTaxJoin = ' + ';
 const String kStampTax = 'دمغة';
 const List<String> kTaxTypes = ['أرباح تجارية', 'كسب عمل', 'دمغة', 'قيمة مضافة', 'تصرفات عقارية', 'الضريبة العقارية'];
-const List<String> kWorkAreas = ['المنازعات والطعون', 'التحصيل والحجز', 'الاستشارات والعقود', 'الوقاية الجنائية'];
+const List<String> kWorkAreas = ['المنازعات والطعون', 'التحصيل والحجز', 'الاستشارات والعقود'];
 
 class TaxTypeEntry {
   TaxTypeEntry({required this.name, this.lastExamYear = '', this.lastAccountingYear = '', this.sap = true, this.base = '', this.turnover = '', this.tax = '', this.notes = '', this.bindingBasis = ''});
@@ -500,10 +500,13 @@ class ReturnRecord {
 
 /// معرّف «ملف» وهمي لمواد المكتبة الضريبية والقانونية (تُخزَّن كمرفقات بلا ملف عميل).
 const String kLibraryId = '__library__';
+
+/// مرفق مهمة عامة بلا ملف.
+const String kNoFileId = '__task__';
 const List<String> kLibraryCategories = ['كتب دورية', 'تعليمات تنفيذية', 'قوانين ولوائح', 'أخرى'];
 
 class Attachment {
-  Attachment({required this.id, required this.fileId, required this.name, required this.mime, required this.localPath, this.size = 0, this.addedBy = '', DateTime? addedAt, this.isPoa = false, this.poaNo = '', this.notary = '', this.uploaded = false, this.remoteId = '', this.formId = '', this.category = ''}) : addedAt = addedAt ?? DateTime.now();
+  Attachment({required this.id, required this.fileId, required this.name, required this.mime, required this.localPath, this.size = 0, this.addedBy = '', DateTime? addedAt, this.isPoa = false, this.poaNo = '', this.notary = '', this.uploaded = false, this.remoteId = '', this.formId = '', this.category = '', this.taskId = '', this.ext = ''}) : addedAt = addedAt ?? DateTime.now();
   final String id;
   final String fileId;
   String name;
@@ -519,18 +522,27 @@ class Attachment {
   String remoteId; // معرّف الملف على درايف المكتب
   String category; // تصنيف مادة المكتبة (فارغ لمرفقات الملفات)
   String formId; // لو المرفق خاص بنموذج أو قرار أو حكم (ربط كامل مع السجل)
+  String taskId; // لو المرفق خاص بمهمة مسندة
+  String ext; // امتداد الملف الأصلي (docx، doc…) لملفات Word
 
   bool get isImage => mime == 'image';
+  bool get isWord => mime == 'word';
+  String get kindLabel => isImage ? 'صورة' : (isWord ? 'Word' : 'PDF');
+  /// اسم الملف عند المشاركة أو الفتح بتطبيق آخر، بامتداده الصحيح.
+  String get shareName {
+    final e = isImage ? 'jpg' : (isWord ? (ext.isEmpty ? 'docx' : ext) : 'pdf');
+    return name.toLowerCase().endsWith('.$e') ? name : '$name.$e';
+  }
   bool get isLibrary => fileId == kLibraryId;
 
-  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'name': name, 'mime': mime, 'localPath': localPath, 'size': size, 'addedBy': addedBy, 'addedAt': _s(addedAt), 'isPoa': isPoa, 'poaNo': poaNo, 'notary': notary, 'uploaded': uploaded, 'remoteId': remoteId, 'formId': formId, 'category': category};
-  factory Attachment.fromMap(Map<String, dynamic> m) => Attachment(id: m['id'], fileId: m['fileId'], name: m['name'] ?? '', mime: m['mime'] ?? 'image', localPath: m['localPath'] ?? '', size: (m['size'] as num?)?.toInt() ?? 0, addedBy: m['addedBy'] ?? '', addedAt: _d(m['addedAt']), isPoa: m['isPoa'] ?? false, poaNo: m['poaNo'] ?? '', notary: m['notary'] ?? '', uploaded: m['uploaded'] ?? false, remoteId: m['remoteId'] ?? '', formId: m['formId'] ?? '', category: m['category'] ?? '');
+  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'name': name, 'mime': mime, 'localPath': localPath, 'size': size, 'addedBy': addedBy, 'addedAt': _s(addedAt), 'isPoa': isPoa, 'poaNo': poaNo, 'notary': notary, 'uploaded': uploaded, 'remoteId': remoteId, 'formId': formId, 'category': category, 'taskId': taskId, 'ext': ext};
+  factory Attachment.fromMap(Map<String, dynamic> m) => Attachment(id: m['id'], fileId: m['fileId'], name: m['name'] ?? '', mime: m['mime'] ?? 'image', localPath: m['localPath'] ?? '', size: (m['size'] as num?)?.toInt() ?? 0, addedBy: m['addedBy'] ?? '', addedAt: _d(m['addedAt']), isPoa: m['isPoa'] ?? false, poaNo: m['poaNo'] ?? '', notary: m['notary'] ?? '', uploaded: m['uploaded'] ?? false, remoteId: m['remoteId'] ?? '', formId: m['formId'] ?? '', category: m['category'] ?? '', taskId: m['taskId'] ?? '', ext: m['ext'] ?? '');
 }
 
 enum TaskStatus { newTask, doing, done }
 
 class TaskItem {
-  TaskItem({required this.id, this.fileId, required this.title, this.details = '', required this.assigneeId, required this.assignedById, required this.due, List<String>? reminders, this.status = TaskStatus.newTask, DateTime? createdAt, DateTime? updatedAt, this.doneNote = '', this.urgedAt, this.lastUpdate = ''})
+  TaskItem({required this.id, this.fileId, required this.title, this.details = '', required this.assigneeId, required this.assignedById, required this.due, List<String>? reminders, this.status = TaskStatus.newTask, DateTime? createdAt, DateTime? updatedAt, this.doneNote = '', this.urgedAt, this.lastUpdate = '', this.formId = ''})
     : reminders = reminders ?? ['يوم الإسناد', 'منتصف المدة', 'قبل الميعاد بيوم'],
       createdAt = createdAt ?? DateTime.now(),
       updatedAt = updatedAt ?? DateTime.now();
@@ -548,8 +560,9 @@ class TaskItem {
   String doneNote;
   DateTime? urgedAt;
   String lastUpdate;
+  String formId; // مهمة مسندة من نموذج أو قرار أو حكم: تحمل بياناته للعرض فقط
 
-  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'title': title, 'details': details, 'assigneeId': assigneeId, 'assignedById': assignedById, 'due': _s(due), 'reminders': reminders, 'status': status.name, 'createdAt': _s(createdAt), 'updatedAt': _s(updatedAt), 'doneNote': doneNote, 'urgedAt': _s(urgedAt), 'lastUpdate': lastUpdate};
+  Map<String, dynamic> toMap() => {'id': id, 'fileId': fileId, 'formId': formId, 'title': title, 'details': details, 'assigneeId': assigneeId, 'assignedById': assignedById, 'due': _s(due), 'reminders': reminders, 'status': status.name, 'createdAt': _s(createdAt), 'updatedAt': _s(updatedAt), 'doneNote': doneNote, 'urgedAt': _s(urgedAt), 'lastUpdate': lastUpdate};
   factory TaskItem.fromMap(Map<String, dynamic> m) => TaskItem(
     id: m['id'],
     fileId: m['fileId'],
@@ -565,6 +578,7 @@ class TaskItem {
     doneNote: m['doneNote'] ?? '',
     urgedAt: _d(m['urgedAt']),
     lastUpdate: m['lastUpdate'] ?? '',
+    formId: m['formId'] ?? '',
   );
 }
 
@@ -624,4 +638,29 @@ class TrashItem {
 
   Map<String, dynamic> toMap() => {'id': id, 'kind': kind, 'title': title, 'code': code, 'deletedAt': _s(deletedAt), 'deletedBy': deletedBy, 'data': data};
   factory TrashItem.fromMap(Map<String, dynamic> m) => TrashItem(id: m['id'], kind: m['kind'] ?? 'file', title: m['title'] ?? '', code: (m['code'] as num?)?.toInt() ?? 0, deletedAt: _d(m['deletedAt']) ?? DateTime.now(), deletedBy: m['deletedBy'] ?? '', data: Map<String, dynamic>.from(m['data'] ?? {}));
+}
+
+/// رسالة من منظومة الضرائب وصلت لبريد المكتب بتحويل تلقائي من بريد العميل (لا تُحفظ في الشيت، تُقرأ من بريد المكتب).
+class MailMsg {
+  MailMsg({required this.id, required this.at, required this.from, required this.to, required this.subject, required this.body});
+  final String id;
+  final DateTime at;
+  final String from;
+  final String to; // عنوان العميل الأصلي (يبقى في الرسالة المحوّلة)
+  final String subject;
+  final String body; // نص مختصر من الرسالة
+
+  Map<String, dynamic> toMap() => {'id': id, 'at': _s(at), 'from': from, 'to': to, 'subject': subject, 'body': body};
+  factory MailMsg.fromMap(Map<String, dynamic> m) => MailMsg(id: '${m['id']}', at: _d(m['at']) ?? DateTime.now(), from: m['from'] ?? '', to: m['to'] ?? '', subject: m['subject'] ?? '', body: m['body'] ?? '');
+}
+
+/// كود تأكيد تحويل البريد الذي يرسله جيميل لبريد المكتب عند إضافته للتحويل في بريد العميل.
+class MailFwdCode {
+  MailFwdCode({required this.email, required this.code, required this.at});
+  final String email; // بريد العميل الذي طلب التحويل
+  final String code;
+  final DateTime at;
+
+  Map<String, dynamic> toMap() => {'email': email, 'code': code, 'at': _s(at)};
+  factory MailFwdCode.fromMap(Map<String, dynamic> m) => MailFwdCode(email: m['email'] ?? '', code: '${m['code'] ?? ''}', at: _d(m['at']) ?? DateTime.now());
 }

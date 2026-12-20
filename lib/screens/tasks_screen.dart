@@ -12,6 +12,8 @@ import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
 import '../widgets/ui.dart';
+import 'docs_screen.dart';
+import 'forms_screen.dart';
 
 Widget statusChip(AppPalette p, TaskItem t) {
   final late = t.status != TaskStatus.done && t.due.isBefore(today());
@@ -63,33 +65,104 @@ class TaskMiniTile extends StatelessWidget {
   }
 }
 
-/// إسناد مهمة (المالك ومدير المكتب).
+/// خيارات الإسناد في زر «خيارات» بالملف أو النموذج أو القرار أو الحكم (للمالك ومدير المكتب).
+/// كلمة «المهلة» تُستخدم هنا فقط: مهلة تنفيذ المهمة المسندة.
+List<MenuAction> assignMenu(BuildContext context, {OfficeFile? file, TaxForm? form}) {
+  final s = context.read<AppState>();
+  if (!s.canManage) return const [];
+  final fileId = form?.fileId ?? file?.id;
+  final f = s.file(fileId);
+  if (f != null && f.archived) return const [];
+  final open = form != null ? s.openTasksOf(formId: form.id) : s.openTasksOf(fileId: fileId);
+  return [
+    MenuAction('assign', 'إسناد', form != null ? 'مهمة تحمل بيانات ${form.name}، مع تحديد المهلة' : 'مهمة على الملف بعنوان حر، مع تحديد المهلة', () => pushFull(context, AssignTaskScreen(fileId: fileId, formId: form?.id))),
+    if (open.isNotEmpty) ...[
+      MenuAction('refresh', 'إعادة الإسناد', open.length == 1 ? '«${open.first.title}» · ${s.member(open.first.assigneeId)?.name ?? ''}' : '${open.length} مهام مفتوحة', () => pickOpenTask(context, open, (t) => pushFull(context, AssignTaskScreen(taskId: t.id)))),
+      MenuAction('clock', 'زيادة المهلة', 'أيام إضافية على مهلة التنفيذ', () => pickOpenTask(context, open, (t) => extendTaskDue(context, t))),
+      MenuAction('cal', 'تعديل المهلة', 'اختيار تاريخ جديد لآخر يوم في المهلة', () => pickOpenTask(context, open, (t) => editTaskDue(context, t))),
+    ],
+  ];
+}
+
+/// مهمة واحدة = تُفتح مباشرة، وأكثر = اختيار من قائمة.
+Future<void> pickOpenTask(BuildContext context, List<TaskItem> open, void Function(TaskItem t) then) async {
+  if (open.length == 1) return then(open.first);
+  final s = context.read<AppState>();
+  final t = await showAppSheet<TaskItem>(
+    context,
+    title: 'أي مهمة؟',
+    sub: '${open.length} مهام مفتوحة',
+    children: (c) {
+      final p = AppPalette.of(c);
+      return [
+        for (final t in open) OptRow(icon: 'assign', title: t.title, sub: '${s.member(t.assigneeId)?.name ?? ''} · المهلة حتى ${wdm(t.due)}', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, t)),
+        OBtn('إلغاء', onTap: () => popSelf(c)),
+      ];
+    },
+  );
+  if (t != null) then(t);
+}
+
+/// زيادة المهلة بعدد أيام.
+Future<void> extendTaskDue(BuildContext context, TaskItem t) async {
+  final s = context.read<AppState>();
+  final r = await showAppSheet<int>(
+    context,
+    title: 'زيادة المهلة',
+    sub: '«${t.title}» · ${s.member(t.assigneeId)?.name ?? ''} · المهلة الحالية حتى ${wdmy(t.due)}',
+    children: (c) {
+      final p = AppPalette.of(c);
+      return [
+        for (final d in const [1, 2, 3, 7, 15]) OptRow(icon: 'clock', title: d == 1 ? 'يوم واحد' : (d == 2 ? 'يومان' : daysCount(d)), sub: 'المهلة الجديدة حتى ${wdmy(t.due.add(Duration(days: d)))}', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, d)),
+        OBtn('إلغاء', onTap: () => popSelf(c)),
+      ];
+    },
+  );
+  if (r != null) await s.setTaskDue(t, t.due.add(Duration(days: r)), extend: true);
+}
+
+/// تعديل المهلة بتاريخ جديد.
+Future<void> editTaskDue(BuildContext context, TaskItem t) async {
+  final s = context.read<AppState>();
+  final r = await pickDate(context, initial: t.due.isBefore(today()) ? today() : t.due, first: today(), help: 'آخر يوم في المهلة');
+  if (r != null) await s.setTaskDue(t, r, extend: r.isAfter(t.due));
+}
+
+/// إسناد مهمة (المالك ومدير المكتب)، من الملف أو من نموذج/قرار/حكم أو مهمة عامة.
 class AssignTaskScreen extends StatefulWidget {
-  const AssignTaskScreen({super.key, this.fileId, this.taskId});
+  const AssignTaskScreen({super.key, this.fileId, this.taskId, this.formId});
   final String? fileId;
   final String? taskId; // إعادة الإسناد
+  final String? formId; // إسناد من نموذج أو قرار أو حكم: تنتقل بياناته للمهمة
   @override
   State<AssignTaskScreen> createState() => _AssignTaskScreenState();
 }
 
+const kTaskTitleChips = ['اتخاذ اللازم نحو الطعن', 'تقديم المستندات', 'إعداد مذكرة', 'حضور جلسة', 'متابعة لدى المأمورية', 'السداد', 'التواصل مع العميل'];
+const kTaskNoteChips = ['عاجل', 'يرجى الإفادة بما تم', 'المستندات مرفقة', 'التنسيق مع العميل', 'مراجعة الملف أولاً'];
+
 class _AssignTaskScreenState extends State<AssignTaskScreen> {
   String? assignee;
   String? fileId;
+  String formId = '';
   late final TextEditingController title, details;
   DateTime? due;
   final reminders = <String>{'يوم الإسناد', 'منتصف المدة', 'قبل الميعاد بيوم'};
   String? err;
   final fc = FormCheck();
   TaskItem? existing;
+  final pending = <PickedDoc>[];
 
   @override
   void initState() {
     super.initState();
     final s = context.read<AppState>();
     existing = s.tasks.where((t) => t.id == widget.taskId).firstOrNull;
-    fileId = existing?.fileId ?? widget.fileId;
+    formId = existing?.formId ?? widget.formId ?? '';
+    final form = s.forms.where((x) => x.id == formId).firstOrNull;
+    fileId = existing?.fileId ?? form?.fileId ?? widget.fileId;
     assignee = existing?.assigneeId;
-    title = TextEditingController(text: existing?.title ?? '');
+    title = TextEditingController(text: existing?.title ?? (form == null ? '' : defaultTaskTitle(form)));
     details = TextEditingController(text: existing?.details ?? '');
     due = existing?.due;
     if (existing != null) {
@@ -102,13 +175,14 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
   Future<void> _save() async {
     fc.clear();
     if (assignee == null) fc.add('assignee', 'اختر العضو الذي تُسند إليه المهمة');
-    if (title.text.trim().isEmpty) fc.add('title', 'عنوان المهمة إلزامي: اكتب المطلوب في سطر واحد، مثل «إعداد مذكرة الطعن»');
-    if (due == null) fc.add('due', 'ميعاد التنفيذ إلزامي: اختر التاريخ، ومنه تُحسب التذكيرات');
+    if (title.text.trim().isEmpty) fc.add('title', 'عنوان المهمة إلزامي: اكتب المطلوب في سطر واحد، أو اختر من الاختيارات تحته');
+    if (due == null) fc.add('due', 'المهلة إلزامية: اختر المدة أو التاريخ، ومنها تُحسب التذكيرات');
     setState(() => err = null);
     if (!fc.report(context)) return;
     final s = context.read<AppState>();
+    TaskItem t;
     if (existing != null) {
-      existing!
+      t = existing!
         ..assigneeId = assignee!
         ..title = title.text.trim()
         ..details = details.text.trim()
@@ -116,14 +190,43 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
         ..fileId = fileId
         ..reminders = reminders.toList()
         ..assignedById = s.me!.id;
-      await s.assignTask(existing!, reassign: true);
+      await s.assignTask(t, reassign: true);
     } else {
-      await s.assignTask(TaskItem(id: newId(), fileId: fileId, title: title.text.trim(), details: details.text.trim(), assigneeId: assignee!, assignedById: s.me!.id, due: due!, reminders: reminders.toList()));
+      t = TaskItem(id: newId(), fileId: fileId, formId: formId, title: title.text.trim(), details: details.text.trim(), assigneeId: assignee!, assignedById: s.me!.id, due: due!, reminders: reminders.toList());
+      await s.assignTask(t);
     }
-    if (mounted) {
-      popSelf(context);
-      doneToast('تم إسناد المهمة إلى ${s.member(assignee)?.name}', context: context);
-    }
+    if (pending.isNotEmpty) await s.addTaskAttachments(t, pending);
+    if (mounted) popSelf(context);
+  }
+
+  Widget _dueChips(AppPalette p, TaxForm? form, AppState s) {
+    final now = today();
+    final opts = <(String, DateTime)>[
+      ('3 أيام', now.add(const Duration(days: 3))),
+      ('أسبوع', now.add(const Duration(days: 7))),
+      ('15 يوماً', now.add(const Duration(days: 15))),
+      ('30 يوماً', now.add(const Duration(days: 30))),
+    ];
+    final fd = form != null && form.appealable ? s.formDue(form).effective : null;
+    if (fd != null && fd.isAfter(now.add(const Duration(days: 2)))) opts.add(('قبل آخر ميعاد بيومين', fd.subtract(const Duration(days: 2))));
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        for (final o in opts)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 6),
+            child: Material(
+              color: due != null && dayOnly(due!) == dayOnly(o.$2) ? p.golds : p.chip,
+              shape: StadiumBorder(side: BorderSide(color: due != null && dayOnly(due!) == dayOnly(o.$2) ? p.gold : Colors.transparent)),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () => setState(() => due = o.$2),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), child: Text(o.$1, style: txt(FS.meta, p.ink))),
+              ),
+            ),
+          ),
+      ]),
+    );
   }
 
   @override
@@ -131,17 +234,27 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final f = s.file(fileId);
+    final form = s.forms.where((x) => x.id == formId).firstOrNull;
     final people = s.activeMembers.where((m) => m.id != s.me?.id).toList();
     final a = s.member(assignee);
+    final saved = existing == null ? const <Attachment>[] : s.attachmentsOfTask(existing!.id);
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
-          TopHeader(title: existing != null ? 'إعادة الإسناد' : 'إسناد مهمة', sub: f != null ? 'ملف ${f.codeLabel} · ${f.title}' : 'مهمة عامة'),
+          TopHeader(title: existing != null ? 'إعادة الإسناد' : 'إسناد مهمة', sub: form != null ? '${form.name} · ملف ${f?.codeLabel ?? ''}' : (f != null ? 'ملف ${f.codeLabel} · ${f.title}' : 'مهمة عامة'), titleLines: 1),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (form != null) ...[
+                  SectionTitle('بيانات ${form.name}', size: FS.sub, trailing: Text('تنتقل للمهمة كما هي', style: txt(FS.cap, p.mut))),
+                  const Gap(6),
+                  FormFactsCard(form: form),
+                  const Gap(4),
+                  Text('يراها العضو للاطلاع فقط، ولا يعدّل بيانات السجل', style: txt(FS.cap, p.mut)),
+                  const Gap(14),
+                ],
                 fc.wrap('assignee', AppField(
                   label: 'إسناد إلى',
                   required: true,
@@ -156,37 +269,45 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                   },
                 )),
                 const Gap(12),
-                AppField(
-                  label: 'الملف',
-                  icon: 'folder',
-                  dropdown: true,
-                  value: f == null ? '' : 'ملف ${f.codeLabel} · ${f.title}',
-                  placeholder: 'بدون ملف (مهمة عامة)',
-                  onTap: () async {
-                    final r = await chooseFile(context, title: 'المهمة على أي ملف؟');
-                    if (r != null) setState(() => fileId = r.id);
-                  },
-                ),
+                if (form == null) ...[
+                  AppField(
+                    label: 'الملف',
+                    icon: 'folder',
+                    dropdown: true,
+                    value: f == null ? '' : 'ملف ${f.codeLabel} · ${f.title}',
+                    placeholder: 'بدون ملف (مهمة عامة)',
+                    onTap: () async {
+                      final r = await chooseFile(context, title: 'المهمة على أي ملف؟');
+                      if (r != null) setState(() => fileId = r.id);
+                    },
+                  ),
+                  const Gap(12),
+                ],
+                fc.wrap('title', AppField(label: 'المطلوب (عنوان المهمة)', controller: title, required: true, error: fc.err('title'))),
+                const Gap(6),
+                QuickChips(controller: title, options: kTaskTitleChips, onChanged: () => setState(() {})),
                 const Gap(12),
-                fc.wrap('title', AppField(label: 'عنوان المهمة', controller: title, required: true, error: fc.err('title'))),
-                const Gap(12),
-                AppField(label: 'تفاصيل المهمة', controller: details, multiline: true),
+                AppField(label: 'ملاحظات للعضو', controller: details, multiline: true),
+                const Gap(6),
+                QuickChips(controller: details, options: kTaskNoteChips, append: true, onChanged: () => setState(() {})),
                 const Gap(12),
                 fc.wrap('due', AppField(
-                  label: 'ميعاد التنفيذ',
+                  label: 'المهلة (آخر يوم للتنفيذ)',
                   required: true,
                   error: fc.err('due'),
-                  icon: 'cal',
+                  icon: 'clock',
                   dropdown: true,
-                  value: due == null ? '' : wdmy(due!),
-                  placeholder: 'اختر الميعاد',
+                  value: due == null ? '' : '${wdmy(due!)} · ${daysCount(due!.difference(today()).inDays.clamp(0, 9999))}',
+                  placeholder: 'اختر المهلة',
                   onTap: () async {
-                    final r = await pickDate(context, initial: due ?? today().add(const Duration(days: 3)), first: today());
+                    final r = await pickDate(context, initial: due ?? today().add(const Duration(days: 3)), first: today(), help: 'آخر يوم في المهلة');
                     if (r != null) setState(() => due = r);
                   },
                 )),
+                const Gap(6),
+                _dueChips(p, form, s),
                 const Gap(12),
-                Text('تذكيرات خلال المدة', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+                Text('تذكيرات خلال المهلة', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
                 const Gap(6),
                 Wrap(
                   spacing: 6,
@@ -207,13 +328,22 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (reminders.contains(r)) ...[AppIcon('check', color: p.goldt, size: 14, weight: 2.4), const Gap(5)],
-                              Text(r, style: txt(FS.meta, reminders.contains(r) ? p.goldt : p.mut, w: reminders.contains(r) ? FontWeight.w600 : FontWeight.w400)),
+                              Text(r.replaceAll('الميعاد', 'نهاية المهلة'), style: txt(FS.meta, reminders.contains(r) ? p.goldt : p.mut, w: reminders.contains(r) ? FontWeight.w600 : FontWeight.w400)),
                             ],
                           ),
                         ),
                       ),
                   ],
                 ),
+                const Gap(14),
+                SectionTitle('مرفقات للعضو', size: FS.sub, trailing: Text(docsCount(saved.length + pending.length), style: txt(FS.meta, p.mut))),
+                const Gap(6),
+                for (final x in saved) Padding(padding: const EdgeInsets.only(bottom: 8), child: AttachmentTile(a: x, onDelete: () => deleteAttachmentFlow(context, x))),
+                for (final d in pending) Padding(padding: const EdgeInsets.only(bottom: 8), child: PendingDocTile(doc: d, onRemove: () => setState(() => pending.remove(d)))),
+                OBtn('إضافة مرفق', icon: 'plus', onTap: () async {
+                  final docs = await chooseDocs(context, sub: 'تُحفظ مع المهمة ويراها العضو', nameHint: 'مرفق المهمة');
+                  if (docs.isNotEmpty && mounted) setState(() => pending.addAll(docs));
+                }),
                 const Gap(10),
                 Text('تظهر المهمة في «مهامي» عند ${a?.name ?? 'العضو'}، ويصله إشعار وتذكيرات', style: txt(FS.meta, p.mut)),
                 if (err != null) ...[const Gap(8), Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600))],
@@ -230,6 +360,28 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
       ),
     );
   }
+}
+
+/// النص الافتراضي للمهمة المسندة من سجل: نماذج الفحص = تقديم المستندات، وغيرها = اتخاذ اللازم نحو الطعن.
+String defaultTaskTitle(TaxForm f) => f.isExam ? 'تقديم المستندات' : 'اتخاذ اللازم نحو الطعن';
+
+/// ما يُعرض في بطاقة المهمة: بيانات السجل الذي أُسندت منه (للقراءة) ومرفقات المهمة.
+List<Widget> taskExtras(BuildContext context, AppState s, TaskItem t) {
+  final p = AppPalette.of(context);
+  final form = t.formId.isEmpty ? null : s.forms.where((x) => x.id == t.formId).firstOrNull;
+  final atts = s.attachmentsOfTask(t.id);
+  return [
+    if (form != null) ...[
+      const Gap(8),
+      OBtn('بيانات ${form.name}${form.taxType.isNotEmpty ? ' · ${form.taxType}' : ''}', icon: 'eye', onTap: () => showFormDetail(context, form, readOnly: t.assigneeId == s.me?.id && !s.canManage)),
+    ],
+    if (atts.isNotEmpty) ...[
+      const Gap(8),
+      Text('مرفقات المهمة', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
+      const Gap(4),
+      for (final a in atts) Padding(padding: const EdgeInsets.only(bottom: 6), child: AttachmentTile(a: a)),
+    ],
+  ];
 }
 
 /// مهامي (عند العضو). العضو لا يحوّل المهمة لزميل.
@@ -310,13 +462,14 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
                     ),
                     const Gap(3),
                     Text(t.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                    Text('${f != null ? 'ملف ${f.codeLabel} · ${f.title} · ' : ''}ميعاد ${wdm(t.due)}', style: txt(FS.meta, p.mut)),
+                    Text('${f != null ? 'ملف ${f.codeLabel} · ${f.title} · ' : ''}المهلة حتى ${wdm(t.due)}', style: txt(FS.meta, p.mut)),
                   ],
                 ),
               ),
             ],
           ),
           if (t.details.isNotEmpty) ...[const Gap(8), Text(t.details, style: txt(FS.body, p.ink, height: 1.6))],
+          ...taskExtras(context, s, t),
           const Gap(6),
           Text('أسندها ${s.member(t.assignedById)?.name ?? ''}${urged ? ' · استعجال ${relative(t.urgedAt!)}' : ''}', style: txt(FS.meta, p.mut)),
           if (t.status == TaskStatus.done && t.doneNote.isNotEmpty) ...[const Gap(6), NoteBox(icon: 'check', text: t.doneNote, bg: p.wab, fg: p.wai)],
@@ -454,16 +607,25 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                       ],
                     ),
                     Text(t.title, style: txt(13.5, p.ink, w: FontWeight.w600)),
-                    Text('${f != null ? 'ملف ${f.codeLabel} · ' : ''}ميعاد ${wdm(t.due)}', style: txt(FS.meta, p.mut)),
+                    Text('${f != null ? 'ملف ${f.codeLabel} · ' : ''}المهلة حتى ${wdm(t.due)}', style: txt(FS.meta, p.mut)),
                     Text('آخر تحديث: ${t.lastUpdate} ${relative(t.updatedAt)}', style: txt(FS.cap, p.mut)),
                   ],
                 ),
               ),
             ],
           ),
+          ...taskExtras(context, s, t),
           if (t.doneNote.isNotEmpty) ...[const Gap(6), NoteBox(icon: 'check', text: t.doneNote, bg: p.wab, fg: p.wai)],
           if (t.status != TaskStatus.done) ...[
             const Gap(10),
+            Row(
+              children: [
+                b('clock', 'زيادة المهلة', () => extendTaskDue(context, t)),
+                const Gap(6),
+                b('cal', 'تعديل المهلة', () => editTaskDue(context, t)),
+              ],
+            ),
+            const Gap(6),
             Row(
               children: [
                 b('urgent', 'استعجال', () => push(context, UrgeTaskScreen(taskId: t.id))),

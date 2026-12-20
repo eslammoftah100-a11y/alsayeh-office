@@ -88,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     final s = context.read<AppState>();
     final last = s.lastUser;
     if (last == null || !s.biometricEnabled) {
-      _fail('فعّل الدخول بالبصمة من الخيارات بعد أول دخول بكلمة المرور');
+      _fail('فعّل الدخول بالبصمة أو الوجه من الخيارات بعد أول دخول بكلمة المرور');
       return;
     }
     setState(() {
@@ -107,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
         return;
       }
     } catch (_) {
-      if (mounted) _fail('البصمة غير متاحة على هذا الجهاز');
+      if (mounted) _fail('البصمة والوجه غير متاحين على هذا الجهاز');
       return;
     }
     if (mounted) setState(() => _btn = _Btn.idle);
@@ -224,7 +224,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
                     onTap: _btn == _Btn.idle ? _bio : null,
-                    child: SizedBox(height: 50, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppIcon('finger', color: p.gold, size: 20), const Gap(8), Text('الدخول بالبصمة', style: txt(FS.data, p.onch, w: FontWeight.w600))])),
+                    child: SizedBox(height: 50, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppIcon('finger', color: p.gold, size: 20), const Gap(8), Text('الدخول بالبصمة أو الوجه', style: txt(FS.data, p.onch, w: FontWeight.w600))])),
                   ),
                 )),
                 const Gap(22),
@@ -311,7 +311,7 @@ class _LoginButtonState extends State<_LoginButton> {
   }
 }
 
-/// تفعيل البصمة بعد أول دخول.
+/// تفعيل البصمة أو الوجه بعد أول دخول.
 Future<void> showFingerprintSetup(BuildContext context) async {
   final s = context.read<AppState>();
   final p = AppPalette.of(context);
@@ -336,13 +336,13 @@ Future<void> showFingerprintSetup(BuildContext context) async {
             child: Container(width: 88, height: 88, decoration: BoxDecoration(color: p.gold.withValues(alpha: 0.14), shape: BoxShape.circle, border: Border.all(color: p.gold, width: 1.5)), alignment: Alignment.center, child: AppIcon('finger', color: p.gold, size: 44, weight: 1.6)),
           ),
           const Gap(14),
-          Center(child: Text('تفعيل الدخول بالبصمة؟', style: head(FS.title + 2, p.onch))),
+          Center(child: Text('تفعيل الدخول بالبصمة أو الوجه؟', style: head(FS.title + 2, p.onch))),
           const Gap(10),
-          Text('ادخل المرة الجاية ببصمتك بدل كلمة المرور. البصمة محفوظة على جهازك فقط، والتطبيق لا يحتفظ بها.', textAlign: TextAlign.center, style: txt(FS.body, p.onch2, height: 1.75)),
+          Text('ادخل المرة الجاية ببصمتك أو بوجهك بدل كلمة المرور. البصمة والوجه محفوظان على جهازك فقط، والتطبيق لا يحتفظ بهما. الوجه يظهر في الهواتف التي تدعمه فقط.', textAlign: TextAlign.center, style: txt(FS.body, p.onch2, height: 1.75)),
           const Gap(18),
           GoldBtn('تفعيل', onTap: () async {
             try {
-              final ok = await LocalAuthentication().authenticate(localizedReason: 'تأكيد البصمة لتفعيل الدخول بها', biometricOnly: true);
+              final ok = await LocalAuthentication().authenticate(localizedReason: 'تأكيد البصمة أو الوجه لتفعيل الدخول بهما', biometricOnly: true);
               if (ok) await s.setBiometric(true);
             } catch (_) {}
             if (c.mounted) popSelf(c);

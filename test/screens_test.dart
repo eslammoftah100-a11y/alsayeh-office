@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:alsayeh_office/screens/mail_screen.dart';
 
 import 'package:alsayeh_office/core/build_flags.dart';
 import 'package:alsayeh_office/screens/setup_screen.dart';
@@ -198,7 +200,11 @@ void main() {
         await t.pump(const Duration(milliseconds: 300));
       }));
   testWidgets('54 delete file warning', (t) => shot(t, '54_delete_file_warn', () => const FileScreen(fileId: 'f1'), act: (t) async {
-        await t.tap(find.byTooltip('حذف الملف'));
+        await t.tap(find.byTooltip('خيارات'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('حذف الملف').last);
+        await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
       }));
   testWidgets('55 delete client password', (t) => shot(t, '55_delete_client_pw', () => const ClientDetailScreen(clientId: 'c1'), act: (t) async {
@@ -214,7 +220,11 @@ void main() {
         expect(find.text('كلمة المرور غير صحيحة، ولم يُحذف شيء'), findsOneWidget);
       }));
   testWidgets('57 delete file with password', (t) => shot(t, '57_file_deleted', () => const FileScreen(fileId: 'f1'), act: (t) async {
-        await t.tap(find.byTooltip('حذف الملف'));
+        await t.tap(find.byTooltip('خيارات'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('حذف الملف').last);
+        await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         await t.tap(find.text('متابعة الحذف'));
         await t.pump(const Duration(milliseconds: 1200));
@@ -228,16 +238,28 @@ void main() {
         expect(find.text('الملف غير موجود'), findsOneWidget);
       }));
   testWidgets('56 staff sees no delete', (t) => shot(t, '56_staff_file', () => const FileScreen(fileId: 'f1'), user: 'm3', act: (t) async {
-        expect(find.byTooltip('حذف الملف'), findsNothing);
+        await t.tap(find.byTooltip('خيارات'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text('حذف الملف'), findsNothing);
+        expect(find.text('تصدير الملف'), findsOneWidget);
       }));
   testWidgets('58 archive blocked', (t) => shot(t, '58_archive_blocked', () => const FileScreen(fileId: 'f1'), act: (t) async {
-        await t.tap(find.byTooltip('نقل إلى الأرشيف'));
+        await t.tap(find.byTooltip('خيارات'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('نقل إلى الأرشيف').last);
         await t.pump(const Duration(milliseconds: 600));
+        await t.pump(const Duration(milliseconds: 400));
         expect(find.text('يوجد إجراءات غير منتهية'), findsOneWidget);
       }));
   testWidgets('59 archive allowed', (t) => shot(t, '59_archive_ok', () => const FileScreen(fileId: 'f4'), act: (t) async {
-        await t.tap(find.byTooltip('نقل إلى الأرشيف'));
+        await t.tap(find.byTooltip('خيارات'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('نقل إلى الأرشيف').last);
         await t.pump(const Duration(milliseconds: 600));
+        await t.pump(const Duration(milliseconds: 400));
         expect(find.text('نقل الملف إلى الأرشيف؟'), findsOneWidget);
         await t.tap(find.text('نقل إلى الأرشيف').last);
         await t.pump(const Duration(milliseconds: 600));
@@ -461,4 +483,104 @@ void main() {
     expect(again.needsSetup, isFalse);
   });
   testWidgets('84 owner setup screen', (t) => shot(t, '84_owner_setup', () => const OwnerSetupScreen(), user: ''));
+
+  // ---------------- 1.11 ----------------
+  testWidgets('86 file options menu', (t) => shot(t, '86_file_options', () => const FileScreen(fileId: 'f1'), act: (t) async {
+        await t.tap(find.byTooltip('خيارات'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text('إسناد'), findsOneWidget);
+        expect(find.text('تصدير الملف'), findsOneWidget);
+        expect(find.text('حذف الملف'), findsOneWidget);
+      }));
+  testWidgets('87 long name fully shown', (t) => shot(t, '87_file_long_name', () => const FileScreen(fileId: 'f1'), act: (t) async {
+        final s = Provider.of<AppState>(t.element(find.byType(FileScreen)), listen: false);
+        final f = s.file('f1')!..title = 'شركة الفجر للتجارة والتوزيع والاستيراد والتصدير ذات المسؤولية المحدودة';
+        await t.runAsync(() => s.saveFile(f));
+        await t.pump(const Duration(milliseconds: 300));
+        final txtW = t.widget<Text>(find.text(f.title).first);
+        expect(txtW.maxLines, 3);
+      }));
+  testWidgets('88 form detail screen', (t) => shot(t, '88_form_detail', () => const FormDetailScreen(formId: 'fm2')));
+  testWidgets('89 form options', (t) => shot(t, '89_form_options', () => const FormDetailScreen(formId: 'fm1'), act: (t) async {
+        await t.tap(find.byTooltip('خيارات'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text('إسناد'), findsOneWidget);
+        expect(find.text('حذف'), findsOneWidget);
+      }));
+  testWidgets('90 assign from form', (t) => shot(t, '90_assign_from_form', () => const AssignTaskScreen(formId: 'fm1'), act: (t) async {
+        expect(find.text('اتخاذ اللازم نحو الطعن'), findsWidgets);
+        expect(find.text('بيانات نموذج 19 ضرائب'), findsOneWidget);
+      }));
+  testWidgets('91 assign from exam form', (t) => shot(t, '91_assign_from_exam', () => const AssignTaskScreen(formId: 'fm6'), act: (t) async {
+        final ctl = t.widgetList<TextField>(find.byType(TextField)).map((x) => x.controller?.text).toList();
+        expect(ctl, contains('تقديم المستندات'));
+      }));
+  testWidgets('92 read-only form for staff', (t) => shot(t, '92_form_readonly', () => const FormDetailScreen(formId: 'fm1', readOnly: true), user: 'm3', act: (t) async {
+        expect(find.byTooltip('خيارات'), findsNothing);
+        expect(find.text('تعديل'), findsNothing);
+        expect(find.textContaining('للاطلاع فقط'), findsOneWidget);
+      }));
+  testWidgets('93 tax mail', (t) => shot(t, '93_tax_mail', () => const TaxMailScreen(), act: (t) async {
+        final s = Provider.of<AppState>(t.element(find.byType(TaxMailScreen)), listen: false);
+        s.mailStatus = 'ok';
+        s.mailCheckedAt = DateTime.now();
+        s.officeEmail = 'office@example.com';
+        s.mailSender = 'sender@example.com';
+        s.mailMsgs = [
+          MailMsg(id: '1', at: DateTime.now().subtract(const Duration(hours: 3)), from: 'sender@example.com', to: 'info@example.com', subject: 'إخطار بنموذج', body: 'نص توضيحي لرسالة من المنظومة'),
+          MailMsg(id: '2', at: DateTime.now().subtract(const Duration(days: 2)), from: 'sender@example.com', to: 'x@example.com', subject: 'رسالة لرقم تسجيل 345-678-912', body: 'نص توضيحي'),
+        ];
+        s.notifyListeners();
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('شركة النور للتجارة'), findsOneWidget);
+        expect(find.text('مصنع الأمل للبلاستيك'), findsOneWidget);
+      }));
+  testWidgets('94 mail not activated', (t) => shot(t, '94_mail_off', () => const TaxMailScreen(), act: (t) async {
+        final s = Provider.of<AppState>(t.element(find.byType(TaxMailScreen)), listen: false);
+        s.mailStatus = 'off';
+        s.notifyListeners();
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.textContaining('لم يُفعَّل بعد'), findsOneWidget);
+      }));
+  testWidgets('95 client mail guide', (t) => shot(t, '95_client_mail_guide', () => const ClientMailGuideScreen(clientId: 'c1'), act: (t) async {
+        final s = Provider.of<AppState>(t.element(find.byType(ClientMailGuideScreen)), listen: false);
+        s.officeEmail = 'office@example.com';
+        s.mailCodes = [MailFwdCode(email: 'info@example.com', code: '123456789', at: DateTime.now())];
+        s.notifyListeners();
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('123456789'), findsOneWidget);
+        expect(find.text('مربوط'), findsOneWidget);
+      }));
+  testWidgets('96 mail link list', (t) => shot(t, '96_mail_link', () => const MailLinkScreen()));
+  testWidgets('97 script guide', (t) => shot(t, '97_mail_script_guide', () => const MailScriptGuideScreen()));
+  testWidgets('98 more grouped staff', (t) => shot(t, '98_more_staff', () => const MoreScreen(), user: 'm3', act: (t) async {
+        expect(find.text('بريد الضرائب'), findsNothing);
+        expect(find.text('إدارة المكتب'), findsOneWidget);
+      }));
+  testWidgets('99 more groups owner', (t) => shot(t, '99_more_owner', () => const MoreScreen(), act: (t) async {
+        for (final g in ['العمل اليومي', 'إدارة المكتب', 'الحساب والمظهر', 'المساعدة والتعريف', 'بريد الضرائب', 'الدخول بالبصمة أو الوجه']) {
+          expect(find.text(g, skipOffstage: false), findsOneWidget);
+        }
+      }));
+  testWidgets('100 attachment delete warning', (t) => shot(t, '100_att_delete_warn', () => const FormDetailScreen(formId: 'fm1'), act: (t) async {
+        final s = Provider.of<AppState>(t.element(find.byType(FormDetailScreen)), listen: false);
+        final f = s.forms.firstWhere((x) => x.id == 'fm1');
+        await t.runAsync(() => s.addFormAttachments(f, [PickedDoc('عقد.pdf', Uint8List.fromList([1, 2, 3]), 'pdf')..customName = 'عقد التوريد']));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.scrollUntilVisible(find.byTooltip('حذف عقد التوريد'), 200, scrollable: find.byType(Scrollable).first);
+        await t.tap(find.byTooltip('حذف عقد التوريد'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text('حذف المرفق؟'), findsOneWidget);
+        expect(find.textContaining('البصمة أو الوجه'), findsOneWidget);
+      }));
+  testWidgets('101 task with form data and mehla', (t) => shot(t, '101_assigned_mehla', () => const AssignedTasksScreen(), act: (t) async {
+        final s = Provider.of<AppState>(t.element(find.byType(AssignedTasksScreen)), listen: false);
+        await t.runAsync(() => s.assignTask(TaskItem(id: 'tx', fileId: 'f1', formId: 'fm1', title: 'اتخاذ اللازم نحو الطعن', assigneeId: 'm3', assignedById: 'm1', due: DateTime.now().add(const Duration(days: 5)))));
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('زيادة المهلة'), findsWidgets);
+        expect(find.textContaining('بيانات نموذج 19 ضرائب'), findsWidgets);
+      }));
 }

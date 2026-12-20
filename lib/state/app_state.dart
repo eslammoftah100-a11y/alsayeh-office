@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -15,8 +16,10 @@ import '../data/models.dart';
 import '../data/tax_offices.dart';
 import '../data/releases.dart';
 import '../data/repository.dart';
+import '../data/sync_transport.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
+import '../logic/search.dart';
 
 const _uuid = Uuid();
 String newId() => _uuid.v4().substring(0, 12);
@@ -41,12 +44,36 @@ class BackupInfo {
 
 /// ملف مختار قبل حفظه كمرفق.
 class PickedDoc {
-  PickedDoc(this.name, this.bytes, this.mime);
-  final String name;
+  PickedDoc(this.name, this.bytes, this.mime, {this.fromCamera = false});
+  final String name; // اسم الملف الحقيقي كما في الهاتف
   final Uint8List bytes;
-  final String mime; // image / pdf
-  String? customName; // اسم اختاره المستخدم للمرفق (اختياري)
+  final String mime; // image / pdf / word
+  final bool fromCamera; // الصورة الملتقطة بالكاميرا لا اسم حقيقياً لها
+  String? customName; // الاسم الذي سيُحفظ (يمتلئ بالاسم الحقيقي ويُعدَّل). فارغ = الاسم التلقائي
   bool get isImage => mime == 'image';
+  bool get isWord => mime == 'word';
+  String get kindLabel => isImage ? 'صورة' : (isWord ? 'Word' : 'PDF');
+
+  /// امتداد الملف الحقيقي (docx، pdf…).
+  String get ext {
+    final i = name.lastIndexOf('.');
+    return i < 0 ? '' : name.substring(i + 1).toLowerCase();
+  }
+
+  /// الاسم الحقيقي بدون الامتداد، أو فارغ للصورة الملتقطة بالكاميرا.
+  String get realName {
+    if (fromCamera) return '';
+    final i = name.lastIndexOf('.');
+    return (i <= 0 ? name : name.substring(0, i)).trim();
+  }
+}
+
+/// نوع المرفق من امتداد الملف.
+String mimeOfName(String name) {
+  final n = name.toLowerCase();
+  if (n.endsWith('.pdf')) return 'pdf';
+  if (n.endsWith('.doc') || n.endsWith('.docx')) return 'word';
+  return 'image';
 }
 
 class AppState extends ChangeNotifier {
@@ -78,6 +105,8 @@ class AppState extends ChangeNotifier {
   List<TaxOffice> taxOffices = seedTaxOffices();
   List<String> bindingBases = []; // أسس ربط أضافها المكتب
   List<String> clientRoles = []; // مسميات صفة العميل المضافة من المكتب
+  String mailSender = ''; // عنوان مرسل منظومة الضرائب (يعدّله المالك أو المدير)
+  Set<String> mailViewers = {}; // أعضاء سمح لهم المالك أو المدير برؤية بريد الضرائب
   List<LogEntry> logEntries = [];
   List<String> jobs = [];
   /// صندوق الحسابات التجريبية في شاشة الدخول: لنسخة العرض فقط، ولا يُقرأ من الشيت أبداً.
@@ -130,6 +159,20 @@ class AppState extends ChangeNotifier {
     await purgeExpiredTrash();
     await autoBackupIfDue();
     if (me != null) await generateDailyAlerts();
+    _startTimers();
+  }
+
+  /// مؤقتات أثناء فتح التطبيق: النسخة الاحتياطية اليومية 11 مساءً، وقراءة بريد الضرائب كل 10 دقائق.
+  Timer? _ticker;
+  int _ticks = 0;
+  void _startTimers() {
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(minutes: 1), (_) async {
+      _ticks++;
+      await autoBackupIfDue();
+      if (_ticks % 10 == 0 && canSeeMail && repo.isRemote) await fetchMail(quiet: true);
+    });
   }
 
   void _apply(Map<String, List<Map<String, dynamic>>> d) {
@@ -163,6 +206,8 @@ class AppState extends ChangeNotifier {
     courts = (settings['courts'] as List? ?? [kCourtAdmin, kCourtSupreme]).map((e) => '$e').toList();
     bindingBases = (settings['bindingBases'] as List? ?? []).map((e) => '$e').toList();
     clientRoles = (settings['clientRoles'] as List? ?? []).map((e) => '$e').toList();
+    mailSender = '${settings['mailSender'] ?? ''}';
+    mailViewers = (settings['mailViewers'] as List? ?? []).map((e) => '$e').toSet();
     final savedOffices = settings['taxOffices'] as List?;
     taxOffices = savedOffices == null ? seedTaxOffices() : savedOffices.map((e) => TaxOffice.fromMap(Map<String, dynamic>.from(e))).toList();
     // النشاط والعنوان انتقلا من العميل إلى الملف: ننقلهما للملفات القديمة مرة واحدة.
@@ -295,7 +340,7 @@ class AppState extends ChangeNotifier {
     await prefs.setBool('biometricEnabled', on);
     await prefs.setBool('biometricAsked', true);
     notifyListeners();
-    _done(on ? 'تم تفعيل الدخول بالبصمة' : 'تم إيقاف الدخول بالبصمة');
+    _done(on ? 'تم تفعيل الدخول بالبصمة أو الوجه' : 'تم إيقاف الدخول بالبصمة أو الوجه');
   }
 
   bool get biometricAsked => prefs.getBool('biometricAsked') ?? false;
@@ -428,6 +473,7 @@ class AppState extends ChangeNotifier {
     log('تسجيل دخول');
     notifyListeners();
     generateDailyAlerts();
+    if (canSeeMail && repo.isRemote) fetchMail(quiet: true);
   }
 
   Future<void> logout() async {
@@ -844,24 +890,25 @@ class AppState extends ChangeNotifier {
   bool get uploading => uploads.any((u) => u.state != UploadState.done);
 
   /// ملف مختار من الكاميرا أو المعرض أو الـPDF، قبل حفظه كمرفق.
-  Future<void> addAttachment({required OfficeFile f, required String name, required Uint8List bytes, required String mime, bool isPoa = false, String poaNo = '', String notary = '', String formId = '', bool quiet = false}) async {
-    final job = UploadJob(id: newId(), kind: mime == 'image' ? 'image' : 'doc', name: name, sub: 'ملف ${f.codeLabel} · ${(bytes.length / 1048576).toStringAsFixed(1)} ميجا');
+  Future<void> addAttachment({OfficeFile? f, String? fileIdOverride, required String name, required Uint8List bytes, required String mime, bool isPoa = false, String poaNo = '', String notary = '', String formId = '', String taskId = '', String ext = '', bool quiet = false}) async {
+    final fid = f?.id ?? fileIdOverride ?? kNoFileId;
+    final job = UploadJob(id: newId(), kind: mime == 'image' ? 'image' : 'doc', name: name, sub: '${f != null ? 'ملف ${f.codeLabel}' : 'مرفق مهمة'} · ${(bytes.length / 1048576).toStringAsFixed(1)} ميجا');
     uploads.insert(0, job);
     notifyListeners();
     try {
       final path = await repo.storeFile(
-        name,
+        storageName(name, mime, ext),
         bytes,
         onProgress: (v) {
           job.progress = v;
           notifyListeners();
         },
       );
-      final a = Attachment(id: newId(), fileId: f.id, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', isPoa: isPoa, poaNo: poaNo, notary: notary, formId: formId);
+      final a = Attachment(id: newId(), fileId: fid, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', isPoa: isPoa, poaNo: poaNo, notary: notary, formId: formId, taskId: taskId, ext: mime == 'word' ? ext : '');
       a.remoteId = repo.remoteIdOf(path) ?? '';
       a.uploaded = a.remoteId.isNotEmpty;
       if (isPoa) {
-        for (final o in attachments.where((x) => x.fileId == f.id && x.isPoa)) {
+        for (final o in attachments.where((x) => x.fileId == fid && x.isPoa)) {
           o.isPoa = false;
           await repo.upsert(Col.attachments, o.toMap());
         }
@@ -871,7 +918,7 @@ class AppState extends ChangeNotifier {
       job.state = UploadState.done;
       job.progress = 1;
       job.sub = !repo.isRemote ? 'حُفظ على الجهاز فقط' : (a.uploaded ? 'تم الرفع ${relative(DateTime.now())}' : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت');
-      log('إضافة مرفق «$name» · ملف ${f.codeLabel}');
+      log('إضافة مرفق «$name»${f != null ? ' · ملف ${f.codeLabel}' : ''}');
       if (!quiet) _done(isPoa ? 'تم حفظ التوكيل' : 'تم حفظ المرفق');
     } catch (e) {
       job.state = UploadState.wait;
@@ -888,18 +935,18 @@ class AppState extends ChangeNotifier {
     attachments.removeWhere((x) => x.id == a.id);
     await repo.remove(Col.attachments, a.id);
     await repo.deleteFile(a.localPath, remoteId: a.remoteId);
-    log(a.isLibrary ? 'حذف من المكتبة «${a.name}»' : 'حذف مرفق «${a.name}» · ملف ${file(a.fileId)?.codeLabel}');
+    log(a.isLibrary ? 'حذف من المكتبة «${a.name}»' : 'حذف مرفق «${a.name}»${file(a.fileId) != null ? ' · ملف ${file(a.fileId)!.codeLabel}' : ''}');
     notifyListeners();
-    _done('تم حذف المرفق');
+    _done(a.isLibrary ? 'تم الحذف من المكتبة' : 'تم حذف المرفق');
   }
 
   // ---------------- المكتبة الضريبية والقانونية ----------------
   List<Attachment> get libraryItems => attachments.where((a) => a.isLibrary).toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
 
-  /// يحفظ مادة في المكتبة (الاسم إلزامي ويُتحقق منه قبل الاستدعاء).
-  Future<void> addLibraryItem({required String name, required String category, required Uint8List bytes, required String mime}) async {
-    final path = await repo.storeFile(name, bytes);
-    final a = Attachment(id: newId(), fileId: kLibraryId, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', category: category);
+  /// يحفظ مادة في المكتبة باسمها (المعدّل، أو الحقيقي لو لم يُعدَّل، أو التلقائي لصورة الكاميرا).
+  Future<void> addLibraryItem({required String name, required String category, required Uint8List bytes, required String mime, String ext = ''}) async {
+    final path = await repo.storeFile(storageName(name, mime, ext), bytes);
+    final a = Attachment(id: newId(), fileId: kLibraryId, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', category: category, ext: mime == 'word' ? ext : '');
     a.remoteId = repo.remoteIdOf(path) ?? '';
     a.uploaded = a.remoteId.isNotEmpty;
     attachments.add(a);
@@ -928,13 +975,52 @@ class AppState extends ChangeNotifier {
     final total = existing + docs.length;
     final base = f.docBaseName;
     for (var i = 0; i < docs.length; i++) {
-      final name = docs[i].customName ?? (total == 1 ? base : '$base (${existing + i + 1})');
-      await addAttachment(f: file, name: name, bytes: docs[i].bytes, mime: docs[i].mime, formId: f.id, quiet: true);
+      final c = docs[i].customName?.trim() ?? '';
+      final name = c.isNotEmpty ? c : (total == 1 ? base : '$base (${existing + i + 1})');
+      await addAttachment(f: file, name: name, bytes: docs[i].bytes, mime: docs[i].mime, ext: docs[i].ext, formId: f.id, quiet: true);
     }
     _done(docs.length == 1 ? 'تم حفظ المرفق' : 'تم حفظ ${docs.length} مرفقات');
   }
 
   List<Attachment> attachmentsOf(String fileId) => attachments.where((a) => a.fileId == fileId).toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+
+  /// اسم التخزين على الجهاز وعلى درايف: ملفات Word تحتفظ بامتدادها لتُفتح بتطبيق مناسب.
+  static String storageName(String name, String mime, String ext) {
+    if (mime == 'pdf') return name.toLowerCase().endsWith('.pdf') ? name : '$name.pdf';
+    if (mime == 'word') {
+      final e = ext.isEmpty ? 'docx' : ext;
+      return name.toLowerCase().endsWith('.$e') ? name : '$name.$e';
+    }
+    return name;
+  }
+
+  List<Attachment> attachmentsOfTask(String taskId) => attachments.where((a) => a.taskId == taskId).toList()..sort((a, b) => a.addedAt.compareTo(b.addedAt));
+
+  /// مرفقات المهمة المسندة (تُرفق من شاشة الإسناد). مرفق مهمة على ملف يظهر أيضاً في مستندات الملف.
+  Future<void> addTaskAttachments(TaskItem t, List<PickedDoc> docs) async {
+    final f = file(t.fileId);
+    final existing = attachmentsOfTask(t.id).length;
+    for (var i = 0; i < docs.length; i++) {
+      final c = docs[i].customName?.trim() ?? '';
+      final name = c.isNotEmpty ? c : 'مرفق المهمة ${existing + i + 1}';
+      await addAttachment(f: f, fileIdOverride: f == null ? kNoFileId : null, name: name, bytes: docs[i].bytes, mime: docs[i].mime, ext: docs[i].ext, taskId: t.id, quiet: true);
+    }
+  }
+
+  /// المهام المسندة المفتوحة على ملف (أو على نموذج/قرار/حكم بعينه).
+  List<TaskItem> openTasksOf({String? fileId, String? formId}) => tasks.where((t) => t.status != TaskStatus.done && (formId != null ? t.formId == formId : t.fileId == fileId)).toList()..sort((a, b) => a.due.compareTo(b.due));
+
+  /// تعديل المهلة أو زيادتها (للمالك ومدير المكتب)، ويصل العضو إشعار.
+  Future<void> setTaskDue(TaskItem t, DateTime due, {required bool extend}) async {
+    t.due = due;
+    t.updatedAt = DateTime.now();
+    t.lastUpdate = extend ? 'زيدت المهلة' : 'عُدّلت المهلة';
+    await repo.upsert(Col.tasks, t.toMap());
+    await _notify(t.assigneeId, 'cal', extend ? 'تم زيادة المهلة' : 'تم تعديل المهلة', '${t.title} · المهلة حتى ${wdm(due)}', 'task:${t.id}');
+    log('${t.lastUpdate} «${t.title}» حتى ${dmy(due)}');
+    notifyListeners();
+    _done(extend ? 'تم زيادة المهلة حتى ${dmy(due)}' : 'تم تعديل المهلة إلى ${dmy(due)}');
+  }
 
   // ---------------- المهام ----------------
   Future<void> _notify(String userId, String kind, String title, String body, String ref) async {
@@ -1162,6 +1248,137 @@ class AppState extends ChangeNotifier {
     _done('تم حذف الإجازة');
   }
 
+  // ---------------- بريد الضرائب ----------------
+  /// المالك ومدير المكتب ومن يحددانه.
+  bool get canSeeMail => canManage || (me != null && mailViewers.contains(me!.id));
+
+  /// حالة قراءة البريد: unknown (لم يُقرأ بعد)، off (السكريبت القديم: لم يُفعَّل بعد)، local (نسخة بلا خادم)، offline، ok.
+  String mailStatus = 'unknown';
+  bool mailBusy = false;
+  String officeEmail = '';
+  DateTime? mailCheckedAt;
+  List<MailMsg> mailMsgs = [];
+  List<MailFwdCode> mailCodes = [];
+  String? _mailFetchedSender;
+
+  void _loadMailCache() {
+    try {
+      final raw = prefs.getString('mailCache');
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      mailMsgs = (j['msgs'] as List? ?? []).map((e) => MailMsg.fromMap(Map<String, dynamic>.from(e))).toList();
+      mailCodes = (j['codes'] as List? ?? []).map((e) => MailFwdCode.fromMap(Map<String, dynamic>.from(e))).toList();
+      officeEmail = '${j['office'] ?? ''}';
+      mailCheckedAt = DateTime.tryParse('${j['at'] ?? ''}');
+      _mailFetchedSender = j['sender'] as String?;
+      if (mailCheckedAt != null) mailStatus = 'ok';
+    } catch (_) {}
+  }
+
+  Future<void> _saveMailCache() => prefs.setString('mailCache', jsonEncode({'msgs': mailMsgs.map((m) => m.toMap()).toList(), 'codes': mailCodes.map((c) => c.toMap()).toList(), 'office': officeEmail, 'at': mailCheckedAt?.toIso8601String(), 'sender': _mailFetchedSender}));
+
+  /// يقرأ رسائل المنظومة وأكواد التحويل من بريد المكتب عبر السكريبت. السكريبت القديم يرد «unknown action» = لم يُفعَّل بعد.
+  Future<void> fetchMail({bool quiet = false}) async {
+    if (mailBusy || !canSeeMail) return;
+    if (!repo.isRemote) {
+      mailStatus = 'local';
+      notifyListeners();
+      return;
+    }
+    if (mailMsgs.isEmpty && mailCheckedAt == null) _loadMailCache();
+    mailBusy = true;
+    notifyListeners();
+    try {
+      final r = await repo.serverCall({'action': 'mail', 'sender': mailSender, 'days': 120});
+      final known = mailMsgs.map((m) => m.id).toSet();
+      // أول قراءة أو تغيّر عنوان المرسل: الرسائل القديمة لا تُعتبر جديدة ولا يصل عنها إشعار.
+      final firstLoad = mailCheckedAt == null || _mailFetchedSender != mailSender;
+      _mailFetchedSender = mailSender;
+      mailMsgs = (r['msgs'] as List? ?? []).map((e) => MailMsg.fromMap(Map<String, dynamic>.from(e))).toList()..sort((a, b) => b.at.compareTo(a.at));
+      mailCodes = (r['codes'] as List? ?? []).map((e) => MailFwdCode.fromMap(Map<String, dynamic>.from(e))).toList()..sort((a, b) => b.at.compareTo(a.at));
+      officeEmail = '${r['office'] ?? ''}';
+      mailCheckedAt = DateTime.now();
+      mailStatus = 'ok';
+      await _saveMailCache();
+      if (!firstLoad && me != null) {
+        for (final m in mailMsgs.where((m) => !known.contains(m.id))) {
+          if (notices.any((n) => n.ref == 'mail:${m.id}' && n.userId == me!.id)) continue;
+          final c = mailClientOf(m);
+          await _notify(me!.id, 'doc', 'رسالة جديدة من منظومة الضرائب', '${c?.name ?? m.to}${m.subject.isNotEmpty ? ' · ${m.subject}' : ''}', 'mail:${m.id}');
+        }
+      }
+    } on SyncException catch (e) {
+      mailStatus = e.message.contains('unknown action') ? 'off' : (e.code == 'offline' ? 'offline' : 'error');
+      if (mailMsgs.isEmpty) _loadMailCache();
+      if (e.message.contains('unknown action')) mailStatus = 'off';
+    } catch (_) {
+      mailStatus = 'error';
+    }
+    mailBusy = false;
+    notifyListeners();
+  }
+
+  /// العميل صاحب الرسالة: من بريده (المرسل إليه الأصلي)، أو من رقم التسجيل الضريبي المكتوب في الرسالة.
+  Client? mailClientOf(MailMsg m) {
+    final to = m.to.toLowerCase();
+    for (final c in clients) {
+      final e = c.email.trim().toLowerCase();
+      if (e.isNotEmpty && to.contains(e)) return c;
+    }
+    final f = mailFileOf(m);
+    if (f != null && f.clientIds.isNotEmpty) return client(f.clientIds.first);
+    return null;
+  }
+
+  /// الملف المرتبط بالرسالة: رقم التسجيل الضريبي (9 أرقام) في العنوان أو النص، وإلا أول ملف ضريبي للعميل.
+  OfficeFile? mailFileOf(MailMsg m) {
+    final text = normSearch('${m.subject} ${m.body}');
+    final regs = RegExp(r'(?<![0-9])([0-9]{3})[- ]?([0-9]{3})[- ]?([0-9]{3})(?![0-9])').allMatches(text).map((x) => '${x[1]}${x[2]}${x[3]}').toSet();
+    for (final f in files) {
+      final r = f.regNo.replaceAll(RegExp(r'[^0-9]'), '');
+      if (r.length == 9 && regs.contains(r)) return f;
+    }
+    final to = m.to.toLowerCase();
+    for (final c in clients) {
+      final e = c.email.trim().toLowerCase();
+      if (e.isNotEmpty && to.contains(e)) return files.where((f) => f.clientIds.contains(c.id) && f.isTax).firstOrNull;
+    }
+    return null;
+  }
+
+  /// كود تأكيد التحويل الخاص ببريد عميل (أحدثه).
+  MailFwdCode? fwdCodeOf(String email) {
+    final e = email.trim().toLowerCase();
+    if (e.isEmpty) return null;
+    return mailCodes.where((c) => c.email.toLowerCase() == e).firstOrNull;
+  }
+
+  /// آخر رسالة وصلت من بريد العميل.
+  MailMsg? lastMailOf(Client c) {
+    final e = c.email.trim().toLowerCase();
+    if (e.isEmpty) return null;
+    return mailMsgs.where((m) => m.to.toLowerCase().contains(e)).firstOrNull;
+  }
+
+  /// مربوط = وصل كود تحويل من بريده أو وصلت منه رسالة.
+  bool isMailLinked(Client c) => fwdCodeOf(c.email) != null || lastMailOf(c) != null;
+
+  Future<void> setMailSender(String v) async {
+    mailSender = v.trim();
+    await repo.upsert(Col.settings, {'id': 'mailSender', 'value': mailSender});
+    log('تعديل عنوان مرسل المنظومة');
+    notifyListeners();
+    _done('تم حفظ عنوان مرسل المنظومة');
+    await fetchMail(quiet: true);
+  }
+
+  Future<void> setMailViewer(String memberId, bool on) async {
+    on ? mailViewers.add(memberId) : mailViewers.remove(memberId);
+    await repo.upsert(Col.settings, {'id': 'mailViewers', 'value': mailViewers.toList()});
+    notifyListeners();
+    _done(on ? 'تم السماح برؤية بريد الضرائب' : 'تم إلغاء رؤية بريد الضرائب');
+  }
+
   // ---------------- النسخ الاحتياطي ----------------
   Future<Directory> _backupDir() async {
     final root = repo is LocalRepository ? (repo as LocalRepository).root : Directory.systemTemp;
@@ -1180,7 +1397,10 @@ class AppState extends ChangeNotifier {
     return out;
   }
 
-  /// يحتفظ بآخر 30 نسخة فقط.
+  static const backupKeep = 15;
+  static const backupHour = 23; // 11 مساءً بتوقيت الهاتف (القاهرة)
+
+  /// يحتفظ بآخر 15 نسخة فقط.
   Future<File> backupNow({bool auto = false}) async {
     final d = await _backupDir();
     final n = DateTime.now();
@@ -1188,7 +1408,7 @@ class AppState extends ChangeNotifier {
     final f = File(p.join(d.path, 'alsayeh_backup_${n.year}${two(n.month)}${two(n.day)}_${two(n.hour)}${two(n.minute)}${two(n.second)}${auto ? '_auto' : ''}.json'));
     await f.writeAsString(jsonEncode({'app': 'alsayeh-office', 'at': n.toIso8601String(), 'data': await repo.loadAll()}));
     final all = await listBackups();
-    for (final old in all.skip(30)) {
+    for (final old in all.skip(backupKeep)) {
       await old.file.delete();
     }
     await prefs.setString('lastBackupAt', n.toIso8601String());
@@ -1199,12 +1419,27 @@ class AppState extends ChangeNotifier {
 
   DateTime? get lastBackupAt => DateTime.tryParse(prefs.getString('lastBackupAt') ?? '');
 
+  /// آخر موعد مجدول للنسخة التلقائية (11 مساءً اليوم إن حلّ، وإلا 11 مساءً أمس).
+  static DateTime lastBackupSlot(DateTime now) {
+    final todaySlot = DateTime(now.year, now.month, now.day, backupHour);
+    return now.isBefore(todaySlot) ? todaySlot.subtract(const Duration(days: 1)) : todaySlot;
+  }
+
+  /// موعد النسخة التلقائية القادمة.
+  static DateTime nextBackupSlot(DateTime now) => lastBackupSlot(now).add(const Duration(days: 1));
+
+  /// نسخة تلقائية كل يوم 11 مساءً؛ لو التطبيق كان مقفولاً وقتها تُعمل عند أول فتح بعده.
+  static bool backupDue(DateTime? last, DateTime now) => last == null || last.isBefore(lastBackupSlot(now));
+
+  bool _backingUp = false;
   Future<void> autoBackupIfDue() async {
-    final last = lastBackupAt;
-    if (last == null || DateTime.now().difference(last).inHours >= 24) {
-      try {
-        await backupNow(auto: true);
-      } catch (_) {}
+    if (_backingUp || !backupDue(lastBackupAt, DateTime.now())) return;
+    _backingUp = true;
+    try {
+      await backupNow(auto: true);
+    } catch (_) {
+    } finally {
+      _backingUp = false;
     }
   }
 

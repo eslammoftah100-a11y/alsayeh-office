@@ -27,8 +27,10 @@ class Gap extends StatelessWidget {
 
 /// هيدر الشاشات الداخلية (فحمي، حواف سفلية 22).
 class TopHeader extends StatelessWidget {
-  const TopHeader({super.key, required this.title, this.sub, this.onBack, this.right = const [], this.extra, this.showBack = true});
+  const TopHeader({super.key, required this.title, this.sub, this.onBack, this.right = const [], this.extra, this.showBack = true, this.titleLines = 1});
   final String title;
+  /// عدد أسطر العنوان: 1 للعادي، وأكثر لأسماء الملفات حتى تظهر كاملة.
+  final int titleLines;
   final String? sub;
   final VoidCallback? onBack;
   final List<Widget> right;
@@ -56,7 +58,7 @@ class TopHeader extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(title, style: head(FS.title, p.onch), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(title, style: head(FS.title, p.onch), maxLines: titleLines, overflow: TextOverflow.ellipsis),
                     if (sub != null && sub!.isNotEmpty) Text(sub!, style: txt(FS.meta, p.onch2), maxLines: 1, overflow: TextOverflow.ellipsis),
                   ],
                 ),
@@ -1725,6 +1727,83 @@ class UploadStatus extends StatelessWidget {
         const Gap(10),
         Text(done ? (many ? 'تم تحميل المرفقات' : 'تم تحميل المرفق') : (many ? 'جاري رفع المرفقات…' : 'جاري رفع المرفق…'), style: txt(FS.body, p.grn, w: FontWeight.w700)),
         if (done && names.isNotEmpty) ...[const Gap(6), for (final n in names.take(4)) Text('• $n', textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.ink)), if (names.length > 4) Text('و${names.length - 4} أخرى', style: txt(FS.cap, p.mut))],
+      ]),
+    );
+  }
+}
+
+
+/// بند في قائمة «خيارات».
+class MenuAction {
+  const MenuAction(this.icon, this.title, this.sub, this.onTap, {this.danger = false});
+  final String icon;
+  final String title;
+  final String sub;
+  final VoidCallback onTap;
+  final bool danger;
+}
+
+/// زر «خيارات» (⋮) أعلى يسار الصفحة: يجمع الإسناد والمهلة والتصدير والأرشيف والحذف في قائمة واحدة.
+class OptionsBtn extends StatelessWidget {
+  const OptionsBtn({super.key, required this.title, this.sub, required this.actions});
+  final String title;
+  final String? sub;
+  final List<MenuAction> Function() actions;
+  @override
+  Widget build(BuildContext context) => HBtn(
+    icon: 'more',
+    label: 'خيارات',
+    onTap: () async {
+      final list = actions();
+      if (list.isEmpty) return;
+      final picked = await showAppSheet<MenuAction>(
+        context,
+        title: title,
+        sub: sub,
+        children: (c) {
+          final p = AppPalette.of(c);
+          return [
+            for (final a in list) OptRow(icon: a.icon, title: a.title, sub: a.sub, tint: a.danger ? p.redSoft : p.ch, iconColor: a.danger ? p.red : p.gold, onTap: () => popSelf(c, a)),
+            OBtn('إغلاق', onTap: () => popSelf(c)),
+          ];
+        },
+      );
+      picked?.onTap();
+    },
+  );
+}
+
+/// اختيارات سريعة تظهر عند خانة نص لتسهيل الكتابة: الضغط يكتب العبارة في الخانة (أو يضيفها لنهايتها).
+class QuickChips extends StatelessWidget {
+  const QuickChips({super.key, required this.controller, required this.options, this.append = false, this.onChanged});
+  final TextEditingController controller;
+  final List<String> options;
+  final bool append;
+  final VoidCallback? onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        for (final o in options)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 6),
+            child: Material(
+              color: p.chip,
+              shape: const StadiumBorder(),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () {
+                  final cur = controller.text.trim();
+                  controller.text = append && cur.isNotEmpty ? (cur.contains(o) ? cur : '$cur، $o') : o;
+                  controller.selection = TextSelection.collapsed(offset: controller.text.length);
+                  onChanged?.call();
+                },
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), child: Text(o, style: txt(FS.meta, p.ink))),
+              ),
+            ),
+          ),
       ]),
     );
   }
