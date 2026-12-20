@@ -70,6 +70,11 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
     }
   }
   for (final a in s.attachments) {
+    if (a.isLibrary) {
+      // البحث بالاسم المحفوظ فقط (الحقيقي لو لم يُعدَّل، أو المعدّل)
+      if (t(a.name)) out.add(SearchHit('المكتبة', a.isImage ? 'image' : 'doc', a.name, a.category.isEmpty ? 'المكتبة الضريبية والقانونية' : a.category, (ctx) => openAttachment(ctx, a)));
+      continue;
+    }
     final f = vis[a.fileId];
     if (f == null) continue;
     if (t(a.name) || (a.isPoa && t('توكيل'))) {

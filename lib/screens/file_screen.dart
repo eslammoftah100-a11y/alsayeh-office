@@ -32,29 +32,28 @@ class FileScreen extends StatelessWidget {
   }
 }
 
+/// زر «خيارات» الواحد أعلى يسار الملف: الإسناد والمهلة، التصدير، الأرشيف، الحذف. يترك مساحة الاسم كاملة.
 List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
-  if (s.canManage)
-    HBtn(
-      icon: 'archive',
-      label: f.archived ? 'إرجاع من الأرشيف' : 'نقل إلى الأرشيف',
-      onTap: () => archiveFileFlow(context, f.id),
-    ),
-  if (s.canManage && !f.archived)
-    HBtn(
-      icon: 'assign',
-      label: 'إسناد مهمة',
-      onTap: () => pushFull(context, AssignTaskScreen(fileId: f.id)),
-    ),
-  HBtn(icon: 'export', label: 'تصدير الملف', onTap: () => showExportSheet(context, fileReport(s, f))),
-  if (s.canManage)
-    HBtn(
-      icon: 'trash',
-      label: 'حذف الملف',
-      onTap: () async {
-        await deleteFileFlow(context, f.id, popAfter: true);
-      },
-    ),
+  OptionsBtn(
+    title: 'خيارات الملف',
+    sub: 'ملف ${f.codeLabel} · ${f.title}',
+    actions: () => [
+      ...assignMenu(context, file: f),
+      MenuAction('export', 'تصدير الملف', 'PDF أو Excel ببيانات الملف كاملة', () => showExportSheet(context, fileReport(s, f))),
+      if (s.canManage) MenuAction('archive', f.archived ? 'إرجاع من الأرشيف' : 'نقل إلى الأرشيف', f.archived ? 'يعود للملفات النشطة برقمه' : 'بعد انتهاء كل إجراءاته، ويحتفظ برقمه', () => archiveFileFlow(context, f.id)),
+      if (s.canManage) MenuAction('trash', 'حذف الملف', 'إلى سلة المهملات 30 يوماً، بعد البصمة أو الوجه أو كلمة المرور', () => deleteFileFlow(context, f.id, popAfter: true), danger: true),
+    ],
+  ),
 ];
+
+/// سطر التاجات: الأنواع و«+ إضافة نوع» تلتف يميناً، و«تعديل» ثابت في أقصى اليسار لا يتحرك مع عدد الأنواع.
+Widget _tagsRow({required List<Widget> tags, Widget? edit}) => Row(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: tags)),
+    if (edit != null) ...[const Gap(8), edit],
+  ],
+);
 
 /// نقل الملف إلى الأرشيف أو إرجاعه (للمالك ومدير المكتب). النقل مشروط بانتهاء كل إجراءاته، والملف يحتفظ برقمه.
 Future<void> archiveFileFlow(BuildContext context, String fileId) async {
@@ -140,7 +139,7 @@ Future<bool> deleteFileFlow(BuildContext context, String fileId, {bool popAfter 
     'سيُنقل الملف ${f.codeLabel} «${f.title}» إلى سلة المهملات، ويُحذف نهائياً تلقائياً بعد 30 يوماً. يمكن للمالك أو مدير المكتب استرجاعه قبل ذلك برقمه وكل محتواه.',
     parts.isEmpty ? 'لا توجد عليه نماذج أو مستندات.' : 'ويُنقل معه: ${parts.join('، و')}، وسجل إقراراته.',
     if (tk > 0) 'المهام المرتبطة به ($tk) تبقى عند أصحابها بلا ملف.',
-    'العميل لا يُحذف. وبعد التأكيد سيُطلب منك البصمة أو كلمة المرور.',
+    'العميل لا يُحذف. وبعد التأكيد سيُطلب منك البصمة أو الوجه، أو كلمة المرور.',
   ].join('\n\n');
   if (!await confirmSecureDelete(context, title: 'حذف الملف؟', body: body)) return false;
   if (!context.mounted) return false;
@@ -170,18 +169,15 @@ class _TaxFileView extends StatelessWidget {
           TopHeader(
             title: f.title,
             sub: 'كود ${f.codeLabel} · ${f.isLegalEntity ? 'اعتباري' : 'فردي'}${f.activity.isNotEmpty ? ' · ${f.activity}' : ''}',
+            titleLines: 3,
             right: _fileActions(context, s, f),
-            extra: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
+            extra: _tagsRow(
+              tags: [
                 for (final t in f.typeNames) TaxTag(t),
                 if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
-                if (!f.archived) ...[
-                  DashTag('+ إضافة نوع', onTap: () => pushFull(context, TaxTagsScreen(fileId: f.id))),
-                  DashTag('تعديل', solid: true, onTap: () => pushFull(context, TaxFileEditScreen(fileId: f.id))),
-                ],
+                if (!f.archived) DashTag('+ إضافة نوع', onTap: () => pushFull(context, TaxTagsScreen(fileId: f.id))),
               ],
+              edit: f.archived ? null : DashTag('تعديل', solid: true, onTap: () => pushFull(context, TaxFileEditScreen(fileId: f.id))),
             ),
           ),
           Expanded(
@@ -1151,15 +1147,15 @@ class _LegalFileView extends StatelessWidget {
           TopHeader(
             title: f.title,
             sub: 'كود ${f.codeLabel} · ${legalGroupOf(f.legalType)} · ${f.legalType}',
+            titleLines: 3,
             right: _fileActions(context, s, f),
-            extra: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
+            extra: _tagsRow(
+              tags: [
                 TaxTag(f.legalType),
                 if (f.confidential) const TaxTag('سري'),
-                if (f.archived) const TaxTag('مؤرشف · للعرض فقط') else DashTag('تعديل', solid: true, onTap: () => pushFull(context, NewFileScreen(editFileId: f.id))),
+                if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
               ],
+              edit: f.archived ? null : DashTag('تعديل', solid: true, onTap: () => pushFull(context, NewFileScreen(editFileId: f.id))),
             ),
           ),
           Expanded(

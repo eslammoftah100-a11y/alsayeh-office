@@ -1,5 +1,6 @@
 /**
  * وسيط مزامنة تطبيق السايح: يُنشر كتطبيق ويب من حساب المكتب (Execute as: me).
+ * من النسخة 1.11: يقرأ أيضاً «بريد الضرائب» من جيميل المكتب (قراءة فقط، لا يرسل ولا يحذف ولا يعدّل أي رسالة).
  * كل ورقة في الشيت = مجموعة بيانات: id | updated_at | deleted | data(JSON) | synced_at
  * كل طلب (عدا probe) يتحقق من رقم العضو وبصمة كلمة مروره، ويُقفل الرقم 15 دقيقة بعد 10 محاولات خاطئة.
  */
@@ -84,6 +85,7 @@ function handle(req) {
   if (action === 'upload') return upload(req);
   if (action === 'download') return download(req);
   if (action === 'deleteFile') return deleteFile(req);
+  if (action === 'mail') return mail(req);
   throw new Error('unknown action');
 }
 
@@ -157,4 +159,56 @@ function wipeAll() {
     var last = sh.getLastRow();
     if (last > 1) sh.getRange(2, 1, last - 1, 5).clearContent();
   });
+}
+
+// ---------------- بريد الضرائب (1.11) ----------------
+var FWD_SENDER = 'forwarding-noreply@google.com';
+var MAX_BODY = 1500;
+
+/** شغّلها مرة واحدة من المحرر للموافقة على صلاحية Gmail من حساب المكتب. لا تغيّر شيئاً في البريد. */
+function authorizeMail() {
+  var n = GmailApp.getInboxUnreadCount();
+  Logger.log('تمت الموافقة. بريد المكتب: ' + Session.getEffectiveUser().getEmail() + ' · غير المقروء: ' + n);
+}
+
+function firstEmail(text, skip) {
+  var m = String(text || '').match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+  for (var i = 0; i < m.length; i++) {
+    var e = m[i].toLowerCase();
+    if (skip.indexOf(e) < 0) return e;
+  }
+  return '';
+}
+
+/**
+ * رسائل منظومة الضرائب المحوّلة من بريد العملاء + أكواد تأكيد التحويل.
+ * req.sender: عنوان مرسل المنظومة كما يحدده المالك في التطبيق (فارغ = أكواد التحويل فقط).
+ * لكل رسالة نرجع المرسل إليه الأصلي (to): التحويل التلقائي يحتفظ به، ومنه يعرف التطبيق العميل.
+ */
+function mail(req) {
+  var office = Session.getEffectiveUser().getEmail().toLowerCase();
+  var days = Math.min(Number(req.days || 120), 365);
+  var sender = String(req.sender || '').trim();
+  var msgs = [];
+  if (sender) {
+    var threads = GmailApp.search('from:(' + sender + ') newer_than:' + days + 'd', 0, 100);
+    threads.forEach(function (t) {
+      t.getMessages().forEach(function (m) {
+        if (String(m.getFrom()).toLowerCase().indexOf(sender.toLowerCase()) < 0) return;
+        var body = String(m.getPlainBody() || '').replace(/\s+/g, ' ').trim();
+        msgs.push({ id: m.getId(), at: m.getDate().toISOString(), from: m.getFrom(), to: [m.getTo(), m.getCc()].join(' '), subject: m.getSubject(), body: body.substring(0, MAX_BODY) });
+      });
+    });
+  }
+  var codes = [];
+  GmailApp.search('from:' + FWD_SENDER + ' newer_than:30d', 0, 50).forEach(function (t) {
+    t.getMessages().forEach(function (m) {
+      var subj = String(m.getSubject() || '');
+      var body = String(m.getPlainBody() || '');
+      var code = (subj.match(/#\s*(\d{6,12})/) || body.match(/(\d{9})/) || [])[1] || '';
+      var email = firstEmail(subj, [office, FWD_SENDER]) || firstEmail(body, [office, FWD_SENDER]);
+      if (code && email) codes.push({ email: email, code: code, at: m.getDate().toISOString() });
+    });
+  });
+  return { ok: true, office: office, msgs: msgs, codes: codes, needSender: !sender };
 }

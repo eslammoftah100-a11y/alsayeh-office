@@ -212,6 +212,9 @@ class SyncRepository implements OfficeRepository {
     }
   }
 
+  @override
+  Future<Map<String, dynamic>> serverCall(Map<String, dynamic> body) => transport.call({..._creds(), ...body});
+
   // ---------------- المزامنة ----------------
   Map<String, dynamic> _creds() => {'phone': _phone ?? '', 'ph': _ph ?? ''};
 

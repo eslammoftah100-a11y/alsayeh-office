@@ -61,4 +61,7 @@ abstract class OfficeRepository {
 
   /// وصف حالة المزامنة للعرض.
   String get syncSummary;
+
+  /// طلب مباشر لوسيط المكتب (مثل قراءة بريد الضرائب). يرمي SyncException عند الفشل أو عدم وجود خادم.
+  Future<Map<String, dynamic>> serverCall(Map<String, dynamic> body);
 }

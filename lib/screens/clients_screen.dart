@@ -475,7 +475,7 @@ Future<bool> deleteClientFlow(BuildContext context, String clientId, {bool popAf
     'سيُنقل «${c.name}» إلى سلة المهملات، ويُحذف نهائياً تلقائياً بعد 30 يوماً. يمكن استرجاعه قبل ذلك بروابطه.',
     if (fl.isNotEmpty) 'العميل مرتبط بـ ${filesCountText(fl.length)}: لن تُحذف الملفات، وسيُفك ربطها به فقط.',
     if (alone > 0) '${alone == 1 ? 'ملف واحد' : filesCountText(alone)} ليس له عميل غيره، وسيبقى في سجل الملفات بلا عميل.',
-    'بعد التأكيد سيُطلب منك البصمة أو كلمة المرور.',
+    'بعد التأكيد سيُطلب منك البصمة أو الوجه، أو كلمة المرور.',
   ].join('\n\n');
   if (!await confirmSecureDelete(context, title: 'حذف العميل؟', body: body)) return false;
   if (!context.mounted) return false;

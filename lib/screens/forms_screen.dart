@@ -15,6 +15,7 @@ import '../widgets/pickers.dart';
 import '../widgets/ui.dart';
 import 'file_screen.dart';
 import 'docs_screen.dart';
+import 'tasks_screen.dart';
 
 /// النماذج والمواعيد (تبويب «المواعيد» أو نماذج ملف واحد).
 class FormsScreen extends StatefulWidget {
@@ -199,177 +200,166 @@ class FormCard extends StatelessWidget {
   }
 }
 
-/// تفاصيل النموذج أو القرار أو الحكم: تم الطعن، مد الميعاد، تعديل، حذف.
-Future<void> showFormDetail(BuildContext context, TaxForm f) {
-  final s = context.read<AppState>();
-  final file = s.file(f.fileId);
+/// تفاصيل النموذج أو القرار أو الحكم في صفحة كاملة، وزر «خيارات» أعلى اليسار.
+/// [readOnly]: للعضو الذي أُسندت إليه مهمة من هذا السجل (عرض فقط بلا تعديل).
+Future<void> showFormDetail(BuildContext context, TaxForm f, {bool readOnly = false}) => push(context, FormDetailScreen(formId: f.id, readOnly: readOnly));
+
+/// بيانات السجل كما تظهر في صفحته وفي المهمة المسندة منه.
+List<(String, String)> formFacts(AppState s, TaxForm f) {
+  final d = f.appealable ? s.formDue(f) : null;
+  final creator = s.member(f.createdBy);
+  return [
+    if (f.isRuling) ...[('المحكمة', f.court), ('رقم الدائرة', f.circuit), ('رقم الدعوى', f.caseNo), ('السنة القضائية', f.judicialYear)],
+    if (f.isExam && f.examNotice) ...[('موعد الفحص', f.examDate == null ? '—' : wdmy(f.examDate!)), ('نوع الفحص', '${f.examMode} · ${f.sap ? 'ساب' : 'ورقي'}')],
+    if (f.isExam && !f.examNotice) ('نوع الفحص', f.sap ? 'ساب' : 'ورقي'),
+    (f.baseDateLabel, wdmy(f.noticeDate)),
+    (f.isExam ? 'آخر يوم في مهلة المأمورية' : 'آخر ميعاد', d == null ? '—' : wdmy(d.effective)),
+    (f.isExam ? 'مهلة المأمورية' : 'مدة الطعن', f.isExam ? (f.days > 0 ? daysCount(f.days) : 'بلا مهلة') : daysText(f.days)),
+    if (f.isForm) ('طريقة الملف', f.sap ? 'ساب' : 'ورقي'),
+    if (f.isExam && f.examiner.isNotEmpty) ('المأمور المختص', f.examiner),
+    if (f.periodFrom.isNotEmpty || f.periodTo.isNotEmpty) ('الفترة', '${f.periodFrom} ← ${f.periodTo}'),
+    if (f.outgoingNo.isNotEmpty) ('رقم الصادر', f.outgoingNo),
+    if (f.outgoingDate != null) ('تاريخ الصادر', dmy(f.outgoingDate!)),
+    if (f.isDecision && f.decisionNo.isNotEmpty) ('رقم القرار', f.decisionNo),
+    if (f.issueDate != null) ('تاريخ الصدور', dmy(f.issueDate!)),
+    if (!f.isRuling && !f.isExam) ('الأثر المالي', f.impact),
+    if (!f.isExam && f.tax.isNotEmpty) ('الضريبة المستحقة', '${f.tax}${RegExp(r'^[0-9,.]+$').hasMatch(f.tax) ? ' ج' : ''}'),
+    if (creator != null) ('سجّله', creator.name),
+    if (f.extendedBy != null) (f.isExam ? 'مد مهلة المأمورية' : 'مد الميعاد', s.member(f.extendedBy)?.name ?? ''),
+  ];
+}
+
+/// بطاقة بيانات السجل (للقراءة).
+class FormFactsCard extends StatelessWidget {
+  const FormFactsCard({super.key, required this.form});
+  final TaxForm form;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final f = form;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      AppCard(
+        padding: const EdgeInsets.all(12),
+        child: LayoutBuilder(
+          builder: (c, box) => Wrap(runSpacing: 10, children: [for (final kv in formFacts(s, f)) SizedBox(width: (box.maxWidth - 2) / 2, child: Kv(kv.$1, kv.$2))]),
+        ),
+      ),
+      if (f.isRuling && f.verdict.isNotEmpty) ...[const Gap(10), AppCard(padding: const EdgeInsets.all(12), child: Kv('منطوق الحكم', f.verdict))],
+      if (f.notes.isNotEmpty) ...[const Gap(10), AppCard(padding: const EdgeInsets.all(12), child: Kv('ملاحظات', f.notes))],
+      if (f.isRuling && f.days == 0) ...[const Gap(10), NoteBox(icon: 'lock', text: 'حكم نهائي غير قابل للطعن', bg: p.ch, fg: p.onch)],
+    ]);
+  }
+}
+
+class FormDetailScreen extends StatefulWidget {
+  const FormDetailScreen({super.key, required this.formId, this.readOnly = false});
+  final String formId;
+  final bool readOnly;
+  @override
+  State<FormDetailScreen> createState() => _FormDetailScreenState();
+}
+
+class _FormDetailScreenState extends State<FormDetailScreen> {
   String? upState;
   var upCount = 1;
-  return showAppSheet(
-    context,
-    title: '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
-    sub: 'ملف ${file?.codeLabel} · ${file?.title}',
-    children: (c) {
-      final p = AppPalette.of(c);
-      final d = f.appealable ? s.formDue(f) : null;
-      final creator = s.member(f.createdBy);
-      return [
-        AppCard(
-          padding: const EdgeInsets.all(12),
-          child: Wrap(
-            runSpacing: 10,
-            children: [
-              for (final kv in [
-                if (f.isRuling) ...[('المحكمة', f.court), ('رقم الدائرة', f.circuit), ('رقم الدعوى', f.caseNo), ('السنة القضائية', f.judicialYear)],
-                if (f.isExam && f.examNotice) ...[('موعد الفحص', f.examDate == null ? '—' : wdmy(f.examDate!)), ('نوع الفحص', '${f.examMode} · ${f.sap ? 'ساب' : 'ورقي'}')],
-                if (f.isExam && !f.examNotice) ('نوع الفحص', f.sap ? 'ساب' : 'ورقي'),
-                (f.baseDateLabel, wdmy(f.noticeDate)),
-                (f.isExam ? 'آخر يوم في المهلة' : 'آخر ميعاد', d == null ? '—' : wdmy(d.effective)),
-                (f.isExam ? 'المهلة' : 'مدة الطعن', f.isExam ? (f.days > 0 ? daysCount(f.days) : 'بلا مهلة') : daysText(f.days)),
-                if (f.isForm) ('طريقة الملف', f.sap ? 'ساب' : 'ورقي'),
-                if (f.isExam && f.examiner.isNotEmpty) ('المأمور المختص', f.examiner),
-                if (f.periodFrom.isNotEmpty || f.periodTo.isNotEmpty) ('الفترة', '${f.periodFrom} ← ${f.periodTo}'),
-                if (f.outgoingNo.isNotEmpty) ('رقم الصادر', f.outgoingNo),
-                if (f.outgoingDate != null) ('تاريخ الصادر', dmy(f.outgoingDate!)),
-                if (f.isDecision && f.decisionNo.isNotEmpty) ('رقم القرار', f.decisionNo),
-                if (f.issueDate != null) ('تاريخ الصدور', dmy(f.issueDate!)),
-                if (!f.isRuling && !f.isExam) ('الأثر المالي', f.impact),
-                if (!f.isExam && f.tax.isNotEmpty) ('الضريبة المستحقة', '${f.tax}${RegExp(r'^[0-9,.]+$').hasMatch(f.tax) ? ' ج' : ''}'),
-                if (creator != null) ('سجّله', creator.name),
-                if (f.extendedBy != null) (f.isExam ? 'مد المهلة' : 'مد الميعاد', s.member(f.extendedBy)?.name ?? ''),
-              ])
-                SizedBox(width: (MediaQuery.sizeOf(c).width - 70) / 2, child: Kv(kv.$1, kv.$2)),
-            ],
-          ),
+
+  List<MenuAction> _menu(BuildContext context, AppState s, TaxForm f) => [
+    ...assignMenu(context, form: f),
+    MenuAction('export', 'تصدير', 'PDF أو Excel ببيانات ${f.name}', () => showExportSheet(context, formsReport(s, [f]))),
+    if (s.canManage)
+      MenuAction('trash', 'حذف', 'يُحذف من الملف والمواعيد نهائياً', () async {
+        if (await confirm(context, 'حذف ${f.name}؟', 'سيُحذف من الملف والمواعيد نهائياً.', yes: 'حذف', danger: true)) {
+          await s.deleteForm(f);
+          if (context.mounted) popSelf(context);
+        }
+      }, danger: true),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final f = s.forms.where((x) => x.id == widget.formId).firstOrNull;
+    if (f == null) return const Scaffold(body: EmptyState(text: 'هذا السجل لم يعد موجوداً'));
+    final file = s.file(f.fileId);
+    final d = f.appealable ? s.formDue(f) : null;
+    final ro = widget.readOnly;
+    final atts = s.attachmentsOfForm(f.id);
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(children: [
+        TopHeader(
+          title: '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
+          sub: file == null ? null : 'ملف ${file.codeLabel} · ${file.title}',
+          titleLines: 3,
+          right: ro ? const [] : [OptionsBtn(title: 'خيارات', sub: f.name, actions: () => _menu(context, s, f))],
         ),
-        if (f.isRuling && f.verdict.isNotEmpty) AppCard(padding: const EdgeInsets.all(12), child: Kv('منطوق الحكم', f.verdict)),
-        if (f.notes.isNotEmpty) AppCard(padding: const EdgeInsets.all(12), child: Kv('ملاحظات', f.notes)),
-        if (f.isRuling && f.days == 0) NoteBox(icon: 'lock', text: 'حكم نهائي غير قابل للطعن', bg: p.ch, fg: p.onch),
-        if (d != null && d.extended && f.manualDue == null) ExtBadge('آخر يوم ${wdm(d.original)} يوافق عطلة، والميعاد اتمد لـ${wdm(d.effective)}'),
-        if (f.done) NoteBox(icon: 'check', text: '${f.doneLabel}${f.doneNote.isNotEmpty ? ' · ${f.doneNote}' : ''}', bg: p.wab, fg: p.wai),
-        if (d != null || (f.isExam && f.examNotice)) ...[
-          Row(
-            children: [
-              Expanded(
-                flex: 14,
-                child: PBtn(
-                  f.done ? 'إعادة فتح' : f.doneLabel,
-                  icon: 'check',
-                  goldBorder: true,
-                  onTap: () async {
+        Expanded(
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            if (ro) ...[NoteBox(icon: 'eye', text: 'بيانات للاطلاع فقط: اتخذ اللازم حسب المهمة المسندة إليك', bg: p.golds, fg: p.goldt), const Gap(10)],
+            FormFactsCard(form: f),
+            if (d != null && d.extended && f.manualDue == null) ...[const Gap(10), ExtBadge('آخر يوم ${wdm(d.original)} يوافق عطلة، والميعاد اتمد لـ${wdm(d.effective)}')],
+            if (f.done) ...[const Gap(10), NoteBox(icon: 'check', text: '${f.doneLabel}${f.doneNote.isNotEmpty ? ' · ${f.doneNote}' : ''}', bg: p.wab, fg: p.wai)],
+            if (!ro && (d != null || (f.isExam && f.examNotice))) ...[
+              const Gap(10),
+              Row(children: [
+                Expanded(
+                  flex: 14,
+                  child: PBtn(f.done ? 'إعادة فتح' : f.doneLabel, icon: 'check', goldBorder: true, onTap: () async {
                     f.done = !f.done;
                     await s.saveForm(f);
-                    if (c.mounted) popSelf(c);
-                  },
+                  }),
                 ),
-              ),
-              if (d != null) ...[
-              const Gap(8),
-              Expanded(
-                flex: 10,
-                child: OBtn(
-                  f.isExam ? 'مد المهلة' : 'مد الميعاد',
-                  icon: 'cal',
-                  onTap: () async {
-                    final r = await pickDate(c, initial: d.effective, first: f.noticeDate, help: f.isExam ? 'المهلة الجديدة من المأمورية' : 'المد الرسمي المعلن');
-                    if (r == null) return;
-                    f.manualDue = r;
-                    f.extendedBy = s.me?.id;
-                    await s.saveForm(f);
-                    if (c.mounted) popSelf(c);
-                  },
-                ),
-              ),
-              ],
+                if (d != null) ...[
+                  const Gap(8),
+                  Expanded(
+                    flex: 10,
+                    child: OBtn(f.isExam ? 'مد مهلة المأمورية' : 'مد الميعاد', icon: 'cal', onTap: () async {
+                      final r = await pickDate(context, initial: d.effective, first: f.noticeDate, help: f.isExam ? 'المهلة الجديدة من المأمورية' : 'المد الرسمي المعلن');
+                      if (r == null) return;
+                      f.manualDue = r;
+                      f.extendedBy = s.me?.id;
+                      await s.saveForm(f);
+                    }),
+                  ),
+                ],
+              ]),
+              if (d != null) ...[const Gap(4), Text(f.isExam ? '«مد مهلة المأمورية» إذا منحت المأمورية مهلة أطول، ويُسجَّل من مدّها ولأي تاريخ' : '«مد الميعاد» للمد الرسمي المعلن، ويُسجَّل من مدّه ولأي تاريخ', textAlign: TextAlign.center, style: txt(FS.cap, p.mut))],
             ],
-          ),
-          if (d != null) Text(f.isExam ? '«مد المهلة» إذا منحت المأمورية مهلة أطول، ويُسجَّل من مدّها ولأي تاريخ' : '«مد الميعاد» للمد الرسمي المعلن، ويُسجَّل من مدّه ولأي تاريخ', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
-        ],
-        StatefulBuilder(builder: (c2, set) {
-          final atts = s.attachmentsOfForm(f.id);
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (!ro && s.openTasksOf(formId: f.id).isNotEmpty) ...[
+              const Gap(14),
+              const SectionTitle('المهام المسندة منه', size: FS.sub),
+              const Gap(6),
+              for (final t in s.openTasksOf(formId: f.id)) Padding(padding: const EdgeInsets.only(bottom: 8), child: TaskMiniTile(task: t)),
+            ],
+            const Gap(14),
             SectionTitle('المرفقات', size: FS.sub, trailing: Text(docsCount(atts.length), style: txt(FS.meta, p.mut))),
-            for (final a in atts)
-              AttachmentTile(
-                a: a,
-                onDelete: s.canManage
-                    ? () async {
-                        if (await confirm(c, 'حذف المرفق؟', 'سيُحذف «${a.name}» من السجل ومن مستندات الملف.', yes: 'حذف', danger: true)) {
-                          await s.deleteAttachment(a);
-                          if (c.mounted) set(() {});
-                        }
-                      }
-                    : null,
-              ),
+            const Gap(6),
+            for (final a in atts) Padding(padding: const EdgeInsets.only(bottom: 8), child: AttachmentTile(a: a, onDelete: !ro && s.canManage ? () => deleteAttachmentFlow(context, a) : null)),
             if (upState != null) UploadStatus(done: upState == 'done', count: upCount),
-            OBtn(
-              'إضافة مرفق',
-              icon: 'plus',
-              onTap: () async {
-                // تبقى الورقة مفتوحة: لا خروج للصفحة السابقة أثناء الرفع.
-                final docs = await chooseDocs(c, sub: f.name);
-                if (docs.isEmpty || !c.mounted) return;
+            if (!ro)
+              OBtn('إضافة مرفق', icon: 'plus', onTap: () async {
+                final docs = await chooseDocs(context, sub: f.name);
+                if (docs.isEmpty || !mounted) return;
                 upCount = docs.length;
-                set(() => upState = 'busy');
+                setState(() => upState = 'busy');
                 await s.addFormAttachments(f, docs);
-                if (!c.mounted) return;
-                set(() => upState = 'done');
+                if (!mounted) return;
+                setState(() => upState = 'done');
                 await Future<void>.delayed(const Duration(milliseconds: 1600));
-                if (c.mounted) set(() => upState = null);
-              },
-            ),
-          ]);
-        }),
-        Row(
-          children: [
-            if (file != null)
-              Expanded(
-                child: OBtn(
-                  'فتح الملف',
-                  onTap: () {
-                    popSelf(c);
-                    push(context, FileScreen(fileId: file.id));
-                  },
-                ),
-              ),
-            if (file != null) const Gap(8),
-            Expanded(
-              child: OBtn(
-                'تعديل',
-                icon: 'edit',
-                onTap: () {
-                  popSelf(c);
-                  pushFull(
-                    context,
-                    AddFormScreen(
-                      fileId: f.fileId,
-                      kind: FormKind(f.name, f.days, category: f.category, taxType: f.taxType, court: f.court, examNotice: f.examNotice),
-                      formId: f.id,
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (s.canManage) ...[
-              const Gap(8),
-              IBtn(
-                icon: 'trash',
-                label: 'حذف',
-                bg: p.redSoft,
-                fg: p.red,
-                onTap: () async {
-                  if (await confirm(c, 'حذف ${f.name}؟', 'سيُحذف من الملف والمواعيد نهائياً.', yes: 'حذف', danger: true)) {
-                    await s.deleteForm(f);
-                    if (c.mounted) popSelf(c);
-                  }
-                },
-              ),
-            ],
-          ],
+                if (mounted) setState(() => upState = null);
+              }),
+          ]),
         ),
-      ];
-    },
-  );
+        BottomActions(children: [
+          if (file != null && (!ro || s.canSeeFile(file))) OBtn('فتح الملف', icon: 'folder', onTap: () => push(context, FileScreen(fileId: file.id))),
+          if (!ro)
+            OBtn('تعديل', icon: 'edit', onTap: () => pushFull(context, AddFormScreen(fileId: f.fileId, kind: FormKind(f.name, f.days, category: f.category, taxType: f.taxType, court: f.court, examNotice: f.examNotice), formId: f.id))),
+        ]),
+      ]),
+    );
+  }
 }
 
 /// مدة الطعن بالأيام: رقم، أو صفر = غير قابل للطعن، أو فارغ = بلا ميعاد طعن.
@@ -773,10 +763,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
             a: a,
             onDelete: s.canManage
                 ? () async {
-                    if (await confirm(context, 'حذف المرفق؟', 'سيُحذف «${a.name}» من السجل ومن مستندات الملف.', yes: 'حذف', danger: true)) {
-                      await s.deleteAttachment(a);
-                      if (mounted) setState(() {});
-                    }
+                    if (await deleteAttachmentFlow(context, a) && mounted) setState(() {});
                   }
                 : null,
           ),
@@ -786,7 +773,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
           PendingDocTile(doc: pending[i], onRemove: () => setState(() => pending.removeAt(i))),
           const Gap(8),
         ],
-        if (saved.isEmpty && pending.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('اختياري: صور أو PDF للنموذج. تُسمّى تلقائياً باسم السجل وسنواته، وتظهر أيضاً في مستندات الملف.', style: txt(FS.cap, p.mut, height: 1.6))),
+        if (saved.isEmpty && pending.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('اختياري: صور أو PDF أو Word للنموذج. الاسم يمتلئ باسم الملف الحقيقي وتعدّله قبل الحفظ، وصور الكاميرا تُسمّى تلقائياً باسم السجل وسنواته. تظهر أيضاً في مستندات الملف.', style: txt(FS.cap, p.mut, height: 1.6))),
         OBtn(
           'إضافة مرفق',
           icon: 'plus',

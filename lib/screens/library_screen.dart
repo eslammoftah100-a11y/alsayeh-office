@@ -25,22 +25,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final _q = TextEditingController();
   String _cat = 'الكل';
 
-  /// اسم المادة إلزامي لكل ملف، مع اختيار التصنيف. الإغلاق بلا حفظ = تخطي هذا الملف.
+  /// اسم المادة اختياري: يمتلئ باسم الملف الحقيقي (بدون الامتداد) ويُعدَّل، مع اختيار التصنيف.
+  /// صورة الكاميرا لا اسم حقيقياً لها فيُستخدم اسم تلقائي. الإغلاق بلا حفظ = تخطي هذا الملف.
   Future<({String name, String cat})?> _askMeta(BuildContext context, PickedDoc d, int i, int total) async {
     final p = AppPalette.of(context);
-    final ctl = TextEditingController();
+    final ctl = TextEditingController(text: d.realName);
     var cat = kLibraryCategories.first;
-    String? err;
     return showAppSheet<({String name, String cat})>(
       context,
-      title: total == 1 ? 'اسم المادة (إلزامي)' : 'اسم المادة ${i + 1} من $total (إلزامي)',
-      sub: 'اكتب اسماً واضحاً تبحث به لاحقاً، مثل: الكتاب الدوري 12 لسنة 2024',
+      title: total == 1 ? 'اسم المادة (اختياري)' : 'المادة ${i + 1} من $total',
+      sub: d.fromCamera ? 'صورة من الكاميرا: اكتب اسماً أو اتركه للاسم التلقائي' : 'الملف: ${d.name}',
       children: (c) => [
         StatefulBuilder(
           builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (d.isImage) Center(child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(d.bytes, height: 120, fit: BoxFit.cover, cacheHeight: 240))) else Center(child: AppIcon('doc', color: p.gold, size: 44)),
             const Gap(10),
-            AppField(label: 'اسم المادة', controller: ctl, required: true, error: err, onChanged: (_) => set(() => err = null)),
+            AppField(label: 'اسم المادة', controller: ctl, placeholder: d.fromCamera ? 'اسم تلقائي بالتصنيف والتاريخ' : 'مثل: الكتاب الدوري 12 لسنة 2024'),
+            const Gap(4),
+            Text(d.fromCamera ? 'اكتب اسماً تبحث به لاحقاً، أو اتركه فارغاً' : 'يمكنك تعديل اسم الملف قبل حفظه', style: txt(FS.cap, p.mut, w: FontWeight.w300)),
             const Gap(10),
             Text('التصنيف', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
             const Gap(6),
@@ -53,8 +55,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ]),
             const Gap(14),
             PBtn('حفظ في المكتبة', icon: 'check', onTap: () {
-              if (ctl.text.trim().isEmpty) return set(() => err = 'اسم المادة إلزامي: اكتب اسماً قبل الحفظ');
-              popSelf(c, (name: ctl.text.trim(), cat: cat));
+              final n = ctl.text.trim();
+              popSelf(c, (name: n.isNotEmpty ? n : (d.realName.isNotEmpty ? d.realName : '$cat ${dmy(DateTime.now())}'), cat: cat));
             }),
           ]),
         ),
@@ -64,7 +66,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> _add(BuildContext context) async {
     final s = context.read<AppState>();
-    final docs = await chooseDocs(context, title: 'إضافة إلى المكتبة', sub: 'صور من الكاميرا أو المعرض أو ملفات PDF', askName: false);
+    final docs = await chooseDocs(context, title: 'إضافة إلى المكتبة', sub: 'صور من الكاميرا أو المعرض، أو ملفات PDF أو Word', askName: false);
     if (docs.isEmpty || !context.mounted) return;
     final metas = <({String name, String cat})?>[];
     for (var i = 0; i < docs.length; i++) {
@@ -79,7 +81,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     unawaited(showDialog<void>(context: context, barrierDismissible: false, barrierColor: const Color(0x80000000), builder: (_) => PopScope(canPop: false, child: Center(child: Material(color: Colors.transparent, child: SizedBox(width: 260, child: ValueListenableBuilder<bool>(valueListenable: state, builder: (_, d, _) => UploadStatus(done: d, count: todo.length, names: d ? [for (final i in todo) metas[i]!.name] : const []))))))));
     try {
       for (final i in todo) {
-        await s.addLibraryItem(name: metas[i]!.name, category: metas[i]!.cat, bytes: docs[i].bytes, mime: docs[i].mime);
+        await s.addLibraryItem(name: metas[i]!.name, category: metas[i]!.cat, bytes: docs[i].bytes, mime: docs[i].mime, ext: docs[i].ext);
       }
       state.value = true;
       await Future<void>.delayed(const Duration(milliseconds: 2200));
@@ -101,7 +103,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       children: (c) => [
         StatefulBuilder(
           builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AppField(label: 'اسم المادة', controller: ctl, required: true, error: err),
+            AppField(label: 'اسم المادة', controller: ctl, error: err),
+            const Gap(4),
+            Text('يمكنك تعديل اسم الملف قبل حفظه، والبحث يكون بالاسم المحفوظ', style: txt(FS.cap, p.mut, w: FontWeight.w300)),
             const Gap(10),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final k in kLibraryCategories)
@@ -112,8 +116,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ]),
             const Gap(14),
             PBtn('حفظ', icon: 'check', onTap: () async {
-              if (ctl.text.trim().isEmpty) return set(() => err = 'اسم المادة إلزامي');
-              await s.renameLibraryItem(a, ctl.text.trim(), cat);
+              await s.renameLibraryItem(a, ctl.text.trim().isEmpty ? a.name : ctl.text.trim(), cat);
               if (c.mounted) popSelf(c);
             }),
           ]),
@@ -166,7 +169,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             HText(a.name, q, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 2),
-                            Text('${a.category.isEmpty ? 'أخرى' : a.category} · ${a.isImage ? 'صورة' : 'PDF'} · ${dm(a.addedAt)}', style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text('${a.category.isEmpty ? 'أخرى' : a.category} · ${a.kindLabel} · ${dm(a.addedAt)}', style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
                           ]),
                         ),
                         IBtn(icon: 'download', label: 'تنزيل ${a.name}', onTap: () => shareAttachment(context, a)),
@@ -179,9 +182,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             label: 'حذف ${a.name}',
                             bg: p.redSoft,
                             fg: p.red,
-                            onTap: () async {
-                              if (await confirm(context, 'حذف من المكتبة؟', 'سيُحذف «${a.name}» نهائياً من مكتبة المكتب.', yes: 'حذف', danger: true)) await s.deleteAttachment(a);
-                            },
+                            onTap: () => deleteAttachmentFlow(context, a),
                           ),
                         ],
                       ]),

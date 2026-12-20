@@ -20,6 +20,8 @@ class FakeServer implements SyncTransport {
   final Map<String, int> fails = {};
   int stamp = 1000;
   bool offline = false;
+  bool mailEnabled = false; // السكريبت القديم لا يعرف «mail»
+  List<Map<String, dynamic>> mailMsgs = [];
 
   bool get membersEmpty => rows['members']!.isEmpty;
 
@@ -58,8 +60,11 @@ class FakeServer implements SyncTransport {
       case 'deleteFile':
         files.remove(body['id']);
         return {'ok': true};
+      case 'mail':
+        if (!mailEnabled) break;
+        return {'ok': true, 'office': 'office@example.com', 'msgs': body['sender'] == '' ? [] : mailMsgs, 'codes': [{'email': 'client@example.com', 'code': '123456789', 'at': DateTime.now().toIso8601String()}]};
     }
-    throw SyncException('server', 'unknown');
+    throw SyncException('server', 'unknown action');
   }
 
   void _auth(Map<String, dynamic> b) {
@@ -169,5 +174,28 @@ void main() {
     }
     expect(await c.loginAsync(kOwnerPhone, '123456'), contains('مقفل'));
     expect(hashPassword('123456').isNotEmpty, isTrue);
+  });
+
+  test('بريد الضرائب: السكريبت القديم = لم يُفعَّل بعد، والجديد يقرأ الرسائل والأكواد', () async {
+    final server = FakeServer();
+    final a = await device(server, 'mail');
+    expect(await a.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123456'), isNull);
+    await a.repo.sync();
+    await a.fetchMail();
+    expect(a.mailStatus, 'off');
+    expect(a.mailMsgs, isEmpty);
+    server.mailEnabled = true;
+    server.mailMsgs = [{'id': 'm1', 'at': DateTime.now().toIso8601String(), 'from': 'sap@example.com', 'to': 'client@example.com', 'subject': 'إخطار', 'body': 'نص'}];
+    await a.fetchMail();
+    expect(a.mailStatus, 'ok');
+    expect(a.officeEmail, 'office@example.com');
+    expect(a.mailMsgs, isEmpty, reason: 'بلا عنوان مرسل: أكواد التحويل فقط');
+    expect(a.mailCodes.single.code, '123456789');
+    await a.setMailSender('sap@example.com');
+    expect(a.mailMsgs.single.subject, 'إخطار');
+    server.mailMsgs = [...server.mailMsgs, {'id': 'm2', 'at': DateTime.now().toIso8601String(), 'from': 'sap@example.com', 'to': 'client@example.com', 'subject': 'إخطار ثان', 'body': ''}];
+    await a.fetchMail();
+    expect(a.notices.where((n) => n.ref == 'mail:m2').length, 1, reason: 'إشعار للرسالة الجديدة فقط');
+    expect(a.notices.where((n) => n.ref == 'mail:m1'), isEmpty);
   });
 }
