@@ -1,11 +1,15 @@
 {
-  "version": "1.20",
-  "build": 20,
-  "tag": "v1.20",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.20/alsayeh-v1.20-all-phones.apk",
+  "version": "1.21",
+  "build": 21,
+  "tag": "v1.21",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.21/alsayeh-v1.21-all-phones.apk",
   "notes": [
-    "الشاشة الرئيسية للأعضاء بلا مساحة فارغة",
-    "أزرار الإضافة تظهر بنفس حجمها لمن يملك صلاحيتها",
-    "«صلاحياتي» للمالك ومدير المكتب فقط"
+    "تقرير الموقف الضريبي للعميل",
+    "الخط الزمني للملف",
+    "الملخص الأسبوعي للمالك ومدير المكتب",
+    "سجل التواصل مع العملاء",
+    "«أضف لتقويمي» على المواعيد",
+    "الحجز والتحصيل بجدول أقساط",
+    "ما وفّره المكتب للعملاء"
   ]
 }
