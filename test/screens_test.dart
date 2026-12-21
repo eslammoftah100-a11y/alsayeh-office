@@ -602,6 +602,16 @@ void main() {
         expect(find.text('أرباح تجارية'), findsWidgets);
         expect(find.text('كسب عمل'), findsWidgets);
       }));
+  testWidgets('105 forms: all forms by default, swipe right to next section', (t) => shot(t, '105_forms_swipe', () => const FormsScreen(), act: (t) async {
+        expect(find.text('كل النماذج'), findsWidgets);
+        expect(find.byType(FormCard), findsWidgets);
+        await t.fling(find.byType(ListView).first, const Offset(300, 0), 1200);
+        await t.pump(const Duration(milliseconds: 400));
+        await t.fling(find.byType(ListView).first, const Offset(300, 0), 1200);
+        await t.pump(const Duration(milliseconds: 400));
+        final st = t.state(find.byType(FormsScreen)) as dynamic;
+        expect(st.filter, 'أحكام المحاكم');
+      }));
   testWidgets('102 assigned cards with options button', (t) => shot(t, '102_assigned_options_btn', () => const AssignedTasksScreen(), act: (t) async {
         expect(find.text('خيارات'), findsWidgets);
       }));
