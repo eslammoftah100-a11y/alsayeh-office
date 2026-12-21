@@ -1,13 +1,11 @@
 {
-  "version": "1.19",
-  "build": 19,
-  "tag": "v1.19",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.19/alsayeh-v1.19-all-phones.apk",
+  "version": "1.20",
+  "build": 20,
+  "tag": "v1.20",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.20/alsayeh-v1.20-all-phones.apk",
   "notes": [
-    "لوحة «الصلاحيات ولوحة التحكم» بجدول لكل عضو",
-    "قوالب صلاحيات جاهزة لكل وظيفة",
-    "الملف السري بقائمة من يراه",
-    "بريد الضرائب للعرض لكل الأعضاء",
-    "«صلاحياتي» في الخيارات"
+    "الشاشة الرئيسية للأعضاء بلا مساحة فارغة",
+    "أزرار الإضافة تظهر بنفس حجمها لمن يملك صلاحيتها",
+    "«صلاحياتي» للمالك ومدير المكتب فقط"
   ]
 }
