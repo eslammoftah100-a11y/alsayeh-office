@@ -62,6 +62,9 @@ abstract class OfficeRepository {
   /// وصف حالة المزامنة للعرض.
   String get syncSummary;
 
+  /// رسالة توقف المزامنة (رفض الدخول أو القفل) لتظهر للمستخدم، أو null.
+  String? get syncAlert;
+
   /// طلب مباشر لوسيط المكتب (مثل قراءة بريد الضرائب). يرمي SyncException عند الفشل أو عدم وجود خادم.
   Future<Map<String, dynamic>> serverCall(Map<String, dynamic> body);
 }

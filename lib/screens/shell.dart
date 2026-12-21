@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../core/icons.dart';
 import '../core/palette.dart';
+import '../state/app_state.dart';
 import '../widgets/ui.dart';
 import 'clients_screen.dart';
 import 'files_screen.dart';
@@ -13,8 +15,11 @@ import 'more_screen.dart';
 /// الهيكل الرئيسي: 5 تبويبات، ولكل تبويب مسار تنقل خاص حتى يبقى شريط التنقل ظاهراً داخل الملف.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
+
   /// من أي شاشة، حتى المفتوحة فوق التطبيق كله (ملف جديد مثلاً).
-  static MainShellState? of(BuildContext context) => context.findAncestorStateOfType<MainShellState>() ?? MainShellState.current;
+  static MainShellState? of(BuildContext context) =>
+      context.findAncestorStateOfType<MainShellState>() ??
+      MainShellState.current;
   @override
   State<MainShell> createState() => MainShellState();
 }
@@ -36,7 +41,13 @@ class MainShellState extends State<MainShell> {
   }
 
   final _keys = List.generate(5, (_) => GlobalKey<NavigatorState>());
-  static const _items = [('home', 'الرئيسية'), ('users', 'العملاء'), ('folder', 'الملفات'), ('cal', 'المواعيد'), ('grid', 'الخيارات')];
+  static const _items = [
+    ('home', 'الرئيسية'),
+    ('users', 'العملاء'),
+    ('folder', 'الملفات'),
+    ('cal', 'المواعيد'),
+    ('grid', 'الخيارات'),
+  ];
 
   /// التبويبات بترتيب فتحها، ليرجع زر الرجوع للتبويب السابق مباشرة لا للرئيسية.
   final List<int> _history = [];
@@ -52,18 +63,30 @@ class MainShellState extends State<MainShell> {
   }
 
   /// يفتح شاشة داخل التبويب الحالي، فيرجع منها للشاشة التي جاء منها.
-  void openHere(Widget page) => _keys[index].currentState?.push(MaterialPageRoute(builder: (_) => page));
+  void openHere(Widget page) =>
+      _keys[index].currentState?.push(MaterialPageRoute(builder: (_) => page));
 
   /// يفتح شاشة داخل تبويب معين.
   void openIn(int tab, Widget page) {
     select(tab, reset: true);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _keys[tab].currentState?.push(MaterialPageRoute(builder: (_) => page)));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _keys[tab].currentState?.push(
+        MaterialPageRoute(builder: (_) => page),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final roots = <Widget>[const HomeScreen(), const ClientsScreen(), const FilesScreen(), const FormsScreen(), const MoreScreen()];
+    final roots = <Widget>[
+      const HomeScreen(),
+      const ClientsScreen(),
+      const FilesScreen(),
+      const FormsScreen(),
+      const MoreScreen(),
+    ];
+    final alert = context.select<AppState, String?>((s) => s.repo.syncAlert);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -76,7 +99,12 @@ class MainShellState extends State<MainShell> {
         } else if (index != 0) {
           setState(() => index = 0);
         } else {
-          final ok = await confirm(context, 'الخروج من التطبيق؟', 'هتقفل التطبيق، وبياناتك محفوظة.', yes: 'خروج');
+          final ok = await confirm(
+            context,
+            'الخروج من التطبيق؟',
+            'هتقفل التطبيق، وبياناتك محفوظة.',
+            yes: 'خروج',
+          );
           if (ok) await SystemNavigator.pop();
         }
       },
@@ -88,48 +116,107 @@ class MainShellState extends State<MainShell> {
             for (var i = 0; i < 5; i++)
               Navigator(
                 key: _keys[i],
-                onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => roots[i]),
+                onGenerateRoute: (_) =>
+                    MaterialPageRoute(builder: (_) => roots[i]),
               ),
           ],
         ),
-        bottomNavigationBar: Container(
-          color: p.navBg,
-          padding: EdgeInsets.fromLTRB(6, 6, 6, 8 + MediaQuery.viewPaddingOf(context).bottom),
-          child: Row(children: [
-            for (var i = 0; i < 5; i++)
-              Expanded(
-                child: Semantics(
-                  selected: i == index,
-                  button: true,
-                  label: _items[i].$2,
-                  child: InkWell(
-                    onTap: () => select(i),
-                    child: SizedBox(
-                      height: 52,
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
-                          width: 52,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: i == index ? p.gold.withValues(alpha: 0.16) : Colors.transparent,
-                            borderRadius: BorderRadius.circular(15),
-                            border: Border.all(color: i == index ? p.gold : Colors.transparent, width: 1.5),
-                          ),
-                          alignment: Alignment.center,
-                          child: AppIcon(_items[i].$1, color: i == index ? p.gold : p.onch2, size: 21, weight: i == index ? 2 : 1.8),
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (alert != null)
+              Container(
+                width: double.infinity,
+                color: p.redSoft,
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                child: Row(
+                  children: [
+                    AppIcon('info', color: p.red, size: 18),
+                    const Gap(8),
+                    Expanded(
+                      child: Text(
+                        alert,
+                        style: txt(
+                          FS.meta,
+                          p.red,
+                          w: FontWeight.w600,
+                          height: 1.5,
                         ),
-                        const Gap(3),
-                        Text(_items[i].$2, style: txt(FS.cap, i == index ? p.gold : p.onch2, w: i == index ? FontWeight.w700 : FontWeight.w400)),
-                      ]),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
-          ]),
+            Container(
+              color: p.navBg,
+              padding: EdgeInsets.fromLTRB(
+                6,
+                6,
+                6,
+                8 + MediaQuery.viewPaddingOf(context).bottom,
+              ),
+              child: Row(
+                children: [
+                  for (var i = 0; i < 5; i++)
+                    Expanded(
+                      child: Semantics(
+                        selected: i == index,
+                        button: true,
+                        label: _items[i].$2,
+                        child: InkWell(
+                          onTap: () => select(i),
+                          child: SizedBox(
+                            height: 52,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  width: 52,
+                                  height: 30,
+                                  decoration: BoxDecoration(
+                                    color: i == index
+                                        ? p.gold.withValues(alpha: 0.16)
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(15),
+                                    border: Border.all(
+                                      color: i == index
+                                          ? p.gold
+                                          : Colors.transparent,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: AppIcon(
+                                    _items[i].$1,
+                                    color: i == index ? p.gold : p.onch2,
+                                    size: 21,
+                                    weight: i == index ? 2 : 1.8,
+                                  ),
+                                ),
+                                const Gap(3),
+                                Text(
+                                  _items[i].$2,
+                                  style: txt(
+                                    FS.cap,
+                                    i == index ? p.gold : p.onch2,
+                                    w: i == index
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
-

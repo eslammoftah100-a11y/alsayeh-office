@@ -146,7 +146,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
       }));
   testWidgets('39 notifications owner', (t) => shot(t, '39_notifications', () => const MainShell(), act: (t) async {
-        await t.tap(find.byTooltip('الإشعارات، 2 جديدة').first);
+        await t.tap(find.byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('الإشعارات')).first); // العدد يتغير مع التاريخ
         await t.pump(const Duration(milliseconds: 500));
       }));
   testWidgets('40 home night toggle', (t) => shot(t, '40_home_night', () => const MainShell(), act: (t) async {
@@ -580,7 +580,16 @@ void main() {
         final s = Provider.of<AppState>(t.element(find.byType(AssignedTasksScreen)), listen: false);
         await t.runAsync(() => s.assignTask(TaskItem(id: 'tx', fileId: 'f1', formId: 'fm1', title: 'اتخاذ اللازم نحو الطعن', assigneeId: 'm3', assignedById: 'm1', due: DateTime.now().add(const Duration(days: 5)))));
         await t.pump(const Duration(milliseconds: 300));
-        expect(find.text('زيادة المهلة'), findsWidgets);
         expect(find.textContaining('بيانات نموذج 19 ضرائب'), findsWidgets);
+        expect(find.text('زيادة المهلة'), findsNothing, reason: '1.12: الخيارات في زر واحد');
+        await t.tap(find.text('خيارات').first);
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        for (final x in ['زيادة المهلة', 'تعديل المهلة', 'استعجال', 'إعادة الإسناد', 'تنفيذ بنفسه']) {
+          expect(find.text(x), findsWidgets);
+        }
+      }));
+  testWidgets('102 assigned cards with options button', (t) => shot(t, '102_assigned_options_btn', () => const AssignedTasksScreen(), act: (t) async {
+        expect(find.text('خيارات'), findsWidgets);
       }));
 }

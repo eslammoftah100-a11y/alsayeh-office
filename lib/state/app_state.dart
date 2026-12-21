@@ -164,6 +164,7 @@ class AppState extends ChangeNotifier {
 
   /// مؤقتات أثناء فتح التطبيق: النسخة الاحتياطية اليومية 11 مساءً، وقراءة بريد الضرائب كل 10 دقائق.
   Timer? _ticker;
+  String? _shownAlert;
   int _ticks = 0;
   void _startTimers() {
     if (Platform.environment.containsKey('FLUTTER_TEST')) return;
@@ -172,6 +173,10 @@ class AppState extends ChangeNotifier {
       _ticks++;
       await autoBackupIfDue();
       if (_ticks % 10 == 0 && canSeeMail && repo.isRemote) await fetchMail(quiet: true);
+      if (repo.syncAlert != _shownAlert) {
+        _shownAlert = repo.syncAlert;
+        notifyListeners();
+      }
     });
   }
 
@@ -492,6 +497,7 @@ class AppState extends ChangeNotifier {
     m.mustChangePassword = false;
     await repo.upsert(Col.members, m.toMap());
     repo.setCredentials(m.phone, m.passwordHash);
+    repo.sync();
     log('تغيير كلمة المرور');
     notifyListeners();
     return null;
@@ -1181,6 +1187,8 @@ class AppState extends ChangeNotifier {
     final isNew = !members.any((x) => x.id == m.id);
     if (isNew) members.add(m);
     await repo.upsert(Col.members, m.toMap());
+    // المالك أو المدير غيّر كلمة مروره هو من شاشة الأعضاء: تُستخدم الجديدة، والقديمة لرفع التغيير مرة.
+    if (m.id == me?.id) repo.setCredentials(m.phone, m.passwordHash);
     log('${isNew ? 'إضافة' : 'تعديل'} عضو: ${m.name}');
     notifyListeners();
     _done(isNew ? 'تم الحفظ' : 'تم حفظ التعديل');

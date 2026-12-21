@@ -198,4 +198,41 @@ void main() {
     expect(a.notices.where((n) => n.ref == 'mail:m2').length, 1, reason: 'إشعار للرسالة الجديدة فقط');
     expect(a.notices.where((n) => n.ref == 'mail:m1'), isEmpty);
   });
+  test('تغيير كلمة المرور من التطبيق لا يوقف المزامنة (المالك، وعضو جديد أول دخول)', () async {
+    final server = FakeServer();
+    final a = await device(server, 'pw_a');
+    expect(await a.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123456'), isNull);
+    await a.repo.sync();
+
+    // المالك يغيّر كلمة مروره: الرفع التالي بالقديمة ثم يصبح الخادم يعرف الجديدة.
+    expect(await a.changePassword('123456', 'newpass1'), isNull);
+    await a.repo.sync();
+    expect(a.repo.syncAlert, isNull);
+    await a.saveClient(Client(id: 'c-after', name: 'عميل بعد التغيير'));
+    await a.repo.sync();
+    expect(a.repo.syncAlert, isNull);
+    expect(server.rows['clients']!.containsKey('c-after'), isTrue);
+    final owner = jsonDecode(server.rows['members']![a.me!.id]![2] as String);
+    expect(owner['passwordHash'], hashPassword('newpass1'));
+
+    // عضو جديد يضيفه المالك ويُجبر على تغيير كلمة المرور أول دخول من جهازه.
+    await a.saveMember(Member(id: 'm-new', name: 'موظف جديد', phone: '01000000009', passwordHash: hashPassword('first1'), role: Role.staff, job: 'محاسب', mustChangePassword: true));
+    await a.repo.sync();
+    final b = await device(server, 'pw_b');
+    expect(await b.loginAsync('01000000009', 'first1'), isNull);
+    expect(b.me!.mustChangePassword, isTrue);
+    expect(await b.changePassword('first1', 'second2'), isNull);
+    await b.saveClient(Client(id: 'c-new-member', name: 'عميل من الموظف'));
+    await b.repo.sync();
+    expect(b.repo.syncAlert, isNull);
+    expect(server.rows['clients']!.containsKey('c-new-member'), isTrue);
+
+    // كلمة المرور تغيّرت على الخادم من جهاز آخر: رسالة واضحة بدل التوقف الصامت.
+    final row = server.rows['members']!['m-new']!;
+    final d = jsonDecode(row[2] as String)..['passwordHash'] = hashPassword('reset9');
+    server.rows['members']!['m-new'] = [row[0], row[1], jsonEncode(d), row[3]];
+    await b.saveClient(Client(id: 'c-x', name: 'س'));
+    await b.repo.sync();
+    expect(b.repo.syncAlert, contains('المزامنة متوقفة'));
+  });
 }

@@ -33,6 +33,9 @@ class SyncRepository implements OfficeRepository {
   final Map<String, String> _fileIds = {}; // مسار محلي ← معرّف درايف
   String? _phone;
   String? _ph;
+  /// بصمة كلمة المرور التي يعرفها الخادم قبل تغييرها من هذا الجهاز: يُرفع سجل العضو بها مرة،
+  /// وإلا رفض الخادم الرفع (لا يعرف الجديدة بعد) فتتوقف المزامنة في صمت.
+  String? _prevPh;
   bool _again = false;
   Timer? _timer;
   Timer? _debounce;
@@ -73,13 +76,14 @@ class SyncRepository implements OfficeRepository {
           _uploads.add(Map<String, dynamic>.from(u as Map));
         }
         (m['fileIds'] as Map? ?? {}).forEach((k, v) => _fileIds['$k'] = '$v');
+        _prevPh = m['prevPh'] as String?;
       } catch (_) {}
     }
     if (autoSync) _timer = Timer.periodic(const Duration(seconds: 45), (_) => sync());
   }
 
   Future<void> _saveMeta() {
-    final data = jsonEncode({'since': _since, 'stamps': _stamps, 'outbox': _outbox, 'uploads': _uploads, 'fileIds': _fileIds});
+    final data = jsonEncode({'since': _since, 'stamps': _stamps, 'outbox': _outbox, 'uploads': _uploads, 'fileIds': _fileIds, if (_prevPh != null) 'prevPh': _prevPh});
     final next = _metaQueue.then((_) async {
       final tmp = File('${_metaFile.path}.tmp');
       await tmp.writeAsString(data);
@@ -220,8 +224,29 @@ class SyncRepository implements OfficeRepository {
 
   @override
   void setCredentials(String? phone, String? passwordHash) {
+    // نفس العضو بكلمة مرور جديدة: نحتفظ بالقديمة (أقدم واحدة لم تُرفع بعد) لنرفع بها التغيير.
+    if (_ph != null && passwordHash != null && _ph != passwordHash && phone != null && _phone != null && _normPhone(phone) == _normPhone(_phone!)) {
+      _prevPh ??= _ph;
+      _saveMetaSafe();
+    }
     _phone = phone;
     _ph = passwordHash;
+  }
+
+  String _normPhone(String p) => p.replaceAll(RegExp(r'[^0-9]'), '');
+
+  void _saveMetaSafe() {
+    try {
+      _saveMeta().catchError((_) {});
+    } catch (_) {}
+  }
+
+  /// رسالة توقف المزامنة لتظهر للمستخدم، أو null لو تعمل.
+  @override
+  String? get syncAlert {
+    if (lastError == 'auth') return 'المزامنة متوقفة: كلمة المرور على هذا الجهاز لا تطابق حساب المكتب. سجّل الخروج ثم ادخل بكلمة مرورك الحالية، أو كلّم مالك المكتب.';
+    if (lastError == 'locked') return 'المزامنة متوقفة مؤقتاً بعد محاولات دخول خاطئة، وتعود تلقائياً خلال 15 دقيقة.';
+    return null;
   }
 
   @override
@@ -287,10 +312,24 @@ class SyncRepository implements OfficeRepository {
     }
   }
 
+  /// الرفع، وبعد تغيير كلمة المرور من هذا الجهاز يكون أولاً بالقديمة التي يعرفها الخادم.
   Future<void> _push() async {
+    final prev = _prevPh;
+    if (prev == null) return _pushWith(_ph);
+    try {
+      await _pushWith(prev);
+    } on SyncException catch (e) {
+      if (e.code != 'auth') rethrow;
+      await _pushWith(_ph); // الخادم يعرف الجديدة بالفعل
+    }
+    _prevPh = null;
+    await _saveMeta();
+  }
+
+  Future<void> _pushWith(String? ph) async {
     while (_outbox.isNotEmpty) {
       final batch = _outbox.values.take(100).map((o) => Map<String, dynamic>.from(o)).toList();
-      await transport.call({..._creds(), 'action': 'push', 'ops': batch});
+      await transport.call({'phone': _phone ?? '', 'ph': ph ?? '', 'action': 'push', 'ops': batch});
       for (final o in batch) {
         final k = '${o['c']}|${o['id']}';
         // لو تغيّر السجل أثناء الإرسال تبقى عمليته الأحدث في الطابور.
