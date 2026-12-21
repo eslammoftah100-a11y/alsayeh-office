@@ -941,7 +941,7 @@ class DocsScreen extends StatelessWidget {
                             ),
                           ],
                         )
-                      else
+                      else if (s.can('poa.upload'))
                         _darkBtn(
                           context,
                           'إضافة التوكيل',
@@ -1028,7 +1028,7 @@ class DocsScreen extends StatelessWidget {
                           label: 'تنزيل ${a.name}',
                           onTap: () => shareAttachment(context, a),
                         ),
-                        if (s.canManage) ...[
+                        if (s.can('docs.delete')) ...[
                           const Gap(6),
                           IBtn(
                             icon: 'trash',
@@ -1044,10 +1044,10 @@ class DocsScreen extends StatelessWidget {
                   const Gap(8),
                 ],
                 Text(
-                  'أي عضو يقدر يستعرض المرفق وينزّله، والحذف للمالك ومدير المكتب فقط',
+                  'الرفع والتنزيل والحذف حسب صلاحيات كل عضو',
                   style: txt(FS.cap, p.mut),
                 ),
-                if (poa != null && s.canManage)
+                if (poa != null && s.can('poa.delete'))
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: LinkText(
@@ -1067,7 +1067,7 @@ class DocsScreen extends StatelessWidget {
                     'الملف في الأرشيف للعرض فقط. أرجعه من الأرشيف لإضافة مرفق.',
               ),
             )
-          else
+          else if (s.can('docs.upload'))
             BottomActions(
               children: [
                 PBtn(

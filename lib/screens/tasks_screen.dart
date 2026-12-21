@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
+import '../data/permissions.dart';
 import '../logic/dates.dart';
 import '../logic/search.dart';
 import '../services/contact.dart';
@@ -93,7 +94,8 @@ List<MenuAction> assignMenu(
   TaxForm? form,
 }) {
   final s = context.read<AppState>();
-  if (!s.canManage) return const [];
+  if (!s.canAny(['tasks.assign', 'tasks.reassign', 'tasks.deadline']))
+    return const [];
   final fileId = form?.fileId ?? file?.id;
   final f = s.file(fileId);
   if (f != null && f.archived) return const [];
@@ -101,6 +103,7 @@ List<MenuAction> assignMenu(
       ? s.openTasksOf(formId: form.id)
       : s.openTasksOf(fileId: fileId);
   return [
+    if (s.can('tasks.assign'))
     MenuAction(
       'assign',
       'إسناد',
@@ -110,7 +113,7 @@ List<MenuAction> assignMenu(
       () =>
           pushFull(context, AssignTaskScreen(fileId: fileId, formId: form?.id)),
     ),
-    if (open.isNotEmpty) ...[
+    if (open.isNotEmpty && s.can('tasks.reassign'))
       MenuAction(
         'refresh',
         'إعادة الإسناد',
@@ -123,6 +126,7 @@ List<MenuAction> assignMenu(
           (t) => pushFull(context, AssignTaskScreen(taskId: t.id)),
         ),
       ),
+    if (open.isNotEmpty && s.can('tasks.deadline')) ...[
       MenuAction(
         'clock',
         'زيادة المهلة',
@@ -429,12 +433,35 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                             .toList(),
                         selected: a == null ? null : '${a.name} · ${a.job}',
                       );
-                      if (r != null)
-                        setState(
-                          () => assignee = people
-                              .firstWhere((m) => '${m.name} · ${m.job}' == r)
-                              .id,
-                        );
+                      if (r == null) return;
+                      final m = people.firstWhere(
+                        (m) => '${m.name} · ${m.job}' == r,
+                      );
+                      // الملف السري: لا تُسند المهمة إلا لمن يرى الملف (قراره 3)، والتطبيق يقترح إضافته.
+                      if (f != null && !s.memberSeesFile(m, f)) {
+                        if (!context.mounted) return;
+                        if (!s.canSetConfidential ||
+                            !await confirm(
+                              context,
+                              'إضافة ${m.name} لمن يرى الملف؟',
+                              f.confidential
+                                  ? 'الملف ${f.codeLabel} سري و${m.name} لا يراه. لا تُسند المهمة إلا لمن يرى الملف.'
+                                  : '${m.name} ليس لديه صلاحية عرض هذا النوع من الملفات.',
+                              yes: f.confidential ? 'إضافة' : 'حسناً',
+                            ) ||
+                            !f.confidential) {
+                          if (context.mounted && !s.canSetConfidential)
+                            toast(context, '${m.name} لا يرى هذا الملف، فلا تُسند له المهمة');
+                          return;
+                        }
+                        await s.setFileConfidential(f, true, {
+                          for (final x in s.activeMembers)
+                            if (x.role == Role.staff && s.memberSeesFile(x, f))
+                              x.id,
+                          m.id,
+                        });
+                      }
+                      setState(() => assignee = m.id);
                     },
                   ),
                 ),
@@ -658,7 +685,7 @@ List<Widget> taskExtras(BuildContext context, AppState s, TaskItem t) {
         onTap: () => showFormDetail(
           context,
           form,
-          readOnly: t.assigneeId == s.me?.id && !s.canManage,
+          readOnly: t.assigneeId == s.me?.id && !s.can('${formSection(form.category)}.edit'),
         ),
       ),
     ],
@@ -931,6 +958,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
             title: 'المهام المسندة',
             sub: 'تتابعها أنت ومدير المكتب',
             right: [
+              if (s.can('export.lists'))
               HBtn(
                 icon: 'export',
                 label: 'تصدير المهام المسندة',
@@ -1028,13 +1056,14 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                   ],
                 ),
               ),
-              if (t.status != TaskStatus.done) ...[
+              if (t.status != TaskStatus.done && s.canAny(kTaskManagePerms)) ...[
                 const Gap(8),
                 CardOptionsBtn(
                   title: t.title,
                   sub:
                       '${m?.name ?? ''}${f != null ? ' · ملف ${f.codeLabel}' : ''}',
                   actions: () => [
+                    if (s.can('tasks.deadline')) ...[
                     MenuAction(
                       'clock',
                       'زيادة المهلة',
@@ -1047,18 +1076,22 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                       'تاريخ جديد لآخر يوم في المهلة',
                       () => editTaskDue(context, t),
                     ),
+                    ],
+                    if (s.can('tasks.urge'))
                     MenuAction(
                       'urgent',
                       'استعجال',
                       'إشعار أو رسالة واتساب جاهزة لـ ${m?.name ?? 'المسؤول'}',
                       () => push(context, UrgeTaskScreen(taskId: t.id)),
                     ),
+                    if (s.can('tasks.reassign'))
                     MenuAction(
                       'assign',
                       'إعادة الإسناد',
                       'لعضو آخر أو بتعديل البيانات',
                       () => pushFull(context, AssignTaskScreen(taskId: t.id)),
                     ),
+                    if (s.can('tasks.reassign'))
                     MenuAction(
                       'check',
                       'تنفيذ بنفسه',
@@ -1073,6 +1106,23 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                           await s.doMyself(t);
                       },
                     ),
+                    if (s.can('tasks.delete'))
+                      MenuAction(
+                        'trash',
+                        'حذف المهمة',
+                        'تُحذف نهائياً من مهام ${m?.name ?? 'العضو'}',
+                        () async {
+                          if (await confirm(
+                            context,
+                            'حذف المهمة؟',
+                            '«${t.title}» تُحذف نهائياً.',
+                            yes: 'حذف',
+                            danger: true,
+                          ))
+                            await s.deleteTask(t);
+                        },
+                        danger: true,
+                      ),
                   ],
                 ),
               ],

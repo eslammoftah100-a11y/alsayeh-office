@@ -204,6 +204,9 @@ class _NewFileScreenState extends State<NewFileScreen> {
         taxTypes: [TaxTypeEntry(name: 'أرباح تجارية')],
       ),
     );
+    // ملف جديد لمن يملك إضافة القانونية فقط يبدأ قانونياً.
+    if (editing == null && !s.can('taxFiles.add') && s.can('legalFiles.add'))
+      legal = true;
     if (editing != null) {
       final f = editing!;
       legal = !f.isTax;
@@ -241,7 +244,7 @@ class _NewFileScreenState extends State<NewFileScreen> {
       context,
       title: add ? 'إضافة عميل آخر للملف' : 'العميل',
       options: others.map((c) => c.name).toList(),
-      addLabel: 'عميل جديد',
+      addLabel: context.read<AppState>().can('clients.add') ? 'عميل جديد' : null,
     );
     if (r == null || !mounted) return;
     String? id;
@@ -517,6 +520,7 @@ class _NewFileScreenState extends State<NewFileScreen> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (s.can('taxFiles.add'))
                       _typeCard(
                         context,
                         'doc',
@@ -525,7 +529,9 @@ class _NewFileScreenState extends State<NewFileScreen> {
                         !legal,
                         () => setState(() => legal = false),
                       ),
-                      const Gap(10),
+                      if (s.can('taxFiles.add') && s.can('legalFiles.add'))
+                        const Gap(10),
+                      if (s.can('legalFiles.add'))
                       _typeCard(
                         context,
                         'scale',

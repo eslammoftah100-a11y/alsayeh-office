@@ -32,6 +32,11 @@ class SyncRepository implements OfficeRepository {
 
   late File _metaFile;
   int _since = 0;
+
+  /// الملفات السرية التي يرسلها الخادم لهذا العضو (1.19). إضافة ملف جديد للقائمة = سحب كامل
+  /// ليصل كل ما يتبعه (نماذجه ومرفقاته ومهامه) الذي لم يتغير منذ آخر سحب.
+  Set<String> _vis = {};
+  bool _needFull = false;
   final Map<String, Map<String, int>> _stamps =
       {}; // مجموعة ← معرّف ← updated_at
   final Map<String, Map<String, dynamic>> _outbox = {}; // 'c|id' ← عملية
@@ -97,6 +102,8 @@ class SyncRepository implements OfficeRepository {
         }
         (m['fileIds'] as Map? ?? {}).forEach((k, v) => _fileIds['$k'] = '$v');
         _prevPh = m['prevPh'] as String?;
+        _vis = {for (final x in (m['vis'] as List? ?? [])) '$x'};
+        _needFull = m['needFull'] == true;
       } catch (_) {}
     }
     if (autoSync)
@@ -111,6 +118,8 @@ class SyncRepository implements OfficeRepository {
       'uploads': _uploads,
       'fileIds': _fileIds,
       if (_prevPh != null) 'prevPh': _prevPh,
+      'vis': _vis.toList(),
+      if (_needFull) 'needFull': true,
     });
     final next = _metaQueue.then((_) async {
       final tmp = File('${_metaFile.path}.tmp');
@@ -331,7 +340,8 @@ class SyncRepository implements OfficeRepository {
       final changed = await _pull(full: true);
       lastError = null;
       lastSyncAt = DateTime.now();
-      if (changed) onRemoteChange?.call();
+      if (changed || _deniedChanged) onRemoteChange?.call();
+      _deniedChanged = false;
       return null;
     } on SyncException catch (e) {
       lastError = e.code;
@@ -370,7 +380,8 @@ class SyncRepository implements OfficeRepository {
       await _flushUploads();
       lastError = null;
       lastSyncAt = DateTime.now();
-      if (changed) onRemoteChange?.call();
+      if (changed || _deniedChanged) onRemoteChange?.call();
+      _deniedChanged = false;
     } on SyncException catch (e) {
       lastError = e.code;
     }
@@ -396,7 +407,7 @@ class SyncRepository implements OfficeRepository {
           .take(100)
           .map((o) => Map<String, dynamic>.from(o))
           .toList();
-      await transport.call({
+      final r = await transport.call({
         'phone': _phone ?? '',
         'ph': ph ?? '',
         'action': 'push',
@@ -407,11 +418,76 @@ class SyncRepository implements OfficeRepository {
         // لو تغيّر السجل أثناء الإرسال تبقى عمليته الأحدث في الطابور.
         if (_outbox[k]?['u'] == o['u']) _outbox.remove(k);
       }
+      await _applyDenied(r['denied']);
       await _saveMeta();
     }
   }
 
+  /// عمليات رفضها الخادم لعدم وجود صلاحية (1.19): الجديد يُحذف من الجهاز، والمعدّل يرجع لنسخة الخادم في السحب الكامل التالي.
+  Future<void> _applyDenied(dynamic raw) async {
+    final list = raw is List ? raw : const [];
+    if (list.isEmpty) return;
+    for (final x in list) {
+      final m = Map<String, dynamic>.from(x as Map);
+      final c = '${m['c']}';
+      final id = '${m['id']}';
+      _stamps[c]?.remove(id);
+      if (m['exists'] == true) {
+        _needFull = true;
+      } else {
+        await local.remove(c, id);
+      }
+    }
+    _deniedChanged = true;
+    onDenied?.call(list.length);
+  }
+
+  bool _deniedChanged = false;
+
+  /// يُستدعى بعدد العمليات التي رفضها الخادم لعدم وجود صلاحية.
+  @override
+  void Function(int count)? onDenied;
+
+  /// يمسح من الجهاز فقط (بلا رفع) الملفات السرية التي لم يعد العضو يراها وكل ما يتبعها.
+  Future<bool> _purgeHidden(Set<String> hid) async {
+    if (hid.isEmpty) return false;
+    final all = await local.loadAll();
+    var changed = false;
+    Future<void> drop(String c, String id) async {
+      await local.remove(c, id);
+      _stamps[c]?.remove(id);
+      changed = true;
+    }
+
+    final goneForms = <String>{};
+    final goneTasks = <String>{};
+    for (final f in all[Col.files] ?? const <Map<String, dynamic>>[]) {
+      if (hid.contains('${f['id']}')) await drop(Col.files, '${f['id']}');
+    }
+    for (final c in [Col.forms, Col.returns, Col.attachments, Col.tasks]) {
+      for (final x in all[c] ?? const <Map<String, dynamic>>[]) {
+        if (!hid.contains('${x['fileId']}')) continue;
+        if (c == Col.forms) goneForms.add('${x['id']}');
+        if (c == Col.tasks) goneTasks.add('${x['id']}');
+        await drop(c, '${x['id']}');
+      }
+    }
+    for (final n in all[Col.notices] ?? const <Map<String, dynamic>>[]) {
+      final r = '${n['ref'] ?? ''}';
+      if ((r.startsWith('form:') && goneForms.contains(r.substring(5))) ||
+          (r.startsWith('task:') && goneTasks.contains(r.substring(5))))
+        await drop(Col.notices, '${n['id']}');
+    }
+    for (final t in all[Col.trash] ?? const <Map<String, dynamic>>[]) {
+      final d = t['data'];
+      if (t['kind'] == 'file' && d is Map && hid.contains('${d['id']}'))
+        await drop(Col.trash, '${t['id']}');
+    }
+    return changed;
+  }
+
   Future<bool> _pull({bool full = false}) async {
+    full = full || _needFull;
     final r = await transport.call({
       ..._creds(),
       'action': 'pull',
@@ -445,7 +521,20 @@ class SyncRepository implements OfficeRepository {
       changed = true;
     }
     _since = maxS;
+    if (full) _needFull = false;
+    // 1.19: الخادم يذكر الملفات السرية المخفية عن هذا العضو، فتُمسح من الجهاز إن وُجدت.
+    if (await _purgeHidden({
+      for (final x in (r['hid'] as List? ?? const [])) '$x',
+    }))
+      changed = true;
+    final vis = r['vis'];
+    if (vis is List) {
+      final now = {for (final x in vis) '$x'};
+      if (!full && now.difference(_vis).isNotEmpty) _needFull = true;
+      _vis = now;
+    }
     await _saveMeta();
+    if (_needFull && !full) return await _pull(full: true) || changed;
     return changed;
   }
 

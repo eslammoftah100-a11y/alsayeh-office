@@ -1,0 +1,75 @@
+// تشغيل: node server/test/permissions_test.js server/Code.gs
+// اختبار منطق الصلاحيات في server/Code.gs بشيت وهمي (Node، بلا جوجل).
+const fs = require('fs'), vm = require('vm');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const sheets = {};
+function mkSheet(name){ return sheets[name] = sheets[name] || {rows:[['id','u','d','data','s']]}; }
+const ctxObj = {
+  SHEET_ID:'x', FOLDER_ID:'x',
+  SpreadsheetApp:{ openById:()=>({ getSheetByName:(n)=>sheetApi(n), insertSheet:(n)=>sheetApi(n) }) },
+  CacheService:{ getScriptCache:()=>({get:()=>null, put:()=>{}, remove:()=>{}}) },
+  LockService:{}, ContentService:{}, DriveApp:{ getFileById:()=>({getBlob:()=>({getBytes:()=>[]}), setTrashed:()=>{}}) },
+  Utilities:{ base64Encode:()=>'' }, Session:{}, GmailApp:{},
+  console,
+};
+function sheetApi(n){ const sh=mkSheet(n); return {
+  getDataRange:()=>({getValues:()=>sh.rows.map(r=>r.slice())}),
+  getLastRow:()=>sh.rows.length,
+  getRange:(r,c,nr,nc)=>({ getValues:()=>sh.rows.slice(r-1,r-1+nr).map(x=>x.slice(0,nc)), setValues:(vals)=>{ vals.forEach((v,i)=>{ sh.rows[r-1+i]=v; }); }, clearContent:()=>{} }),
+  appendRow:(r)=>sh.rows.push(r), setFrozenRows:()=>{},
+};}
+vm.createContext(ctxObj);
+vm.runInContext(src, ctxObj);
+const G = ctxObj;
+G.sheet = (c)=>sheetApi(c);
+function put(c, d, deleted){ const sh=mkSheet(c); sh.rows.push([d.id, 1, deleted?1:0, deleted?'':JSON.stringify(d), 100]); }
+let fails=0; function ok(cond,msg){ if(!cond){fails++; console.log('FAIL', msg);} else console.log('ok  ', msg); }
+const owner={id:'m1',role:'owner',phone:'1',passwordHash:'h'};
+const mgr={id:'m2',role:'manager',phone:'2',passwordHash:'h'};
+const lawyer={id:'m3',role:'staff',job:'محامٍ',phone:'3',passwordHash:'h'}; // قديم بلا perms
+const acc={id:'m4',role:'staff',phone:'4',passwordHash:'h',perms:['clients.view','taxFiles.view','forms.add','docs.view']};
+[owner,mgr,lawyer,acc].forEach(m=>put('members',m));
+put('files',{id:'f1',kind:'tax',confidential:false,title:'عادي',taxTypes:[{name:'دمغة'}]});
+put('files',{id:'f2',kind:'tax',confidential:true,viewers:['m4'],title:'سري'});
+put('files',{id:'f3',kind:'legal',confidential:true,title:'سري قديم'});
+put('tasks',{id:'t1',fileId:'f3',assigneeId:'m3',status:'newTask'});
+put('forms',{id:'x1',fileId:'f2',category:'form',name:'19'});
+put('forms',{id:'x2',fileId:'f1',category:'form',name:'19'});
+put('attachments',{id:'a1',fileId:'f2',remoteId:'R2',isPoa:false});
+put('notices',{id:'n1',userId:'m3',ref:'form:x1'});
+const C = (m)=>G.makeCtx(m);
+// pull
+let r = G.pull({since:0}, C(lawyer));
+const ids = r.recs.map(x=>x.id);
+ok(!ids.includes('f2') && !ids.includes('x1') && !ids.includes('a1') && !ids.includes('n1'), 'المحامي لا يستلم الملف السري ولا نماذجه ولا مرفقاته ولا إشعاراته');
+ok(ids.includes('f3') && ids.includes('t1'), 'الملف السري القديم يصل لمن عنده مهمة عليه');
+ok(r.hid.includes('f2') && r.vis.includes('f3'), 'hid وvis صحيحان للمحامي');
+r = G.pull({since:0}, C(acc));
+ok(r.recs.some(x=>x.id==='f2') && r.recs.some(x=>x.id==='x1') && !r.recs.some(x=>x.id==='f3'), 'المحاسب يرى السري المختار له فقط');
+r = G.pull({since:0}, C(mgr));
+ok(r.recs.some(x=>x.id==='f2') && r.recs.some(x=>x.id==='f3') && r.hid.length===0, 'المدير يرى كل الملفات السرية');
+// push
+function push(m, ops){ return G.push({ops}, C(m)); }
+const op=(c,d,u=5)=>({c,id:d.id,u,d:false,data:JSON.stringify(d)});
+const del=(c,id,u=5)=>({c,id,u,d:true,data:''});
+r = push(acc,[op('clients',{id:'c9',name:'x'})]); ok(r.denied.length===1 && r.denied[0].exists===false,'المحاسب بلا clients.add: رفض إضافة عميل');
+r = push(lawyer,[op('clients',{id:'c8',name:'x'})]); ok(r.denied.length===0 && r.applied===1,'المحامي القديم يضيف عميلاً كما كان');
+r = push(lawyer,[del('files','f1')]); ok(r.denied.length===1 && r.denied[0].exists===true,'المحامي القديم لا يحذف ملفاً');
+r = push(lawyer,[op('forms',{id:'x1',fileId:'f2',category:'form',name:'تعديل'})]); ok(r.denied.length===1,'لا تعديل على نموذج ملف سري لا يراه');
+r = push(acc,[op('files',{id:'f2',kind:'tax',confidential:false,viewers:['m4'],title:'سري'})]); ok(r.denied.length===1,'عضو لا يغيّر سرية ملف');
+r = push(mgr,[op('files',{id:'f1',kind:'tax',confidential:true,viewers:[],title:'عادي',taxTypes:[{name:'دمغة'}]})]); ok(r.denied.length===0,'المدير يجعل الملف سرياً');
+r = push(acc,[op('members',{...acc,perms:['clients.view','clients.delete','taxFiles.view','forms.add']})]); ok(r.denied.length===1,'العضو لا يغيّر صلاحياته');
+r = push(acc,[op('members',{...acc,name:'اسم جديد'})]); ok(r.denied.length===0,'العضو يغيّر اسمه');
+r = push(mgr,[op('members',{...lawyer,perms:['clients.view']})]); ok(r.denied.length===0,'المدير يعدّل صلاحيات عضو');
+r = push(mgr,[op('members',{...mgr,perms:[]})]); ok(r.denied.length===1,'المدير لا يعدّل صلاحياته هو');
+r = push(mgr,[op('members',{...owner,name:'x'})]); ok(r.denied.length===1,'المدير لا يعدّل حساب المالك');
+r = push(acc,[op('settings',{id:'mailSender',value:'a@b.c'})]); ok(r.denied.length===1,'إعدادات البريد ممنوعة بلا صلاحية');
+r = push(acc,[op('settings',{id:'lastFileCode',value:9})]); ok(r.denied.length===0,'رقم الملف الأخير مسموح للجميع');
+r = push(acc,[op('notices',{id:'n2',userId:'m1',ref:'task:x'})]); ok(r.denied.length===0,'إنشاء إشعار مسموح');
+// mail
+let threw=false; try { G.handle && 0; } catch(e){}
+ok(!G.can(C({id:'z',role:'staff',perms:['clients.view']}),'mail.view'),'عضو بلا بريد لا يقرأ البريد');
+ok(G.can(C(lawyer),'mail.view'),'العضو القديم يرى البريد افتراضياً');
+ok(!G.canDownload(C(lawyer),'R2') && G.canDownload(C(acc),'R2'),'تنزيل مرفق ملف سري لمن يراه فقط');
+console.log(fails? fails+' FAILED':'ALL OK');
+process.exit(fails?1:0);

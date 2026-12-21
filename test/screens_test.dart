@@ -20,7 +20,7 @@ import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
 import 'package:alsayeh_office/widgets/ui.dart'
-    show doneToast, MicDot, PBtn, FilterChips;
+    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn;
 import 'package:alsayeh_office/core/icons.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
@@ -34,6 +34,8 @@ import 'package:alsayeh_office/screens/home_screen.dart';
 import 'package:alsayeh_office/screens/tax_offices_screen.dart';
 import 'package:alsayeh_office/data/tax_offices.dart';
 import 'package:alsayeh_office/screens/tasks_screen.dart';
+import 'package:alsayeh_office/screens/permissions_screen.dart';
+import 'package:alsayeh_office/data/permissions.dart';
 import 'package:alsayeh_office/screens/welcome_screen.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:flutter/services.dart';
@@ -1752,8 +1754,13 @@ void main() {
       () => const MoreScreen(),
       user: 'm3',
       act: (t) async {
-        expect(find.text('بريد الضرائب'), findsNothing);
+        // 1.19: بريد الضرائب يظهر للجميع افتراضياً (قراره 7)، و«الصلاحيات ولوحة التحكم» للمالك والمدير فقط.
+        expect(find.text('بريد الضرائب'), findsOneWidget);
         expect(find.text('إدارة المكتب'), findsOneWidget);
+        expect(
+          find.text('الصلاحيات ولوحة التحكم', skipOffstage: false),
+          findsNothing,
+        );
       },
     ),
   );
@@ -1771,8 +1778,15 @@ void main() {
           'المساعدة والتعريف',
           'بريد الضرائب',
           'الدخول بالبصمة',
+          'الصلاحيات ولوحة التحكم',
+          'صلاحياتي',
         ]) {
           expect(find.textContaining('الوجه'), findsNothing);
+          for (var i = 0; i < 12; i++) {
+            if (find.text(g, skipOffstage: false).evaluate().isNotEmpty) break;
+            await t.drag(find.byType(Scrollable).first, const Offset(0, -250));
+            await t.pumpAndSettle();
+          }
           expect(find.text(g, skipOffstage: false), findsOneWidget);
         }
       },
@@ -2309,6 +2323,90 @@ void main() {
       () => const AssignedTasksScreen(),
       act: (t) async {
         expect(find.text('خيارات'), findsWidgets);
+      },
+    ),
+  );
+
+  testWidgets(
+    '118 permissions panel: members with progress',
+    (t) => shot(t, '118_perms_panel', () => const PermissionsPanelScreen(),
+        act: (t) async {
+      expect(find.text('الصلاحيات ولوحة التحكم'), findsOneWidget);
+      expect(find.text('المالك · كل الصلاحيات دائماً'), findsOneWidget);
+      expect(find.textContaining('من ${kAllPerms.length} صلاحية'), findsWidgets);
+    }),
+  );
+  testWidgets(
+    '119 member perms grid: tapping delete turns view on, save count',
+    (t) => shot(
+      t,
+      '119_member_perms',
+      () => const MemberPermsScreen(memberId: 'm4'),
+      act: (t) async {
+        expect(find.text('صلاحيات محمود حسن'), findsOneWidget);
+        expect(find.text('لا تغييرات'), findsOneWidget);
+        await t.tap(find.byKey(const ValueKey('perm-clients.delete')));
+        await t.pumpAndSettle();
+        expect(find.textContaining('حفظ · تغيير واحد'), findsOneWidget);
+        await t.tap(find.textContaining('حفظ · تغيير واحد'));
+        await t.pumpAndSettle();
+        expect(
+          effectivePerms(state.member('m4')!).contains('clients.delete'),
+          isTrue,
+        );
+      },
+    ),
+  );
+  testWidgets(
+    '120 confidential sheet with viewers',
+    (t) => shot(
+      t,
+      '120_confidential',
+      () => const FileScreen(fileId: 'f1'),
+      act: (t) async {
+        unawaited(
+          showConfidentialSheet(
+            t.element(find.byType(FileScreen)),
+            state.file('f1')!,
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const ValueKey('confidential-switch')));
+        await t.pumpAndSettle();
+        expect(find.text('من يرى هذا الملف'), findsOneWidget);
+        // من عنده مهمة مفتوحة على الملف مختار مسبقاً حتى لا تختفي مهمته.
+        expect(find.byKey(const ValueKey('viewer-m4')), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '121 staff without delete: no delete or archive in file options, no confidential',
+    (t) => shot(
+      t,
+      '121_staff_file_options',
+      () => const FileScreen(fileId: 'f2'),
+      user: 'm3',
+      act: (t) async {
+        await t.tap(find.byType(OptionsBtn).first);
+        await t.pumpAndSettle();
+        expect(find.text('حذف الملف'), findsNothing);
+        expect(find.text('نقل إلى الأرشيف'), findsNothing);
+        expect(find.text('جعل الملف سرياً'), findsNothing);
+      },
+    ),
+  );
+  testWidgets(
+    '122 my permissions (read only) and no-access screen',
+    (t) => shot(
+      t,
+      '122_my_perms',
+      () => const MyPermsScreen(),
+      user: 'm3',
+      act: (t) async {
+        expect(find.text('صلاحياتي'), findsOneWidget);
+        await t.tap(find.byKey(const ValueKey('perm-clients.delete')));
+        await t.pumpAndSettle();
+        expect(state.can('clients.delete'), isFalse);
       },
     ),
   );

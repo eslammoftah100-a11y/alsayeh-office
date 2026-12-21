@@ -119,6 +119,8 @@ class LocalRepository implements OfficeRepository {
   @override
   void Function(String path, String remoteId)? onUploaded;
   @override
+  void Function(int count)? onDenied;
+  @override
   String? remoteIdOf(String path) => null;
   @override
   Future<String?> ensureLocal(

@@ -71,7 +71,9 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
       sub = 'آخر ميعاد ${dmy(r.effectiveDue)}';
     }
     return InkWell(
-      onTap: () => _actions(context, r),
+      onTap: context.read<AppState>().canAny(['returns.submit', 'returns.extend'])
+          ? () => _actions(context, r)
+          : null,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
@@ -109,6 +111,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     title: r.title,
     sub: '${r.file.title} · آخر ميعاد ${wdmy(r.effectiveDue)}',
     children: (c) => [
+      if (context.read<AppState>().can('returns.submit'))
       PBtn(
         r.submitted ? 'إلغاء «تم التقديم»' : 'تم تقديم الإقرار',
         icon: 'check',
@@ -118,7 +121,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
           if (c.mounted) popSelf(c);
         },
       ),
-      if (!r.submitted)
+      if (!r.submitted && context.read<AppState>().can('returns.extend'))
         OBtn(
           'مد الميعاد',
           icon: 'cal',
@@ -134,6 +137,8 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    if (!s.can('returns.view'))
+      return const NoAccessScreen(title: 'الإقرارات');
     final f = s.file(widget.fileId)!;
     final t = today();
     final all = s.returnsOf(
@@ -254,6 +259,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                             const Gap(10),
                             Row(
                               children: [
+                                if (s.can('returns.submit'))
                                 Expanded(
                                   flex: 14,
                                   child: PBtn(
@@ -266,6 +272,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                                   ),
                                 ),
                                 const Gap(8),
+                                if (s.can('returns.extend'))
                                 Expanded(
                                   flex: 10,
                                   child: OBtn(
@@ -360,6 +367,8 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    if (!s.can('returns.view'))
+      return const NoAccessScreen(title: 'التزامات الإقرارات');
     final t = today();
     final month = s.returnsThisMonth;
     final late = s.lateReturns;
@@ -398,6 +407,7 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
             title: 'التزامات الإقرارات',
             sub: 'كل العملاء · مرتبة بأقرب ميعاد',
             right: [
+              if (s.can('export.lists'))
               HBtn(
                 icon: 'export',
                 label: 'تصدير التزامات الإقرارات',
