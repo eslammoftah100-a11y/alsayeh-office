@@ -2251,6 +2251,57 @@ void main() {
     ),
   );
   testWidgets(
+    '117 swiping on any of the five bottom tabs never changes the tab',
+    (t) => shot(
+      t,
+      '117_no_tab_swipe_all',
+      () => const MainShell(),
+      act: (t) async {
+        final sh = MainShellState.current!;
+        final screens = [
+          HomeScreen,
+          ClientsScreen,
+          FilesScreen,
+          FormsScreen,
+          MoreScreen,
+        ];
+        for (var i = 0; i < 5; i++) {
+          sh.select(i);
+          await t.pumpAndSettle();
+          // سحب قوي في الاتجاهين، مرات متتالية، لتجاوز أطراف أي أقسام داخلية.
+          for (final dx in [
+            300.0,
+            300.0,
+            300.0,
+            300.0,
+            300.0,
+            300.0,
+            -300.0,
+            -300.0,
+            -300.0,
+            -300.0,
+            -300.0,
+            -300.0,
+            -300.0,
+          ]) {
+            await t.fling(
+              find.byType(screens[i]),
+              Offset(dx, 0),
+              1500,
+              warnIfMissed: false,
+            );
+            await t.pumpAndSettle();
+            expect(
+              sh.index,
+              i,
+              reason: 'السحب على التبويب $i لا ينقل لتبويب آخر',
+            );
+          }
+        }
+      },
+    ),
+  );
+  testWidgets(
     '102 assigned cards with options button',
     (t) => shot(
       t,
