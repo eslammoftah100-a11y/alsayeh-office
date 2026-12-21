@@ -164,15 +164,12 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
         .take(8)
         .toList();
     final focus = [...late, ...open].where((r) => !r.submitted).firstOrNull;
-    List<ReturnDue> shown;
-    switch (filter) {
-      case 'القادمة':
-        shown = upcoming;
-      case 'تم تقديمها':
-        shown = done;
-      default:
-        shown = [...late, ...thisMonth.where((r) => !late.contains(r))];
-    }
+    List<ReturnDue> shownFor(String filter) => switch (filter) {
+      'القادمة' => upcoming,
+      'تم تقديمها' => done,
+      _ => [...late, ...thisMonth.where((r) => !late.contains(r))],
+    };
+    const tabs = ['هذا الشهر', 'القادمة', 'تم تقديمها'];
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -181,153 +178,165 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
             title: 'الإقرارات',
             sub: 'ملف ${f.codeLabel} · ${f.title}',
             extra: FilterChips(
-              options: const ['هذا الشهر', 'القادمة', 'تم تقديمها'],
+              options: tabs,
               selected: filter,
               onChanged: (v) => setState(() => filter = v),
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (f.taxTypes.every(
-                  (t) => ![
-                    'قيمة مضافة',
-                    'كسب عمل',
-                    'أرباح تجارية',
-                  ].contains(t.name),
-                ))
-                  const NoteBox(
-                    icon: 'info',
-                    text: 'أنواع الضريبة في هذا الملف ليس لها مواعيد إقرارات حالياً.',
-                  ),
-                if (focus != null) ...[
-                  AppCard(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
+            child: SwipeSections(
+              tabs: tabs,
+              selected: filter,
+              onChanged: (v) => setState(() => filter = v),
+              builder: (context, tab) {
+                final shown = shownFor(tab);
+                return ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (f.taxTypes.every(
+                      (t) => ![
+                        'قيمة مضافة',
+                        'كسب عمل',
+                        'أرباح تجارية',
+                      ].contains(t.name),
+                    ))
+                      const NoteBox(
+                        icon: 'info',
+                        text: 'أنواع الضريبة في هذا الملف ليس لها مواعيد إقرارات حالياً.',
+                      ),
+                    if (focus != null) ...[
+                      AppCard(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            focus.effectiveDue.isBefore(t)
-                                ? LateDot(
-                                    days: t
-                                        .difference(focus.effectiveDue)
-                                        .inDays,
-                                    size: 60,
-                                  )
-                                : Ring(
-                                    days: daysLeft(focus.effectiveDue),
-                                    total: 30,
-                                    color: urgencyColor(
-                                      p,
-                                      daysLeft(focus.effectiveDue),
-                                    ),
-                                    size: 60,
+                            Row(
+                              children: [
+                                focus.effectiveDue.isBefore(t)
+                                    ? LateDot(
+                                        days: t
+                                            .difference(focus.effectiveDue)
+                                            .inDays,
+                                        size: 60,
+                                      )
+                                    : Ring(
+                                        days: daysLeft(focus.effectiveDue),
+                                        total: 30,
+                                        color: urgencyColor(
+                                          p,
+                                          daysLeft(focus.effectiveDue),
+                                        ),
+                                        size: 60,
+                                      ),
+                                const Gap(12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        focus.title,
+                                        style: txt(
+                                          FS.data,
+                                          p.ink,
+                                          w: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Text(
+                                        'آخر ميعاد ${dm(focus.effectiveDue)} · لم يُقدَّم بعد',
+                                        style: txt(FS.meta, p.mut),
+                                      ),
+                                    ],
                                   ),
-                            const Gap(12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    focus.title,
-                                    style: txt(
-                                      FS.data,
-                                      p.ink,
-                                      w: FontWeight.w600,
-                                    ),
+                                ),
+                              ],
+                            ),
+                            const Gap(10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  flex: 14,
+                                  child: PBtn(
+                                    'تم تقديم الإقرار',
+                                    icon: 'check',
+                                    goldBorder: true,
+                                    height: 46,
+                                    onTap: () =>
+                                        s.setReturnSubmitted(focus, true),
                                   ),
-                                  Text(
-                                    'آخر ميعاد ${dm(focus.effectiveDue)} · لم يُقدَّم بعد',
-                                    style: txt(FS.meta, p.mut),
+                                ),
+                                const Gap(8),
+                                Expanded(
+                                  flex: 10,
+                                  child: OBtn(
+                                    'مد الميعاد',
+                                    icon: 'cal',
+                                    height: 46,
+                                    color: p.ink,
+                                    onTap: () =>
+                                        extendReturnDialog(context, focus),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
+                            ),
+                            const Gap(6),
+                            Text(
+                              '«مد الميعاد» للمد الرسمي المعلن، ويُسجَّل من مدّه ولأي تاريخ',
+                              textAlign: TextAlign.center,
+                              style: txt(FS.cap, p.mut),
                             ),
                           ],
                         ),
-                        const Gap(10),
-                        Row(
+                      ),
+                      const Gap(12),
+                    ],
+                    SectionTitle(filter, size: FS.sub),
+                    const Gap(6),
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 2,
+                      ),
+                      child: shown.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              child: Text(
+                                'لا توجد إقرارات هنا',
+                                style: txt(FS.body, p.mut),
+                              ),
+                            )
+                          : Column(
+                              children: [
+                                for (var i = 0; i < shown.length; i++)
+                                  _row(context, shown[i], i == 0),
+                              ],
+                            ),
+                    ),
+                    if (filter == 'هذا الشهر' && upcoming.isNotEmpty) ...[
+                      const Gap(12),
+                      const SectionTitle('القادمة', size: FS.sub),
+                      const Gap(6),
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 2,
+                        ),
+                        child: Column(
                           children: [
-                            Expanded(
-                              flex: 14,
-                              child: PBtn(
-                                'تم تقديم الإقرار',
-                                icon: 'check',
-                                goldBorder: true,
-                                height: 46,
-                                onTap: () => s.setReturnSubmitted(focus, true),
-                              ),
-                            ),
-                            const Gap(8),
-                            Expanded(
-                              flex: 10,
-                              child: OBtn(
-                                'مد الميعاد',
-                                icon: 'cal',
-                                height: 46,
-                                color: p.ink,
-                                onTap: () => extendReturnDialog(context, focus),
-                              ),
-                            ),
+                            for (var i = 0; i < upcoming.take(3).length; i++)
+                              _row(context, upcoming[i], i == 0),
                           ],
                         ),
-                        const Gap(6),
-                        Text(
-                          '«مد الميعاد» للمد الرسمي المعلن، ويُسجَّل من مدّه ولأي تاريخ',
-                          textAlign: TextAlign.center,
-                          style: txt(FS.cap, p.mut),
-                        ),
-                      ],
+                      ),
+                    ],
+                    const Gap(12),
+                    const NoteBox(
+                      text:
+                          'التنبيه أول الشهر، ثم قبل الميعاد بأسبوع وبـ3 أيام',
                     ),
-                  ),
-                  const Gap(12),
-                ],
-                SectionTitle(filter, size: FS.sub),
-                const Gap(6),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 2,
-                  ),
-                  child: shown.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          child: Text(
-                            'لا توجد إقرارات هنا',
-                            style: txt(FS.body, p.mut),
-                          ),
-                        )
-                      : Column(
-                          children: [
-                            for (var i = 0; i < shown.length; i++)
-                              _row(context, shown[i], i == 0),
-                          ],
-                        ),
-                ),
-                if (filter == 'هذا الشهر' && upcoming.isNotEmpty) ...[
-                  const Gap(12),
-                  const SectionTitle('القادمة', size: FS.sub),
-                  const Gap(6),
-                  AppCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 2,
-                    ),
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < upcoming.take(3).length; i++)
-                          _row(context, upcoming[i], i == 0),
-                      ],
-                    ),
-                  ),
-                ],
-                const Gap(12),
-                const NoteBox(
-                  text: 'التنبيه أول الشهر، ثم قبل الميعاد بأسبوع وبـ3 أيام',
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -354,26 +363,32 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
     final t = today();
     final month = s.returnsThisMonth;
     final late = s.lateReturns;
-    List<ReturnDue> list;
-    switch (filter) {
-      case 'المتأخرة':
-        list = late;
-      case 'المقدمة':
-        list = [
-          ...month,
-          ...s.allReturns(
-            DateTime(t.year, t.month - 2, 1),
-            DateTime(t.year, t.month, 0),
-          ),
-        ].where((r) => r.submitted).toSet().toList();
-      default:
-        list = [
-          ...late,
-          ...month.where((r) => !r.submitted),
-          ...month.where((r) => r.submitted),
-        ];
+    List<ReturnDue> listFor(String filter) {
+      List<ReturnDue> list;
+      switch (filter) {
+        case 'المتأخرة':
+          list = late;
+        case 'المقدمة':
+          list = [
+            ...month,
+            ...s.allReturns(
+              DateTime(t.year, t.month - 2, 1),
+              DateTime(t.year, t.month, 0),
+            ),
+          ].where((r) => r.submitted).toSet().toList();
+        default:
+          list = [
+            ...late,
+            ...month.where((r) => !r.submitted),
+            ...month.where((r) => r.submitted),
+          ];
+      }
+      if (type != 'الكل') list = list.where((r) => r.taxType == type).toList();
+      return list;
     }
-    if (type != 'الكل') list = list.where((r) => r.taxType == type).toList();
+
+    final list = listFor(filter);
+    const tabs = ['هذا الشهر', 'المتأخرة', 'المقدمة'];
     final remaining = month.where((r) => !r.submitted).length;
     return Scaffold(
       backgroundColor: p.bg,
@@ -393,69 +408,84 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
               ),
             ],
             extra: FilterChips(
-              options: const ['هذا الشهر', 'المتأخرة', 'المقدمة'],
+              options: tabs,
               selected: filter,
               onChanged: (v) => setState(() => filter = v),
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Row(
+            child: SwipeSections(
+              tabs: tabs,
+              selected: filter,
+              onChanged: (v) => setState(() => filter = v),
+              builder: (context, tab) {
+                final list = listFor(tab);
+                return ListView(
+                  padding: const EdgeInsets.all(16),
                   children: [
-                    InkWell(
-                      onTap: () async {
-                        final r = await pickFromList(
-                          context,
-                          title: 'نوع الضريبة',
-                          options: const [
-                            'الكل',
-                            'قيمة مضافة',
-                            'كسب عمل',
-                            'أرباح تجارية',
-                          ],
-                          selected: type,
-                        );
-                        if (r != null) setState(() => type = r);
-                      },
-                      child: Container(
-                        height: 40,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: p.surf,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: p.line),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'نوع الضريبة: $type',
-                              style: txt(FS.meta, p.ink),
+                    Row(
+                      children: [
+                        InkWell(
+                          onTap: () async {
+                            final r = await pickFromList(
+                              context,
+                              title: 'نوع الضريبة',
+                              options: const [
+                                'الكل',
+                                'قيمة مضافة',
+                                'كسب عمل',
+                                'أرباح تجارية',
+                              ],
+                              selected: type,
+                            );
+                            if (r != null) setState(() => type = r);
+                          },
+                          child: Container(
+                            height: 40,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: p.surf,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: p.line),
                             ),
-                            const Gap(6),
-                            AppIcon('down', color: p.mut, size: 16),
-                          ],
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'نوع الضريبة: $type',
+                                  style: txt(FS.meta, p.ink),
+                                ),
+                                const Gap(6),
+                                AppIcon('down', color: p.mut, size: 16),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
+                        const Spacer(),
+                        Text(
+                          '${monthYear(t)} · متبقي $remaining · متأخر ${late.length}',
+                          style: txt(FS.meta, p.mut),
+                        ),
+                      ],
                     ),
-                    const Spacer(),
-                    Text(
-                      '${monthYear(t)} · متبقي $remaining · متأخر ${late.length}',
-                      style: txt(FS.meta, p.mut),
+                    const Gap(10),
+                    if (list.isEmpty)
+                      const EmptyState(
+                        text: 'لا توجد إقرارات هنا',
+                        icon: 'doc',
+                      ),
+                    for (final r in list) ...[
+                      _ObligationCard(r: r),
+                      const Gap(8),
+                    ],
+                    const Gap(4),
+                    const NoteBox(
+                      text:
+                          'التنبيه أول الشهر، ثم قبل الميعاد بأسبوع وبـ3 أيام',
                     ),
                   ],
-                ),
-                const Gap(10),
-                if (list.isEmpty)
-                  const EmptyState(text: 'لا توجد إقرارات هنا', icon: 'doc'),
-                for (final r in list) ...[_ObligationCard(r: r), const Gap(8)],
-                const Gap(4),
-                const NoteBox(
-                  text: 'التنبيه أول الشهر، ثم قبل الميعاد بأسبوع وبـ3 أيام',
-                ),
-              ],
+                );
+              },
             ),
           ),
         ],

@@ -29,18 +29,15 @@ class _FilesScreenState extends State<FilesScreen> {
   late final _q = TextEditingController(text: widget.initialQuery);
   String _filter = 'الكل';
 
-  @override
-  Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    final s = context.watch<AppState>();
+  List<OfficeFile> _listFor(AppState s, String filter) {
     final q = _q.text.trim();
     final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
-    final list = s.visibleFiles.where((f) {
-      if (_filter == 'ضريبية' && !f.isTax) return false;
-      if (_filter == 'قانونية' && f.isTax) return false;
+    return s.visibleFiles.where((f) {
+      if (filter == 'ضريبية' && !f.isTax) return false;
+      if (filter == 'قانونية' && f.isTax) return false;
       // الأرشيف: قسم مستقل، ويظهر المؤرشف في البحث بعلامة «مؤرشف».
-      if (_filter == 'الأرشيف' && !f.archived) return false;
-      if (_filter != 'الأرشيف' && f.archived && q.isEmpty) return false;
+      if (filter == 'الأرشيف' && !f.archived) return false;
+      if (filter != 'الأرشيف' && f.archived && q.isEmpty) return false;
       if (q.isEmpty) return true;
       return textMatches(f.title, q) ||
           textMatches(s.clientNames(f), q) ||
@@ -50,6 +47,16 @@ class _FilesScreenState extends State<FilesScreen> {
                   digitsMatch(f.fileNo.join(), q))) ||
           (digits.isNotEmpty && f.code == int.tryParse(digits));
     }).toList();
+  }
+
+  static const _tabs = ['الكل', 'ضريبية', 'قانونية', 'الأرشيف'];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final q = _q.text.trim();
+    final list = _listFor(s, _filter);
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -72,24 +79,34 @@ class _FilesScreenState extends State<FilesScreen> {
               onChanged: (_) => setState(() {}),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: FilterChips(
+              options: _tabs,
+              selected: _filter,
+              onHeader: false,
+              onChanged: (v) => setState(() => _filter = v),
+            ),
+          ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-              children: [
-                FilterChips(
-                  options: const ['الكل', 'ضريبية', 'قانونية', 'الأرشيف'],
-                  selected: _filter,
-                  onHeader: false,
-                  onChanged: (v) => setState(() => _filter = v),
-                ),
-                const Gap(10),
-                if (list.isEmpty)
-                  const EmptyState(
-                    text: 'لا توجد ملفات مطابقة',
-                    icon: 'folder',
-                  ),
-                for (final f in list) ...[FileTile(file: f), const Gap(10)],
-              ],
+            child: SwipeSections(
+              tabs: _tabs,
+              selected: _filter,
+              onChanged: (v) => setState(() => _filter = v),
+              builder: (context, tab) {
+                final list = _listFor(s, tab);
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  children: [
+                    if (list.isEmpty)
+                      const EmptyState(
+                        text: 'لا توجد ملفات مطابقة',
+                        icon: 'folder',
+                      ),
+                    for (final f in list) ...[FileTile(file: f), const Gap(10)],
+                  ],
+                );
+              },
             ),
           ),
           BottomActions(

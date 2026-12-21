@@ -29,13 +29,14 @@ class _ClientsScreenState extends State<ClientsScreen> {
   String _filter = 'الكل';
   static const _filters = ['الكل', 'شركات', 'أفراد', 'مكاتب محاسبة'];
 
-  List<Client> _list(AppState s) {
+  List<Client> _list(AppState s, [String? filter]) {
+    final f0 = filter ?? _filter;
     final q = _q.text.trim();
     return s.clients.where((c) {
-      if (_filter == 'شركات' && c.type != ClientType.company) return false;
-      if (_filter == 'مكاتب محاسبة' && c.type != ClientType.accountingOffice)
+      if (f0 == 'شركات' && c.type != ClientType.company) return false;
+      if (f0 == 'مكاتب محاسبة' && c.type != ClientType.accountingOffice)
         return false;
-      if (_filter == 'أفراد' && c.type != ClientType.individual) return false;
+      if (f0 == 'أفراد' && c.type != ClientType.individual) return false;
       if (q.isEmpty) return true;
       return textMatches(c.name, q) ||
           c.phones.any((x) => textMatches(x, q) || digitsMatch(x, q)) ||
@@ -92,54 +93,68 @@ class _ClientsScreenState extends State<ClientsScreen> {
               onChanged: (_) => setState(() {}),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: FilterChips(
+              options: _filters,
+              selected: _filter,
+              onHeader: false,
+              onChanged: (v) => setState(() => _filter = v),
+            ),
+          ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-              children: [
-                FilterChips(
-                  options: _filters,
-                  selected: _filter,
-                  onHeader: false,
-                  onChanged: (v) => setState(() => _filter = v),
-                ),
-                const Gap(10),
-                if (list.isEmpty)
-                  const EmptyState(
-                    text: 'لا يوجد عملاء مطابقون',
-                    icon: 'users',
-                  ),
-                for (final c in list) ...[
-                  AppCard(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                    onTap: () => _open(context, c),
-                    child: Row(
-                      children: [
-                        Avatar(text: c.initial),
-                        const Gap(12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                c.name,
-                                style: txt(FS.data, p.ink, w: FontWeight.w600),
+            child: SwipeSections(
+              tabs: _filters,
+              selected: _filter,
+              onChanged: (v) => setState(() => _filter = v),
+              builder: (context, tab) {
+                final list = _list(s, tab);
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  children: [
+                    if (list.isEmpty)
+                      const EmptyState(
+                        text: 'لا يوجد عملاء مطابقون',
+                        icon: 'users',
+                      ),
+                    for (final c in list) ...[
+                      AppCard(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                        onTap: () => _open(context, c),
+                        child: Row(
+                          children: [
+                            Avatar(text: c.initial),
+                            const Gap(12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    c.name,
+                                    style: txt(
+                                      FS.data,
+                                      p.ink,
+                                      w: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    _subtitle(s, c),
+                                    style: txt(FS.cap, p.mut),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
                               ),
-                              Text(
-                                _subtitle(s, c),
-                                style: txt(FS.cap, p.mut),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
+                            ),
+                            CallWa(phone: c.phone),
+                          ],
                         ),
-                        CallWa(phone: c.phone),
-                      ],
-                    ),
-                  ),
-                  const Gap(10),
-                ],
-              ],
+                      ),
+                      const Gap(10),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           BottomActions(

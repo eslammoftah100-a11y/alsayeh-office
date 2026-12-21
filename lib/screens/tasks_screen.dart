@@ -691,29 +691,34 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
-    var list = s.myTasks;
-    if (filter == 'جديدة')
-      list = list.where((t) => t.status == TaskStatus.newTask).toList();
-    if (filter == 'جارية')
-      list = list.where((t) => t.status == TaskStatus.doing).toList();
-    if (filter == 'تمت')
-      list = list.where((t) => t.status == TaskStatus.done).toList();
-    if (filter == 'الكل')
-      list = [
-        ...list.where((t) => t.status != TaskStatus.done),
-        ...list.where((t) => t.status == TaskStatus.done),
-      ];
-    final q = _q.text.trim();
-    if (q.isNotEmpty)
-      list = list
-          .where(
-            (t) =>
-                textMatches(t.title, q) ||
-                textMatches(t.details, q) ||
-                textMatches(s.member(t.assigneeId)?.name ?? '', q) ||
-                textMatches(s.file(t.fileId)?.title ?? '', q),
-          )
-          .toList();
+    List<TaskItem> listFor(String filter) {
+      var list = s.myTasks;
+      if (filter == 'جديدة')
+        list = list.where((t) => t.status == TaskStatus.newTask).toList();
+      if (filter == 'جارية')
+        list = list.where((t) => t.status == TaskStatus.doing).toList();
+      if (filter == 'تمت')
+        list = list.where((t) => t.status == TaskStatus.done).toList();
+      if (filter == 'الكل')
+        list = [
+          ...list.where((t) => t.status != TaskStatus.done),
+          ...list.where((t) => t.status == TaskStatus.done),
+        ];
+      final q = _q.text.trim();
+      if (q.isNotEmpty)
+        list = list
+            .where(
+              (t) =>
+                  textMatches(t.title, q) ||
+                  textMatches(t.details, q) ||
+                  textMatches(s.member(t.assigneeId)?.name ?? '', q) ||
+                  textMatches(s.file(t.fileId)?.title ?? '', q),
+            )
+            .toList();
+      return list;
+    }
+
+    const tabs = ['الكل', 'جديدة', 'جارية', 'تمت'];
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -722,25 +727,39 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
             title: 'مهامي',
             sub: '${s.me?.name} · ${s.me?.job}',
             extra: FilterChips(
-              options: const ['الكل', 'جديدة', 'جارية', 'تمت'],
+              options: tabs,
               selected: filter,
               onChanged: (v) => setState(() => filter = v),
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                BodySearch(
-                  controller: _q,
-                  hint: 'بحث في المهام: عنوان، موظف، ملف',
-                  onChanged: (_) => setState(() {}),
-                ),
-                const Gap(12),
-                if (list.isEmpty)
-                  const EmptyState(text: 'لا توجد مهام هنا', icon: 'assign'),
-                for (final t in list) ...[_card(context, s, t), const Gap(10)],
-              ],
+            child: SwipeSections(
+              tabs: tabs,
+              selected: filter,
+              onChanged: (v) => setState(() => filter = v),
+              builder: (context, tab) {
+                final list = listFor(tab);
+                return ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    BodySearch(
+                      controller: _q,
+                      hint: 'بحث في المهام: عنوان، موظف، ملف',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const Gap(12),
+                    if (list.isEmpty)
+                      const EmptyState(
+                        text: 'لا توجد مهام هنا',
+                        icon: 'assign',
+                      ),
+                    for (final t in list) ...[
+                      _card(context, s, t),
+                      const Gap(10),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -875,29 +894,35 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
-    var list = s.assignedTasks;
-    final t0 = today();
-    if (filter == 'جارية')
-      list = list
-          .where((t) => t.status != TaskStatus.done && !t.due.isBefore(t0))
-          .toList();
-    if (filter == 'متأخرة')
-      list = list
-          .where((t) => t.status != TaskStatus.done && t.due.isBefore(t0))
-          .toList();
-    if (filter == 'تمت')
-      list = list.where((t) => t.status == TaskStatus.done).toList();
-    final q = _q.text.trim();
-    if (q.isNotEmpty)
-      list = list
-          .where(
-            (t) =>
-                textMatches(t.title, q) ||
-                textMatches(t.details, q) ||
-                textMatches(s.member(t.assigneeId)?.name ?? '', q) ||
-                textMatches(s.file(t.fileId)?.title ?? '', q),
-          )
-          .toList();
+    List<TaskItem> listFor(String filter) {
+      var list = s.assignedTasks;
+      final t0 = today();
+      if (filter == 'جارية')
+        list = list
+            .where((t) => t.status != TaskStatus.done && !t.due.isBefore(t0))
+            .toList();
+      if (filter == 'متأخرة')
+        list = list
+            .where((t) => t.status != TaskStatus.done && t.due.isBefore(t0))
+            .toList();
+      if (filter == 'تمت')
+        list = list.where((t) => t.status == TaskStatus.done).toList();
+      final q = _q.text.trim();
+      if (q.isNotEmpty)
+        list = list
+            .where(
+              (t) =>
+                  textMatches(t.title, q) ||
+                  textMatches(t.details, q) ||
+                  textMatches(s.member(t.assigneeId)?.name ?? '', q) ||
+                  textMatches(s.file(t.fileId)?.title ?? '', q),
+            )
+            .toList();
+      return list;
+    }
+
+    final list = listFor(filter);
+    const tabs = ['الكل', 'جارية', 'متأخرة', 'تمت'];
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -913,25 +938,39 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
               ),
             ],
             extra: FilterChips(
-              options: const ['الكل', 'جارية', 'متأخرة', 'تمت'],
+              options: tabs,
               selected: filter,
               onChanged: (v) => setState(() => filter = v),
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                BodySearch(
-                  controller: _q,
-                  hint: 'بحث في المهام: عنوان، موظف، ملف',
-                  onChanged: (_) => setState(() {}),
-                ),
-                const Gap(12),
-                if (list.isEmpty)
-                  const EmptyState(text: 'لا توجد مهام هنا', icon: 'assign'),
-                for (final t in list) ...[_card(context, s, t), const Gap(10)],
-              ],
+            child: SwipeSections(
+              tabs: tabs,
+              selected: filter,
+              onChanged: (v) => setState(() => filter = v),
+              builder: (context, tab) {
+                final list = listFor(tab);
+                return ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    BodySearch(
+                      controller: _q,
+                      hint: 'بحث في المهام: عنوان، موظف، ملف',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const Gap(12),
+                    if (list.isEmpty)
+                      const EmptyState(
+                        text: 'لا توجد مهام هنا',
+                        icon: 'assign',
+                      ),
+                    for (final t in list) ...[
+                      _card(context, s, t),
+                      const Gap(10),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           BottomActions(

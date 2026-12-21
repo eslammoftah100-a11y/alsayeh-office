@@ -2192,6 +2192,56 @@ void main() {
     ),
   );
   testWidgets(
+    '115 tax offices and clients flip sections by swipe',
+    (t) => shot(
+      t,
+      '115_offices_swipe',
+      () => const TaxOfficesScreen(),
+      act: (t) async {
+        await t.fling(find.byType(PageView), const Offset(300, 0), 1200);
+        await t.pumpAndSettle();
+        expect(t.widget<FilterChips>(find.byType(FilterChips)).selected, 'دخل');
+        await t.tap(find.text('مدمجة'));
+        await t.pumpAndSettle();
+        expect(
+          t.widget<FilterChips>(find.byType(FilterChips)).selected,
+          'مدمجة',
+        );
+      },
+    ),
+  );
+  testWidgets(
+    '116 inside a tab, its sections flip before moving to the next tab',
+    (t) => shot(
+      t,
+      '116_clients_sections',
+      () => const MainShell(),
+      act: (t) async {
+        final sh = MainShellState.current!;
+        sh.select(1);
+        await t.pumpAndSettle();
+        final inner = find.descendant(
+          of: find.byType(ClientsScreen),
+          matching: find.byType(PageView),
+        );
+        await t.fling(inner, const Offset(300, 0), 1200);
+        await t.pumpAndSettle();
+        expect(sh.index, 1);
+        expect(
+          t
+              .widget<FilterChips>(
+                find.descendant(
+                  of: find.byType(ClientsScreen),
+                  matching: find.byType(FilterChips),
+                ),
+              )
+              .selected,
+          'شركات',
+        );
+      },
+    ),
+  );
+  testWidgets(
     '102 assigned cards with options button',
     (t) => shot(
       t,

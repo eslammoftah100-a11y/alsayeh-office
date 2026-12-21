@@ -27,23 +27,27 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
   final _q = TextEditingController();
   String _filter = 'الكل';
 
+  List<TaxOffice> _listFor(AppState s, String filter) {
+    final q = _q.text.trim();
+    return s.taxOffices.where((o) {
+      if (filter != 'الكل' && taxOfficeKindLabel[o.kind] != filter)
+        return false;
+      if (q.isEmpty) return true;
+      return o.name.contains(q) ||
+          o.address.contains(q) ||
+          o.region.contains(q);
+    }).toList()..sort((a, b) {
+      final c = a.sortKey.compareTo(b.sortKey);
+      return c != 0 ? c : a.kind.index.compareTo(b.kind.index);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final q = _q.text.trim();
-    final list =
-        s.taxOffices.where((o) {
-          if (_filter != 'الكل' && taxOfficeKindLabel[o.kind] != _filter)
-            return false;
-          if (q.isEmpty) return true;
-          return o.name.contains(q) ||
-              o.address.contains(q) ||
-              o.region.contains(q);
-        }).toList()..sort((a, b) {
-          final c = a.sortKey.compareTo(b.sortKey);
-          return c != 0 ? c : a.kind.index.compareTo(b.kind.index);
-        });
+    final list = _listFor(s, _filter);
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -66,37 +70,47 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
               onChanged: (_) => setState(() {}),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: FilterChips(
+              options: _filters,
+              selected: _filter,
+              onHeader: false,
+              onChanged: (v) => setState(() => _filter = v),
+            ),
+          ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-              children: [
-                FilterChips(
-                  options: _filters,
-                  selected: _filter,
-                  onHeader: false,
-                  onChanged: (v) => setState(() => _filter = v),
-                ),
-                const Gap(10),
-                if (list.isEmpty)
-                  const EmptyState(
-                    text: 'لا توجد مأموريات مطابقة',
-                    icon: 'map',
-                  ),
-                for (final o in list) ...[
-                  OfficeCard(
-                    office: o,
-                    onEdit: s.canManage
-                        ? () => editTaxOffice(context, o)
-                        : null,
-                  ),
-                  const Gap(10),
-                ],
-                const Gap(4),
-                Text(
-                  'المصدر: $kOfficesSource. يُستحسن التأكد من العنوان قبل الذهاب، فالمصلحة تنقل المقرات تباعاً.',
-                  style: txt(FS.cap, p.mut, height: 1.6),
-                ),
-              ],
+            child: SwipeSections(
+              tabs: _filters,
+              selected: _filter,
+              onChanged: (v) => setState(() => _filter = v),
+              builder: (context, tab) {
+                final list = _listFor(s, tab);
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  children: [
+                    if (list.isEmpty)
+                      const EmptyState(
+                        text: 'لا توجد مأموريات مطابقة',
+                        icon: 'map',
+                      ),
+                    for (final o in list) ...[
+                      OfficeCard(
+                        office: o,
+                        onEdit: s.canManage
+                            ? () => editTaxOffice(context, o)
+                            : null,
+                      ),
+                      const Gap(10),
+                    ],
+                    const Gap(4),
+                    Text(
+                      'المصدر: $kOfficesSource. يُستحسن التأكد من العنوان قبل الذهاب، فالمصلحة تنقل المقرات تباعاً.',
+                      style: txt(FS.cap, p.mut, height: 1.6),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
           if (s.canManage)

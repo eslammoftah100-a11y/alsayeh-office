@@ -2711,3 +2711,65 @@ class QuickChips extends StatelessWidget {
     );
   }
 }
+
+/// أقسام تُقلَّب بالسحب يميناً ويساراً (1.17): الصفحة كلها تتبع الإصبع، والشرائح فوق تتبعها،
+/// والضغط على شريحة يقلب إليها. نفس سلوك النماذج والمواعيد.
+class SwipeSections extends StatefulWidget {
+  const SwipeSections({
+    super.key,
+    required this.tabs,
+    required this.selected,
+    required this.onChanged,
+    required this.builder,
+  });
+  final List<String> tabs;
+  final String selected;
+  final ValueChanged<String> onChanged;
+  final Widget Function(BuildContext context, String tab) builder;
+  @override
+  State<SwipeSections> createState() => _SwipeSectionsState();
+}
+
+class _SwipeSectionsState extends State<SwipeSections> {
+  late final PageController _c = PageController(
+    initialPage: math.max(0, widget.tabs.indexOf(widget.selected)),
+  );
+  bool _animating = false;
+
+  @override
+  void didUpdateWidget(SwipeSections old) {
+    super.didUpdateWidget(old);
+    final i = widget.tabs.indexOf(widget.selected);
+    if (i < 0 || !_c.hasClients) return;
+    if ((_c.page?.round() ?? i) == i) return;
+    _animating = true;
+    _c
+        .animateToPage(
+          i,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        )
+        .whenComplete(() => _animating = false);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PageView.builder(
+    controller: _c,
+    itemCount: widget.tabs.length,
+    onPageChanged: (i) {
+      if (_animating) return;
+      HapticFeedback.selectionClick();
+      widget.onChanged(widget.tabs[i]);
+    },
+    itemBuilder: (context, i) => KeyedSubtree(
+      key: PageStorageKey('sec-${widget.tabs[i]}'),
+      child: widget.builder(context, widget.tabs[i]),
+    ),
+  );
+}
