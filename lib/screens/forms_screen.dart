@@ -500,12 +500,6 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
 
   List<MenuAction> _menu(BuildContext context, AppState s, TaxForm f) => [
     ...assignMenu(context, form: f),
-    MenuAction(
-      'export',
-      'تصدير',
-      'PDF أو Excel ببيانات ${f.name}',
-      () => showExportSheet(context, formsReport(s, [f])),
-    ),
     if (s.canManage)
       MenuAction('trash', 'حذف', 'يُحذف من الملف والمواعيد نهائياً', () async {
         if (await confirm(
@@ -543,6 +537,12 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
             right: ro
                 ? const []
                 : [
+                    HBtn(
+                      icon: 'export',
+                      label: 'تصدير',
+                      onTap: () =>
+                          showExportSheet(context, formsReport(s, [f])),
+                    ),
                     OptionsBtn(
                       title: 'خيارات',
                       sub: f.name,

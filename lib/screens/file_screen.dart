@@ -33,19 +33,19 @@ class FileScreen extends StatelessWidget {
   }
 }
 
-/// زر «خيارات» الواحد أعلى يسار الملف: الإسناد والمهلة، التصدير، الأرشيف، الحذف. يترك مساحة الاسم كاملة.
+/// زر «تصدير» ظاهر، وبجواره زر «خيارات» أعلى يسار الملف: الإسناد والمهلة، الأرشيف، الحذف. يترك مساحة الاسم كاملة.
 List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
+  // التصدير ظاهر دائماً بجوار «خيارات» (1.13)، لا داخل القائمة.
+  HBtn(
+    icon: 'export',
+    label: 'تصدير الملف',
+    onTap: () => showExportSheet(context, fileReport(s, f)),
+  ),
   OptionsBtn(
     title: 'خيارات الملف',
     sub: 'ملف ${f.codeLabel} · ${f.title}',
     actions: () => [
       ...assignMenu(context, file: f),
-      MenuAction(
-        'export',
-        'تصدير الملف',
-        'PDF أو Excel ببيانات الملف كاملة',
-        () => showExportSheet(context, fileReport(s, f)),
-      ),
       if (s.canManage)
         MenuAction(
           'archive',

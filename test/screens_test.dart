@@ -588,7 +588,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         expect(find.text('حذف الملف'), findsNothing);
-        expect(find.text('تصدير الملف'), findsOneWidget);
+        expect(find.byTooltip('تصدير الملف'), findsOneWidget);
       },
     ),
   );
@@ -1555,7 +1555,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         expect(find.text('إسناد'), findsOneWidget);
-        expect(find.text('تصدير الملف'), findsOneWidget);
+        expect(find.byTooltip('تصدير الملف'), findsOneWidget);
         expect(find.text('حذف الملف'), findsOneWidget);
       },
     ),
@@ -1962,6 +1962,14 @@ void main() {
       },
     ),
   );
+  testWidgets('108 visible export beside options on a form', (t) => shot(t, '108_form_export_btn', () => const FormDetailScreen(formId: 'fm2'), act: (t) async {
+        expect(find.byTooltip('تصدير'), findsOneWidget);
+        expect(find.byTooltip('خيارات'), findsOneWidget);
+        await t.tap(find.byTooltip('تصدير'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.textContaining('PDF'), findsWidgets);
+      }));
   testWidgets(
     '102 assigned cards with options button',
     (t) => shot(
