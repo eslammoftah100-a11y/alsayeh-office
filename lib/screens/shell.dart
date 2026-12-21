@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 
 import '../core/icons.dart';
 import '../core/palette.dart';
+import '../services/update_service.dart';
 import '../state/app_state.dart';
+import '../widgets/update_sheet.dart';
 import '../widgets/ui.dart';
 import 'clients_screen.dart';
 import 'files_screen.dart';
@@ -28,16 +30,47 @@ class MainShellState extends State<MainShell> {
   static MainShellState? current;
   int index = 0;
 
+  static const _app = MethodChannel('alsayeh/app');
+
   @override
   void initState() {
     super.initState();
     current = this;
+    UpdateController.I.addListener(_onUpdate);
   }
 
   @override
   void dispose() {
+    UpdateController.I.removeListener(_onUpdate);
     if (current == this) current = null;
     super.dispose();
+  }
+
+  bool _readyShown = false;
+
+  /// اكتمل التنزيل والتطبيق في الخلفية: أول ما يرجع تظهر «التحديث جاهز للتثبيت».
+  void _onUpdate() {
+    final c = UpdateController.I;
+    if (!c.ready || !c.promptReady || _readyShown || !mounted) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+      return;
+    _readyShown = true;
+    c.promptReady = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (mounted) await showUpdateReadySheet(context);
+      _readyShown = false;
+    });
+  }
+
+  /// الخروج أثناء تنزيل التحديث: التطبيق ينتقل للخلفية بدل أن يُغلق، فيكمل التنزيل.
+  Future<void> _exit() async {
+    if (UpdateController.I.downloading) {
+      try {
+        await _app.invokeMethod<void>('moveToBack');
+        return;
+      } catch (_) {}
+    }
+    await SystemNavigator.pop();
   }
 
   final _keys = List.generate(5, (_) => GlobalKey<NavigatorState>());
@@ -99,13 +132,16 @@ class MainShellState extends State<MainShell> {
         } else if (index != 0) {
           setState(() => index = 0);
         } else {
+          final dl = UpdateController.I.downloading;
           final ok = await confirm(
             context,
             'الخروج من التطبيق؟',
-            'هتقفل التطبيق، وبياناتك محفوظة.',
+            dl
+                ? 'تنزيل التحديث هيكمل في الخلفية، وأول ما يخلص هتلاقي «التحديث جاهز للتثبيت».'
+                : 'هتقفل التطبيق، وبياناتك محفوظة.',
             yes: 'خروج',
           );
-          if (ok) await SystemNavigator.pop();
+          if (ok) await _exit();
         }
       },
       child: Scaffold(
@@ -124,6 +160,7 @@ class MainShellState extends State<MainShell> {
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const UpdateStrip(),
             if (alert != null)
               Container(
                 width: double.infinity,

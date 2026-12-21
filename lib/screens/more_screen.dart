@@ -1077,6 +1077,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
   @override
   void initState() {
     super.initState();
+    if (UpdateController.I.stage == UpdStage.idle) UpdateController.I.restore();
     UpdateService.current().then(
       (v) => mounted ? setState(() => version = shortVersion(v.version)) : null,
     );
@@ -1161,53 +1162,137 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                         ],
                       ),
                       const Gap(12),
-                      Material(
-                        color: Colors.transparent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(color: p.gold, width: 1.5),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: busy
-                              ? null
-                              : (update != null
-                                    ? () => showUpdateSheet(context, update!)
-                                    : _check),
-                          child: SizedBox(
-                            height: 50,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                busy
-                                    ? SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: p.gold,
-                                        ),
-                                      )
-                                    : AppIcon(
-                                        update != null ? 'download' : 'refresh',
-                                        color: p.gold,
+                      ListenableBuilder(
+                        listenable: UpdateController.I,
+                        builder: (context, _) {
+                          final c = UpdateController.I;
+                          // بعد اكتمال التنزيل: «التحديث جاهز للتثبيت» دائماً، والضغط يبدأ التثبيت فوراً.
+                          if (c.ready) {
+                            return Material(
+                              color: p.grn,
+                              borderRadius: BorderRadius.circular(16),
+                              child: InkWell(
+                                key: const Key('update-ready'),
+                                borderRadius: BorderRadius.circular(16),
+                                onTap: () async {
+                                  final ok = await c.install();
+                                  if (!ok && context.mounted) {
+                                    toast(
+                                      context,
+                                      'تعذّر فتح التثبيت. أعد المحاولة، ولو تكرر أبلغ الدعم الفني.',
+                                    );
+                                  }
+                                },
+                                child: SizedBox(
+                                  height: 54,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const AppIcon(
+                                        'download',
+                                        color: Colors.white,
                                         size: 19,
                                       ),
-                                const Gap(8),
-                                Text(
-                                  update != null
-                                      ? 'تحديث الآن'
-                                      : 'التحقق من التحديث',
-                                  style: txt(
-                                    FS.sub,
-                                    p.gold,
-                                    w: FontWeight.w600,
+                                      const Gap(8),
+                                      Text(
+                                        'التحديث ${c.info?.version ?? ''} جاهز للتثبيت',
+                                        style: txt(
+                                          FS.sub,
+                                          Colors.white,
+                                          w: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
+                            );
+                          }
+                          if (c.downloading) {
+                            return GestureDetector(
+                              onTap: () => showUpdateSheet(context, c.info!),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    'جاري تنزيل التحديث ${c.info?.version ?? ''} · ${c.percent}%',
+                                    style: txt(
+                                      FS.body,
+                                      p.onch,
+                                      w: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const Gap(8),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: LinearProgressIndicator(
+                                      value: c.frac,
+                                      minHeight: 6,
+                                      color: p.grn,
+                                      backgroundColor: p.chl,
+                                    ),
+                                  ),
+                                  const Gap(6),
+                                  Text(
+                                    'يكمل في الخلفية حتى لو خرجت من التطبيق',
+                                    style: txt(FS.cap, p.onch2),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+                          return Material(
+                            color: Colors.transparent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: BorderSide(color: p.gold, width: 1.5),
                             ),
-                          ),
-                        ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: busy
+                                  ? null
+                                  : (update != null
+                                        ? () =>
+                                              showUpdateSheet(context, update!)
+                                        : _check),
+                              child: SizedBox(
+                                height: 50,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    busy
+                                        ? SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: p.gold,
+                                            ),
+                                          )
+                                        : AppIcon(
+                                            update != null
+                                                ? 'download'
+                                                : 'refresh',
+                                            color: p.gold,
+                                            size: 19,
+                                          ),
+                                    const Gap(8),
+                                    Text(
+                                      update != null
+                                          ? 'تحديث الآن'
+                                          : 'التحقق من التحديث',
+                                      style: txt(
+                                        FS.sub,
+                                        p.gold,
+                                        w: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                       if (update != null && update!.notes.isNotEmpty) ...[
                         const Gap(10),
