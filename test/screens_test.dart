@@ -19,7 +19,9 @@ import 'package:alsayeh_office/screens/file_screen.dart';
 import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
-import 'package:alsayeh_office/widgets/ui.dart' show doneToast, MicDot, PBtn;
+import 'package:alsayeh_office/widgets/ui.dart'
+    show doneToast, MicDot, PBtn, FilterChips;
+import 'package:alsayeh_office/core/icons.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
@@ -2134,6 +2136,58 @@ void main() {
         await t.drag(forms, const Offset(-320, 0));
         await t.pumpAndSettle();
         expect(sh.index, 2, reason: 'عند أول قسم يكمل السحب للتبويب المجاور');
+      },
+    ),
+  );
+  testWidgets(
+    '114 library: colored Word/PDF icons and page flip between sections',
+    (t) => shot(
+      t,
+      '114_library_pages',
+      () {
+        state.attachments.addAll([
+          Attachment(
+            id: 'lw',
+            fileId: kLibraryId,
+            name: 'مذكرة Word',
+            mime: 'word',
+            localPath: '/x/a.docx',
+            category: 'كتب دورية',
+          ),
+          Attachment(
+            id: 'lp',
+            fileId: kLibraryId,
+            name: 'تعليمات PDF',
+            mime: 'pdf',
+            localPath: '/x/b.pdf',
+            category: 'تعليمات تنفيذية',
+          ),
+        ]);
+        return const LibraryScreen();
+      },
+      act: (t) async {
+        expect(find.byType(PageView), findsOneWidget);
+        final icons = t
+            .widgetList<AppIcon>(
+              find.byWidgetPredicate((w) => w is AppIcon && w.name == 'doc'),
+            )
+            .toList();
+        expect(
+          icons.any((w) => w.color == kWordBlue),
+          isTrue,
+          reason: 'Word أزرق',
+        );
+        expect(
+          icons.any((w) => w.color != kWordBlue),
+          isTrue,
+          reason: 'PDF أحمر',
+        );
+        await t.fling(find.byType(PageView), const Offset(300, 0), 1200);
+        await t.pumpAndSettle();
+        expect(
+          t.widget<FilterChips>(find.byType(FilterChips)).selected,
+          'كتب دورية',
+        );
       },
     ),
   );
