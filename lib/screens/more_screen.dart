@@ -1208,37 +1208,12 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                               ),
                             );
                           }
+                          // أثناء التنزيل لا مؤشر هنا (1.16): المؤشر واحد فقط، في النافذة أو في الشريط السفلي.
                           if (c.downloading) {
-                            return GestureDetector(
+                            return OBtn(
+                              'متابعة التحديث ${c.info?.version ?? ''}',
+                              icon: 'download',
                               onTap: () => showUpdateSheet(context, c.info!),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Text(
-                                    'جاري تنزيل التحديث ${c.info?.version ?? ''} · ${c.percent}%',
-                                    style: txt(
-                                      FS.body,
-                                      p.onch,
-                                      w: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const Gap(8),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(999),
-                                    child: LinearProgressIndicator(
-                                      value: c.frac,
-                                      minHeight: 6,
-                                      color: p.grn,
-                                      backgroundColor: p.chl,
-                                    ),
-                                  ),
-                                  const Gap(6),
-                                  Text(
-                                    'يكمل في الخلفية حتى لو خرجت من التطبيق',
-                                    style: txt(FS.cap, p.onch2),
-                                  ),
-                                ],
-                              ),
                             );
                           }
                           return Material(

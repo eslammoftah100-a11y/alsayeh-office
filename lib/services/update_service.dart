@@ -36,8 +36,8 @@ class UpdateInfo {
   );
 }
 
-const kFallbackVersion = '1.15.0';
-const kFallbackBuild = 15;
+const kFallbackVersion = '1.16.0';
+const kFallbackBuild = 16;
 
 class UpdateService {
   static const latestUrl =
@@ -94,6 +94,15 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// اكتمل التنزيل والتطبيق في الخلفية: تظهر رسالة «التحديث جاهز للتثبيت» أول ما يرجع.
   bool promptReady = false;
+
+  /// نافذة التحديث مفتوحة: يظهر مؤشرها وحده، ويختفي الشريط السفلي (1.16).
+  bool sheetOpen = false;
+  void setSheetOpen(bool v) {
+    if (sheetOpen == v) return;
+    sheetOpen = v;
+    notifyListeners();
+  }
+
   bool _observing = false;
 
   bool get downloading => stage == UpdStage.downloading;
@@ -105,6 +114,7 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
   @visibleForTesting
   void debugSet(UpdStage s, {UpdateInfo? i, int g = 0, int t = 0}) {
     stage = s;
+    if (s == UpdStage.idle) sheetOpen = false;
     info = i ?? info;
     got = g;
     total = t;
