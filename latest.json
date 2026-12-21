@@ -1,15 +1,11 @@
 {
-  "version": "1.21",
-  "build": 21,
-  "tag": "v1.21",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.21/alsayeh-v1.21-all-phones.apk",
+  "version": "1.22",
+  "build": 22,
+  "tag": "v1.22",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.22/alsayeh-v1.22-all-phones.apk",
   "notes": [
-    "تقرير الموقف الضريبي للعميل",
-    "الخط الزمني للملف",
-    "الملخص الأسبوعي للمالك ومدير المكتب",
-    "سجل التواصل مع العملاء",
-    "«أضف لتقويمي» على المواعيد",
-    "الحجز والتحصيل بجدول أقساط",
-    "ما وفّره المكتب للعملاء"
+    "سؤال «هل تم التواصل؟» قبل تسجيل الاتصال أو الواتساب",
+    "زر حذف في سجل التواصل",
+    "عناوين الخيارات لا تنكسر"
   ]
 }
