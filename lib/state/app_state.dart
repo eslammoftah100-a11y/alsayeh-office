@@ -851,8 +851,24 @@ class AppState extends ChangeNotifier {
     if (isNew) forms.add(f);
     await repo.upsert(Col.forms, f.toMap());
     log('${isNew ? 'تسجيل' : 'تعديل'} ${f.name} · ملف ${file(f.fileId)?.codeLabel}');
+    final added = await _addMissingTaxTypes(f);
     notifyListeners();
-    _done(isNew ? 'تم الحفظ' : 'تم حفظ التعديل');
+    final msg = isNew ? 'تم الحفظ' : 'تم حفظ التعديل';
+    _done(added.isEmpty ? msg : '$msg، وأُضيف للملف: ${added.join('، ')}');
+  }
+
+  /// نوع ضريبة في نموذج أو قرار أو حكم غير مسجل على الملف يُضاف للملف تلقائياً (قراره 2026-12-21).
+  Future<List<String>> _addMissingTaxTypes(TaxForm form) async {
+    final f = file(form.fileId);
+    if (f == null || !f.isTax) return const [];
+    final missing = form.taxList.where((t) => !f.typeNames.contains(t)).toList();
+    if (missing.isEmpty) return const [];
+    for (final t in missing) {
+      f.taxTypes.add(TaxTypeEntry(name: t, sap: f.combined));
+    }
+    await repo.upsert(Col.files, f.toMap());
+    log('إضافة نوع ضريبة للملف ${f.codeLabel} من ${form.name}: ${missing.join('، ')}');
+    return missing;
   }
 
   Future<void> deleteForm(TaxForm f) async {
