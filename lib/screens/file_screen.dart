@@ -39,11 +39,11 @@ class FileScreen extends StatelessWidget {
 List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
   // التصدير ظاهر دائماً بجوار «خيارات» (1.13)، لا داخل القائمة.
   if (s.can('export.fileReport'))
-  HBtn(
-    icon: 'export',
-    label: 'تصدير الملف',
-    onTap: () => showExportSheet(context, fileReport(s, f)),
-  ),
+    HBtn(
+      icon: 'export',
+      label: 'تصدير الملف',
+      onTap: () => showExportSheet(context, fileReport(s, f)),
+    ),
   OptionsBtn(
     title: 'خيارات الملف',
     sub: 'ملف ${f.codeLabel} · ${f.title}',
@@ -447,7 +447,9 @@ Future<void> _clientsSheet(
             c,
             title: 'إضافة عميل للملف',
             options: others.map((o) => o.name).toList(),
-            addLabel: context.read<AppState>().can('clients.add') ? 'عميل جديد' : null,
+            addLabel: context.read<AppState>().can('clients.add')
+                ? 'عميل جديد'
+                : null,
           );
           if (r == null) return;
           if (r == '__add__') {

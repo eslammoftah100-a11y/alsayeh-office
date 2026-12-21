@@ -71,7 +71,8 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
       sub = 'آخر ميعاد ${dmy(r.effectiveDue)}';
     }
     return InkWell(
-      onTap: context.read<AppState>().canAny(['returns.submit', 'returns.extend'])
+      onTap:
+          context.read<AppState>().canAny(['returns.submit', 'returns.extend'])
           ? () => _actions(context, r)
           : null,
       child: Container(
@@ -112,15 +113,15 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     sub: '${r.file.title} · آخر ميعاد ${wdmy(r.effectiveDue)}',
     children: (c) => [
       if (context.read<AppState>().can('returns.submit'))
-      PBtn(
-        r.submitted ? 'إلغاء «تم التقديم»' : 'تم تقديم الإقرار',
-        icon: 'check',
-        goldBorder: true,
-        onTap: () async {
-          await context.read<AppState>().setReturnSubmitted(r, !r.submitted);
-          if (c.mounted) popSelf(c);
-        },
-      ),
+        PBtn(
+          r.submitted ? 'إلغاء «تم التقديم»' : 'تم تقديم الإقرار',
+          icon: 'check',
+          goldBorder: true,
+          onTap: () async {
+            await context.read<AppState>().setReturnSubmitted(r, !r.submitted);
+            if (c.mounted) popSelf(c);
+          },
+        ),
       if (!r.submitted && context.read<AppState>().can('returns.extend'))
         OBtn(
           'مد الميعاد',
@@ -137,8 +138,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
-    if (!s.can('returns.view'))
-      return const NoAccessScreen(title: 'الإقرارات');
+    if (!s.can('returns.view')) return const NoAccessScreen(title: 'الإقرارات');
     final f = s.file(widget.fileId)!;
     final t = today();
     final all = s.returnsOf(
@@ -260,30 +260,30 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                             Row(
                               children: [
                                 if (s.can('returns.submit'))
-                                Expanded(
-                                  flex: 14,
-                                  child: PBtn(
-                                    'تم تقديم الإقرار',
-                                    icon: 'check',
-                                    goldBorder: true,
-                                    height: 46,
-                                    onTap: () =>
-                                        s.setReturnSubmitted(focus, true),
+                                  Expanded(
+                                    flex: 14,
+                                    child: PBtn(
+                                      'تم تقديم الإقرار',
+                                      icon: 'check',
+                                      goldBorder: true,
+                                      height: 46,
+                                      onTap: () =>
+                                          s.setReturnSubmitted(focus, true),
+                                    ),
                                   ),
-                                ),
                                 const Gap(8),
                                 if (s.can('returns.extend'))
-                                Expanded(
-                                  flex: 10,
-                                  child: OBtn(
-                                    'مد الميعاد',
-                                    icon: 'cal',
-                                    height: 46,
-                                    color: p.ink,
-                                    onTap: () =>
-                                        extendReturnDialog(context, focus),
+                                  Expanded(
+                                    flex: 10,
+                                    child: OBtn(
+                                      'مد الميعاد',
+                                      icon: 'cal',
+                                      height: 46,
+                                      color: p.ink,
+                                      onTap: () =>
+                                          extendReturnDialog(context, focus),
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                             const Gap(6),
@@ -408,14 +408,14 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
             sub: 'كل العملاء · مرتبة بأقرب ميعاد',
             right: [
               if (s.can('export.lists'))
-              HBtn(
-                icon: 'export',
-                label: 'تصدير التزامات الإقرارات',
-                onTap: () => showExportSheet(
-                  context,
-                  obligationsReport(s, list, '$filter · ${monthYear(t)}'),
+                HBtn(
+                  icon: 'export',
+                  label: 'تصدير التزامات الإقرارات',
+                  onTap: () => showExportSheet(
+                    context,
+                    obligationsReport(s, list, '$filter · ${monthYear(t)}'),
+                  ),
                 ),
-              ),
             ],
             extra: FilterChips(
               options: tabs,

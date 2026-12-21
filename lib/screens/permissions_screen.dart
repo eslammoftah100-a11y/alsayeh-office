@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
@@ -59,9 +60,8 @@ class PermGrid extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
             child: Column(
               children: [
-                for (final (i, ps) in kPermSections
-                    .where((x) => x.group == g)
-                    .indexed) ...[
+                for (final (i, ps)
+                    in kPermSections.where((x) => x.group == g).indexed) ...[
                   if (i > 0) Divider(height: 1, color: p.line),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
@@ -199,8 +199,7 @@ class _PermEditor extends StatefulWidget {
 class _PermEditorState extends State<_PermEditor> {
   late Set<String> v = {...widget.initial};
   late Set<String> saved = {...widget.initial};
-  int get changes =>
-      v.difference(saved).length + saved.difference(v).length;
+  int get changes => v.difference(saved).length + saved.difference(v).length;
 
   Widget _quick(String label, String icon, VoidCallback onTap) => Padding(
     padding: const EdgeInsetsDirectional.only(end: 6, bottom: 6),
@@ -338,7 +337,10 @@ class MemberPermsScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(m.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                    Text(
+                      m.name,
+                      style: txt(FS.data, p.ink, w: FontWeight.w600),
+                    ),
                     Text(
                       m.role == Role.manager ? 'مدير المكتب' : m.job,
                       style: txt(FS.cap, p.mut),
@@ -374,8 +376,7 @@ class TemplatePermsScreen extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 10),
         child: NoteBox(
           icon: 'info',
-          text:
-              'تعديل القالب لا يغيّر صلاحيات الأعضاء الحاليين. لتطبيقه عليهم احفظه ثم اضغط «تطبيق على أعضاء الوظيفة».',
+          text: 'تعديل القالب لا يغيّر صلاحيات الأعضاء الحاليين. لتطبيقه عليهم احفظه ثم اضغط «تطبيق على أعضاء الوظيفة».',
           bg: p.chip,
         ),
       ),
@@ -423,9 +424,7 @@ class MyPermsScreen extends StatelessWidget {
               children: [
                 NoteBox(
                   icon: 'lock',
-                  text: s.isOwner
-                      ? 'المالك له كل الصلاحيات دائماً.'
-                      : 'يحددها المالك أو مدير المكتب. لو احتجت صلاحية اطلبها منهما.',
+                  text: s.isOwner ? 'المالك له كل الصلاحيات دائماً.' : 'يحددها المالك أو مدير المكتب. لو احتجت صلاحية اطلبها منهما.',
                   bg: p.chip,
                 ),
                 const Gap(10),
@@ -447,7 +446,12 @@ class PermissionsPanelScreen extends StatefulWidget {
 }
 
 class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
-  static const tabs = ['الأعضاء', 'حسب البند', 'قوالب الوظائف', 'الملفات السرية'];
+  static const tabs = [
+    'الأعضاء',
+    'حسب البند',
+    'قوالب الوظائف',
+    'الملفات السرية',
+  ];
   String tab = tabs.first;
 
   @override
@@ -459,7 +463,10 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
     final secret = s.files.where((f) => f.confidential).length;
     final lastLog = s.logEntries
         .where((e) => e.action.contains('صلاحيات') || e.action.contains('قالب'))
-        .fold<LogEntry?>(null, (a, b) => a == null || b.at.isAfter(a.at) ? b : a);
+        .fold<LogEntry?>(
+          null,
+          (a, b) => a == null || b.at.isAfter(a.at) ? b : a,
+        );
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -670,8 +677,7 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
       children: [
         NoteBox(
           icon: 'info',
-          text:
-              'القالب يُطبَّق تلقائياً على العضو الجديد حسب وظيفته، ثم تعدّل صلاحياته كما تريد. الوظيفة الجديدة تأخذ قالب «موظف».',
+          text: 'القالب يُطبَّق تلقائياً على العضو الجديد حسب وظيفته، ثم تعدّل صلاحياته كما تريد. الوظيفة الجديدة تأخذ قالب «موظف».',
           bg: p.chip,
         ),
         const Gap(10),
@@ -860,7 +866,6 @@ Future<void> showConfidentialSheet(BuildContext context, OfficeFile f) {
     ],
   );
 }
-
 
 /// زر صغير بأيقونة واسم (الأزرار السريعة في جدول الصلاحيات).
 class QuickChip extends StatelessWidget {

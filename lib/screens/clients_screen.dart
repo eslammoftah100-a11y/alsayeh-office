@@ -82,12 +82,12 @@ class _ClientsScreenState extends State<ClientsScreen> {
             showBack: false,
             right: [
               if (s.can('export.lists'))
-              HBtn(
-                icon: 'export',
-                label: 'تصدير سجل العملاء',
-                onTap: () =>
-                    showExportSheet(context, clientsReport(s, list, _filter)),
-              ),
+                HBtn(
+                  icon: 'export',
+                  label: 'تصدير سجل العملاء',
+                  onTap: () =>
+                      showExportSheet(context, clientsReport(s, list, _filter)),
+                ),
             ],
             extra: HeaderSearch(
               controller: _q,
@@ -161,20 +161,20 @@ class _ClientsScreenState extends State<ClientsScreen> {
             ),
           ),
           if (s.can('clients.add'))
-          BottomActions(
-            children: [
-              PBtn(
-                'عميل جديد',
-                icon: 'plus',
-                onTap: () => pushFull(context, const ClientFormScreen()),
-              ),
-              PBtn(
-                'من جهات الاتصال',
-                icon: 'contact',
-                onTap: () => importFromContacts(context),
-              ),
-            ],
-          ),
+            BottomActions(
+              children: [
+                PBtn(
+                  'عميل جديد',
+                  icon: 'plus',
+                  onTap: () => pushFull(context, const ClientFormScreen()),
+                ),
+                PBtn(
+                  'من جهات الاتصال',
+                  icon: 'contact',
+                  onTap: () => importFromContacts(context),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -237,12 +237,12 @@ class ClientDetailScreen extends StatelessWidget {
                   },
                 ),
               if (s.can('clients.edit'))
-              HBtn(
-                icon: 'edit',
-                label: 'تعديل بيانات العميل',
-                onTap: () =>
-                    pushFull(context, ClientFormScreen(clientId: c.id)),
-              ),
+                HBtn(
+                  icon: 'edit',
+                  label: 'تعديل بيانات العميل',
+                  onTap: () =>
+                      pushFull(context, ClientFormScreen(clientId: c.id)),
+                ),
             ],
           ),
           Expanded(

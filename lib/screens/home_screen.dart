@@ -140,42 +140,45 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final actions = <(String, String, VoidCallback)>[
       if (s.can('clients.add'))
-      (
-        'useradd',
-        'عميل جديد',
-        () => pushFull(context, const ClientFormScreen()),
-      ),
+        (
+          'useradd',
+          'عميل جديد',
+          () => pushFull(context, const ClientFormScreen()),
+        ),
       if (s.canAny(['taxFiles.add', 'legalFiles.add']))
-      ('folder', 'ملف جديد', () => pushFull(context, const NewFileScreen())),
+        ('folder', 'ملف جديد', () => pushFull(context, const NewFileScreen())),
       if (s.can('docs.upload'))
-      (
-        'cam',
-        'إضافة مستند',
-        () async {
-          final f = await chooseFile(context, title: 'إضافة مستند لأي ملف؟');
-          if (f != null && context.mounted) await showAddAttachment(context, f);
-        },
-      ),
+        (
+          'cam',
+          'إضافة مستند',
+          () async {
+            final f = await chooseFile(context, title: 'إضافة مستند لأي ملف؟');
+            if (f != null && context.mounted)
+              await showAddAttachment(context, f);
+          },
+        ),
       if (s.canAny(['forms.add', 'exams.add', 'decisions.add', 'rulings.add']))
-      (
-        'cal',
-        'تسجيل نموذج',
-        () async {
-          final f = await chooseFile(
-            context,
-            taxOnly: true,
-            title: 'تسجيل نموذج لأي ملف؟',
-          );
-          if (f != null && context.mounted)
-            pushFull(context, AddFormTypeScreen(fileId: f.id));
-        },
-      ),
+        (
+          'cal',
+          'تسجيل نموذج',
+          () async {
+            final f = await chooseFile(
+              context,
+              taxOnly: true,
+              title: 'تسجيل نموذج لأي ملف؟',
+            );
+            if (f != null && context.mounted)
+              pushFull(context, AddFormTypeScreen(fileId: f.id));
+          },
+        ),
     ];
+    final hasQuick = actions.isNotEmpty;
 
     // الإجراءات السريعة: نفس الأزرار تصغر وترتفع بالتدريج مع النزول حتى تلتصق تحت القائمة العليا
     // بنفس شكلها (أيقونة فقط)، وتعود كاملة عند الصعود. الضغط المطوّل يُظهر الاسم.
     Widget tile(String icon, String label, VoidCallback onTap, double t) =>
         Expanded(
+          flex: 2,
           child: Tooltip(
             message: label,
             triggerMode: TooltipTriggerMode.longPress,
@@ -258,9 +261,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: ListView(
                     controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(
+                    // بلا أزرار سريعة (عضو بلا صلاحيات إضافة) لا يُحجز لها مكان.
+                    padding: EdgeInsets.fromLTRB(
                       16,
-                      _kQuickFull + 16,
+                      hasQuick ? _kQuickFull + 16 : 16,
                       16,
                       16,
                     ),
@@ -515,41 +519,52 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           // الإجراءات السريعة تحت القائمة العليا، والقائمة تبقى في المقدمة.
-          Positioned(
-            top: _headerH > 26 ? _headerH - 26 : 0,
-            left: 0,
-            right: 0,
-            child: ListenableBuilder(
-              listenable: _scroll,
-              builder: (context, _) {
-                final off = _scroll.hasClients ? _scroll.offset : 0.0;
-                final t = Curves.easeOut.transform(
-                  (off / (_kQuickFull - _kQuickMin)).clamp(0.0, 1.0),
-                );
-                return Container(
-                  padding: EdgeInsets.fromLTRB(16, 26 + 14 - 7 * t, 16, 7 * t),
-                  decoration: BoxDecoration(
-                    color: p.bg,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Color.fromRGBO(0, 0, 0, 0.12 * t),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < actions.length; i++) ...[
-                        if (i > 0) const Gap(8),
-                        tile(actions[i].$1, actions[i].$2, actions[i].$3, t),
+          if (hasQuick)
+            Positioned(
+              top: _headerH > 26 ? _headerH - 26 : 0,
+              left: 0,
+              right: 0,
+              child: ListenableBuilder(
+                listenable: _scroll,
+                builder: (context, _) {
+                  final off = _scroll.hasClients ? _scroll.offset : 0.0;
+                  final t = Curves.easeOut.transform(
+                    (off / (_kQuickFull - _kQuickMin)).clamp(0.0, 1.0),
+                  );
+                  return Container(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      26 + 14 - 7 * t,
+                      16,
+                      7 * t,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.bg,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color.fromRGBO(0, 0, 0, 0.12 * t),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
                       ],
-                    ],
-                  ),
-                );
-              },
+                    ),
+                    // كل زر بعرض ربع الشاشة دائماً؛ إن كانت الأزرار أقل من أربعة تتوسط الصف.
+                    child: Row(
+                      children: [
+                        if (actions.length < 4)
+                          Spacer(flex: 4 - actions.length),
+                        for (var i = 0; i < actions.length; i++) ...[
+                          if (i > 0) const Gap(8),
+                          tile(actions[i].$1, actions[i].$2, actions[i].$3, t),
+                        ],
+                        if (actions.length < 4)
+                          Spacer(flex: 4 - actions.length),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
           Positioned(
             top: 0,
             left: 0,
@@ -702,7 +717,8 @@ Future<void> showNotifications(BuildContext context) {
                               'تعليم الكل كمقروء',
                               onTap: s.unreadCount > 0 ? s.markAllRead : null,
                             ),
-                            if (s.can('notices.deleteAll') && list.isNotEmpty) ...[
+                            if (s.can('notices.deleteAll') &&
+                                list.isNotEmpty) ...[
                               const Gap(12),
                               InkWell(
                                 onTap: () async {

@@ -263,9 +263,7 @@ class AppState extends ChangeNotifier {
     mailSender = '${settings['mailSender'] ?? ''}';
     permTemplates = {
       for (final e in (settings['permTemplates'] as Map? ?? {}).entries)
-        '${e.key}': normalizePerms(
-          (e.value as List? ?? []).map((x) => '$x'),
-        ),
+        '${e.key}': normalizePerms((e.value as List? ?? []).map((x) => '$x')),
     };
     mailViewers = (settings['mailViewers'] as List? ?? [])
         .map((e) => '$e')
@@ -673,7 +671,8 @@ class AppState extends ChangeNotifier {
 
   /// هل يرى العضو [m] الملف؟ (لاختيار من تُسند إليه مهمة على ملف سري).
   bool memberSeesFile(Member m, OfficeFile f) {
-    if (!effectivePerms(m).contains('${fileSection(f.kind)}.view')) return false;
+    if (!effectivePerms(m).contains('${fileSection(f.kind)}.view'))
+      return false;
     if (!f.confidential || m.canManage) return true;
     if (f.viewersSet) return f.viewers.contains(m.id);
     return tasks.any((t) => t.fileId == f.id && t.assigneeId == m.id);
@@ -681,7 +680,8 @@ class AppState extends ChangeNotifier {
 
   bool _canSeeAttachment(Attachment a, Set<String> taskIds) {
     if (a.fileId == kLibraryId) return can('library.view');
-    if (a.fileId == kNoFileId) return a.taskId.isEmpty || taskIds.contains(a.taskId);
+    if (a.fileId == kNoFileId)
+      return a.taskId.isEmpty || taskIds.contains(a.taskId);
     return can(a.isPoa ? 'poa.view' : 'docs.view');
   }
 
@@ -736,7 +736,9 @@ class AppState extends ChangeNotifier {
       m.id,
       'doc',
       'تم تعديل صلاحياتك',
-      'عدّل ${me?.name ?? ''} صلاحياتك في التطبيق. تقدر تراجعها من «صفحتي» ← «صلاحياتي».',
+      m.role == Role.manager
+          ? 'عدّل ${me?.name ?? ''} صلاحياتك في التطبيق. تقدر تراجعها من «الخيارات» ← «صلاحياتي».'
+          : 'عدّل ${me?.name ?? ''} صلاحياتك في التطبيق.',
       'perms:${m.id}',
     );
     notifyListeners();
@@ -752,7 +754,8 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.settings, {
       'id': 'permTemplates',
       'value': {
-        for (final e in permTemplates.entries) e.key: (e.value.toList()..sort()),
+        for (final e in permTemplates.entries)
+          e.key: (e.value.toList()..sort()),
       },
     });
     log('تعديل قالب صلاحيات وظيفة: $job');
@@ -787,7 +790,9 @@ class AppState extends ChangeNotifier {
     f.viewers = on ? (viewers.toList()..sort()) : [];
     f.viewersSet = true;
     await repo.upsert(Col.files, f.toMap());
-    log(on ? 'جعل الملف ${f.codeLabel} سرياً' : 'إلغاء سرية الملف ${f.codeLabel}');
+    log(
+      on ? 'جعل الملف ${f.codeLabel} سرياً' : 'إلغاء سرية الملف ${f.codeLabel}',
+    );
     notifyListeners();
     _done(on ? 'تم حفظ سرية الملف' : 'الملف لم يعد سرياً');
   }

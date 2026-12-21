@@ -467,15 +467,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
           if (s.can('library.add'))
-          BottomActions(
-            children: [
-              PBtn(
-                'إضافة إلى المكتبة',
-                icon: 'plus',
-                onTap: () => _add(context),
-              ),
-            ],
-          ),
+            BottomActions(
+              children: [
+                PBtn(
+                  'إضافة إلى المكتبة',
+                  icon: 'plus',
+                  onTap: () => _add(context),
+                ),
+              ],
+            ),
         ],
       ),
     );

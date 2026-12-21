@@ -105,12 +105,12 @@ const List<PermSection> kPermSections = [
     PermAction('urge', 'استعجال'),
     _d,
   ]),
-  PermSection('library', 'المكتبة الضريبية والقانونية', 'المكتبة والدليل والبريد', [
-    _v,
-    _a,
-    _e,
-    _d,
-  ]),
+  PermSection(
+    'library',
+    'المكتبة الضريبية والقانونية',
+    'المكتبة والدليل والبريد',
+    [_v, _a, _e, _d],
+  ),
   PermSection('offices', 'دليل المأموريات', 'المكتبة والدليل والبريد', [
     _v,
     _a,
@@ -267,7 +267,8 @@ Set<String> effectivePerms(Member m) {
 }
 
 /// بند الملف حسب نوعه.
-String fileSection(FileKind k) => k == FileKind.legal ? 'legalFiles' : 'taxFiles';
+String fileSection(FileKind k) =>
+    k == FileKind.legal ? 'legalFiles' : 'taxFiles';
 
 /// بند النموذج حسب فئته.
 String formSection(String category) => switch (category) {

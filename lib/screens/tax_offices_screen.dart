@@ -59,12 +59,12 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
             sub: 'الإسكندرية · ${officesCount(list.length)}',
             right: [
               if (s.can('export.lists'))
-              HBtn(
-                icon: 'export',
-                label: 'تصدير الدليل',
-                onTap: () =>
-                    showExportSheet(context, taxOfficesReport(list, _filter)),
-              ),
+                HBtn(
+                  icon: 'export',
+                  label: 'تصدير الدليل',
+                  onTap: () =>
+                      showExportSheet(context, taxOfficesReport(list, _filter)),
+                ),
             ],
             extra: HeaderSearch(
               controller: _q,
@@ -254,7 +254,9 @@ Future<void> openOfficeMap(TaxOffice o) async {
 /// إضافة مأمورية أو تعديلها أو حذفها (المالك ومدير المكتب).
 Future<void> editTaxOffice(BuildContext context, [TaxOffice? o]) async {
   final s = context.read<AppState>();
-  if (o == null ? !s.can('offices.add') : !s.canAny(['offices.edit', 'offices.delete']))
+  if (o == null
+      ? !s.can('offices.add')
+      : !s.canAny(['offices.edit', 'offices.delete']))
     return;
   final name = TextEditingController(text: o?.name ?? '');
   final region = TextEditingController(text: o?.region ?? '');
@@ -310,39 +312,39 @@ Future<void> editTaxOffice(BuildContext context, [TaxOffice? o]) async {
             Row(
               children: [
                 if (o == null || s.can('offices.edit'))
-                Expanded(
-                  child: PBtn(
-                    'حفظ',
-                    icon: 'check',
-                    onTap: () async {
-                      final n = name.text.trim();
-                      if (n.isEmpty)
-                        return set(() => err = 'اكتب اسم المأمورية');
-                      if (s.taxOffices.any(
-                        (x) => x.id != o?.id && x.kind == kind && x.name == n,
-                      ))
-                        return set(
-                          () => err =
-                              'توجد مأمورية ${taxOfficeKindLabel[kind]} بنفس الاسم',
-                        );
-                      final t =
-                          o ??
-                          TaxOffice(
-                            id: newId(),
-                            name: n,
-                            kind: kind,
-                            custom: true,
+                  Expanded(
+                    child: PBtn(
+                      'حفظ',
+                      icon: 'check',
+                      onTap: () async {
+                        final n = name.text.trim();
+                        if (n.isEmpty)
+                          return set(() => err = 'اكتب اسم المأمورية');
+                        if (s.taxOffices.any(
+                          (x) => x.id != o?.id && x.kind == kind && x.name == n,
+                        ))
+                          return set(
+                            () => err =
+                                'توجد مأمورية ${taxOfficeKindLabel[kind]} بنفس الاسم',
                           );
-                      t
-                        ..name = n
-                        ..kind = kind
-                        ..region = region.text.trim()
-                        ..address = address.text.trim();
-                      await s.saveTaxOffice(t);
-                      if (c.mounted) popSelf(c);
-                    },
+                        final t =
+                            o ??
+                            TaxOffice(
+                              id: newId(),
+                              name: n,
+                              kind: kind,
+                              custom: true,
+                            );
+                        t
+                          ..name = n
+                          ..kind = kind
+                          ..region = region.text.trim()
+                          ..address = address.text.trim();
+                        await s.saveTaxOffice(t);
+                        if (c.mounted) popSelf(c);
+                      },
+                    ),
                   ),
-                ),
                 if (o != null && s.can('offices.delete')) ...[
                   const Gap(8),
                   Expanded(
