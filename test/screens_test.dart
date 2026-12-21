@@ -1899,12 +1899,21 @@ void main() {
       act: (t) async {
         expect(find.text('كل النماذج'), findsWidgets);
         expect(find.byType(FormCard), findsWidgets);
-        await t.fling(find.byType(ListView).first, const Offset(300, 0), 1200);
-        await t.pump(const Duration(milliseconds: 400));
-        await t.fling(find.byType(ListView).first, const Offset(300, 0), 1200);
-        await t.pump(const Duration(milliseconds: 400));
+        expect(find.byType(PageView), findsOneWidget);
+        await t.fling(find.byType(PageView), const Offset(300, 0), 1200);
+        await t.pumpAndSettle();
+        await t.fling(find.byType(PageView), const Offset(300, 0), 1200);
+        await t.pumpAndSettle();
         final st = t.state(find.byType(FormsScreen)) as dynamic;
         expect(st.filter, 'أحكام المحاكم');
+        // والعكس: السحب للجهة الأخرى يرجع صفحة.
+        await t.fling(find.byType(PageView), const Offset(-300, 0), 1200);
+        await t.pumpAndSettle();
+        expect(st.filter, 'مواعيد تقترب');
+        // الضغط على شريحة ينقل الصفحة نفسها.
+        await t.tap(find.text('قرارات اللجان'));
+        await t.pumpAndSettle();
+        expect(st.filter, 'قرارات اللجان');
       },
     ),
   );

@@ -100,4 +100,24 @@ void main() {
       );
     },
   );
+
+  test(
+    '1.15: نموذج 1/8 خارج قائمة الأنواع، والمسجَّل منه سابقاً يبقى',
+    () async {
+      final s = await _state();
+      expect(s.kinds.any((k) => k.name.contains('1/8')), isFalse);
+      expect(s.kinds.any((k) => k.name == 'قرار لجنة طعن'), isTrue);
+      await s.saveForm(
+        TaxForm(
+          id: 'old18',
+          fileId: 'f1',
+          name: 'نموذج 1/8 طعن',
+          days: 60,
+          noticeDate: DateTime.now(),
+          createdBy: 'm1',
+        ),
+      );
+      expect(s.forms.any((f) => f.id == 'old18'), isTrue);
+    },
+  );
 }

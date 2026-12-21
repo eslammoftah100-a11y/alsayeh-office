@@ -48,28 +48,31 @@ class _FormsScreenState extends State<FormsScreen> {
   ];
   static const _fileTabs = ['الكل', 'مواعيد تقترب', 'تم الطعن'];
 
-  void _swipe(DragEndDetails d, List<String> tabs) {
-    final v = d.primaryVelocity ?? 0;
-    if (v.abs() < 250) return;
-    final i = tabs.indexOf(filter);
-    final n = (i < 0 ? 0 : i) + (v > 0 ? 1 : -1); // السحب لليمين = القسم التالي
-    if (n < 0 || n >= tabs.length) return;
-    HapticFeedback.selectionClick();
-    setState(() => filter = tabs[n]);
-  }
-
-  static const _sections = [
-    (kCatForm, 'النماذج', 'doc'),
-    (kCatExam, 'نماذج الفحص', 'search'),
-    (kCatDecision, 'قرارات اللجان', 'scale'),
-    (kCatRuling, 'أحكام المحاكم', 'scale'),
-  ];
+  // 1.15: تقليب صفحات حقيقي؛ الصفحة كلها تتبع الإصبع وتنزلق بسلاسة، والشريحة فوق تتبعها.
+  late final PageController _pages = PageController(
+    initialPage: (_tabs.indexOf(filter)).clamp(0, _tabs.length - 1),
+  );
+  List<String> get _tabs => widget.fileId != null ? _fileTabs : _mainTabs;
 
   @override
-  Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    final s = context.watch<AppState>();
-    final file = s.file(widget.fileId);
+  void dispose() {
+    _pages.dispose();
+    _q.dispose();
+    super.dispose();
+  }
+
+  void _goTo(String v) {
+    final i = _tabs.indexOf(v);
+    if (i < 0) return;
+    setState(() => filter = v);
+    _pages.animateToPage(
+      i,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  List<TaxForm> _listFor(AppState s, String filter) {
     final ids = s.visibleFiles.map((f) => f.id).toSet();
     var list = s.forms
         .where(
@@ -111,6 +114,22 @@ class _FormsScreenState extends State<FormsScreen> {
           ? s.formDue(a).effective.compareTo(s.formDue(b).effective)
           : b.noticeDate.compareTo(a.noticeDate);
     });
+    return list;
+  }
+
+  static const _sections = [
+    (kCatForm, 'النماذج', 'doc'),
+    (kCatExam, 'نماذج الفحص', 'search'),
+    (kCatDecision, 'قرارات اللجان', 'scale'),
+    (kCatRuling, 'أحكام المحاكم', 'scale'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final file = s.file(widget.fileId);
+    final list = _listFor(s, filter);
     final perFile = file != null;
     return Scaffold(
       backgroundColor: p.bg,
@@ -120,7 +139,7 @@ class _FormsScreenState extends State<FormsScreen> {
             title: perFile ? 'النماذج والقرارات والأحكام' : 'النماذج والمواعيد',
             sub: perFile
                 ? 'ملف ${file.codeLabel} · ${file.title}'
-                : 'مرتبة حسب أقرب ميعاد · اسحب يميناً ويساراً للتنقل',
+                : 'مرتبة حسب أقرب ميعاد · اسحب الصفحة يميناً ويساراً',
             showBack: widget.standalone || perFile,
             right: [
               HBtn(
@@ -132,67 +151,78 @@ class _FormsScreenState extends State<FormsScreen> {
             extra: FilterChips(
               options: perFile ? _fileTabs : _mainTabs,
               selected: filter,
-              onChanged: (v) => setState(() => filter = v),
+              onChanged: _goTo,
             ),
           ),
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragEnd: (d) =>
-                  _swipe(d, perFile ? _fileTabs : _mainTabs),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                children: [
-                  BodySearch(
-                    controller: _q,
-                    hint: 'بحث في هذا القسم: اسم، رقم قرار أو دعوى، رقم تسجيل',
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const Gap(12),
-                  if (perFile)
-                    for (final sec in _sections) ...[
-                      SectionTitle(
-                        sec.$2,
-                        size: FS.sub,
-                        trailing: LinkText(
-                          'إضافة',
-                          icon: 'plus',
-                          onTap: () => pushFull(
-                            context,
-                            AddFormTypeScreen(fileId: file.id, focus: sec.$1),
+            child: PageView.builder(
+              controller: _pages,
+              itemCount: _tabs.length,
+              onPageChanged: (i) {
+                HapticFeedback.selectionClick();
+                setState(() => filter = _tabs[i]);
+              },
+              itemBuilder: (context, pi) {
+                final list = _listFor(s, _tabs[pi]);
+                return ListView(
+                  key: PageStorageKey('forms-${_tabs[pi]}'),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  children: [
+                    BodySearch(
+                      controller: _q,
+                      hint:
+                          'بحث في هذا القسم: اسم، رقم قرار أو دعوى، رقم تسجيل',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const Gap(12),
+                    if (perFile)
+                      for (final sec in _sections) ...[
+                        SectionTitle(
+                          sec.$2,
+                          size: FS.sub,
+                          trailing: LinkText(
+                            'إضافة',
+                            icon: 'plus',
+                            onTap: () => pushFull(
+                              context,
+                              AddFormTypeScreen(fileId: file.id, focus: sec.$1),
+                            ),
                           ),
                         ),
-                      ),
-                      const Gap(6),
-                      if (!list.any((f) => f.category == sec.$1))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: Text(
-                            'لا يوجد ${sec.$2 == 'النماذج'
-                                ? 'نماذج'
-                                : sec.$2 == 'نماذج الفحص'
-                                ? 'نماذج فحص'
-                                : sec.$2 == 'قرارات اللجان'
-                                ? 'قرارات لجان'
-                                : 'أحكام'} مسجلة',
-                            style: txt(FS.meta, p.mut),
+                        const Gap(6),
+                        if (!list.any((f) => f.category == sec.$1))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: Text(
+                              'لا يوجد ${sec.$2 == 'النماذج'
+                                  ? 'نماذج'
+                                  : sec.$2 == 'نماذج الفحص'
+                                  ? 'نماذج فحص'
+                                  : sec.$2 == 'قرارات اللجان'
+                                  ? 'قرارات لجان'
+                                  : 'أحكام'} مسجلة',
+                              style: txt(FS.meta, p.mut),
+                            ),
                           ),
+                        for (final f in list.where(
+                          (f) => f.category == sec.$1,
+                        )) ...[FormCard(form: f), const Gap(10)],
+                        const Gap(6),
+                      ]
+                    else ...[
+                      if (list.isEmpty)
+                        const EmptyState(
+                          text: 'لا توجد نماذج أو قرارات أو أحكام هنا',
+                          icon: 'cal',
                         ),
-                      for (final f in list.where(
-                        (f) => f.category == sec.$1,
-                      )) ...[FormCard(form: f), const Gap(10)],
-                      const Gap(6),
-                    ]
-                  else ...[
-                    if (list.isEmpty)
-                      const EmptyState(
-                        text: 'لا توجد نماذج أو قرارات أو أحكام هنا',
-                        icon: 'cal',
-                      ),
-                    for (final f in list) ...[FormCard(form: f), const Gap(10)],
+                      for (final f in list) ...[
+                        FormCard(form: f),
+                        const Gap(10),
+                      ],
+                    ],
                   ],
-                ],
-              ),
+                );
+              },
             ),
           ),
           if (file?.archived ?? false)
