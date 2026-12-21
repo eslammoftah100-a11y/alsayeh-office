@@ -28,6 +28,7 @@ import 'package:alsayeh_office/screens/returns_screen.dart';
 import 'package:alsayeh_office/screens/settings_screens.dart';
 import 'package:alsayeh_office/main.dart' show SplashScreen;
 import 'package:alsayeh_office/screens/shell.dart';
+import 'package:alsayeh_office/screens/home_screen.dart';
 import 'package:alsayeh_office/screens/tax_offices_screen.dart';
 import 'package:alsayeh_office/data/tax_offices.dart';
 import 'package:alsayeh_office/screens/tasks_screen.dart';
@@ -1205,7 +1206,14 @@ void main() {
           1,
           reason: 'back returns to the previous tab, not home',
         );
-        await t.tap(find.text('شركة النور للتجارة').first);
+        await t.tap(
+          find
+              .descendant(
+                of: find.byType(ClientsScreen),
+                matching: find.text('شركة النور للتجارة'),
+              )
+              .first,
+        );
         for (var i = 0; i < 6; i++) {
           await t.pump(const Duration(milliseconds: 150));
         }
@@ -2088,6 +2096,44 @@ void main() {
         expect(find.text('متابعة التحديث في الخلفية'), findsOneWidget);
         expect(find.text('40%'), findsNothing);
         expect(strip, findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '113 swipe between bottom tabs like the forms pages',
+    (t) => shot(
+      t,
+      '113_tabs_swipe',
+      () => const MainShell(),
+      act: (t) async {
+        final sh = MainShellState.current!;
+        expect(sh.index, 0);
+        await t.fling(find.byType(HomeScreen), const Offset(300, 0), 1200);
+        await t.pumpAndSettle();
+        expect(sh.index, 1, reason: 'السحب لليمين = التبويب التالي (العملاء)');
+        await t.fling(find.byType(ClientsScreen), const Offset(-300, 0), 1200);
+        await t.pumpAndSettle();
+        expect(sh.index, 0);
+        // الضغط على شريط التنقل كما هو.
+        await t.tap(find.text('الملفات').last);
+        await t.pump(const Duration(milliseconds: 300));
+        expect(sh.index, 2);
+        // في المواعيد: السحب يقلب الأقسام أولاً، وعند أول قسم يكمل للتبويب المجاور.
+        sh.select(3);
+        await t.pumpAndSettle();
+        final forms = find.descendant(
+          of: find.byType(FormsScreen),
+          matching: find.byType(PageView),
+        );
+        await t.fling(forms, const Offset(300, 0), 1200);
+        await t.pumpAndSettle();
+        expect(sh.index, 3, reason: 'السحب داخل الأقسام لا يغيّر التبويب');
+        await t.fling(forms, const Offset(-300, 0), 1200);
+        await t.pumpAndSettle();
+        expect(sh.index, 3);
+        await t.drag(forms, const Offset(-320, 0));
+        await t.pumpAndSettle();
+        expect(sh.index, 2, reason: 'عند أول قسم يكمل السحب للتبويب المجاور');
       },
     ),
   );
