@@ -2102,25 +2102,21 @@ void main() {
     ),
   );
   testWidgets(
-    '113 swipe between bottom tabs like the forms pages',
+    '113 bottom tabs do not swipe; forms sections do',
     (t) => shot(
       t,
-      '113_tabs_swipe',
+      '113_tabs_no_swipe',
       () => const MainShell(),
       act: (t) async {
         final sh = MainShellState.current!;
         expect(sh.index, 0);
         await t.fling(find.byType(HomeScreen), const Offset(300, 0), 1200);
         await t.pumpAndSettle();
-        expect(sh.index, 1, reason: 'السحب لليمين = التبويب التالي (العملاء)');
-        await t.fling(find.byType(ClientsScreen), const Offset(-300, 0), 1200);
-        await t.pumpAndSettle();
-        expect(sh.index, 0);
-        // الضغط على شريط التنقل كما هو.
-        await t.tap(find.text('الملفات').last);
-        await t.pump(const Duration(milliseconds: 300));
-        expect(sh.index, 2);
-        // في المواعيد: السحب يقلب الأقسام أولاً، وعند أول قسم يكمل للتبويب المجاور.
+        expect(
+          sh.index,
+          0,
+          reason: 'السحب لا ينقل بين تبويبات الشريط السفلي (1.18)',
+        );
         sh.select(3);
         await t.pumpAndSettle();
         final forms = find.descendant(
@@ -2129,13 +2125,26 @@ void main() {
         );
         await t.fling(forms, const Offset(300, 0), 1200);
         await t.pumpAndSettle();
-        expect(sh.index, 3, reason: 'السحب داخل الأقسام لا يغيّر التبويب');
+        expect(sh.index, 3);
+        expect(
+          t
+              .widget<FilterChips>(
+                find.descendant(
+                  of: find.byType(FormsScreen),
+                  matching: find.byType(FilterChips),
+                ),
+              )
+              .selected,
+          'مواعيد تقترب',
+        );
         await t.fling(forms, const Offset(-300, 0), 1200);
         await t.pumpAndSettle();
-        expect(sh.index, 3);
         await t.drag(forms, const Offset(-320, 0));
         await t.pumpAndSettle();
-        expect(sh.index, 2, reason: 'عند أول قسم يكمل السحب للتبويب المجاور');
+        expect(sh.index, 3, reason: 'عند أول قسم لا ينتقل لتبويب آخر');
+        await t.tap(find.text('الملفات').last);
+        await t.pump(const Duration(milliseconds: 300));
+        expect(sh.index, 2);
       },
     ),
   );
