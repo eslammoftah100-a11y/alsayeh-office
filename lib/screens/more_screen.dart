@@ -131,7 +131,7 @@ class MoreScreen extends StatelessWidget {
             (
               'shield',
               'الصلاحيات ولوحة التحكم',
-              'صلاحيات كل عضو والملفات السرية',
+              '',
               () => push(context, const PermissionsPanelScreen()),
             ).item,
           if (s.can('reports.view'))
@@ -145,7 +145,7 @@ class MoreScreen extends StatelessWidget {
             (
               'list',
               'الملخص الأسبوعي',
-              'كل خميس 10 مساءً: المتأخر ومواعيد الأسبوع وإنجاز كل عضو',
+              '',
               () => push(context, const WeeklySummaryScreen()),
             ).item,
           if (s.can('reports.view'))
@@ -338,13 +338,29 @@ class MoreScreen extends StatelessWidget {
                   ),
                 ),
                 const Gap(12),
+                // 1.22: العنوان يأخذ المساحة أولاً ولا يُكسر لصالح السطر الفرعي؛
+                // الفرعي سطر واحد بحد أقصى لعرضه، وما زاد يُختصر بنقاط.
                 Expanded(
                   child: Text(
                     it.title,
                     style: txt(FS.data, p.onch, w: FontWeight.w500),
                   ),
                 ),
-                Text(it.sub, style: txt(FS.cap, p.onch2)),
+                if (it.sub.isNotEmpty) ...[
+                  const Gap(8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.34,
+                    ),
+                    child: Text(
+                      it.sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                      style: txt(FS.cap, p.onch2),
+                    ),
+                  ),
+                ],
                 const Gap(6),
                 AppIcon('chev', color: p.onch2, size: 16),
               ],

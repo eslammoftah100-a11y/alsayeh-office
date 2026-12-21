@@ -152,7 +152,8 @@ class _ClientsScreenState extends State<ClientsScreen> {
                             ),
                             CallWa(
                               phone: c.phone,
-                              onContact: (k) => s.logContact(c.id, k, c.phone),
+                              onContact: (k) =>
+                                  s.startContact(c.id, k, c.phone),
                             ),
                           ],
                         ),
@@ -283,7 +284,7 @@ class ClientDetailScreen extends StatelessWidget {
                             CallWa(
                               phone: c.phones[i],
                               onContact: (k) =>
-                                  s.logContact(c.id, k, c.phones[i]),
+                                  s.startContact(c.id, k, c.phones[i]),
                             ),
                           ],
                         ),

@@ -443,7 +443,7 @@ Future<void> _clientsSheet(
                 ),
                 CallWa(
                   phone: s.client(id)!.phone,
-                  onContact: (k) => s.logContact(id, k, s.client(id)!.phone),
+                  onContact: (k) => s.startContact(id, k, s.client(id)!.phone),
                 ),
               ],
             ),

@@ -2727,4 +2727,137 @@ void main() {
       },
     ),
   );
+  testWidgets(
+    '135 options: row titles never wrap (largest font), no explanation lines',
+    (t) => shot(
+      t,
+      '135_more_titles',
+      () => const MoreScreen(),
+      act: (t) async {
+        await t.pumpWidget(
+          app(
+            Builder(
+              builder: (c) => MediaQuery(
+                data: MediaQuery.of(c).copyWith(
+                  textScaler: TextScaler.linear(AppState.fontScales.last),
+                ),
+                child: KeyedSubtree(
+                  key: UniqueKey(),
+                  child: const MoreScreen(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(
+          find.text('صلاحيات كل عضو والملفات السرية', skipOffstage: false),
+          findsNothing,
+        );
+        expect(
+          find.textContaining('كل خميس 10 مساءً', skipOffstage: false),
+          findsNothing,
+        );
+        final one = t
+            .getSize(find.text('التقارير', skipOffstage: false))
+            .height;
+        for (final title in [
+          'الملخص الأسبوعي',
+          'الصلاحيات ولوحة التحكم',
+          'المكتبة الضريبية والقانونية',
+          'التزامات الإقرارات',
+          'الحجز والتحصيل',
+          'سلة المهملات',
+          'الإجازات الرسمية',
+        ]) {
+          final h = t.getSize(find.text(title, skipOffstage: false)).height;
+          expect(h, lessThan(one * 1.5), reason: title);
+        }
+        await t.ensureVisible(find.text('الملخص الأسبوعي'));
+        await t.pumpAndSettle();
+      },
+    ),
+  );
+  Future<void> leaveAndReturn(WidgetTester t) async {
+    for (final st in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(st);
+    }
+    await t.pumpAndSettle();
+  }
+
+  testWidgets(
+    '136 contact: nothing logged on tap; asked on return; logged on «تم» with note',
+    (t) => shot(
+      t,
+      '136_contact_ask',
+      () => const ContactAskHost(child: ClientDetailScreen(clientId: 'c1')),
+      act: (t) async {
+        final before = state.contactsOf('c1').length;
+        state.startContact('c1', 'whatsapp', state.client('c1')!.phone);
+        expect(state.contactsOf('c1').length, before);
+        await leaveAndReturn(t);
+        expect(find.text('هل تم التواصل؟'), findsOneWidget);
+        await t.enterText(find.byType(TextField).last, 'اتفقنا على موعد');
+        await t.pump();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../build/screens/136a_contact_ask_sheet.png'),
+        );
+        await t.tap(find.text('تم'));
+        await t.pumpAndSettle();
+        final list = state.contactsOf('c1');
+        expect(list.length, before + 1);
+        expect(list.first.note, 'اتفقنا على موعد');
+        expect(list.first.kind, 'whatsapp');
+        expect(state.pendingContact, isNull);
+      },
+    ),
+  );
+  testWidgets(
+    '137 contact: «لم يتم» logs nothing; delete asks then removes',
+    (t) => shot(
+      t,
+      '137_contact_delete',
+      () => const ContactAskHost(child: ClientDetailScreen(clientId: 'c1')),
+      act: (t) async {
+        final before = state.contactsOf('c1').length;
+        state.startContact('c1', 'call', state.client('c1')!.phone);
+        await leaveAndReturn(t);
+        await t.tap(find.text('لم يتم'));
+        await t.pumpAndSettle();
+        expect(state.contactsOf('c1').length, before);
+        // بلا خروج من التطبيق لا يظهر السؤال (فتح الاتصال فشل مثلاً).
+        state.startContact('c1', 'call', '0100');
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await t.pumpAndSettle();
+        expect(find.text('هل تم التواصل؟'), findsNothing);
+        state.pendingContact = null;
+        await t.runAsync(
+          () => state.logContact('c1', 'call', '0100', note: 'لم يرد'),
+        );
+        await t.pumpAndSettle();
+        final n = state.contactsOf('c1').length;
+        final del = find.byTooltip('حذف التواصل', skipOffstage: false).first;
+        await t.ensureVisible(del);
+        await t.pumpAndSettle();
+        await t.tap(del);
+        await t.pumpAndSettle();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../build/screens/137a_contact_delete_confirm.png'),
+        );
+        expect(find.text('حذف هذا التواصل؟'), findsOneWidget);
+        await t.tap(find.text('حذف').last);
+        await t.pumpAndSettle();
+        expect(state.contactsOf('c1').length, n - 1);
+      },
+    ),
+  );
 }
