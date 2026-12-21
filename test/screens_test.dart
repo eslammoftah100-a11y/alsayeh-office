@@ -1962,14 +1962,90 @@ void main() {
       },
     ),
   );
-  testWidgets('108 visible export beside options on a form', (t) => shot(t, '108_form_export_btn', () => const FormDetailScreen(formId: 'fm2'), act: (t) async {
+  testWidgets(
+    '108 visible export beside options on a form',
+    (t) => shot(
+      t,
+      '108_form_export_btn',
+      () => const FormDetailScreen(formId: 'fm2'),
+      act: (t) async {
         expect(find.byTooltip('تصدير'), findsOneWidget);
         expect(find.byTooltip('خيارات'), findsOneWidget);
         await t.tap(find.byTooltip('تصدير'));
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         expect(find.textContaining('PDF'), findsWidgets);
-      }));
+      },
+    ),
+  );
+  final upd = UpdateInfo(
+    version: '1.15',
+    build: 15,
+    url: 'https://example.invalid/a.apk',
+    notes: ['ملاحظة'],
+  );
+  testWidgets(
+    '109 update check screen: ready to install after download',
+    (t) => shot(
+      t,
+      '109_update_ready',
+      () {
+        UpdateController.I.debugSet(UpdStage.ready, i: upd, g: 100, t: 100);
+        addTearDown(() => UpdateController.I.debugSet(UpdStage.idle));
+        return const AboutAppScreen();
+      },
+      act: (t) async {
+        expect(find.byKey(const Key('update-ready')), findsOneWidget);
+        expect(find.text('التحديث 1.15 جاهز للتثبيت'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '110 green strip while downloading in background',
+    (t) => shot(
+      t,
+      '110_update_strip',
+      () {
+        UpdateController.I.debugSet(
+          UpdStage.downloading,
+          i: upd,
+          g: 45,
+          t: 100,
+        );
+        addTearDown(() => UpdateController.I.debugSet(UpdStage.idle));
+        return const MainShell();
+      },
+      act: (t) async {
+        expect(find.text('45%'), findsOneWidget);
+        expect(find.textContaining('جاري تنزيل التحديث'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '111 update sheet is not closed by tapping outside',
+    (t) => shot(
+      t,
+      '111_update_sheet_modal',
+      () => const AboutAppScreen(),
+      act: (t) async {
+        UpdateController.I.debugSet(
+          UpdStage.downloading,
+          i: upd,
+          g: 30,
+          t: 100,
+        );
+        final ctx = t.element(find.byType(AboutAppScreen));
+        unawaited(showUpdateSheet(ctx, upd));
+        await t.pump(const Duration(milliseconds: 500));
+        expect(find.text('متابعة في الخلفية'), findsOneWidget);
+        await t.tapAt(const Offset(200, 40));
+        await t.pump(const Duration(milliseconds: 500));
+        expect(find.text('متابعة في الخلفية'), findsOneWidget);
+        UpdateController.I.debugSet(UpdStage.idle);
+        await t.pump(const Duration(milliseconds: 300));
+      },
+    ),
+  );
   testWidgets(
     '102 assigned cards with options button',
     (t) => shot(

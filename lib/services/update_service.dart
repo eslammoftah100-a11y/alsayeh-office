@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -18,10 +21,23 @@ class UpdateInfo {
   final int build;
   final String url;
   final List<String> notes;
+
+  Map<String, dynamic> toMap() => {
+    'version': version,
+    'build': build,
+    'url': url,
+    'notes': notes,
+  };
+  factory UpdateInfo.fromMap(Map<String, dynamic> m) => UpdateInfo(
+    version: '${m['version']}',
+    build: (m['build'] as num).toInt(),
+    url: '${m['url']}',
+    notes: (m['notes'] as List? ?? []).map((e) => '$e').toList(),
+  );
 }
 
-const kFallbackVersion = '1.13.0';
-const kFallbackBuild = 13;
+const kFallbackVersion = '1.14.0';
+const kFallbackBuild = 14;
 
 class UpdateService {
   static const latestUrl =
@@ -43,49 +59,9 @@ class UpdateService {
         .timeout(const Duration(seconds: 12));
     if (r.statusCode != 200) throw Exception('http ${r.statusCode}');
     final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-    final info = UpdateInfo(
-      version: '${j['version']}',
-      build: (j['build'] as num).toInt(),
-      url: '${j['url']}',
-      notes: (j['notes'] as List? ?? []).map((e) => '$e').toList(),
-    );
+    final info = UpdateInfo.fromMap(j);
     final cur = await current();
     return info.build > cur.build ? info : null;
-  }
-
-  /// تنزيل ملف التحديث داخل التطبيق (في مجلده الخاص، بلا صلاحيات تخزين)، مع نسبة التقدم من 0 إلى 1.
-  static Future<File> download(
-    UpdateInfo info,
-    void Function(int received, int total) onProgress,
-  ) async {
-    final dir = Directory('${(await getTemporaryDirectory()).path}/updates')
-      ..createSync(recursive: true);
-    for (final old in dir.listSync()) {
-      try {
-        old.deleteSync();
-      } catch (_) {}
-    }
-    final file = File('${dir.path}/alsayeh-${info.build}.apk');
-    final client = http.Client();
-    try {
-      final res = await client
-          .send(http.Request('GET', Uri.parse(info.url)))
-          .timeout(const Duration(seconds: 30));
-      if (res.statusCode != 200) throw Exception('http ${res.statusCode}');
-      final total = res.contentLength ?? 0;
-      var got = 0;
-      final sink = file.openWrite();
-      await for (final chunk in res.stream) {
-        sink.add(chunk);
-        got += chunk.length;
-        onProgress(got, total);
-      }
-      await sink.close();
-      if (total > 0 && got < total) throw Exception('incomplete');
-      return file;
-    } finally {
-      client.close();
-    }
   }
 
   /// يفتح شاشة تثبيت أندرويد للملف المنزَّل. أندرويد يطلب تأكيد «تثبيت» دائماً، ويطلب أول مرة السماح للتطبيق بالتثبيت.
@@ -99,6 +75,219 @@ class UpdateService {
 
   /// التحقق التلقائي مرة واحدة عند فتح التطبيق.
   static bool autoChecked = false;
+}
+
+enum UpdStage { idle, downloading, ready, failed }
+
+/// حالة التحديث للتطبيق كله (1.14): بعد «تحديث الآن» يستمر التنزيل ولو أُغلقت النافذة أو رجع المستخدم
+/// أو خرج من التطبيق، ويُستكمل من حيث توقف لو أُغلق التطبيق نهائياً، ولا يُنزَّل من الأول.
+/// الملف يُحفظ في مجلد التطبيق الدائم: alsayeh-<build>.part أثناء التنزيل، ثم alsayeh-<build>.apk.
+class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
+  UpdateController._();
+  static final UpdateController I = UpdateController._();
+
+  UpdateInfo? info;
+  UpdStage stage = UpdStage.idle;
+  int got = 0, total = 0;
+  File? apk;
+  String err = '';
+
+  /// اكتمل التنزيل والتطبيق في الخلفية: تظهر رسالة «التحديث جاهز للتثبيت» أول ما يرجع.
+  bool promptReady = false;
+  bool _observing = false;
+
+  bool get downloading => stage == UpdStage.downloading;
+  bool get ready => stage == UpdStage.ready;
+  double? get frac => total > 0 ? (got / total).clamp(0.0, 1.0) : null;
+  int get percent => ((frac ?? 0) * 100).round();
+
+  /// للاختبارات: حالة مصطنعة بلا شبكة.
+  @visibleForTesting
+  void debugSet(UpdStage s, {UpdateInfo? i, int g = 0, int t = 0}) {
+    stage = s;
+    info = i ?? info;
+    got = g;
+    total = t;
+    notifyListeners();
+  }
+
+  Future<Directory> _dir() async {
+    final d = Directory(
+      '${(await getApplicationSupportDirectory()).path}/updates',
+    );
+    if (!d.existsSync()) d.createSync(recursive: true);
+    return d;
+  }
+
+  void _observe() {
+    if (_observing) return;
+    _observing = true;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && ready && promptReady)
+      notifyListeners();
+  }
+
+  /// عند فتح التطبيق: نسخة منزّلة كاملة = «جاهز للتثبيت»، وتنزيل لم يكتمل يُستكمل تلقائياً
+  /// (المستخدم ضغط «تحديث الآن» قبل ذلك). والنسخ القديمة أو المثبّتة تُحذف.
+  Future<void> restore() async {
+    try {
+      _observe();
+      final cur = (await UpdateService.current()).build;
+      final dir = await _dir();
+      UpdateInfo? meta;
+      File? done, part;
+      for (final f in dir.listSync().whereType<File>()) {
+        final m = RegExp(r'alsayeh-(\d+)\.(apk|part|json)$').firstMatch(f.path);
+        final b = int.tryParse(m?.group(1) ?? '') ?? 0;
+        if (m == null || b <= cur) {
+          try {
+            f.deleteSync();
+          } catch (_) {}
+          continue;
+        }
+        if (m.group(2) == 'json') {
+          final i = UpdateInfo.fromMap(
+            jsonDecode(f.readAsStringSync()) as Map<String, dynamic>,
+          );
+          if (meta == null || i.build > meta.build) meta = i;
+        }
+      }
+      if (meta == null) return;
+      done = File('${dir.path}/alsayeh-${meta.build}.apk');
+      part = File('${dir.path}/alsayeh-${meta.build}.part');
+      info = meta;
+      if (done.existsSync()) {
+        apk = done;
+        got = total = done.lengthSync();
+        stage = UpdStage.ready;
+        promptReady = true;
+        notifyListeners();
+      } else if (part.existsSync()) {
+        unawaited(start(meta));
+      }
+    } catch (_) {}
+  }
+
+  /// «تحديث الآن»: يبدأ أو يستكمل التنزيل، ثم يفتح التثبيت لو التطبيق ظاهر،
+  /// وإلا تظهر «التحديث جاهز للتثبيت» عند الرجوع إليه.
+  Future<void> start(UpdateInfo i) async {
+    _observe();
+    if (downloading) return;
+    if (info?.build != i.build) apk = null;
+    info = i;
+    if (apk != null && apk!.existsSync()) {
+      stage = UpdStage.ready;
+      notifyListeners();
+      await install();
+      return;
+    }
+    stage = UpdStage.downloading;
+    err = '';
+    notifyListeners();
+    for (var attempt = 0; attempt < 4; attempt++) {
+      try {
+        apk = await _download(i);
+        stage = UpdStage.ready;
+        final visible =
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+        promptReady = !visible;
+        notifyListeners();
+        if (visible) await install();
+        return;
+      } catch (_) {
+        if (attempt < 3)
+          await Future<void>.delayed(Duration(seconds: 3 * (attempt + 1)));
+      }
+    }
+    stage = UpdStage.failed;
+    err =
+        'توقّف التنزيل عند $percent%. تأكد من الإنترنت ثم اضغط «استكمال التحديث»، وسيكمل من حيث توقف.';
+    notifyListeners();
+  }
+
+  /// يتبع التحويلات يدوياً حتى يُرسل طلب الاستكمال (Range) للعنوان النهائي.
+  Future<http.StreamedResponse> _get(http.Client c, Uri u, int from) async {
+    var url = u;
+    for (var hop = 0; hop < 6; hop++) {
+      final req = http.Request('GET', url)..followRedirects = false;
+      if (from > 0) req.headers['Range'] = 'bytes=$from-';
+      final res = await c.send(req).timeout(const Duration(seconds: 30));
+      final loc = res.headers['location'];
+      if (res.statusCode >= 300 && res.statusCode < 400 && loc != null) {
+        await res.stream.drain<void>();
+        url = url.resolve(loc);
+        continue;
+      }
+      return res;
+    }
+    throw Exception('redirects');
+  }
+
+  Future<File> _download(UpdateInfo i) async {
+    final dir = await _dir();
+    File('${dir.path}/alsayeh-${i.build}.json')
+        .writeAsStringSync(jsonEncode(i.toMap()));
+    final part = File('${dir.path}/alsayeh-${i.build}.part');
+    final out = File('${dir.path}/alsayeh-${i.build}.apk');
+    var have = part.existsSync() ? part.lengthSync() : 0;
+    final client = http.Client();
+    try {
+      final res = await _get(client, Uri.parse(i.url), have);
+      if (res.statusCode == 416 && have > 0) {
+        // الجزء المنزّل كامل بالفعل.
+        await res.stream.drain<void>();
+      } else {
+        if (res.statusCode == 200)
+          have = 0; // الخادم لا يدعم الاستكمال: من البداية
+        if (res.statusCode != 200 && res.statusCode != 206)
+          throw Exception('http ${res.statusCode}');
+        total = have + (res.contentLength ?? 0);
+        got = have;
+        notifyListeners();
+        final sink = part.openWrite(
+          mode: have > 0 ? FileMode.append : FileMode.write,
+        );
+        var last = DateTime.now();
+        try {
+          await for (final chunk in res.stream.timeout(
+            const Duration(seconds: 40),
+          )) {
+            sink.add(chunk);
+            got += chunk.length;
+            if (DateTime.now().difference(last).inMilliseconds > 250) {
+              last = DateTime.now();
+              notifyListeners();
+            }
+          }
+        } finally {
+          await sink.flush();
+          await sink.close();
+        }
+        if (total > have && got < total) throw Exception('incomplete');
+      }
+      if (out.existsSync()) out.deleteSync();
+      part.renameSync(out.path);
+      got = total = out.lengthSync();
+      return out;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<bool> install() async {
+    if (apk == null || !apk!.existsSync()) {
+      stage = UpdStage.idle;
+      notifyListeners();
+      return false;
+    }
+    promptReady = false;
+    notifyListeners();
+    return UpdateService.install(apk!);
+  }
 }
 
 /// يعرض الإصدار بلا «.0» الأخيرة: 1.8.0 ← 1.8

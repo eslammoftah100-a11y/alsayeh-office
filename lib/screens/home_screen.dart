@@ -72,9 +72,15 @@ class _HomeScreenState extends State<HomeScreen> {
         Platform.environment.containsKey('FLUTTER_TEST'))
       return;
     UpdateService.autoChecked = true;
+    final c = UpdateController.I;
+    // نسخة منزّلة من قبل: «جاهز للتثبيت» مباشرة، وتنزيل لم يكتمل يُستكمل من حيث توقف.
+    await c.restore();
+    if (c.ready || c.downloading) return;
     try {
       final info = await UpdateService.check();
-      if (info != null && mounted) await showUpdateSheet(context, info);
+      if (info != null && mounted && !c.downloading && !c.ready) {
+        await showUpdateSheet(context, info);
+      }
     } catch (_) {}
   }
 

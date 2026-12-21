@@ -2030,11 +2030,14 @@ Future<T?> showAppSheet<T>(
   required String title,
   String? sub,
   required List<Widget> Function(BuildContext) children,
+  bool dismissible = true,
 }) {
   final p = AppPalette.of(context);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    isDismissible: dismissible,
+    enableDrag: dismissible,
     useSafeArea: true,
     backgroundColor: p.bg,
     barrierColor: const Color(0x8C0A0B0D),
