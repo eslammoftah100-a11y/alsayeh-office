@@ -20,8 +20,8 @@ class UpdateInfo {
   final List<String> notes;
 }
 
-const kFallbackVersion = '1.12.0';
-const kFallbackBuild = 12;
+const kFallbackVersion = '1.13.0';
+const kFallbackBuild = 13;
 
 class UpdateService {
   static const latestUrl =
