@@ -131,7 +131,7 @@ class MoreScreen extends StatelessWidget {
             (
               'shield',
               'الصلاحيات ولوحة التحكم',
-              'صلاحيات كل عضو والملفات السرية',
+              '',
               () => push(context, const PermissionsPanelScreen()),
             ).item,
           if (s.can('reports.view'))
@@ -145,7 +145,7 @@ class MoreScreen extends StatelessWidget {
             (
               'list',
               'الملخص الأسبوعي',
-              'كل خميس 10 مساءً: المتأخر ومواعيد الأسبوع وإنجاز كل عضو',
+              '',
               () => push(context, const WeeklySummaryScreen()),
             ).item,
           if (s.can('reports.view'))
