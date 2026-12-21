@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:alsayeh_office/screens/mail_screen.dart';
 
 import 'package:alsayeh_office/core/build_flags.dart';
@@ -42,30 +43,43 @@ Future<void> loadFonts() async {
   Future<void> fam(String name, List<String> files) async {
     final l = FontLoader(name);
     for (final f in files) {
-      l.addFont(Future.value(ByteData.sublistView(File('assets/fonts/$f').readAsBytesSync())));
+      l.addFont(
+        Future.value(
+          ByteData.sublistView(File('assets/fonts/$f').readAsBytesSync()),
+        ),
+      );
     }
     await l.load();
   }
 
-  await fam('IBMPlexSansArabic', ['IBMPlexSansArabic-Regular.ttf', 'IBMPlexSansArabic-Medium.ttf', 'IBMPlexSansArabic-SemiBold.ttf', 'IBMPlexSansArabic-Bold.ttf']);
-  await fam('ReadexPro', ['ReadexPro-Medium.ttf', 'ReadexPro-SemiBold.ttf', 'ReadexPro-Bold.ttf']);
+  await fam('IBMPlexSansArabic', [
+    'IBMPlexSansArabic-Regular.ttf',
+    'IBMPlexSansArabic-Medium.ttf',
+    'IBMPlexSansArabic-SemiBold.ttf',
+    'IBMPlexSansArabic-Bold.ttf',
+  ]);
+  await fam('ReadexPro', [
+    'ReadexPro-Medium.ttf',
+    'ReadexPro-SemiBold.ttf',
+    'ReadexPro-Bold.ttf',
+  ]);
 }
 
 late AppState state;
 
 Widget app(Widget home) => ChangeNotifierProvider.value(
-      value: state,
-      child: Consumer<AppState>(
-        builder: (_, s, _) => MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(s.palette),
-          locale: const Locale('ar', 'EG'),
-          supportedLocales: const [Locale('ar', 'EG')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: home,
-        ),
-      ),
-    );
+  value: state,
+  child: Consumer<AppState>(
+    builder: (_, s, _) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(s.palette),
+      locale: const Locale('ar', 'EG'),
+      supportedLocales: const [Locale('ar', 'EG')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: home,
+    ),
+  ),
+);
 
 void main() {
   Directory('build/screens').createSync(recursive: true);
@@ -73,13 +87,29 @@ void main() {
     await loadFonts();
   });
 
-  Future<void> shot(WidgetTester tester, String name, Widget Function() build, {String theme = 'charcoal_day', String user = 'm1', Future<void> Function(WidgetTester)? act}) async {
+  Future<void> shot(
+    WidgetTester tester,
+    String name,
+    Widget Function() build, {
+    String theme = 'charcoal_day',
+    String user = 'm1',
+    Future<void> Function(WidgetTester)? act,
+  }) async {
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
     await tester.runAsync(() async {
-      SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'biometricAsked': true, 'themeId': theme, 'sessionUserId': user, 'lastBackupAt': DateTime.now().toIso8601String()});
+      SharedPreferences.setMockInitialValues({
+        'firstOpenDone': true,
+        'biometricAsked': true,
+        'themeId': theme,
+        'sessionUserId': user,
+        'lastBackupAt': DateTime.now().toIso8601String(),
+      });
       final dir = Directory.systemTemp.createTempSync('alsayeh_test');
-      state = AppState(repository: LocalRepository(rootOverride: dir), demoMode: true);
+      state = AppState(
+        repository: LocalRepository(rootOverride: dir),
+        demoMode: true,
+      );
       await state.init();
     });
     await tester.pumpWidget(app(build()));
@@ -94,97 +124,375 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     if (act != null) await act(tester);
     await tester.pump(const Duration(milliseconds: 400));
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/$name.png'));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../build/screens/$name.png'),
+    );
     expect(tester.takeException(), isNull);
   }
 
-  testWidgets('01 welcome', (t) => shot(t, '01_welcome', () => const WelcomeScreen()));
-  testWidgets('02 login', (t) => shot(t, '02_login', () => const LoginScreen(), act: (t) => t.pump(const Duration(milliseconds: 1500))));
-  testWidgets('03 home (shell)', (t) => shot(t, '03_home', () => const MainShell()));
-  testWidgets('04 clients', (t) => shot(t, '04_clients', () => const ClientsScreen()));
-  testWidgets('05 files', (t) => shot(t, '05_files', () => const FilesScreen()));
-  testWidgets('06 tax file', (t) => shot(t, '06_taxfile', () => const FileScreen(fileId: 'f1')));
-  testWidgets('07 tax tags', (t) => shot(t, '07_taxtags', () => const TaxTagsScreen(fileId: 'f3')));
-  testWidgets('08 tax file edit', (t) => shot(t, '08_taxfile_edit', () => const TaxFileEditScreen(fileId: 'f3')));
-  testWidgets('09 forms', (t) => shot(t, '09_forms', () => const FormsScreen()));
-  testWidgets('10 docs', (t) => shot(t, '10_docs', () => const DocsScreen(fileId: 'f1')));
-  testWidgets('11 returns', (t) => shot(t, '11_returns', () => const ReturnsScreen(fileId: 'f1')));
-  testWidgets('12 add form type', (t) => shot(t, '12_addformtype', () => const AddFormTypeScreen(fileId: 'f1')));
-  testWidgets('13 new file legal', (t) => shot(t, '13_newfile', () => const NewFileScreen(editFileId: 'f8')));
-  testWidgets('14 legal file', (t) => shot(t, '14_legalfile', () => const FileScreen(fileId: 'f8')));
+  testWidgets(
+    '01 welcome',
+    (t) => shot(t, '01_welcome', () => const WelcomeScreen()),
+  );
+  testWidgets(
+    '02 login',
+    (t) => shot(
+      t,
+      '02_login',
+      () => const LoginScreen(),
+      act: (t) => t.pump(const Duration(milliseconds: 1500)),
+    ),
+  );
+  testWidgets(
+    '03 home (shell)',
+    (t) => shot(t, '03_home', () => const MainShell()),
+  );
+  testWidgets(
+    '04 clients',
+    (t) => shot(t, '04_clients', () => const ClientsScreen()),
+  );
+  testWidgets(
+    '05 files',
+    (t) => shot(t, '05_files', () => const FilesScreen()),
+  );
+  testWidgets(
+    '06 tax file',
+    (t) => shot(t, '06_taxfile', () => const FileScreen(fileId: 'f1')),
+  );
+  testWidgets(
+    '07 tax tags',
+    (t) => shot(t, '07_taxtags', () => const TaxTagsScreen(fileId: 'f3')),
+  );
+  testWidgets(
+    '08 tax file edit',
+    (t) =>
+        shot(t, '08_taxfile_edit', () => const TaxFileEditScreen(fileId: 'f3')),
+  );
+  testWidgets(
+    '09 forms',
+    (t) => shot(t, '09_forms', () => const FormsScreen()),
+  );
+  testWidgets(
+    '10 docs',
+    (t) => shot(t, '10_docs', () => const DocsScreen(fileId: 'f1')),
+  );
+  testWidgets(
+    '11 returns',
+    (t) => shot(t, '11_returns', () => const ReturnsScreen(fileId: 'f1')),
+  );
+  testWidgets(
+    '12 add form type',
+    (t) =>
+        shot(t, '12_addformtype', () => const AddFormTypeScreen(fileId: 'f1')),
+  );
+  testWidgets(
+    '13 new file legal',
+    (t) => shot(t, '13_newfile', () => const NewFileScreen(editFileId: 'f8')),
+  );
+  testWidgets(
+    '14 legal file',
+    (t) => shot(t, '14_legalfile', () => const FileScreen(fileId: 'f8')),
+  );
   testWidgets('15 more', (t) => shot(t, '15_more', () => const MoreScreen()));
   testWidgets('16 team', (t) => shot(t, '16_team', () => const TeamScreen()));
-  testWidgets('17 about office', (t) => shot(t, '17_aboutoffice', () => const AboutOfficeScreen()));
-  testWidgets('18 about app', (t) => shot(t, '18_aboutapp', () => const AboutAppScreen()));
-  testWidgets('19 obligations', (t) => shot(t, '19_obligations', () => const ObligationsScreen()));
-  testWidgets('20 holidays', (t) => shot(t, '20_holidays', () => const HolidaysScreen()));
-  testWidgets('21 themes', (t) => shot(t, '21_themes', () => const ThemesScreen()));
-  testWidgets('22 assigned tasks', (t) => shot(t, '22_assigned', () => const AssignedTasksScreen()));
-  testWidgets('23 my tasks', (t) => shot(t, '23_mytasks', () => const MyTasksScreen(), user: 'm3'));
-  testWidgets('24 urge', (t) => shot(t, '24_urge', () => const UrgeTaskScreen(taskId: 't1')));
-  testWidgets('25 assign', (t) => shot(t, '25_assign', () => const AssignTaskScreen(fileId: 'f3', taskId: 't1')));
-  testWidgets('26 home blue night', (t) => shot(t, '26_home_blue_night', () => const MainShell(), theme: 'blue_night'));
-  testWidgets('27 reports', (t) => shot(t, '27_reports', () => const ReportsScreen()));
-  testWidgets('28 backup', (t) => shot(t, '28_backup', () => const BackupScreen()));
-  testWidgets('30 client detail', (t) => shot(t, '30_client_detail', () => const ClientDetailScreen(clientId: 'c1')));
-  testWidgets('31 new tax file', (t) => shot(t, '31_new_taxfile', () => const NewFileScreen(clientId: 'c2')));
-  testWidgets('32 new tax file types', (t) => shot(t, '32_new_taxfile_types', () => const NewFileScreen(clientId: 'c2'), act: (t) async {
+  testWidgets(
+    '17 about office',
+    (t) => shot(t, '17_aboutoffice', () => const AboutOfficeScreen()),
+  );
+  testWidgets(
+    '18 about app',
+    (t) => shot(t, '18_aboutapp', () => const AboutAppScreen()),
+  );
+  testWidgets(
+    '19 obligations',
+    (t) => shot(t, '19_obligations', () => const ObligationsScreen()),
+  );
+  testWidgets(
+    '20 holidays',
+    (t) => shot(t, '20_holidays', () => const HolidaysScreen()),
+  );
+  testWidgets(
+    '21 themes',
+    (t) => shot(t, '21_themes', () => const ThemesScreen()),
+  );
+  testWidgets(
+    '22 assigned tasks',
+    (t) => shot(t, '22_assigned', () => const AssignedTasksScreen()),
+  );
+  testWidgets(
+    '23 my tasks',
+    (t) => shot(t, '23_mytasks', () => const MyTasksScreen(), user: 'm3'),
+  );
+  testWidgets(
+    '24 urge',
+    (t) => shot(t, '24_urge', () => const UrgeTaskScreen(taskId: 't1')),
+  );
+  testWidgets(
+    '25 assign',
+    (t) => shot(
+      t,
+      '25_assign',
+      () => const AssignTaskScreen(fileId: 'f3', taskId: 't1'),
+    ),
+  );
+  testWidgets(
+    '26 home blue night',
+    (t) => shot(
+      t,
+      '26_home_blue_night',
+      () => const MainShell(),
+      theme: 'blue_night',
+    ),
+  );
+  testWidgets(
+    '27 reports',
+    (t) => shot(t, '27_reports', () => const ReportsScreen()),
+  );
+  testWidgets(
+    '28 backup',
+    (t) => shot(t, '28_backup', () => const BackupScreen()),
+  );
+  testWidgets(
+    '30 client detail',
+    (t) => shot(
+      t,
+      '30_client_detail',
+      () => const ClientDetailScreen(clientId: 'c1'),
+    ),
+  );
+  testWidgets(
+    '31 new tax file',
+    (t) => shot(t, '31_new_taxfile', () => const NewFileScreen(clientId: 'c2')),
+  );
+  testWidgets(
+    '32 new tax file types',
+    (t) => shot(
+      t,
+      '32_new_taxfile_types',
+      () => const NewFileScreen(clientId: 'c2'),
+      act: (t) async {
         await t.tap(find.text('قيمة مضافة'));
         await t.pump();
         await t.drag(find.byType(ListView).first, const Offset(0, -900));
         await t.pump(const Duration(milliseconds: 300));
-      }));
-  testWidgets('33 file forms sections', (t) => shot(t, '33_file_forms', () => const FormsScreen(fileId: 'f1', standalone: true)));
-  testWidgets('34 add ruling', (t) => shot(t, '34_add_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم أول درجة', 60, category: kCatRuling, court: kCourtAdmin))));
-  testWidgets('35 add form types rulings', (t) => shot(t, '35_addformtype_rulings', () => const AddFormTypeScreen(fileId: 'f1', focus: kCatRuling)));
-  testWidgets('36 home scrolled', (t) => shot(t, '36_home_scrolled', () => const MainShell(), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '33 file forms sections',
+    (t) => shot(
+      t,
+      '33_file_forms',
+      () => const FormsScreen(fileId: 'f1', standalone: true),
+    ),
+  );
+  testWidgets(
+    '34 add ruling',
+    (t) => shot(
+      t,
+      '34_add_ruling',
+      () => AddFormScreen(
+        fileId: 'f1',
+        kind: FormKind(
+          'حكم أول درجة',
+          60,
+          category: kCatRuling,
+          court: kCourtAdmin,
+        ),
+      ),
+    ),
+  );
+  testWidgets(
+    '35 add form types rulings',
+    (t) => shot(
+      t,
+      '35_addformtype_rulings',
+      () => const AddFormTypeScreen(fileId: 'f1', focus: kCatRuling),
+    ),
+  );
+  testWidgets(
+    '36 home scrolled',
+    (t) => shot(
+      t,
+      '36_home_scrolled',
+      () => const MainShell(),
+      act: (t) async {
         await t.drag(find.byType(ListView).first, const Offset(0, -400));
         await t.pump(const Duration(milliseconds: 400));
-      }));
-  testWidgets('38 home scrolling halfway', (t) => shot(t, '38_home_halfway', () => const MainShell(), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '38 home scrolling halfway',
+    (t) => shot(
+      t,
+      '38_home_halfway',
+      () => const MainShell(),
+      act: (t) async {
         await t.drag(find.byType(ListView).first, const Offset(0, -38));
         await t.pump(const Duration(milliseconds: 400));
-      }));
-  testWidgets('39 notifications owner', (t) => shot(t, '39_notifications', () => const MainShell(), act: (t) async {
-        await t.tap(find.byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('الإشعارات')).first); // العدد يتغير مع التاريخ
+      },
+    ),
+  );
+  testWidgets(
+    '39 notifications owner',
+    (t) => shot(
+      t,
+      '39_notifications',
+      () => const MainShell(),
+      act: (t) async {
+        await t.tap(
+          find
+              .byWidgetPredicate(
+                (w) =>
+                    w is Tooltip && (w.message ?? '').startsWith('الإشعارات'),
+              )
+              .first,
+        ); // العدد يتغير مع التاريخ
         await t.pump(const Duration(milliseconds: 500));
-      }));
-  testWidgets('40 home night toggle', (t) => shot(t, '40_home_night', () => const MainShell(), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '40 home night toggle',
+    (t) => shot(
+      t,
+      '40_home_night',
+      () => const MainShell(),
+      act: (t) async {
         await t.tap(find.byTooltip('الوضع الليلي').first);
         await t.pump(const Duration(milliseconds: 500));
-      }));
-  testWidgets('41 onboarding 1', (t) => shot(t, '41_onboarding1', () => const WelcomeScreen()));
-  testWidgets('42 onboarding 3', (t) => shot(t, '42_onboarding3', () => const WelcomeScreen(), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '41 onboarding 1',
+    (t) => shot(t, '41_onboarding1', () => const WelcomeScreen()),
+  );
+  testWidgets(
+    '42 onboarding 3',
+    (t) => shot(
+      t,
+      '42_onboarding3',
+      () => const WelcomeScreen(),
+      act: (t) async {
         await t.tap(find.text('التالي'));
         await t.pumpAndSettle();
         await t.tap(find.text('التالي'));
         await t.pumpAndSettle();
-      }));
-  testWidgets('43 whats new', (t) => shot(t, '43_whatsnew', () => WhatsNewScreen(onDone: () {})));
-  testWidgets('44 releases', (t) => shot(t, '44_releases', () => const ReleasesScreen()));
-  testWidgets('45 guide owner', (t) => shot(t, '45_guide_owner', () => const GuideScreen()));
-  testWidgets('46 guide staff', (t) => shot(t, '46_guide_staff', () => const GuideScreen(), user: 'm3', act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '43 whats new',
+    (t) => shot(t, '43_whatsnew', () => WhatsNewScreen(onDone: () {})),
+  );
+  testWidgets(
+    '44 releases',
+    (t) => shot(t, '44_releases', () => const ReleasesScreen()),
+  );
+  testWidgets(
+    '45 guide owner',
+    (t) => shot(t, '45_guide_owner', () => const GuideScreen()),
+  );
+  testWidgets(
+    '46 guide staff',
+    (t) => shot(
+      t,
+      '46_guide_staff',
+      () => const GuideScreen(),
+      user: 'm3',
+      act: (t) async {
         await t.tap(find.text('الملفات'));
         await t.pumpAndSettle();
-      }));
-  testWidgets('47 client form errors', (t) => shot(t, '47_client_errors', () => const ClientFormScreen(), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '47 client form errors',
+    (t) => shot(
+      t,
+      '47_client_errors',
+      () => const ClientFormScreen(),
+      act: (t) async {
         await t.tap(find.text('حفظ العميل'));
         await t.pump(const Duration(milliseconds: 500));
-      }));
-  testWidgets('48 new file errors', (t) => shot(t, '48_newfile_errors', () => const NewFileScreen(), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '48 new file errors',
+    (t) => shot(
+      t,
+      '48_newfile_errors',
+      () => const NewFileScreen(),
+      act: (t) async {
         await t.tap(find.text('حفظ الملف'));
         await t.pump(const Duration(milliseconds: 500));
-      }));
-  testWidgets('49 form 19 locked', (t) => shot(t, '49_form19_locked', () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 19 ضرائب', 30, taxType: 'أرباح تجارية'))));
-  testWidgets('50 form 8 locked on file without it', (t) => shot(t, '50_form8_locked', () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 8 عقاري', 30, taxType: 'تصرفات عقارية'))));
-  testWidgets('51 payment form free tax', (t) => shot(t, '51_form3_free', () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 3 سداد', 30))));
-  testWidgets('52 payment form multi tax', (t) => shot(t, '52_form3_multi', () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 3 سداد', 30)), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '49 form 19 locked',
+    (t) => shot(
+      t,
+      '49_form19_locked',
+      () => AddFormScreen(
+        fileId: 'f1',
+        kind: FormKind('نموذج 19 ضرائب', 30, taxType: 'أرباح تجارية'),
+      ),
+    ),
+  );
+  testWidgets(
+    '50 form 8 locked on file without it',
+    (t) => shot(
+      t,
+      '50_form8_locked',
+      () => AddFormScreen(
+        fileId: 'f1',
+        kind: FormKind('نموذج 8 عقاري', 30, taxType: 'تصرفات عقارية'),
+      ),
+    ),
+  );
+  testWidgets(
+    '51 payment form free tax',
+    (t) => shot(
+      t,
+      '51_form3_free',
+      () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 3 سداد', 30)),
+    ),
+  );
+  testWidgets(
+    '52 payment form multi tax',
+    (t) => shot(
+      t,
+      '52_form3_multi',
+      () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 3 سداد', 30)),
+      act: (t) async {
         await t.longPress(find.text('قيمة مضافة'));
         await t.pump(const Duration(milliseconds: 300));
         await t.tap(find.text('دمغة'));
         await t.pump(const Duration(milliseconds: 300));
-      }));
-  testWidgets('53 new free form kind fixed', (t) => shot(t, '53_newkind_fixed', () => Builder(builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => askNewKind(c, category: kCatForm), child: const Text('open'))))), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '53 new free form kind fixed',
+    (t) => shot(
+      t,
+      '53_newkind_fixed',
+      () => Builder(
+        builder: (c) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => askNewKind(c, category: kCatForm),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+      act: (t) async {
         await t.tap(find.text('open'));
         await t.pump(const Duration(milliseconds: 500));
         await t.ensureVisible(find.text('ثابت'));
@@ -198,16 +506,32 @@ void main() {
           await t.tap(k.last);
         }
         await t.pump(const Duration(milliseconds: 300));
-      }));
-  testWidgets('54 delete file warning', (t) => shot(t, '54_delete_file_warn', () => const FileScreen(fileId: 'f1'), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '54 delete file warning',
+    (t) => shot(
+      t,
+      '54_delete_file_warn',
+      () => const FileScreen(fileId: 'f1'),
+      act: (t) async {
         await t.tap(find.byTooltip('خيارات'));
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         await t.tap(find.text('حذف الملف').last);
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
-      }));
-  testWidgets('55 delete client password', (t) => shot(t, '55_delete_client_pw', () => const ClientDetailScreen(clientId: 'c1'), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '55 delete client password',
+    (t) => shot(
+      t,
+      '55_delete_client_pw',
+      () => const ClientDetailScreen(clientId: 'c1'),
+      act: (t) async {
         await t.tap(find.byTooltip('حذف العميل'));
         await t.pump(const Duration(milliseconds: 400));
         await t.tap(find.text('متابعة الحذف'));
@@ -217,9 +541,20 @@ void main() {
         await t.pump(const Duration(milliseconds: 600));
         await t.tap(find.text('تأكيد الحذف'));
         await t.pump(const Duration(milliseconds: 300));
-        expect(find.text('كلمة المرور غير صحيحة، ولم يُحذف شيء'), findsOneWidget);
-      }));
-  testWidgets('57 delete file with password', (t) => shot(t, '57_file_deleted', () => const FileScreen(fileId: 'f1'), act: (t) async {
+        expect(
+          find.text('كلمة المرور غير صحيحة، ولم يُحذف شيء'),
+          findsOneWidget,
+        );
+      },
+    ),
+  );
+  testWidgets(
+    '57 delete file with password',
+    (t) => shot(
+      t,
+      '57_file_deleted',
+      () => const FileScreen(fileId: 'f1'),
+      act: (t) async {
         await t.tap(find.byTooltip('خيارات'));
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
@@ -231,20 +566,39 @@ void main() {
         await t.enterText(find.byType(TextField).last, '123456');
         await t.pump(const Duration(milliseconds: 600));
         await t.tap(find.text('تأكيد الحذف'));
-        await t.runAsync(() => Future.delayed(const Duration(milliseconds: 500)));
+        await t.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 500)),
+        );
         for (var i = 0; i < 6; i++) {
           await t.pump(const Duration(milliseconds: 150));
         }
         expect(find.text('الملف غير موجود'), findsOneWidget);
-      }));
-  testWidgets('56 staff sees no delete', (t) => shot(t, '56_staff_file', () => const FileScreen(fileId: 'f1'), user: 'm3', act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '56 staff sees no delete',
+    (t) => shot(
+      t,
+      '56_staff_file',
+      () => const FileScreen(fileId: 'f1'),
+      user: 'm3',
+      act: (t) async {
         await t.tap(find.byTooltip('خيارات'));
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         expect(find.text('حذف الملف'), findsNothing);
         expect(find.text('تصدير الملف'), findsOneWidget);
-      }));
-  testWidgets('58 archive blocked', (t) => shot(t, '58_archive_blocked', () => const FileScreen(fileId: 'f1'), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '58 archive blocked',
+    (t) => shot(
+      t,
+      '58_archive_blocked',
+      () => const FileScreen(fileId: 'f1'),
+      act: (t) async {
         await t.tap(find.byTooltip('خيارات'));
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
@@ -252,8 +606,16 @@ void main() {
         await t.pump(const Duration(milliseconds: 600));
         await t.pump(const Duration(milliseconds: 400));
         expect(find.text('يوجد إجراءات غير منتهية'), findsOneWidget);
-      }));
-  testWidgets('59 archive allowed', (t) => shot(t, '59_archive_ok', () => const FileScreen(fileId: 'f4'), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '59 archive allowed',
+    (t) => shot(
+      t,
+      '59_archive_ok',
+      () => const FileScreen(fileId: 'f4'),
+      act: (t) async {
         await t.tap(find.byTooltip('خيارات'));
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
@@ -264,9 +626,20 @@ void main() {
         await t.tap(find.text('نقل إلى الأرشيف').last);
         await t.pump(const Duration(milliseconds: 600));
         expect(find.text('مؤرشف · للعرض فقط'), findsOneWidget);
-      }));
-  testWidgets('60 trash and restore', (t) => shot(t, '60_trash', () => const TrashScreen(), act: (t) async {
-        final s = Provider.of<AppState>(t.element(find.byType(TrashScreen)), listen: false);
+      },
+    ),
+  );
+  testWidgets(
+    '60 trash and restore',
+    (t) => shot(
+      t,
+      '60_trash',
+      () => const TrashScreen(),
+      act: (t) async {
+        final s = Provider.of<AppState>(
+          t.element(find.byType(TrashScreen)),
+          listen: false,
+        );
         final f = s.file('f1')!;
         final forms = s.forms.where((x) => x.fileId == 'f1').length;
         unawaited(s.deleteOfficeFile(f));
@@ -279,91 +652,547 @@ void main() {
         await t.pump(const Duration(milliseconds: 300));
         expect(s.file('f1'), isNotNull);
         expect(s.forms.where((x) => x.fileId == 'f1').length, forms);
-      }));
-  testWidgets('t charcoal_day aboutoffice', (t) => shot(t, 't_charcoal_day_aboutoffice', () => const AboutOfficeScreen(), theme: 'charcoal_day'));
-  testWidgets('t charcoal_day aboutapp', (t) => shot(t, 't_charcoal_day_aboutapp', () => const AboutAppScreen(), theme: 'charcoal_day'));
-  testWidgets('t charcoal_day holidays', (t) => shot(t, 't_charcoal_day_holidays', () => const HolidaysScreen(), theme: 'charcoal_day'));
-  testWidgets('t charcoal_day login', (t) => shot(t, 't_charcoal_day_login', () => const LoginScreen(), theme: 'charcoal_day'));
-  testWidgets('t charcoal_day welcome', (t) => shot(t, 't_charcoal_day_welcome', () => const WelcomeScreen(), theme: 'charcoal_day'));
-  testWidgets('t charcoal_day more', (t) => shot(t, 't_charcoal_day_more', () => const MoreScreen(), theme: 'charcoal_day'));
-  testWidgets('t charcoal_day trash', (t) => shot(t, 't_charcoal_day_trash', () => const TrashScreen(), theme: 'charcoal_day'));
-  testWidgets('t charcoal_night aboutoffice', (t) => shot(t, 't_charcoal_night_aboutoffice', () => const AboutOfficeScreen(), theme: 'charcoal_night'));
-  testWidgets('t charcoal_night aboutapp', (t) => shot(t, 't_charcoal_night_aboutapp', () => const AboutAppScreen(), theme: 'charcoal_night'));
-  testWidgets('t charcoal_night holidays', (t) => shot(t, 't_charcoal_night_holidays', () => const HolidaysScreen(), theme: 'charcoal_night'));
-  testWidgets('t charcoal_night login', (t) => shot(t, 't_charcoal_night_login', () => const LoginScreen(), theme: 'charcoal_night'));
-  testWidgets('t charcoal_night welcome', (t) => shot(t, 't_charcoal_night_welcome', () => const WelcomeScreen(), theme: 'charcoal_night'));
-  testWidgets('t charcoal_night more', (t) => shot(t, 't_charcoal_night_more', () => const MoreScreen(), theme: 'charcoal_night'));
-  testWidgets('t charcoal_night trash', (t) => shot(t, 't_charcoal_night_trash', () => const TrashScreen(), theme: 'charcoal_night'));
-  testWidgets('t blue_day aboutoffice', (t) => shot(t, 't_blue_day_aboutoffice', () => const AboutOfficeScreen(), theme: 'blue_day'));
-  testWidgets('t blue_day aboutapp', (t) => shot(t, 't_blue_day_aboutapp', () => const AboutAppScreen(), theme: 'blue_day'));
-  testWidgets('t blue_day holidays', (t) => shot(t, 't_blue_day_holidays', () => const HolidaysScreen(), theme: 'blue_day'));
-  testWidgets('t blue_day login', (t) => shot(t, 't_blue_day_login', () => const LoginScreen(), theme: 'blue_day'));
-  testWidgets('t blue_day welcome', (t) => shot(t, 't_blue_day_welcome', () => const WelcomeScreen(), theme: 'blue_day'));
-  testWidgets('t blue_day more', (t) => shot(t, 't_blue_day_more', () => const MoreScreen(), theme: 'blue_day'));
-  testWidgets('t blue_day trash', (t) => shot(t, 't_blue_day_trash', () => const TrashScreen(), theme: 'blue_day'));
-  testWidgets('t blue_night aboutoffice', (t) => shot(t, 't_blue_night_aboutoffice', () => const AboutOfficeScreen(), theme: 'blue_night'));
-  testWidgets('t blue_night aboutapp', (t) => shot(t, 't_blue_night_aboutapp', () => const AboutAppScreen(), theme: 'blue_night'));
-  testWidgets('t blue_night holidays', (t) => shot(t, 't_blue_night_holidays', () => const HolidaysScreen(), theme: 'blue_night'));
-  testWidgets('t blue_night login', (t) => shot(t, 't_blue_night_login', () => const LoginScreen(), theme: 'blue_night'));
-  testWidgets('t blue_night welcome', (t) => shot(t, 't_blue_night_welcome', () => const WelcomeScreen(), theme: 'blue_night'));
-  testWidgets('t blue_night more', (t) => shot(t, 't_blue_night_more', () => const MoreScreen(), theme: 'blue_night'));
-  testWidgets('t blue_night trash', (t) => shot(t, 't_blue_night_trash', () => const TrashScreen(), theme: 'blue_night'));
-  testWidgets('t green_day aboutoffice', (t) => shot(t, 't_green_day_aboutoffice', () => const AboutOfficeScreen(), theme: 'green_day'));
-  testWidgets('t green_day aboutapp', (t) => shot(t, 't_green_day_aboutapp', () => const AboutAppScreen(), theme: 'green_day'));
-  testWidgets('t green_day holidays', (t) => shot(t, 't_green_day_holidays', () => const HolidaysScreen(), theme: 'green_day'));
-  testWidgets('t green_day login', (t) => shot(t, 't_green_day_login', () => const LoginScreen(), theme: 'green_day'));
-  testWidgets('t green_day welcome', (t) => shot(t, 't_green_day_welcome', () => const WelcomeScreen(), theme: 'green_day'));
-  testWidgets('t green_day more', (t) => shot(t, 't_green_day_more', () => const MoreScreen(), theme: 'green_day'));
-  testWidgets('t green_day trash', (t) => shot(t, 't_green_day_trash', () => const TrashScreen(), theme: 'green_day'));
-  testWidgets('t green_night aboutoffice', (t) => shot(t, 't_green_night_aboutoffice', () => const AboutOfficeScreen(), theme: 'green_night'));
-  testWidgets('t green_night aboutapp', (t) => shot(t, 't_green_night_aboutapp', () => const AboutAppScreen(), theme: 'green_night'));
-  testWidgets('t green_night holidays', (t) => shot(t, 't_green_night_holidays', () => const HolidaysScreen(), theme: 'green_night'));
-  testWidgets('t green_night login', (t) => shot(t, 't_green_night_login', () => const LoginScreen(), theme: 'green_night'));
-  testWidgets('t green_night welcome', (t) => shot(t, 't_green_night_welcome', () => const WelcomeScreen(), theme: 'green_night'));
-  testWidgets('t green_night more', (t) => shot(t, 't_green_night_more', () => const MoreScreen(), theme: 'green_night'));
-  testWidgets('t green_night trash', (t) => shot(t, 't_green_night_trash', () => const TrashScreen(), theme: 'green_night'));
-  testWidgets('61 payment form stamp always', (t) => shot(t, '61_form3_stamp', () => AddFormScreen(fileId: 'f5', kind: FormKind('نموذج 3 سداد', 30)), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    't charcoal_day aboutoffice',
+    (t) => shot(
+      t,
+      't_charcoal_day_aboutoffice',
+      () => const AboutOfficeScreen(),
+      theme: 'charcoal_day',
+    ),
+  );
+  testWidgets(
+    't charcoal_day aboutapp',
+    (t) => shot(
+      t,
+      't_charcoal_day_aboutapp',
+      () => const AboutAppScreen(),
+      theme: 'charcoal_day',
+    ),
+  );
+  testWidgets(
+    't charcoal_day holidays',
+    (t) => shot(
+      t,
+      't_charcoal_day_holidays',
+      () => const HolidaysScreen(),
+      theme: 'charcoal_day',
+    ),
+  );
+  testWidgets(
+    't charcoal_day login',
+    (t) => shot(
+      t,
+      't_charcoal_day_login',
+      () => const LoginScreen(),
+      theme: 'charcoal_day',
+    ),
+  );
+  testWidgets(
+    't charcoal_day welcome',
+    (t) => shot(
+      t,
+      't_charcoal_day_welcome',
+      () => const WelcomeScreen(),
+      theme: 'charcoal_day',
+    ),
+  );
+  testWidgets(
+    't charcoal_day more',
+    (t) => shot(
+      t,
+      't_charcoal_day_more',
+      () => const MoreScreen(),
+      theme: 'charcoal_day',
+    ),
+  );
+  testWidgets(
+    't charcoal_day trash',
+    (t) => shot(
+      t,
+      't_charcoal_day_trash',
+      () => const TrashScreen(),
+      theme: 'charcoal_day',
+    ),
+  );
+  testWidgets(
+    't charcoal_night aboutoffice',
+    (t) => shot(
+      t,
+      't_charcoal_night_aboutoffice',
+      () => const AboutOfficeScreen(),
+      theme: 'charcoal_night',
+    ),
+  );
+  testWidgets(
+    't charcoal_night aboutapp',
+    (t) => shot(
+      t,
+      't_charcoal_night_aboutapp',
+      () => const AboutAppScreen(),
+      theme: 'charcoal_night',
+    ),
+  );
+  testWidgets(
+    't charcoal_night holidays',
+    (t) => shot(
+      t,
+      't_charcoal_night_holidays',
+      () => const HolidaysScreen(),
+      theme: 'charcoal_night',
+    ),
+  );
+  testWidgets(
+    't charcoal_night login',
+    (t) => shot(
+      t,
+      't_charcoal_night_login',
+      () => const LoginScreen(),
+      theme: 'charcoal_night',
+    ),
+  );
+  testWidgets(
+    't charcoal_night welcome',
+    (t) => shot(
+      t,
+      't_charcoal_night_welcome',
+      () => const WelcomeScreen(),
+      theme: 'charcoal_night',
+    ),
+  );
+  testWidgets(
+    't charcoal_night more',
+    (t) => shot(
+      t,
+      't_charcoal_night_more',
+      () => const MoreScreen(),
+      theme: 'charcoal_night',
+    ),
+  );
+  testWidgets(
+    't charcoal_night trash',
+    (t) => shot(
+      t,
+      't_charcoal_night_trash',
+      () => const TrashScreen(),
+      theme: 'charcoal_night',
+    ),
+  );
+  testWidgets(
+    't blue_day aboutoffice',
+    (t) => shot(
+      t,
+      't_blue_day_aboutoffice',
+      () => const AboutOfficeScreen(),
+      theme: 'blue_day',
+    ),
+  );
+  testWidgets(
+    't blue_day aboutapp',
+    (t) => shot(
+      t,
+      't_blue_day_aboutapp',
+      () => const AboutAppScreen(),
+      theme: 'blue_day',
+    ),
+  );
+  testWidgets(
+    't blue_day holidays',
+    (t) => shot(
+      t,
+      't_blue_day_holidays',
+      () => const HolidaysScreen(),
+      theme: 'blue_day',
+    ),
+  );
+  testWidgets(
+    't blue_day login',
+    (t) => shot(
+      t,
+      't_blue_day_login',
+      () => const LoginScreen(),
+      theme: 'blue_day',
+    ),
+  );
+  testWidgets(
+    't blue_day welcome',
+    (t) => shot(
+      t,
+      't_blue_day_welcome',
+      () => const WelcomeScreen(),
+      theme: 'blue_day',
+    ),
+  );
+  testWidgets(
+    't blue_day more',
+    (t) =>
+        shot(t, 't_blue_day_more', () => const MoreScreen(), theme: 'blue_day'),
+  );
+  testWidgets(
+    't blue_day trash',
+    (t) => shot(
+      t,
+      't_blue_day_trash',
+      () => const TrashScreen(),
+      theme: 'blue_day',
+    ),
+  );
+  testWidgets(
+    't blue_night aboutoffice',
+    (t) => shot(
+      t,
+      't_blue_night_aboutoffice',
+      () => const AboutOfficeScreen(),
+      theme: 'blue_night',
+    ),
+  );
+  testWidgets(
+    't blue_night aboutapp',
+    (t) => shot(
+      t,
+      't_blue_night_aboutapp',
+      () => const AboutAppScreen(),
+      theme: 'blue_night',
+    ),
+  );
+  testWidgets(
+    't blue_night holidays',
+    (t) => shot(
+      t,
+      't_blue_night_holidays',
+      () => const HolidaysScreen(),
+      theme: 'blue_night',
+    ),
+  );
+  testWidgets(
+    't blue_night login',
+    (t) => shot(
+      t,
+      't_blue_night_login',
+      () => const LoginScreen(),
+      theme: 'blue_night',
+    ),
+  );
+  testWidgets(
+    't blue_night welcome',
+    (t) => shot(
+      t,
+      't_blue_night_welcome',
+      () => const WelcomeScreen(),
+      theme: 'blue_night',
+    ),
+  );
+  testWidgets(
+    't blue_night more',
+    (t) => shot(
+      t,
+      't_blue_night_more',
+      () => const MoreScreen(),
+      theme: 'blue_night',
+    ),
+  );
+  testWidgets(
+    't blue_night trash',
+    (t) => shot(
+      t,
+      't_blue_night_trash',
+      () => const TrashScreen(),
+      theme: 'blue_night',
+    ),
+  );
+  testWidgets(
+    't green_day aboutoffice',
+    (t) => shot(
+      t,
+      't_green_day_aboutoffice',
+      () => const AboutOfficeScreen(),
+      theme: 'green_day',
+    ),
+  );
+  testWidgets(
+    't green_day aboutapp',
+    (t) => shot(
+      t,
+      't_green_day_aboutapp',
+      () => const AboutAppScreen(),
+      theme: 'green_day',
+    ),
+  );
+  testWidgets(
+    't green_day holidays',
+    (t) => shot(
+      t,
+      't_green_day_holidays',
+      () => const HolidaysScreen(),
+      theme: 'green_day',
+    ),
+  );
+  testWidgets(
+    't green_day login',
+    (t) => shot(
+      t,
+      't_green_day_login',
+      () => const LoginScreen(),
+      theme: 'green_day',
+    ),
+  );
+  testWidgets(
+    't green_day welcome',
+    (t) => shot(
+      t,
+      't_green_day_welcome',
+      () => const WelcomeScreen(),
+      theme: 'green_day',
+    ),
+  );
+  testWidgets(
+    't green_day more',
+    (t) => shot(
+      t,
+      't_green_day_more',
+      () => const MoreScreen(),
+      theme: 'green_day',
+    ),
+  );
+  testWidgets(
+    't green_day trash',
+    (t) => shot(
+      t,
+      't_green_day_trash',
+      () => const TrashScreen(),
+      theme: 'green_day',
+    ),
+  );
+  testWidgets(
+    't green_night aboutoffice',
+    (t) => shot(
+      t,
+      't_green_night_aboutoffice',
+      () => const AboutOfficeScreen(),
+      theme: 'green_night',
+    ),
+  );
+  testWidgets(
+    't green_night aboutapp',
+    (t) => shot(
+      t,
+      't_green_night_aboutapp',
+      () => const AboutAppScreen(),
+      theme: 'green_night',
+    ),
+  );
+  testWidgets(
+    't green_night holidays',
+    (t) => shot(
+      t,
+      't_green_night_holidays',
+      () => const HolidaysScreen(),
+      theme: 'green_night',
+    ),
+  );
+  testWidgets(
+    't green_night login',
+    (t) => shot(
+      t,
+      't_green_night_login',
+      () => const LoginScreen(),
+      theme: 'green_night',
+    ),
+  );
+  testWidgets(
+    't green_night welcome',
+    (t) => shot(
+      t,
+      't_green_night_welcome',
+      () => const WelcomeScreen(),
+      theme: 'green_night',
+    ),
+  );
+  testWidgets(
+    't green_night more',
+    (t) => shot(
+      t,
+      't_green_night_more',
+      () => const MoreScreen(),
+      theme: 'green_night',
+    ),
+  );
+  testWidgets(
+    't green_night trash',
+    (t) => shot(
+      t,
+      't_green_night_trash',
+      () => const TrashScreen(),
+      theme: 'green_night',
+    ),
+  );
+  testWidgets(
+    '61 payment form stamp always',
+    (t) => shot(
+      t,
+      '61_form3_stamp',
+      () => AddFormScreen(fileId: 'f5', kind: FormKind('نموذج 3 سداد', 30)),
+      act: (t) async {
         expect(find.text('دمغة'), findsOneWidget);
-      }));
-  testWidgets('62 update sheet', (t) => shot(t, '62_update_sheet', () => Builder(builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => showUpdateSheet(c, UpdateInfo(version: '0.1.4', build: 5, url: 'https://example.invalid/a.apk', notes: ['تحديث من داخل التطبيق', 'ضريبة الدمغة في نماذج السداد'])), child: const Text('open'))))), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '62 update sheet',
+    (t) => shot(
+      t,
+      '62_update_sheet',
+      () => Builder(
+        builder: (c) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => showUpdateSheet(
+                c,
+                UpdateInfo(
+                  version: '0.1.4',
+                  build: 5,
+                  url: 'https://example.invalid/a.apk',
+                  notes: [
+                    'تحديث من داخل التطبيق',
+                    'ضريبة الدمغة في نماذج السداد',
+                  ],
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+      act: (t) async {
         await t.tap(find.text('open'));
         await t.pump(const Duration(milliseconds: 600));
         expect(find.text('تحديث الآن'), findsOneWidget);
-      }));
-  testWidgets('37 ruling detail final', (t) => shot(t, '37_supreme_ruling', () => AddFormScreen(fileId: 'f1', kind: FormKind('حكم ثاني درجة', 0, category: kCatRuling, court: kCourtSupreme))));
-  testWidgets('64 done toast', (t) => shot(t, '64_done_toast', () => Builder(builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => doneToast('تم حفظ النموذج', context: c), child: const Text('open'))))), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '37 ruling detail final',
+    (t) => shot(
+      t,
+      '37_supreme_ruling',
+      () => AddFormScreen(
+        fileId: 'f1',
+        kind: FormKind(
+          'حكم ثاني درجة',
+          0,
+          category: kCatRuling,
+          court: kCourtSupreme,
+        ),
+      ),
+    ),
+  );
+  testWidgets(
+    '64 done toast',
+    (t) => shot(
+      t,
+      '64_done_toast',
+      () => Builder(
+        builder: (c) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => doneToast('تم حفظ النموذج', context: c),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+      act: (t) async {
         await t.tap(find.text('open'));
         await t.pump(const Duration(milliseconds: 500));
         expect(find.text('تم حفظ النموذج'), findsOneWidget);
-      }));
+      },
+    ),
+  );
   test('65 every action reports done', () async {
     final got = <String>[];
-    SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'sessionUserId': 'm1'});
-    final st = AppState(repository: LocalRepository(rootOverride: Directory.systemTemp.createTempSync('alsayeh_done')), demoMode: true);
+    SharedPreferences.setMockInitialValues({
+      'firstOpenDone': true,
+      'sessionUserId': 'm1',
+    });
+    final st = AppState(
+      repository: LocalRepository(
+        rootOverride: Directory.systemTemp.createTempSync('alsayeh_done'),
+      ),
+      demoMode: true,
+    );
     await st.init();
     AppState.onDone = got.add;
     await st.saveClient(Client(id: 'ztest', name: 'عميل تجربة'));
-    await st.saveHoliday(Holiday(id: 'hz', name: 'تجربة', date: DateTime(2030, 1, 1)));
+    await st.saveHoliday(
+      Holiday(id: 'hz', name: 'تجربة', date: DateTime(2030, 1, 1)),
+    );
     await st.deleteHoliday(st.holidays.firstWhere((h) => h.id == 'hz'));
     AppState.onDone = null;
     expect(got, ['تم الحفظ', 'تم الحفظ', 'تم حذف الإجازة']);
   });
-  testWidgets('66 client form multi phones', (t) => shot(t, '66_client_form_full', () => const ClientFormScreen(clientId: 'c1'), act: (t) async {
+  testWidgets(
+    '66 client form multi phones',
+    (t) => shot(
+      t,
+      '66_client_form_full',
+      () => const ClientFormScreen(clientId: 'c1'),
+      act: (t) async {
         await t.tap(find.text('إضافة رقم آخر'));
         await t.pump(const Duration(milliseconds: 300));
         expect(find.text('تليفون 3'), findsOneWidget);
         expect(find.text('رئيس مجلس إدارة'), findsOneWidget);
-      }));
+      },
+    ),
+  );
   test('67 client phones migrate', () {
     final old = Client.fromMap({'id': 'x', 'name': 'ع', 'phone': '0100'});
     expect(old.phones, ['0100']);
-    final n = Client.fromMap(Client(id: 'y', name: 'ع', phones: ['1', '2'], email: 'a@b.co', role: 'وريث').toMap());
-    expect([n.phone, n.phones.length, n.email, n.role], ['1', 2, 'a@b.co', 'وريث']);
+    final n = Client.fromMap(
+      Client(
+        id: 'y',
+        name: 'ع',
+        phones: ['1', '2'],
+        email: 'a@b.co',
+        role: 'وريث',
+      ).toMap(),
+    );
+    expect(
+      [n.phone, n.phones.length, n.email, n.role],
+      ['1', 2, 'a@b.co', 'وريث'],
+    );
   });
-  testWidgets('68 mic listening pulse', (t) => shot(t, '68_mic_live', () => Scaffold(body: Center(child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Transform.scale(scale: 3, child: const MicDot(live: false)), const SizedBox(width: 120), Transform.scale(scale: 3, child: const MicDot(live: true))]))), act: (t) async {
+  testWidgets(
+    '68 mic listening pulse',
+    (t) => shot(
+      t,
+      '68_mic_live',
+      () => Scaffold(
+        body: Center(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Transform.scale(scale: 3, child: const MicDot(live: false)),
+              const SizedBox(width: 120),
+              Transform.scale(scale: 3, child: const MicDot(live: true)),
+            ],
+          ),
+        ),
+      ),
+      act: (t) async {
         await t.pump(const Duration(milliseconds: 500));
-      }));
-  testWidgets('69 back goes one step: tabs and pages', (t) => shot(t, '69_back_one_step', () => const MainShell(), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '69 back goes one step: tabs and pages',
+    (t) => shot(
+      t,
+      '69_back_one_step',
+      () => const MainShell(),
+      act: (t) async {
         await t.tap(find.text('العملاء').last);
         await t.pump(const Duration(milliseconds: 400));
         await t.tap(find.text('الملفات').last);
@@ -371,18 +1200,34 @@ void main() {
         expect(MainShellState.current!.index, 2);
         await t.binding.handlePopRoute();
         await t.pump(const Duration(milliseconds: 400));
-        expect(MainShellState.current!.index, 1, reason: 'back returns to the previous tab, not home');
+        expect(
+          MainShellState.current!.index,
+          1,
+          reason: 'back returns to the previous tab, not home',
+        );
         await t.tap(find.text('شركة النور للتجارة').first);
         for (var i = 0; i < 6; i++) {
           await t.pump(const Duration(milliseconds: 150));
         }
         expect(find.byType(ClientDetailScreen), findsOneWidget);
-        await t.tap(find.descendant(of: find.byType(ClientDetailScreen), matching: find.text('0001')).first);
+        await t.tap(
+          find
+              .descendant(
+                of: find.byType(ClientDetailScreen),
+                matching: find.text('0001'),
+              )
+              .first,
+        );
         for (var i = 0; i < 6; i++) {
           await t.pump(const Duration(milliseconds: 150));
         }
         expect(find.byType(FileScreen), findsOneWidget);
-        final back = find.descendant(of: find.byType(FileScreen), matching: find.byTooltip('رجوع')).first;
+        final back = find
+            .descendant(
+              of: find.byType(FileScreen),
+              matching: find.byTooltip('رجوع'),
+            )
+            .first;
         await t.tap(back);
         await t.pump(const Duration(milliseconds: 40));
         await t.tap(back, warnIfMissed: false);
@@ -391,14 +1236,32 @@ void main() {
         }
         expect(MainShellState.current!.index, 1);
         expect(find.byType(FileScreen), findsNothing);
-        expect(find.byType(ClientDetailScreen), findsOneWidget, reason: 'double tap on back goes back one page only');
-      }));
+        expect(
+          find.byType(ClientDetailScreen),
+          findsOneWidget,
+          reason: 'double tap on back goes back one page only',
+        );
+      },
+    ),
+  );
   testWidgets('70 save button runs once on double tap', (t) async {
     var n = 0;
-    await t.pumpWidget(MaterialApp(theme: buildTheme(AppPalette.all.first), home: Scaffold(body: Center(child: PBtn('حفظ', onTap: () async {
-      n++;
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    })))));
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(AppPalette.all.first),
+        home: Scaffold(
+          body: Center(
+            child: PBtn(
+              'حفظ',
+              onTap: () async {
+                n++;
+                await Future<void>.delayed(const Duration(milliseconds: 300));
+              },
+            ),
+          ),
+        ),
+      ),
+    );
     await t.tap(find.text('حفظ'));
     await t.pump(const Duration(milliseconds: 50));
     await t.tap(find.text('حفظ'));
@@ -408,201 +1271,632 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     expect(n, 2);
   });
-  testWidgets('71 splash new logo', (t) => shot(t, '71_splash', () => const SplashScreen()));
-  testWidgets('72 login night new logo', (t) => shot(t, '72_login_night', () => const LoginScreen(), theme: 'charcoal_night'));
-  testWidgets('73 tax offices guide', (t) => shot(t, '73_tax_offices', () => const TaxOfficesScreen()));
-  testWidgets('74 tax offices vat filter', (t) => shot(t, '74_tax_offices_vat', () => const TaxOfficesScreen(), act: (t) async {
+  testWidgets(
+    '71 splash new logo',
+    (t) => shot(t, '71_splash', () => const SplashScreen()),
+  );
+  testWidgets(
+    '72 login night new logo',
+    (t) => shot(
+      t,
+      '72_login_night',
+      () => const LoginScreen(),
+      theme: 'charcoal_night',
+    ),
+  );
+  testWidgets(
+    '73 tax offices guide',
+    (t) => shot(t, '73_tax_offices', () => const TaxOfficesScreen()),
+  );
+  testWidgets(
+    '74 tax offices vat filter',
+    (t) => shot(
+      t,
+      '74_tax_offices_vat',
+      () => const TaxOfficesScreen(),
+      act: (t) async {
         await t.tap(find.text('قيمة مضافة').first);
         await t.pump(const Duration(milliseconds: 300));
-        expect(find.byType(OfficeCard), findsNWidgets(find.byType(OfficeCard).evaluate().length));
-      }));
-  testWidgets('75 file mamuriya pickers', (t) => shot(t, '75_file_mamuriya', () => const TaxFileEditScreen(fileId: 'f3'), act: (t) async {
-        await t.scrollUntilVisible(find.text('مأمورية ضرائب القيمة المضافة'), 200, scrollable: find.byType(Scrollable).first);
+        expect(
+          find.byType(OfficeCard),
+          findsNWidgets(find.byType(OfficeCard).evaluate().length),
+        );
+      },
+    ),
+  );
+  testWidgets(
+    '75 file mamuriya pickers',
+    (t) => shot(
+      t,
+      '75_file_mamuriya',
+      () => const TaxFileEditScreen(fileId: 'f3'),
+      act: (t) async {
+        await t.scrollUntilVisible(
+          find.text('مأمورية ضرائب القيمة المضافة'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await t.pump(const Duration(milliseconds: 300));
         expect(find.text('مأمورية ضرائب الدخل'), findsOneWidget);
         await t.tap(find.text('محرم بك ثان'));
         await t.pump(const Duration(milliseconds: 600));
         expect(find.text('لا يوجد'), findsOneWidget);
-      }));
+      },
+    ),
+  );
   test('76 offices seed counts', () {
     final l = seedTaxOffices();
-    expect([l.length, l.where((o) => o.kind == TaxOfficeKind.income).length, l.where((o) => o.kind == TaxOfficeKind.vat).length, l.where((o) => o.kind == TaxOfficeKind.combined).length], [35, 23, 11, 1]);
+    expect(
+      [
+        l.length,
+        l.where((o) => o.kind == TaxOfficeKind.income).length,
+        l.where((o) => o.kind == TaxOfficeKind.vat).length,
+        l.where((o) => o.kind == TaxOfficeKind.combined).length,
+      ],
+      [35, 23, 11, 1],
+    );
   });
-  testWidgets('77 exam 4 sap', (t) => shot(t, '77_exam4_sap', () => AddFormScreen(fileId: 'f1', kind: FormKind('نموذج 4 فحص', -1, category: kCatExam, examNotice: true)), act: (t) async {
-        expect(find.textContaining('موعد الفحص', findRichText: true), findsWidgets);
-        expect(find.text('تاريخ الصادر'), findsNothing, reason: 'sap: no separate receipt field');
-      }));
-  testWidgets('78 exam 4/3 paper', (t) => shot(t, '78_exam43_paper', () => AddFormScreen(fileId: 'f3', kind: FormKind('نموذج 4/3 فحص', -1, category: kCatExam)), act: (t) async {
-        await t.scrollUntilVisible(find.textContaining('تاريخ استلام الخطاب', findRichText: true).first, 200, scrollable: find.byType(Scrollable).first);
+  testWidgets(
+    '77 exam 4 sap',
+    (t) => shot(
+      t,
+      '77_exam4_sap',
+      () => AddFormScreen(
+        fileId: 'f1',
+        kind: FormKind('نموذج 4 فحص', -1, category: kCatExam, examNotice: true),
+      ),
+      act: (t) async {
+        expect(
+          find.textContaining('موعد الفحص', findRichText: true),
+          findsWidgets,
+        );
+        expect(
+          find.text('تاريخ الصادر'),
+          findsNothing,
+          reason: 'sap: no separate receipt field',
+        );
+      },
+    ),
+  );
+  testWidgets(
+    '78 exam 4/3 paper',
+    (t) => shot(
+      t,
+      '78_exam43_paper',
+      () => AddFormScreen(
+        fileId: 'f3',
+        kind: FormKind('نموذج 4/3 فحص', -1, category: kCatExam),
+      ),
+      act: (t) async {
+        await t.scrollUntilVisible(
+          find.textContaining('تاريخ استلام الخطاب', findRichText: true).first,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await t.drag(find.byType(Scrollable).first, const Offset(0, -300));
         await t.pump(const Duration(milliseconds: 300));
-        expect(find.textContaining('مهلة توفير البيانات', findRichText: true), findsWidgets);
-      }));
-  testWidgets('79 file forms with exams', (t) => shot(t, '79_forms_exams', () => const FormsScreen(fileId: 'f1')));
-  testWidgets('80 type picker exams', (t) => shot(t, '80_types_exam', () => const AddFormTypeScreen(fileId: 'f1', focus: kCatExam)));
+        expect(
+          find.textContaining('مهلة توفير البيانات', findRichText: true),
+          findsWidgets,
+        );
+      },
+    ),
+  );
+  testWidgets(
+    '79 file forms with exams',
+    (t) => shot(t, '79_forms_exams', () => const FormsScreen(fileId: 'f1')),
+  );
+  testWidgets(
+    '80 type picker exams',
+    (t) => shot(
+      t,
+      '80_types_exam',
+      () => const AddFormTypeScreen(fileId: 'f1', focus: kCatExam),
+    ),
+  );
   test('81 exam base date: sap from outgoing, paper from receipt', () {
-    final a = TaxForm(id: 'a', fileId: 'f', category: kCatExam, name: 'x', days: 10, sap: true, noticeDate: DateTime(2026, 1, 1));
-    final b = TaxForm(id: 'b', fileId: 'f', category: kCatExam, name: 'x', days: 10, sap: false, noticeDate: DateTime(2026, 1, 1));
-    expect([a.baseDateLabel, b.baseDateLabel, a.dueWord, TaxForm.fromMap((a..examNotice = true).toMap()).doneLabel], ['تاريخ الصادر', 'تاريخ استلام الخطاب', 'المهلة', 'تم الفحص']);
+    final a = TaxForm(
+      id: 'a',
+      fileId: 'f',
+      category: kCatExam,
+      name: 'x',
+      days: 10,
+      sap: true,
+      noticeDate: DateTime(2026, 1, 1),
+    );
+    final b = TaxForm(
+      id: 'b',
+      fileId: 'f',
+      category: kCatExam,
+      name: 'x',
+      days: 10,
+      sap: false,
+      noticeDate: DateTime(2026, 1, 1),
+    );
+    expect(
+      [
+        a.baseDateLabel,
+        b.baseDateLabel,
+        a.dueWord,
+        TaxForm.fromMap((a..examNotice = true).toMap()).doneLabel,
+      ],
+      ['تاريخ الصادر', 'تاريخ استلام الخطاب', 'المهلة', 'تم الفحص'],
+    );
   });
-  testWidgets('82 client roles: owner only for individual', (t) => shot(t, '82_client_roles', () => const ClientFormScreen(clientId: 'c1'), act: (t) async {
-        await t.scrollUntilVisible(find.text('رئيس مجلس إدارة'), 200, scrollable: find.byType(Scrollable).first);
+  testWidgets(
+    '82 client roles: owner only for individual',
+    (t) => shot(
+      t,
+      '82_client_roles',
+      () => const ClientFormScreen(clientId: 'c1'),
+      act: (t) async {
+        await t.scrollUntilVisible(
+          find.text('رئيس مجلس إدارة'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await t.tap(find.text('رئيس مجلس إدارة'));
         await t.pump(const Duration(milliseconds: 600));
         expect(find.text('عضو منتدب'), findsOneWidget);
-        expect(find.text('مالك'), findsNothing, reason: 'company client: no owner role');
+        expect(
+          find.text('مالك'),
+          findsNothing,
+          reason: 'company client: no owner role',
+        );
         expect(find.textContaining('إضافة مسمى جديد'), findsOneWidget);
-      }));
-  testWidgets('63 decision has period', (t) => shot(t, '63_decision_period', () => AddFormScreen(fileId: 'f1', kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision)), act: (t) async {
-        await t.scrollUntilVisible(find.textContaining('الفترة'), 200, scrollable: find.byType(Scrollable).first);
+      },
+    ),
+  );
+  testWidgets(
+    '63 decision has period',
+    (t) => shot(
+      t,
+      '63_decision_period',
+      () => AddFormScreen(
+        fileId: 'f1',
+        kind: FormKind('قرار لجنة الطعن', 30, category: kCatDecision),
+      ),
+      act: (t) async {
+        await t.scrollUntilVisible(
+          find.textContaining('الفترة'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await t.pumpAndSettle();
         expect(find.textContaining('الفترة'), findsWidgets);
-      }));
-  testWidgets('85 library empty', (t) => shot(t, '85_library', () => const LibraryScreen()));
-  testWidgets('29 home green day staff', (t) => shot(t, '29_home_green_staff', () => const MainShell(), theme: 'green_day', user: 'm3'));
+      },
+    ),
+  );
+  testWidgets(
+    '85 library empty',
+    (t) => shot(t, '85_library', () => const LibraryScreen()),
+  );
+  testWidgets(
+    '29 home green day staff',
+    (t) => shot(
+      t,
+      '29_home_green_staff',
+      () => const MainShell(),
+      theme: 'green_day',
+      user: 'm3',
+    ),
+  );
   test('83 final build: starts empty, then owner setup', () async {
     SharedPreferences.setMockInitialValues({'firstOpenDone': true});
     final dir = Directory.systemTemp.createTempSync('alsayeh_final');
-    final st = AppState(repository: LocalRepository(rootOverride: dir), demoMode: false);
+    final st = AppState(
+      repository: LocalRepository(rootOverride: dir),
+      demoMode: false,
+    );
     await st.init();
     expect(st.members, isEmpty);
     expect(st.clients, isEmpty);
     expect(st.needsSetup, isTrue);
-    expect(await st.createOwner(name: 'إسلام السايح', phone: '0111105809', password: '123456'), isNotNull);
-    expect(await st.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123'), isNotNull);
-    expect(await st.createOwner(name: '', phone: kOwnerPhone, password: '123456'), isNotNull);
-    expect(await st.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123456'), isNull);
+    expect(
+      await st.createOwner(
+        name: 'إسلام السايح',
+        phone: '0111105809',
+        password: '123456',
+      ),
+      isNotNull,
+    );
+    expect(
+      await st.createOwner(
+        name: 'إسلام السايح',
+        phone: kOwnerPhone,
+        password: '123',
+      ),
+      isNotNull,
+    );
+    expect(
+      await st.createOwner(name: '', phone: kOwnerPhone, password: '123456'),
+      isNotNull,
+    );
+    expect(
+      await st.createOwner(
+        name: 'إسلام السايح',
+        phone: kOwnerPhone,
+        password: '123456',
+      ),
+      isNull,
+    );
     expect(st.me?.role, Role.owner);
     expect(st.me?.phone, kOwnerPhone);
     expect(st.needsSetup, isFalse);
-    expect(await st.createOwner(name: 'آخر', phone: kOwnerPhone, password: '654321'), isNotNull);
+    expect(
+      await st.createOwner(name: 'آخر', phone: kOwnerPhone, password: '654321'),
+      isNotNull,
+    );
     expect(st.login(kOwnerPhone, 'wrong1'), isNotNull);
     expect(st.login(kOwnerPhone, '123456'), isNull);
     // الحفظ دائم: جلسة جديدة على نفس المجلد تجد المالك ولا تُنشئ بيانات توضيحية.
-    final again = AppState(repository: LocalRepository(rootOverride: dir), demoMode: false);
+    final again = AppState(
+      repository: LocalRepository(rootOverride: dir),
+      demoMode: false,
+    );
     await again.init();
     expect(again.members.length, 1);
     expect(again.needsSetup, isFalse);
   });
-  testWidgets('84 owner setup screen', (t) => shot(t, '84_owner_setup', () => const OwnerSetupScreen(), user: ''));
+  testWidgets(
+    '84 owner setup screen',
+    (t) => shot(t, '84_owner_setup', () => const OwnerSetupScreen(), user: ''),
+  );
 
   // ---------------- 1.11 ----------------
-  testWidgets('86 file options menu', (t) => shot(t, '86_file_options', () => const FileScreen(fileId: 'f1'), act: (t) async {
+  testWidgets(
+    '86 file options menu',
+    (t) => shot(
+      t,
+      '86_file_options',
+      () => const FileScreen(fileId: 'f1'),
+      act: (t) async {
         await t.tap(find.byTooltip('خيارات'));
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         expect(find.text('إسناد'), findsOneWidget);
         expect(find.text('تصدير الملف'), findsOneWidget);
         expect(find.text('حذف الملف'), findsOneWidget);
-      }));
-  testWidgets('87 long name fully shown', (t) => shot(t, '87_file_long_name', () => const FileScreen(fileId: 'f1'), act: (t) async {
-        final s = Provider.of<AppState>(t.element(find.byType(FileScreen)), listen: false);
-        final f = s.file('f1')!..title = 'شركة الفجر للتجارة والتوزيع والاستيراد والتصدير ذات المسؤولية المحدودة';
+      },
+    ),
+  );
+  testWidgets(
+    '87 long name fully shown',
+    (t) => shot(
+      t,
+      '87_file_long_name',
+      () => const FileScreen(fileId: 'f1'),
+      act: (t) async {
+        final s = Provider.of<AppState>(
+          t.element(find.byType(FileScreen)),
+          listen: false,
+        );
+        final f = s.file('f1')!
+          ..title =
+              'شركة الفجر للتجارة والتوزيع والاستيراد والتصدير ذات المسؤولية المحدودة';
         await t.runAsync(() => s.saveFile(f));
         await t.pump(const Duration(milliseconds: 300));
         final txtW = t.widget<Text>(find.text(f.title).first);
         expect(txtW.maxLines, 3);
-      }));
-  testWidgets('88 form detail screen', (t) => shot(t, '88_form_detail', () => const FormDetailScreen(formId: 'fm2')));
-  testWidgets('89 form options', (t) => shot(t, '89_form_options', () => const FormDetailScreen(formId: 'fm1'), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '88 form detail screen',
+    (t) =>
+        shot(t, '88_form_detail', () => const FormDetailScreen(formId: 'fm2')),
+  );
+  testWidgets(
+    '89 form options',
+    (t) => shot(
+      t,
+      '89_form_options',
+      () => const FormDetailScreen(formId: 'fm1'),
+      act: (t) async {
         await t.tap(find.byTooltip('خيارات'));
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         expect(find.text('إسناد'), findsOneWidget);
         expect(find.text('حذف'), findsOneWidget);
-      }));
-  testWidgets('90 assign from form', (t) => shot(t, '90_assign_from_form', () => const AssignTaskScreen(formId: 'fm1'), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '90 assign from form',
+    (t) => shot(
+      t,
+      '90_assign_from_form',
+      () => const AssignTaskScreen(formId: 'fm1'),
+      act: (t) async {
         expect(find.text('اتخاذ اللازم نحو الطعن'), findsWidgets);
         expect(find.text('بيانات نموذج 19 ضرائب'), findsOneWidget);
-      }));
-  testWidgets('91 assign from exam form', (t) => shot(t, '91_assign_from_exam', () => const AssignTaskScreen(formId: 'fm6'), act: (t) async {
-        final ctl = t.widgetList<TextField>(find.byType(TextField)).map((x) => x.controller?.text).toList();
+      },
+    ),
+  );
+  testWidgets(
+    '91 assign from exam form',
+    (t) => shot(
+      t,
+      '91_assign_from_exam',
+      () => const AssignTaskScreen(formId: 'fm6'),
+      act: (t) async {
+        final ctl = t
+            .widgetList<TextField>(find.byType(TextField))
+            .map((x) => x.controller?.text)
+            .toList();
         expect(ctl, contains('تقديم المستندات'));
-      }));
-  testWidgets('92 read-only form for staff', (t) => shot(t, '92_form_readonly', () => const FormDetailScreen(formId: 'fm1', readOnly: true), user: 'm3', act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '92 read-only form for staff',
+    (t) => shot(
+      t,
+      '92_form_readonly',
+      () => const FormDetailScreen(formId: 'fm1', readOnly: true),
+      user: 'm3',
+      act: (t) async {
         expect(find.byTooltip('خيارات'), findsNothing);
         expect(find.text('تعديل'), findsNothing);
         expect(find.textContaining('للاطلاع فقط'), findsOneWidget);
-      }));
-  testWidgets('93 tax mail', (t) => shot(t, '93_tax_mail', () => const TaxMailScreen(), act: (t) async {
-        final s = Provider.of<AppState>(t.element(find.byType(TaxMailScreen)), listen: false);
+      },
+    ),
+  );
+  testWidgets(
+    '93 tax mail',
+    (t) => shot(
+      t,
+      '93_tax_mail',
+      () => const TaxMailScreen(),
+      act: (t) async {
+        final s = Provider.of<AppState>(
+          t.element(find.byType(TaxMailScreen)),
+          listen: false,
+        );
         s.mailStatus = 'ok';
         s.mailCheckedAt = DateTime.now();
         s.officeEmail = 'office@example.com';
         s.mailSender = 'sender@example.com';
         s.mailMsgs = [
-          MailMsg(id: '1', at: DateTime.now().subtract(const Duration(hours: 3)), from: 'sender@example.com', to: 'info@example.com', subject: 'إخطار بنموذج', body: 'نص توضيحي لرسالة من المنظومة'),
-          MailMsg(id: '2', at: DateTime.now().subtract(const Duration(days: 2)), from: 'sender@example.com', to: 'x@example.com', subject: 'رسالة لرقم تسجيل 345-678-912', body: 'نص توضيحي'),
+          MailMsg(
+            id: '1',
+            at: DateTime.now().subtract(const Duration(hours: 3)),
+            from: 'sender@example.com',
+            to: 'info@example.com',
+            subject: 'إخطار بنموذج',
+            body: 'نص توضيحي لرسالة من المنظومة',
+          ),
+          MailMsg(
+            id: '2',
+            at: DateTime.now().subtract(const Duration(days: 2)),
+            from: 'sender@example.com',
+            to: 'x@example.com',
+            subject: 'رسالة لرقم تسجيل 345-678-912',
+            body: 'نص توضيحي',
+          ),
         ];
         s.notifyListeners();
         await t.pump(const Duration(milliseconds: 300));
         expect(find.text('شركة النور للتجارة'), findsOneWidget);
         expect(find.text('مصنع الأمل للبلاستيك'), findsOneWidget);
-      }));
-  testWidgets('94 mail not activated', (t) => shot(t, '94_mail_off', () => const TaxMailScreen(), act: (t) async {
-        final s = Provider.of<AppState>(t.element(find.byType(TaxMailScreen)), listen: false);
+      },
+    ),
+  );
+  testWidgets(
+    '94 mail not activated',
+    (t) => shot(
+      t,
+      '94_mail_off',
+      () => const TaxMailScreen(),
+      act: (t) async {
+        final s = Provider.of<AppState>(
+          t.element(find.byType(TaxMailScreen)),
+          listen: false,
+        );
         s.mailStatus = 'off';
         s.notifyListeners();
         await t.pump(const Duration(milliseconds: 300));
         expect(find.textContaining('لم يُفعَّل بعد'), findsOneWidget);
-      }));
-  testWidgets('95 client mail guide', (t) => shot(t, '95_client_mail_guide', () => const ClientMailGuideScreen(clientId: 'c1'), act: (t) async {
-        final s = Provider.of<AppState>(t.element(find.byType(ClientMailGuideScreen)), listen: false);
+      },
+    ),
+  );
+  testWidgets(
+    '95 client mail guide',
+    (t) => shot(
+      t,
+      '95_client_mail_guide',
+      () => const ClientMailGuideScreen(clientId: 'c1'),
+      act: (t) async {
+        final s = Provider.of<AppState>(
+          t.element(find.byType(ClientMailGuideScreen)),
+          listen: false,
+        );
         s.officeEmail = 'office@example.com';
-        s.mailCodes = [MailFwdCode(email: 'info@example.com', code: '123456789', at: DateTime.now())];
+        s.mailCodes = [
+          MailFwdCode(
+            email: 'info@example.com',
+            code: '123456789',
+            at: DateTime.now(),
+          ),
+        ];
         s.notifyListeners();
         await t.pump(const Duration(milliseconds: 300));
         expect(find.text('123456789'), findsOneWidget);
         expect(find.text('مربوط'), findsOneWidget);
-      }));
-  testWidgets('96 mail link list', (t) => shot(t, '96_mail_link', () => const MailLinkScreen()));
-  testWidgets('97 script guide', (t) => shot(t, '97_mail_script_guide', () => const MailScriptGuideScreen()));
-  testWidgets('98 more grouped staff', (t) => shot(t, '98_more_staff', () => const MoreScreen(), user: 'm3', act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '96 mail link list',
+    (t) => shot(t, '96_mail_link', () => const MailLinkScreen()),
+  );
+  testWidgets(
+    '97 script guide',
+    (t) => shot(t, '97_mail_script_guide', () => const MailScriptGuideScreen()),
+  );
+  testWidgets(
+    '98 more grouped staff',
+    (t) => shot(
+      t,
+      '98_more_staff',
+      () => const MoreScreen(),
+      user: 'm3',
+      act: (t) async {
         expect(find.text('بريد الضرائب'), findsNothing);
         expect(find.text('إدارة المكتب'), findsOneWidget);
-      }));
-  testWidgets('99 more groups owner', (t) => shot(t, '99_more_owner', () => const MoreScreen(), act: (t) async {
-        for (final g in ['العمل اليومي', 'إدارة المكتب', 'الحساب والمظهر', 'المساعدة والتعريف', 'بريد الضرائب', 'الدخول بالبصمة أو الوجه']) {
+      },
+    ),
+  );
+  testWidgets(
+    '99 more groups owner',
+    (t) => shot(
+      t,
+      '99_more_owner',
+      () => const MoreScreen(),
+      act: (t) async {
+        for (final g in [
+          'العمل اليومي',
+          'إدارة المكتب',
+          'الحساب والمظهر',
+          'المساعدة والتعريف',
+          'بريد الضرائب',
+          'الدخول بالبصمة',
+        ]) {
+          expect(find.textContaining('الوجه'), findsNothing);
           expect(find.text(g, skipOffstage: false), findsOneWidget);
         }
-      }));
-  testWidgets('100 attachment delete warning', (t) => shot(t, '100_att_delete_warn', () => const FormDetailScreen(formId: 'fm1'), act: (t) async {
-        final s = Provider.of<AppState>(t.element(find.byType(FormDetailScreen)), listen: false);
+      },
+    ),
+  );
+  testWidgets(
+    '100 attachment delete warning',
+    (t) => shot(
+      t,
+      '100_att_delete_warn',
+      () => const FormDetailScreen(formId: 'fm1'),
+      act: (t) async {
+        final s = Provider.of<AppState>(
+          t.element(find.byType(FormDetailScreen)),
+          listen: false,
+        );
         final f = s.forms.firstWhere((x) => x.id == 'fm1');
-        await t.runAsync(() => s.addFormAttachments(f, [PickedDoc('عقد.pdf', Uint8List.fromList([1, 2, 3]), 'pdf')..customName = 'عقد التوريد']));
+        await t.runAsync(
+          () => s.addFormAttachments(f, [
+            PickedDoc('عقد.pdf', Uint8List.fromList([1, 2, 3]), 'pdf')
+              ..customName = 'عقد التوريد',
+          ]),
+        );
         await t.pump(const Duration(milliseconds: 300));
-        await t.scrollUntilVisible(find.byTooltip('حذف عقد التوريد'), 200, scrollable: find.byType(Scrollable).first);
+        await t.scrollUntilVisible(
+          find.byTooltip('حذف عقد التوريد'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await t.tap(find.byTooltip('حذف عقد التوريد'));
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         expect(find.text('حذف المرفق؟'), findsOneWidget);
-        expect(find.textContaining('البصمة أو الوجه'), findsOneWidget);
-      }));
-  testWidgets('101 task with form data and mehla', (t) => shot(t, '101_assigned_mehla', () => const AssignedTasksScreen(), act: (t) async {
-        final s = Provider.of<AppState>(t.element(find.byType(AssignedTasksScreen)), listen: false);
-        await t.runAsync(() => s.assignTask(TaskItem(id: 'tx', fileId: 'f1', formId: 'fm1', title: 'اتخاذ اللازم نحو الطعن', assigneeId: 'm3', assignedById: 'm1', due: DateTime.now().add(const Duration(days: 5)))));
+        expect(find.textContaining('البصمة، أو كلمة المرور'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '101 task with form data and mehla',
+    (t) => shot(
+      t,
+      '101_assigned_mehla',
+      () => const AssignedTasksScreen(),
+      act: (t) async {
+        final s = Provider.of<AppState>(
+          t.element(find.byType(AssignedTasksScreen)),
+          listen: false,
+        );
+        await t.runAsync(
+          () => s.assignTask(
+            TaskItem(
+              id: 'tx',
+              fileId: 'f1',
+              formId: 'fm1',
+              title: 'اتخاذ اللازم نحو الطعن',
+              assigneeId: 'm3',
+              assignedById: 'm1',
+              due: DateTime.now().add(const Duration(days: 5)),
+            ),
+          ),
+        );
         await t.pump(const Duration(milliseconds: 300));
         expect(find.textContaining('بيانات نموذج 19 ضرائب'), findsWidgets);
-        expect(find.text('زيادة المهلة'), findsNothing, reason: '1.12: الخيارات في زر واحد');
+        expect(
+          find.text('زيادة المهلة'),
+          findsNothing,
+          reason: '1.12: الخيارات في زر واحد',
+        );
         await t.tap(find.text('خيارات').first);
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
-        for (final x in ['زيادة المهلة', 'تعديل المهلة', 'استعجال', 'إعادة الإسناد', 'تنفيذ بنفسه']) {
+        for (final x in [
+          'زيادة المهلة',
+          'تعديل المهلة',
+          'استعجال',
+          'إعادة الإسناد',
+          'تنفيذ بنفسه',
+        ]) {
           expect(find.text(x), findsWidgets);
         }
-      }));
-  testWidgets('103 all tax types in form 3 even if file has one type', (t) => shot(t, '103_all_tax_types', () => AddFormScreen(fileId: 'f7', kind: FormKind('نموذج 3 سداد', 30, category: kCatForm)), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '103 all tax types in form 3 even if file has one type',
+    (t) => shot(
+      t,
+      '103_all_tax_types',
+      () => AddFormScreen(
+        fileId: 'f7',
+        kind: FormKind('نموذج 3 سداد', 30, category: kCatForm),
+      ),
+      act: (t) async {
         // ملف 0007 مسجل فيه قيمة مضافة فقط، ومع ذلك تظهر كل الأنواع.
-        for (final x in ['أرباح تجارية', 'كسب عمل', 'دمغة', 'قيمة مضافة', 'تصرفات عقارية', 'نوع آخر']) {
+        for (final x in [
+          'أرباح تجارية',
+          'كسب عمل',
+          'دمغة',
+          'قيمة مضافة',
+          'تصرفات عقارية',
+          'نوع آخر',
+        ]) {
           expect(find.text(x), findsWidgets, reason: x);
         }
-      }));
-  testWidgets('104 all tax types in committee decision', (t) => shot(t, '104_decision_tax_types', () => AddFormScreen(fileId: 'f7', kind: FormKind('قرار لجنة طعن', 60, category: kCatDecision)), act: (t) async {
-        await t.scrollUntilVisible(find.text('نوع آخر'), 200, scrollable: find.byType(Scrollable).first);
+      },
+    ),
+  );
+  testWidgets(
+    '104 all tax types in committee decision',
+    (t) => shot(
+      t,
+      '104_decision_tax_types',
+      () => AddFormScreen(
+        fileId: 'f7',
+        kind: FormKind('قرار لجنة طعن', 60, category: kCatDecision),
+      ),
+      act: (t) async {
+        await t.scrollUntilVisible(
+          find.text('نوع آخر'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('أرباح تجارية'), findsWidgets);
         expect(find.text('كسب عمل'), findsWidgets);
-      }));
-  testWidgets('105 forms: all forms by default, swipe right to next section', (t) => shot(t, '105_forms_swipe', () => const FormsScreen(), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '105 forms: all forms by default, swipe right to next section',
+    (t) => shot(
+      t,
+      '105_forms_swipe',
+      () => const FormsScreen(),
+      act: (t) async {
         expect(find.text('كل النماذج'), findsWidgets);
         expect(find.byType(FormCard), findsWidgets);
         await t.fling(find.byType(ListView).first, const Offset(300, 0), 1200);
@@ -611,17 +1905,45 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
         final st = t.state(find.byType(FormsScreen)) as dynamic;
         expect(st.filter, 'أحكام المحاكم');
-      }));
-  testWidgets('106 appeal on committee decision opens lawsuit screen', (t) => shot(t, '106_suit_screen', () => const FormDetailScreen(formId: 'fm2'), act: (t) async {
-        await t.scrollUntilVisible(find.text('تم الطعن'), 200, scrollable: find.byType(Scrollable).first);
+      },
+    ),
+  );
+  testWidgets(
+    '106 appeal on committee decision opens lawsuit screen',
+    (t) => shot(
+      t,
+      '106_suit_screen',
+      () => const FormDetailScreen(formId: 'fm2'),
+      act: (t) async {
+        await t.scrollUntilVisible(
+          find.text('تم الطعن'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await t.tap(find.text('تم الطعن'));
         await t.pumpAndSettle();
         expect(find.text('بيانات الدعوى'), findsWidgets);
-        for (final x in ['رقم الدعوى', 'السنة القضائية', 'تاريخ إيداع عريضة الدعوى', 'المحكمة المختصة', 'الدائرة', 'تاريخ الجلسة', 'ملاحظات']) {
+        for (final x in [
+          'رقم الدعوى',
+          'السنة القضائية',
+          'تاريخ إيداع عريضة الدعوى',
+          'المحكمة المختصة',
+          'الدائرة',
+          'تاريخ الجلسة',
+          'ملاحظات',
+        ]) {
           expect(find.text(x), findsWidgets, reason: x);
         }
-      }));
-  testWidgets('107 lawsuit card on decision after appeal', (t) => shot(t, '107_suit_card', () => const FormDetailScreen(formId: 'fm2'), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '107 lawsuit card on decision after appeal',
+    (t) => shot(
+      t,
+      '107_suit_card',
+      () => const FormDetailScreen(formId: 'fm2'),
+      act: (t) async {
         final f = state.forms.firstWhere((x) => x.id == 'fm2')
           ..done = true
           ..suitNo = '1234'
@@ -631,10 +1953,24 @@ void main() {
           ..suitHearing = DateTime.now().add(const Duration(days: 12));
         await t.runAsync(() => state.saveForm(f));
         await t.pump(const Duration(milliseconds: 300));
-        await t.scrollUntilVisible(find.text('تعديل بيانات الدعوى'), 200, scrollable: find.byType(Scrollable).first);
+        await t.scrollUntilVisible(
+          find.text('تعديل بيانات الدعوى'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('1234'), findsWidgets);
-      }));
-  testWidgets('102 assigned cards with options button', (t) => shot(t, '102_assigned_options_btn', () => const AssignedTasksScreen(), act: (t) async {
+      },
+    ),
+  );
+  testWidgets(
+    '102 assigned cards with options button',
+    (t) => shot(
+      t,
+      '102_assigned_options_btn',
+      () => const AssignedTasksScreen(),
+      act: (t) async {
         expect(find.text('خيارات'), findsWidgets);
-      }));
+      },
+    ),
+  );
 }

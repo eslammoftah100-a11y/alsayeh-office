@@ -417,11 +417,7 @@ class AppState extends ChangeNotifier {
     await prefs.setBool('biometricEnabled', on);
     await prefs.setBool('biometricAsked', true);
     notifyListeners();
-    _done(
-      on
-          ? 'تم تفعيل الدخول بالبصمة أو الوجه'
-          : 'تم إيقاف الدخول بالبصمة أو الوجه',
-    );
+    _done(on ? 'تم تفعيل الدخول بالبصمة' : 'تم إيقاف الدخول بالبصمة');
   }
 
   bool get biometricAsked => prefs.getBool('biometricAsked') ?? false;

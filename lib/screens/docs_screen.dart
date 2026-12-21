@@ -616,7 +616,7 @@ Future<String> _withExt(String path, String shareName) async {
   return out.path;
 }
 
-/// حذف أي مرفق أو مادة في المكتبة: صفحة تحذير، ثم البصمة أو الوجه، أو كلمة المرور (للمالك ومدير المكتب).
+/// حذف أي مرفق أو مادة في المكتبة: صفحة تحذير، ثم البصمة، أو كلمة المرور (للمالك ومدير المكتب).
 Future<bool> deleteAttachmentFlow(BuildContext context, Attachment a) async {
   final s = context.read<AppState>();
   final where = a.isLibrary
@@ -634,7 +634,7 @@ Future<bool> deleteAttachmentFlow(BuildContext context, Attachment a) async {
         ? 'حذف من المكتبة؟'
         : (a.isPoa ? 'حذف التوكيل؟' : 'حذف المرفق؟'),
     body:
-        'سيُحذف «${a.name}» (${a.kindLabel}) $where، ومن حساب المكتب.\n\nالحذف نهائي ولا يُنقل إلى سلة المهملات.\n\nبعد التأكيد سيُطلب منك البصمة أو الوجه، أو كلمة المرور.',
+        'سيُحذف «${a.name}» (${a.kindLabel}) $where، ومن حساب المكتب.\n\nالحذف نهائي ولا يُنقل إلى سلة المهملات.\n\nبعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
     note: 'الحذف النهائي لا يمكن التراجع عنه',
   );
   if (!ok) return false;

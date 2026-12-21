@@ -95,9 +95,7 @@ class _LoginScreenState extends State<LoginScreen>
     final s = context.read<AppState>();
     final last = s.lastUser;
     if (last == null || !s.biometricEnabled) {
-      _fail(
-        'فعّل الدخول بالبصمة أو الوجه من الخيارات بعد أول دخول بكلمة المرور',
-      );
+      _fail('فعّل الدخول بالبصمة من الخيارات بعد أول دخول بكلمة المرور');
       return;
     }
     setState(() {
@@ -119,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen>
         return;
       }
     } catch (_) {
-      if (mounted) _fail('البصمة والوجه غير متاحين على هذا الجهاز');
+      if (mounted) _fail('البصمة غير متاحة على هذا الجهاز');
       return;
     }
     if (mounted) setState(() => _btn = _Btn.idle);
@@ -391,7 +389,7 @@ class _LoginScreenState extends State<LoginScreen>
                                 AppIcon('finger', color: p.gold, size: 20),
                                 const Gap(8),
                                 Text(
-                                  'الدخول بالبصمة أو الوجه',
+                                  'الدخول بالبصمة',
                                   style: txt(
                                     FS.data,
                                     p.onch,
@@ -549,7 +547,7 @@ class _LoginButtonState extends State<_LoginButton> {
   }
 }
 
-/// تفعيل البصمة أو الوجه بعد أول دخول.
+/// تفعيل البصمة بعد أول دخول.
 Future<void> showFingerprintSetup(BuildContext context) async {
   final s = context.read<AppState>();
   final p = AppPalette.of(context);
@@ -600,13 +598,13 @@ Future<void> showFingerprintSetup(BuildContext context) async {
             const Gap(14),
             Center(
               child: Text(
-                'تفعيل الدخول بالبصمة أو الوجه؟',
+                'تفعيل الدخول بالبصمة؟',
                 style: head(FS.title + 2, p.onch),
               ),
             ),
             const Gap(10),
             Text(
-              'ادخل المرة الجاية ببصمتك أو بوجهك بدل كلمة المرور. البصمة والوجه محفوظان على جهازك فقط، والتطبيق لا يحتفظ بهما. الوجه يظهر في الهواتف التي تدعمه فقط.',
+              'ادخل المرة الجاية ببصمتك بدل كلمة المرور. البصمة محفوظة على جهازك فقط، والتطبيق لا يحتفظ بها.',
               textAlign: TextAlign.center,
               style: txt(FS.body, p.onch2, height: 1.75),
             ),
@@ -616,7 +614,7 @@ Future<void> showFingerprintSetup(BuildContext context) async {
               onTap: () async {
                 try {
                   final ok = await LocalAuthentication().authenticate(
-                    localizedReason: 'تأكيد البصمة أو الوجه لتفعيل الدخول بهما',
+                    localizedReason: 'تأكيد البصمة لتفعيل الدخول بها',
                     biometricOnly: true,
                   );
                   if (ok) await s.setBiometric(true);

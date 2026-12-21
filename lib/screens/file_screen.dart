@@ -59,7 +59,7 @@ List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
         MenuAction(
           'trash',
           'حذف الملف',
-          'إلى سلة المهملات 30 يوماً، بعد البصمة أو الوجه أو كلمة المرور',
+          'إلى سلة المهملات 30 يوماً، بعد البصمة أو كلمة المرور',
           () => deleteFileFlow(context, f.id, popAfter: true),
           danger: true,
         ),
@@ -188,7 +188,7 @@ Future<bool> deleteFileFlow(
         ? 'لا توجد عليه نماذج أو مستندات.'
         : 'ويُنقل معه: ${parts.join('، و')}، وسجل إقراراته.',
     if (tk > 0) 'المهام المرتبطة به ($tk) تبقى عند أصحابها بلا ملف.',
-    'العميل لا يُحذف. وبعد التأكيد سيُطلب منك البصمة أو الوجه، أو كلمة المرور.',
+    'العميل لا يُحذف. وبعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
   ].join('\n\n');
   if (!await confirmSecureDelete(context, title: 'حذف الملف؟', body: body))
     return false;

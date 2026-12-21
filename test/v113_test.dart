@@ -7,8 +7,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<AppState> _state() async {
-  SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'sessionUserId': 'm1', 'lastBackupAt': DateTime.now().toIso8601String()});
-  final s = AppState(repository: LocalRepository(rootOverride: Directory.systemTemp.createTempSync('alsayeh_v113')), demoMode: true);
+  SharedPreferences.setMockInitialValues({
+    'firstOpenDone': true,
+    'sessionUserId': 'm1',
+    'lastBackupAt': DateTime.now().toIso8601String(),
+  });
+  final s = AppState(
+    repository: LocalRepository(
+      rootOverride: Directory.systemTemp.createTempSync('alsayeh_v113'),
+    ),
+    demoMode: true,
+  );
   await s.init();
   return s;
 }
@@ -20,36 +29,75 @@ void main() {
     final s = await _state();
     final f = s.file('f7')!;
     expect(f.typeNames, ['قيمة مضافة']);
-    await s.saveForm(TaxForm(id: 'x1', fileId: 'f7', name: 'نموذج 3 سداد', days: 30, taxType: ['دمغة', 'أرباح تجارية'].join(kTaxJoin), noticeDate: DateTime.now(), createdBy: 'm1'));
+    await s.saveForm(
+      TaxForm(
+        id: 'x1',
+        fileId: 'f7',
+        name: 'نموذج 3 سداد',
+        days: 30,
+        taxType: ['دمغة', 'أرباح تجارية'].join(kTaxJoin),
+        noticeDate: DateTime.now(),
+        createdBy: 'm1',
+      ),
+    );
     expect(s.file('f7')!.typeNames, ['قيمة مضافة', 'دمغة', 'أرباح تجارية']);
     // نوع موجود لا يتكرر، والنوع الحر يُضاف كما هو.
-    await s.saveForm(TaxForm(id: 'x2', fileId: 'f7', isDecision: true, name: 'قرار لجنة طعن', days: 60, taxType: ['قيمة مضافة', 'ضريبة الملاهي'].join(kTaxJoin), noticeDate: DateTime.now(), createdBy: 'm1'));
-    expect(s.file('f7')!.typeNames, ['قيمة مضافة', 'دمغة', 'أرباح تجارية', 'ضريبة الملاهي']);
-    expect(s.logEntries.any((l) => l.action.contains('إضافة نوع ضريبة للملف')), isTrue);
+    await s.saveForm(
+      TaxForm(
+        id: 'x2',
+        fileId: 'f7',
+        isDecision: true,
+        name: 'قرار لجنة طعن',
+        days: 60,
+        taxType: ['قيمة مضافة', 'ضريبة الملاهي'].join(kTaxJoin),
+        noticeDate: DateTime.now(),
+        createdBy: 'm1',
+      ),
+    );
+    expect(s.file('f7')!.typeNames, [
+      'قيمة مضافة',
+      'دمغة',
+      'أرباح تجارية',
+      'ضريبة الملاهي',
+    ]);
+    expect(
+      s.logEntries.any((l) => l.action.contains('إضافة نوع ضريبة للملف')),
+      isTrue,
+    );
   });
 
-  test('بيانات الدعوى على قرار لجنة الطعن: تُحفظ وتظهر الجلسة في المواعيد', () async {
-    final s = await _state();
-    final f = s.forms.firstWhere((x) => x.id == 'fm2');
-    expect(f.suitOnAppeal, isTrue);
-    expect(s.forms.firstWhere((x) => x.id == 'fm1').suitOnAppeal, isFalse);
-    final h = DateTime.now().add(const Duration(days: 20));
-    f
-      ..suitNo = '1234'
-      ..suitYear = '79'
-      ..suitCourt = 'محكمة القضاء الإداري'
-      ..suitCircuit = 'السابعة ضرائب'
-      ..suitFiled = DateTime.now()
-      ..suitHearing = h
-      ..suitNotes = 'أي ملاحظة'
-      ..done = true;
-    await s.saveForm(f);
-    final back = TaxForm.fromMap(f.toMap());
-    expect(back.suitNo, '1234');
-    expect(back.suitCircuit, 'السابعة ضرائب');
-    expect(back.suitHearing!.day, h.day);
-    expect(back.suitNotes, 'أي ملاحظة');
-    expect(s.upcomingHearings.map((x) => x.id), contains('fm2'));
-    expect(s.upcoming().any((u) => u.formId == 'fm2' && u.title.contains('جلسة الدعوى 1234 لسنة 79 ق')), isTrue);
-  });
+  test(
+    'بيانات الدعوى على قرار لجنة الطعن: تُحفظ وتظهر الجلسة في المواعيد',
+    () async {
+      final s = await _state();
+      final f = s.forms.firstWhere((x) => x.id == 'fm2');
+      expect(f.suitOnAppeal, isTrue);
+      expect(s.forms.firstWhere((x) => x.id == 'fm1').suitOnAppeal, isFalse);
+      final h = DateTime.now().add(const Duration(days: 20));
+      f
+        ..suitNo = '1234'
+        ..suitYear = '79'
+        ..suitCourt = 'محكمة القضاء الإداري'
+        ..suitCircuit = 'السابعة ضرائب'
+        ..suitFiled = DateTime.now()
+        ..suitHearing = h
+        ..suitNotes = 'أي ملاحظة'
+        ..done = true;
+      await s.saveForm(f);
+      final back = TaxForm.fromMap(f.toMap());
+      expect(back.suitNo, '1234');
+      expect(back.suitCircuit, 'السابعة ضرائب');
+      expect(back.suitHearing!.day, h.day);
+      expect(back.suitNotes, 'أي ملاحظة');
+      expect(s.upcomingHearings.map((x) => x.id), contains('fm2'));
+      expect(
+        s.upcoming().any(
+          (u) =>
+              u.formId == 'fm2' &&
+              u.title.contains('جلسة الدعوى 1234 لسنة 79 ق'),
+        ),
+        isTrue,
+      );
+    },
+  );
 }

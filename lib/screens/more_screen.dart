@@ -164,8 +164,8 @@ class MoreScreen extends StatelessWidget {
           ).item,
           const _MoreItem(
             'finger',
-            'الدخول بالبصمة أو الوجه',
-            'الوجه يظهر في الهواتف التي تدعمه فقط',
+            'الدخول بالبصمة',
+            '',
             null,
             biometric: true,
           ),
@@ -254,14 +254,13 @@ class MoreScreen extends StatelessWidget {
                   if (!v) return s.setBiometric(false);
                   try {
                     final ok = await LocalAuthentication().authenticate(
-                      localizedReason:
-                          'تأكيد البصمة أو الوجه لتفعيل الدخول بهما',
+                      localizedReason: 'تأكيد البصمة لتفعيل الدخول بها',
                       biometricOnly: true,
                     );
                     if (ok) await s.setBiometric(true);
                   } catch (_) {
                     if (context.mounted)
-                      toast(context, 'البصمة والوجه غير متاحين على هذا الجهاز');
+                      toast(context, 'البصمة غير متاحة على هذا الجهاز');
                   }
                 },
               ),

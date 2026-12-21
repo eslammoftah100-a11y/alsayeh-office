@@ -15,7 +15,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// خادم وهمي بنفس منطق server/Code.gs: التحقق، الإعداد الأول، آخر تعديل يفوز، قفل بعد 10 محاولات.
 class FakeServer implements SyncTransport {
-  final Map<String, Map<String, List<dynamic>>> rows = {for (final c in Col.all) c: {}}; // id ← [u, d, data, s]
+  final Map<String, Map<String, List<dynamic>>> rows = {
+    for (final c in Col.all) c: {},
+  }; // id ← [u, d, data, s]
   final Map<String, Uint8List> files = {};
   final Map<String, int> fails = {};
   int stamp = 1000;
@@ -35,9 +37,19 @@ class FakeServer implements SyncTransport {
       case 'pull':
         final since = body['since'] as int;
         final recs = <Map<String, dynamic>>[];
-        rows.forEach((c, m) => m.forEach((id, r) {
-              if ((r[3] as int) > since) recs.add({'c': c, 'id': id, 'u': r[0], 'd': r[1] == 1, 'data': r[2], 's': r[3]});
-            }));
+        rows.forEach(
+          (c, m) => m.forEach((id, r) {
+            if ((r[3] as int) > since)
+              recs.add({
+                'c': c,
+                'id': id,
+                'u': r[0],
+                'd': r[1] == 1,
+                'data': r[2],
+                's': r[3],
+              });
+          }),
+        );
         return {'ok': true, 'recs': recs};
       case 'push':
         stamp++;
@@ -46,7 +58,12 @@ class FakeServer implements SyncTransport {
           final m = rows[o['c']]!;
           final cur = m[o['id']];
           if (cur == null || (cur[0] as int) <= (o['u'] as int)) {
-            m[o['id']] = [o['u'], o['d'] == true ? 1 : 0, o['d'] == true ? '' : o['data'], stamp];
+            m[o['id']] = [
+              o['u'],
+              o['d'] == true ? 1 : 0,
+              o['d'] == true ? '' : o['data'],
+              stamp,
+            ];
             applied++;
           }
         }
@@ -62,7 +79,18 @@ class FakeServer implements SyncTransport {
         return {'ok': true};
       case 'mail':
         if (!mailEnabled) break;
-        return {'ok': true, 'office': 'office@example.com', 'msgs': body['sender'] == '' ? [] : mailMsgs, 'codes': [{'email': 'client@example.com', 'code': '123456789', 'at': DateTime.now().toIso8601String()}]};
+        return {
+          'ok': true,
+          'office': 'office@example.com',
+          'msgs': body['sender'] == '' ? [] : mailMsgs,
+          'codes': [
+            {
+              'email': 'client@example.com',
+              'code': '123456789',
+              'at': DateTime.now().toIso8601String(),
+            },
+          ],
+        };
     }
     throw SyncException('server', 'unknown action');
   }
@@ -74,7 +102,9 @@ class FakeServer implements SyncTransport {
     for (final r in rows['members']!.values) {
       if (r[1] == 1) continue;
       final d = jsonDecode(r[2]);
-      if (d['phone'] == phone && d['passwordHash'] == b['ph'] && b['ph'] != '') {
+      if (d['phone'] == phone &&
+          d['passwordHash'] == b['ph'] &&
+          b['ph'] != '') {
         fails.remove(phone);
         return;
       }
@@ -84,10 +114,25 @@ class FakeServer implements SyncTransport {
   }
 }
 
-Future<AppState> device(FakeServer s, String name, {int Function()? clock}) async {
-  SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'biometricAsked': true});
+Future<AppState> device(
+  FakeServer s,
+  String name, {
+  int Function()? clock,
+}) async {
+  SharedPreferences.setMockInitialValues({
+    'firstOpenDone': true,
+    'biometricAsked': true,
+  });
   final dir = Directory.systemTemp.createTempSync('alsayeh_sync_$name');
-  final st = AppState(repository: SyncRepository(LocalRepository(rootOverride: dir), s, autoSync: false, clock: clock), demoMode: false);
+  final st = AppState(
+    repository: SyncRepository(
+      LocalRepository(rootOverride: dir),
+      s,
+      autoSync: false,
+      clock: clock,
+    ),
+    demoMode: false,
+  );
   await st.init();
   return st;
 }
@@ -95,33 +140,46 @@ Future<AppState> device(FakeServer s, String name, {int Function()? clock}) asyn
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 30));
 
 void main() {
-  test('two devices: first setup, login on a new device, sync both ways, delete', () async {
-    final server = FakeServer();
-    final a = await device(server, 'a');
-    expect(a.needsSetup, isTrue);
-    expect(await a.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123456'), isNull);
-    await a.repo.sync();
-    expect(server.membersEmpty, isFalse);
+  test(
+    'two devices: first setup, login on a new device, sync both ways, delete',
+    () async {
+      final server = FakeServer();
+      final a = await device(server, 'a');
+      expect(a.needsSetup, isTrue);
+      expect(
+        await a.createOwner(
+          name: 'إسلام السايح',
+          phone: kOwnerPhone,
+          password: '123456',
+        ),
+        isNull,
+      );
+      await a.repo.sync();
+      expect(server.membersEmpty, isFalse);
 
-    final b = await device(server, 'b');
-    expect(b.needsSetup, isFalse); // الخادم فيه أعضاء، فلا يُعرض الإعداد الأول
-    expect(await b.loginAsync(kOwnerPhone, 'wrong1'), isNotNull);
-    expect(await b.loginAsync(kOwnerPhone, '123456'), isNull);
-    expect(b.me?.role, Role.owner);
+      final b = await device(server, 'b');
+      expect(
+        b.needsSetup,
+        isFalse,
+      ); // الخادم فيه أعضاء، فلا يُعرض الإعداد الأول
+      expect(await b.loginAsync(kOwnerPhone, 'wrong1'), isNotNull);
+      expect(await b.loginAsync(kOwnerPhone, '123456'), isNull);
+      expect(b.me?.role, Role.owner);
 
-    await b.saveClient(Client(id: 'c-b', name: 'عميل من جهاز ب'));
-    await b.repo.sync();
-    await a.repo.sync();
-    await settle();
-    expect(a.clients.map((c) => c.id), contains('c-b'));
+      await b.saveClient(Client(id: 'c-b', name: 'عميل من جهاز ب'));
+      await b.repo.sync();
+      await a.repo.sync();
+      await settle();
+      expect(a.clients.map((c) => c.id), contains('c-b'));
 
-    // حذف يصل للجهاز الآخر
-    await a.repo.remove(Col.clients, 'c-b');
-    await a.repo.sync();
-    await b.repo.sync();
-    await settle();
-    expect(b.clients.where((c) => c.id == 'c-b'), isEmpty);
-  });
+      // حذف يصل للجهاز الآخر
+      await a.repo.remove(Col.clients, 'c-b');
+      await a.repo.sync();
+      await b.repo.sync();
+      await settle();
+      expect(b.clients.where((c) => c.id == 'c-b'), isEmpty);
+    },
+  );
 
   test('last write wins and offline queue', () async {
     final server = FakeServer();
@@ -152,9 +210,20 @@ void main() {
     final server = FakeServer();
     final a = await device(server, 'a3');
     await a.createOwner(name: 'م', phone: kOwnerPhone, password: '123456');
-    final f = OfficeFile(id: 'f1', code: 1, kind: FileKind.tax, clientIds: const [], title: 'ملف');
+    final f = OfficeFile(
+      id: 'f1',
+      code: 1,
+      kind: FileKind.tax,
+      clientIds: const [],
+      title: 'ملف',
+    );
     await a.saveFile(f);
-    await a.addAttachment(f: f, name: 'doc.pdf', bytes: Uint8List.fromList([1, 2, 3, 4]), mime: 'pdf');
+    await a.addAttachment(
+      f: f,
+      name: 'doc.pdf',
+      bytes: Uint8List.fromList([1, 2, 3, 4]),
+      mime: 'pdf',
+    );
     final att = a.attachments.single;
     expect(att.uploaded, isTrue);
     expect(att.remoteId, isNotEmpty);
@@ -179,13 +248,29 @@ void main() {
   test('بريد الضرائب: السكريبت القديم = لم يُفعَّل بعد، والجديد يقرأ الرسائل والأكواد', () async {
     final server = FakeServer();
     final a = await device(server, 'mail');
-    expect(await a.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123456'), isNull);
+    expect(
+      await a.createOwner(
+        name: 'إسلام السايح',
+        phone: kOwnerPhone,
+        password: '123456',
+      ),
+      isNull,
+    );
     await a.repo.sync();
     await a.fetchMail();
     expect(a.mailStatus, 'off');
     expect(a.mailMsgs, isEmpty);
     server.mailEnabled = true;
-    server.mailMsgs = [{'id': 'm1', 'at': DateTime.now().toIso8601String(), 'from': 'sap@example.com', 'to': 'client@example.com', 'subject': 'إخطار', 'body': 'نص'}];
+    server.mailMsgs = [
+      {
+        'id': 'm1',
+        'at': DateTime.now().toIso8601String(),
+        'from': 'sap@example.com',
+        'to': 'client@example.com',
+        'subject': 'إخطار',
+        'body': 'نص',
+      },
+    ];
     await a.fetchMail();
     expect(a.mailStatus, 'ok');
     expect(a.officeEmail, 'office@example.com');
@@ -193,15 +278,36 @@ void main() {
     expect(a.mailCodes.single.code, '123456789');
     await a.setMailSender('sap@example.com');
     expect(a.mailMsgs.single.subject, 'إخطار');
-    server.mailMsgs = [...server.mailMsgs, {'id': 'm2', 'at': DateTime.now().toIso8601String(), 'from': 'sap@example.com', 'to': 'client@example.com', 'subject': 'إخطار ثان', 'body': ''}];
+    server.mailMsgs = [
+      ...server.mailMsgs,
+      {
+        'id': 'm2',
+        'at': DateTime.now().toIso8601String(),
+        'from': 'sap@example.com',
+        'to': 'client@example.com',
+        'subject': 'إخطار ثان',
+        'body': '',
+      },
+    ];
     await a.fetchMail();
-    expect(a.notices.where((n) => n.ref == 'mail:m2').length, 1, reason: 'إشعار للرسالة الجديدة فقط');
+    expect(
+      a.notices.where((n) => n.ref == 'mail:m2').length,
+      1,
+      reason: 'إشعار للرسالة الجديدة فقط',
+    );
     expect(a.notices.where((n) => n.ref == 'mail:m1'), isEmpty);
   });
   test('تغيير كلمة المرور من التطبيق لا يوقف المزامنة (المالك، وعضو جديد أول دخول)', () async {
     final server = FakeServer();
     final a = await device(server, 'pw_a');
-    expect(await a.createOwner(name: 'إسلام السايح', phone: kOwnerPhone, password: '123456'), isNull);
+    expect(
+      await a.createOwner(
+        name: 'إسلام السايح',
+        phone: kOwnerPhone,
+        password: '123456',
+      ),
+      isNull,
+    );
     await a.repo.sync();
 
     // المالك يغيّر كلمة مروره: الرفع التالي بالقديمة ثم يصبح الخادم يعرف الجديدة.
@@ -216,7 +322,17 @@ void main() {
     expect(owner['passwordHash'], hashPassword('newpass1'));
 
     // عضو جديد يضيفه المالك ويُجبر على تغيير كلمة المرور أول دخول من جهازه.
-    await a.saveMember(Member(id: 'm-new', name: 'موظف جديد', phone: '01000000009', passwordHash: hashPassword('first1'), role: Role.staff, job: 'محاسب', mustChangePassword: true));
+    await a.saveMember(
+      Member(
+        id: 'm-new',
+        name: 'موظف جديد',
+        phone: '01000000009',
+        passwordHash: hashPassword('first1'),
+        role: Role.staff,
+        job: 'محاسب',
+        mustChangePassword: true,
+      ),
+    );
     await a.repo.sync();
     final b = await device(server, 'pw_b');
     expect(await b.loginAsync('01000000009', 'first1'), isNull);
@@ -229,7 +345,8 @@ void main() {
 
     // كلمة المرور تغيّرت على الخادم من جهاز آخر: رسالة واضحة بدل التوقف الصامت.
     final row = server.rows['members']!['m-new']!;
-    final d = jsonDecode(row[2] as String)..['passwordHash'] = hashPassword('reset9');
+    final d = jsonDecode(row[2] as String)
+      ..['passwordHash'] = hashPassword('reset9');
     server.rows['members']!['m-new'] = [row[0], row[1], jsonEncode(d), row[3]];
     await b.saveClient(Client(id: 'c-x', name: 'س'));
     await b.repo.sync();

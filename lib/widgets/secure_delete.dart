@@ -8,7 +8,7 @@ import '../state/app_state.dart';
 import 'ui.dart';
 import 'nav.dart';
 
-/// حذف حساس (عميل، ملف، مرفق، مادة مكتبة): تحذير وتأكيد، ثم البصمة أو الوجه، أو كلمة المرور إن لم تكن مفعّلة.
+/// حذف حساس (عميل، ملف، مرفق، مادة مكتبة): تحذير وتأكيد، ثم البصمة، أو كلمة المرور إن لم تكن مفعّلة.
 Future<bool> confirmSecureDelete(
   BuildContext context, {
   required String title,
@@ -34,7 +34,7 @@ Future<bool> verifyIdentity(
   if (s.biometricEnabled) {
     try {
       final ok = await LocalAuthentication().authenticate(
-        localizedReason: 'تأكيد بالبصمة أو الوجه: $reason',
+        localizedReason: 'تأكيد بالبصمة: $reason',
         biometricOnly: true,
       );
       if (ok) return true;
