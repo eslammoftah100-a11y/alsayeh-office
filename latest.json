@@ -1,10 +1,9 @@
 {
-  "version": "1.15",
-  "build": 15,
-  "tag": "v1.15",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.15/alsayeh-v1.15-all-phones.apk",
+  "version": "1.16",
+  "build": 16,
+  "tag": "v1.16",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.16/alsayeh-v1.16-all-phones.apk",
   "notes": [
-    "إزالة نموذج 1/8: الطعن يُسجَّل من «قرار لجنة طعن» منعاً للازدواج",
-    "تقليب صفحات سلس بين أقسام النماذج والمواعيد، يميناً ويساراً"
+    "مؤشر تحديث واحد: في الرسالة، أو في الشريط الأخضر بعد «متابعة التحديث في الخلفية»"
   ]
 }
