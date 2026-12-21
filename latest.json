@@ -1,9 +1,13 @@
 {
-  "version": "1.16",
-  "build": 16,
-  "tag": "v1.16",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.16/alsayeh-v1.16-all-phones.apk",
+  "version": "1.18",
+  "build": 18,
+  "tag": "v1.18",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.18/alsayeh-v1.18-all-phones.apk",
   "notes": [
-    "مؤشر تحديث واحد: في الرسالة، أو في الشريط الأخضر بعد «متابعة التحديث في الخلفية»"
+    "تقليب صفحات بالسحب بين الأقسام في المكتبة ودليل المأموريات والعملاء والملفات والإقرارات والمهام",
+    "رمز Word أزرق وPDF أحمر في المكتبة",
+    "لوحة الأرقام في خانات الأرقام",
+    "الضريبة العقارية تُضاف من «نوع آخر»",
+    "التبويبات السفلية بالضغط فقط"
   ]
 }
