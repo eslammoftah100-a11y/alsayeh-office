@@ -17,6 +17,7 @@ import '../widgets/secure_delete.dart';
 import '../widgets/ui.dart';
 import 'files_screen.dart';
 import 'new_file_screen.dart';
+import 'v121_screens.dart';
 
 class ClientsScreen extends StatefulWidget {
   const ClientsScreen({super.key});
@@ -149,7 +150,10 @@ class _ClientsScreenState extends State<ClientsScreen> {
                                 ],
                               ),
                             ),
-                            CallWa(phone: c.phone),
+                            CallWa(
+                              phone: c.phone,
+                              onContact: (k) => s.logContact(c.id, k, c.phone),
+                            ),
                           ],
                         ),
                       ),
@@ -228,6 +232,13 @@ class ClientDetailScreen extends StatelessWidget {
             title: c.name,
             sub: '${clientTypeLabel[c.type]} · ${filesCountText(fl.length)}',
             right: [
+              // 1.21: تقرير الموقف الضريبي PDF (بصلاحية، والسري مستبعد).
+              if (s.can('export.clientReport'))
+                HBtn(
+                  icon: 'export',
+                  label: 'تقرير الموقف الضريبي',
+                  onTap: () => showClientReport(context, c),
+                ),
               if (s.can('clients.delete'))
                 HBtn(
                   icon: 'trash',
@@ -269,7 +280,11 @@ class ClientDetailScreen extends StatelessWidget {
                                 c.phones[i],
                               ),
                             ),
-                            CallWa(phone: c.phones[i]),
+                            CallWa(
+                              phone: c.phones[i],
+                              onContact: (k) =>
+                                  s.logContact(c.id, k, c.phones[i]),
+                            ),
                           ],
                         ),
                       ],
@@ -332,6 +347,19 @@ class ClientDetailScreen extends StatelessWidget {
                     icon: 'folder',
                   ),
                 for (final f in fl) ...[FileTile(file: f), const Gap(8)],
+                if (s.can('reports.view') &&
+                    s.savingsOfClient(c.id).isNotEmpty) ...[
+                  NoteBox(
+                    icon: 'chart',
+                    text:
+                        'ما وفّره المكتب لهذا العميل: ${egp(s.savingsTotal(s.savingsOfClient(c.id)))}',
+                    bg: p.wab,
+                    fg: p.wai,
+                  ),
+                  const Gap(8),
+                ],
+                const Gap(6),
+                ContactLogSection(clientId: c.id),
                 if (referred.isNotEmpty) ...[
                   const Gap(8),
                   const SectionTitle(

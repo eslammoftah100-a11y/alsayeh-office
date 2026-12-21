@@ -31,6 +31,7 @@ import 'package:alsayeh_office/screens/settings_screens.dart';
 import 'package:alsayeh_office/main.dart' show SplashScreen;
 import 'package:alsayeh_office/screens/shell.dart';
 import 'package:alsayeh_office/screens/home_screen.dart';
+import 'package:alsayeh_office/screens/v121_screens.dart';
 import 'package:alsayeh_office/screens/tax_offices_screen.dart';
 import 'package:alsayeh_office/data/tax_offices.dart';
 import 'package:alsayeh_office/screens/tasks_screen.dart';
@@ -38,6 +39,7 @@ import 'package:alsayeh_office/screens/permissions_screen.dart';
 import 'package:alsayeh_office/data/permissions.dart';
 import 'package:alsayeh_office/screens/welcome_screen.dart';
 import 'package:alsayeh_office/state/app_state.dart';
+import 'package:alsayeh_office/logic/dates.dart' show today;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -2485,6 +2487,243 @@ void main() {
         expect((tile.center.dx - 195).abs(), lessThan(3));
         final title = t.getRect(find.text('مواعيد تقترب'));
         expect(title.top, greaterThan(tile.bottom));
+      },
+    ),
+  );
+
+  // ---------------- 1.21 ----------------
+  Future<void> seed121(WidgetTester t) async {
+    await t.runAsync(() async {
+      final b = state.forms.firstWhere((x) => x.id == 'fm1');
+      b.impact = '500,000';
+      await state.saveForm(b);
+      await state.saveForm(
+        TaxForm(
+          id: 'dx1',
+          fileId: 'f1',
+          category: kCatDecision,
+          name: 'قرار لجنة داخلية',
+          days: 0,
+          taxType: 'أرباح تجارية',
+          noticeDate: today().subtract(const Duration(days: 5)),
+          issueDate: today().subtract(const Duration(days: 6)),
+          periodFrom: b.periodFrom,
+          periodTo: b.periodTo,
+          impact: '320000',
+        ),
+      );
+      final d = DebtCase(
+        id: 'd1',
+        fileId: 'f1',
+        amount: '120000',
+        taxType: 'قيمة مضافة',
+        period: '2022',
+      );
+      d.seizures.add(
+        Seizure(
+          id: 'z1',
+          no: '415',
+          kind: 'تحت يد الغير (البنك)',
+          date: today().subtract(const Duration(days: 40)),
+        ),
+      );
+      d.installments = AppState.splitInstallments(
+        120000,
+        6,
+        today().subtract(const Duration(days: 20)),
+      );
+      d.installments.first.paidAt = today().subtract(const Duration(days: 19));
+      d.installments.first.paidBy = 'm1';
+      await state.saveDebt(d);
+      final x = await state.logContact('c1', 'call', '01000001001');
+      await state.setContactNote(x!, 'اتفقنا على تسليم المستندات الأحد');
+      await state.logContact('c1', 'whatsapp', '01000001011');
+    });
+    await t.pumpAndSettle();
+  }
+
+  testWidgets(
+    '125 client: position report button, savings and contact log',
+    (t) => shot(
+      t,
+      '125_client_contacts',
+      () => const ClientDetailScreen(clientId: 'c1'),
+      act: (t) async {
+        await seed121(t);
+        expect(find.byTooltip('تقرير الموقف الضريبي'), findsOneWidget);
+        for (var i = 0; i < 8; i++) {
+          if (find.text('سجل التواصل').evaluate().isNotEmpty) break;
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -250));
+          await t.pumpAndSettle();
+        }
+        expect(find.text('سجل التواصل'), findsOneWidget);
+        expect(find.text('اتفقنا على تسليم المستندات الأحد'), findsOneWidget);
+        expect(find.textContaining('180,000 جنيه'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '126 file timeline',
+    (t) => shot(
+      t,
+      '126_timeline',
+      () => const TimelineScreen(fileId: 'f1'),
+      act: (t) async {
+        await seed121(t);
+        await t.pumpWidget(
+          app(
+            KeyedSubtree(
+              key: UniqueKey(),
+              child: const TimelineScreen(fileId: 'f1'),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('الخط الزمني'), findsOneWidget);
+        expect(find.text('نموذج 19 ضرائب'), findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '127 debt detail: seizures and installments',
+    (t) => shot(
+      t,
+      '127_debt_detail',
+      () => const DebtDetailScreen(debtId: 'd1'),
+      act: (t) async {
+        await seed121(t);
+        await t.pumpWidget(
+          app(
+            KeyedSubtree(
+              key: UniqueKey(),
+              child: const DebtDetailScreen(debtId: 'd1'),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.textContaining('محضر حجز رقم 415'), findsOneWidget);
+        expect(find.text('رفع الحجز'), findsOneWidget);
+        expect(find.text('تم السداد'), findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '128 collection list',
+    (t) => shot(
+      t,
+      '128_debts',
+      () => const DebtsScreen(),
+      act: (t) async {
+        await seed121(t);
+        await t.pumpWidget(
+          app(KeyedSubtree(key: UniqueKey(), child: const DebtsScreen())),
+        );
+        await t.pumpAndSettle();
+        expect(find.textContaining('120,000 جنيه'), findsWidgets);
+        expect(find.textContaining('القسط القادم'), findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '129 savings screen',
+    (t) => shot(
+      t,
+      '129_savings',
+      () => const SavingsScreen(),
+      act: (t) async {
+        await seed121(t);
+        await t.pumpWidget(
+          app(KeyedSubtree(key: UniqueKey(), child: const SavingsScreen())),
+        );
+        await t.pumpAndSettle();
+        expect(find.textContaining('180,000 جنيه'), findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '130 weekly summary',
+    (t) => shot(
+      t,
+      '130_weekly',
+      () => const WeeklySummaryScreen(),
+      act: (t) async {
+        await seed121(t);
+        await t.pumpWidget(
+          app(
+            KeyedSubtree(key: UniqueKey(), child: const WeeklySummaryScreen()),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('المتأخر'), findsOneWidget);
+        expect(find.text('إنجاز كل عضو'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '131 home owner: savings card and add-to-calendar on appointments',
+    (t) => shot(
+      t,
+      '131_home_owner_121',
+      () => const MainShell(),
+      act: (t) async {
+        await seed121(t);
+        await t.pumpWidget(
+          app(KeyedSubtree(key: UniqueKey(), child: const MainShell())),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('ما وفّره المكتب للعملاء'), findsOneWidget);
+        expect(find.byTooltip('أضف لتقويمي'), findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '132 form detail has add-to-calendar',
+    (t) => shot(
+      t,
+      '132_form_calendar',
+      () => const FormDetailScreen(formId: 'fm1'),
+      act: (t) async {
+        expect(find.text('أضف لتقويمي'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '133 installment plan preview',
+    (t) => shot(
+      t,
+      '133_installments',
+      () => const InstallmentPlanScreen(debtId: 'd1'),
+      act: (t) async {
+        await seed121(t);
+        await t.pumpWidget(
+          app(
+            KeyedSubtree(
+              key: UniqueKey(),
+              child: const InstallmentPlanScreen(debtId: 'd1'),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('جدول التقسيط'), findsOneWidget);
+        expect(find.textContaining('الأقساط المسددة (1)'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '134 staff: no collection, no client report, contact log still shown',
+    (t) => shot(
+      t,
+      '134_staff_client',
+      () => const ClientDetailScreen(clientId: 'c1'),
+      user: 'm3',
+      act: (t) async {
+        expect(find.byTooltip('تقرير الموقف الضريبي'), findsNothing);
+        await t.pumpWidget(
+          app(KeyedSubtree(key: UniqueKey(), child: const MoreScreen())),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('الحجز والتحصيل', skipOffstage: false), findsNothing);
+        expect(find.text('الملخص الأسبوعي', skipOffstage: false), findsNothing);
       },
     ),
   );

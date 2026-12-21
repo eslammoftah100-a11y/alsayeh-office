@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -119,6 +120,8 @@ class AppState extends ChangeNotifier {
   Set<String> mailViewers =
       {}; // أعضاء سمح لهم المالك أو المدير برؤية بريد الضرائب
   List<LogEntry> logEntries = [];
+  List<ContactLog> contacts = []; // 1.21
+  List<DebtCase> debts = []; // 1.21
   List<String> jobs = [];
 
   /// صندوق الحسابات التجريبية في شاشة الدخول: لنسخة العرض فقط، ولا يُقرأ من الشيت أبداً.
@@ -181,6 +184,7 @@ class AppState extends ChangeNotifier {
     await purgeExpiredTrash();
     await autoBackupIfDue();
     if (me != null) await generateDailyAlerts();
+    if (me != null) await weeklySummaryIfDue();
     _startTimers();
   }
 
@@ -194,6 +198,7 @@ class AppState extends ChangeNotifier {
     _ticker = Timer.periodic(const Duration(minutes: 1), (_) async {
       _ticks++;
       await autoBackupIfDue();
+      await weeklySummaryIfDue();
       if (_ticks % 10 == 0 && canSeeMail && repo.isRemote)
         await fetchMail(quiet: true);
       if (repo.syncAlert != _shownAlert) {
@@ -214,6 +219,8 @@ class AppState extends ChangeNotifier {
     notices = (d[Col.notices] ?? []).map(AppNotice.fromMap).toList();
     holidays = (d[Col.holidays] ?? []).map(Holiday.fromMap).toList();
     logEntries = (d[Col.log] ?? []).map(LogEntry.fromMap).toList();
+    contacts = (d[Col.contacts] ?? []).map(ContactLog.fromMap).toList();
+    debts = (d[Col.collections] ?? []).map(DebtCase.fromMap).toList();
     trash = (d[Col.trash] ?? []).map(TrashItem.fromMap).toList()
       ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     final settings = {
@@ -701,6 +708,11 @@ class AppState extends ChangeNotifier {
         .toSet();
     forms.removeWhere((x) => goneForms.contains(x.id));
     returnRecords.removeWhere((x) => hidden.contains(x.fileId));
+    final goneDebts = debts
+        .where((x) => hidden.contains(x.fileId) || !can('collection.view'))
+        .map((x) => x.id)
+        .toSet();
+    debts.removeWhere((x) => goneDebts.contains(x.id));
     final goneTasks = tasks
         .where((t) => t.fileId != null && hidden.contains(t.fileId))
         .map((t) => t.id)
@@ -715,6 +727,7 @@ class AppState extends ChangeNotifier {
       if (r.startsWith('form:')) return goneForms.contains(r.substring(5));
       if (r.startsWith('task:')) return goneTasks.contains(r.substring(5));
       if (r.startsWith('file:')) return hidden.contains(r.substring(5));
+      if (r.startsWith('inst:')) return goneDebts.contains(r.split(':')[1]);
       return false;
     });
     trash.removeWhere((x) {
@@ -1182,6 +1195,7 @@ class AppState extends ChangeNotifier {
     final at = attachments.where((a) => a.fileId == f.id).toList();
     final rr = returnRecords.where((r) => r.fileId == f.id).toList();
     final tk = tasks.where((t) => t.fileId == f.id).toList();
+    final db = debts.where((x) => x.fileId == f.id).toList();
     final item = TrashItem(
       id: newId(),
       kind: 'file',
@@ -1195,12 +1209,14 @@ class AppState extends ChangeNotifier {
         'attachments': at.map((x) => x.toMap()).toList(),
         'returns': rr.map((x) => x.toMap()).toList(),
         'taskIds': tk.map((x) => x.id).toList(),
+        'debts': db.map((x) => x.toMap()).toList(),
       },
     );
     files.removeWhere((x) => x.id == f.id);
     forms.removeWhere(fm.contains);
     attachments.removeWhere(at.contains);
     returnRecords.removeWhere(rr.contains);
+    debts.removeWhere(db.contains);
     for (final t in tk) {
       t.fileId = null;
     }
@@ -1223,6 +1239,9 @@ class AppState extends ChangeNotifier {
     }
     for (final r in rr) {
       await repo.remove(Col.returns, r.id);
+    }
+    for (final x in db) {
+      await repo.remove(Col.collections, x.id);
     }
     for (final t in tk) {
       await repo.upsert(Col.tasks, t.toMap());
@@ -1254,6 +1273,11 @@ class AppState extends ChangeNotifier {
         final x = ReturnRecord.fromMap(Map<String, dynamic>.from(m));
         returnRecords.add(x);
         ups.add((Col.returns, x.toMap()));
+      }
+      for (final m in (d['debts'] as List? ?? [])) {
+        final x = DebtCase.fromMap(Map<String, dynamic>.from(m));
+        debts.add(x);
+        ups.add((Col.collections, x.toMap()));
       }
       for (final id in (d['taskIds'] as List? ?? [])) {
         final t = tasks
@@ -1912,6 +1936,26 @@ class AppState extends ChangeNotifier {
           );
       }
     }
+    // 1.21: أقساط التقسيط: قبل الميعاد بأسبوع و3 أيام ويومه، وتنبيه واحد لو تأخر.
+    if (can('collection.view')) {
+      for (final d in openDebts) {
+        final fl = file(d.fileId);
+        for (final i in d.unpaid) {
+          final left = daysLeft(i.due);
+          if (left == 7 || left == 3 || left == 0 || left < 0)
+            await once(
+              'inst:${d.id}:${i.id}:${left < 0 ? 'late' : left}',
+              'cal',
+              left < 0
+                  ? 'قسط متأخر'
+                  : (left == 0
+                        ? 'اليوم ميعاد قسط'
+                        : 'باقٍ ${daysWord(left)} على قسط'),
+              '${i.amount.isEmpty ? 'قسط' : egp(money(i.amount) ?? 0)} · ${dm(i.due)} · ملف ${fl?.codeLabel} · ${fl?.title}',
+            );
+        }
+      }
+    }
     for (final task in myTasks.where((x) => x.status != TaskStatus.done)) {
       final left = daysLeft(task.due);
       final total = task.due.difference(dayOnly(task.createdAt)).inDays;
@@ -2311,6 +2355,459 @@ class AppState extends ChangeNotifier {
       return 'تعذّر قراءة النسخة الاحتياطية';
     }
   }
+
+  // ================= 1.21 =================
+
+  // ---------- سجل التواصل ----------
+  List<ContactLog> contactsOf(String clientId) =>
+      contacts.where((x) => x.clientId == clientId).toList()
+        ..sort((a, b) => b.at.compareTo(a.at));
+
+  /// اتصال أو واتساب بدأ من داخل التطبيق مع عميل: يُسجَّل بتاريخه وفاعله.
+  Future<ContactLog?> logContact(
+    String clientId,
+    String kind,
+    String phone,
+  ) async {
+    final m = me;
+    if (m == null || client(clientId) == null) return null;
+    final x = ContactLog(
+      id: newId(),
+      clientId: clientId,
+      memberId: m.id,
+      kind: kind,
+      phone: phone,
+    );
+    contacts.add(x);
+    notifyListeners();
+    await repo.upsert(Col.contacts, x.toMap());
+    return x;
+  }
+
+  bool canEditContact(ContactLog x) => canManage || x.memberId == me?.id;
+
+  Future<void> setContactNote(ContactLog x, String note) async {
+    if (!canEditContact(x)) return;
+    x.note = note.trim();
+    notifyListeners();
+    await repo.upsert(Col.contacts, x.toMap());
+    _done('تم حفظ الملاحظة');
+  }
+
+  Future<void> deleteContact(ContactLog x) async {
+    if (!canEditContact(x)) return;
+    contacts.removeWhere((c) => c.id == x.id);
+    notifyListeners();
+    await repo.remove(Col.contacts, x.id);
+    _done('تم حذف السجل');
+  }
+
+  // ---------- الحجز والتحصيل ----------
+  List<DebtCase> get visibleDebts {
+    if (!can('collection.view')) return [];
+    final ids = visibleFiles.map((f) => f.id).toSet();
+    return debts.where((d) => ids.contains(d.fileId)).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  List<DebtCase> get openDebts {
+    final ids = visibleFiles.where((f) => !f.archived).map((f) => f.id).toSet();
+    return visibleDebts
+        .where((d) => !d.closed && ids.contains(d.fileId))
+        .toList();
+  }
+
+  List<DebtCase> debtsOf(String fileId) =>
+      visibleDebts.where((d) => d.fileId == fileId).toList();
+
+  DebtCase? debt(String? id) => debts.where((d) => d.id == id).firstOrNull;
+
+  Future<void> saveDebt(DebtCase d) async {
+    final isNew = !debts.any((x) => x.id == d.id);
+    if (!can(isNew ? 'collection.add' : 'collection.edit')) return;
+    if (isNew) {
+      d.createdBy = me?.id ?? '';
+      debts.add(d);
+    }
+    notifyListeners();
+    await repo.upsert(Col.collections, d.toMap());
+    final f = file(d.fileId);
+    log(
+      '${isNew ? 'إضافة' : 'تعديل'} مديونية: ملف ${f?.codeLabel} ${f?.title}',
+    );
+    _done(isNew ? 'تم حفظ المديونية' : 'تم حفظ التعديل');
+  }
+
+  Future<void> deleteDebt(DebtCase d) async {
+    if (!can('collection.delete')) return;
+    debts.removeWhere((x) => x.id == d.id);
+    notifyListeners();
+    await repo.remove(Col.collections, d.id);
+    final f = file(d.fileId);
+    log('حذف مديونية: ملف ${f?.codeLabel} ${f?.title}');
+    _done('تم حذف المديونية');
+  }
+
+  Future<void> setInstallmentPaid(DebtCase d, Installment i, bool paid) async {
+    if (!can('collection.edit')) return;
+    i.paidAt = paid ? DateTime.now() : null;
+    i.paidBy = paid ? (me?.id ?? '') : '';
+    notifyListeners();
+    await repo.upsert(Col.collections, d.toMap());
+    _done(paid ? 'تم تسجيل سداد القسط' : 'تم إلغاء سداد القسط');
+  }
+
+  /// يقسم مبلغاً على عدد أقساط شهرية تبدأ من تاريخ.
+  static List<Installment> splitInstallments(
+    double total,
+    int count,
+    DateTime first,
+  ) {
+    if (count <= 0) return [];
+    final each = (total / count * 100).floor() / 100;
+    final out = <Installment>[];
+    for (var k = 0; k < count; k++) {
+      final last = k == count - 1;
+      final amt = last ? total - each * (count - 1) : each;
+      final due = DateTime(first.year, first.month + k, 1);
+      final day = math.min(first.day, DateTime(due.year, due.month + 1, 0).day);
+      out.add(
+        Installment(
+          id: newId(),
+          due: DateTime(due.year, due.month, day),
+          amount: amt == amt.roundToDouble()
+              ? '${amt.round()}'
+              : amt.toStringAsFixed(2),
+        ),
+      );
+    }
+    return out;
+  }
+
+  // ---------- ما وفّره المكتب ----------
+  /// الربط الأصلي = أثر نموذج الربط، والنهائي = أثر آخر قرار أو حكم لنفس الملف والفترة ونوع الضريبة (قراره).
+  List<SavingRow> savingsOfFiles(Iterable<OfficeFile> fl) {
+    final out = <SavingRow>[];
+    final ids = fl.map((f) => f.id).toSet();
+    DateTime when(TaxForm x) => x.issueDate ?? x.outgoingDate ?? x.createdAt;
+    bool sameTypes(TaxForm a, TaxForm b) {
+      final ta = a.taxList.toSet(), tb = b.taxList.toSet();
+      if (ta.isEmpty || tb.isEmpty) return ta.isEmpty && tb.isEmpty;
+      return ta.intersection(tb).isNotEmpty;
+    }
+
+    for (final b in forms) {
+      if (!ids.contains(b.fileId) || !b.isForm || b.name.contains('سداد'))
+        continue;
+      final orig = money(b.impact);
+      if (orig == null || orig <= 0) continue;
+      final finals =
+          forms
+              .where(
+                (x) =>
+                    x.fileId == b.fileId &&
+                    (x.isDecision || x.isRuling) &&
+                    x.periodFrom.trim() == b.periodFrom.trim() &&
+                    x.periodTo.trim() == b.periodTo.trim() &&
+                    sameTypes(b, x) &&
+                    money(x.impact) != null,
+              )
+              .toList()
+            ..sort((a, c) => when(c).compareTo(when(a)));
+      if (finals.isEmpty) continue;
+      final fin = money(finals.first.impact)!;
+      out.add(
+        SavingRow(
+          file: file(b.fileId)!,
+          binding: b,
+          last: finals.first,
+          original: orig,
+          finalAmount: fin,
+        ),
+      );
+    }
+    return out;
+  }
+
+  double savingsTotal(List<SavingRow> rows) =>
+      rows.fold(0.0, (a, r) => a + math.max(0, r.saved));
+
+  List<SavingRow> savingsOfClient(String clientId) =>
+      savingsOfFiles(filesOfClient(clientId));
+
+  // ---------- الخط الزمني للملف ----------
+  List<TimelineEvent> timelineOf(OfficeFile f) {
+    final out = <TimelineEvent>[];
+    final names = {for (final m in members) m.id: m.name};
+    for (final x in forms.where((x) => x.fileId == f.id)) {
+      final kind = x.isExam
+          ? 'نموذج فحص'
+          : x.isDecision
+          ? 'قرار'
+          : x.isRuling
+          ? 'حكم'
+          : 'نموذج';
+      out.add(
+        TimelineEvent(
+          at: x.issueDate ?? x.outgoingDate ?? x.noticeDate,
+          icon: x.isRuling || x.isDecision ? 'law' : 'cal',
+          title: x.name,
+          sub: [
+            kind,
+            if (x.taxType.isNotEmpty) x.taxType,
+            if (x.impact.isNotEmpty) 'الأثر ${x.impact}',
+          ].join(' · '),
+          ref: 'form:${x.id}',
+        ),
+      );
+      if (x.isExam && x.examDate != null)
+        out.add(
+          TimelineEvent(
+            at: x.examDate!,
+            icon: 'cal',
+            title: 'موعد الفحص ${x.examMode}',
+            sub: x.name,
+            ref: 'form:${x.id}',
+          ),
+        );
+      if (x.suitFiled != null)
+        out.add(
+          TimelineEvent(
+            at: x.suitFiled!,
+            icon: 'law',
+            title: 'إيداع عريضة الطعن',
+            sub: 'على ${x.name}',
+            ref: 'form:${x.id}',
+          ),
+        );
+      if (x.suitHearing != null)
+        out.add(
+          TimelineEvent(
+            at: x.suitHearing!,
+            icon: 'law',
+            title: hearingTitle(x),
+            sub: 'طعن على ${x.name}',
+            ref: 'form:${x.id}',
+          ),
+        );
+    }
+    for (final t in tasks.where((t) => t.fileId == f.id)) {
+      out.add(
+        TimelineEvent(
+          at: t.createdAt,
+          icon: 'assign',
+          title: 'مهمة: ${t.title}',
+          sub: 'أُسندت إلى ${names[t.assigneeId] ?? ''}',
+          ref: 'task:${t.id}',
+        ),
+      );
+      if (t.status == TaskStatus.done)
+        out.add(
+          TimelineEvent(
+            at: t.updatedAt,
+            icon: 'check',
+            title: 'تم تنفيذ مهمة: ${t.title}',
+            sub: names[t.assigneeId] ?? '',
+            ref: 'task:${t.id}',
+          ),
+        );
+    }
+    for (final a in attachments.where(
+      (a) => a.fileId == f.id && a.formId.isEmpty && a.taskId.isEmpty,
+    ))
+      out.add(
+        TimelineEvent(
+          at: a.addedAt,
+          icon: 'doc',
+          title: a.isPoa ? 'توكيل: ${a.name}' : 'مستند: ${a.name}',
+          sub: 'أضافه ${names[a.addedBy] ?? ''}',
+          ref: 'doc:${a.id}',
+        ),
+      );
+    for (final r in returnRecords.where(
+      (r) => r.fileId == f.id && r.submittedAt != null,
+    ))
+      out.add(
+        TimelineEvent(
+          at: r.submittedAt!,
+          icon: 'list',
+          title: 'تقديم ${returnKeyLabel(r.key)}',
+          sub: r.submittedBy == null
+              ? ''
+              : 'سجّله ${names[r.submittedBy] ?? ''}',
+          ref: 'returns:${f.id}',
+        ),
+      );
+    for (final d in debtsOf(f.id)) {
+      out.add(
+        TimelineEvent(
+          at: d.createdAt,
+          icon: 'money',
+          title:
+              'مديونية${d.amount.isEmpty ? '' : ' ${egp(money(d.amount) ?? 0)}'}',
+          sub: [d.taxType, d.period].where((e) => e.isNotEmpty).join(' · '),
+          ref: 'debt:${d.id}',
+        ),
+      );
+      for (final z in d.seizures) {
+        out.add(
+          TimelineEvent(
+            at: z.date,
+            icon: 'lock',
+            title: 'محضر حجز${z.no.isEmpty ? '' : ' ${z.no}'}',
+            sub: z.kind,
+            ref: 'debt:${d.id}',
+          ),
+        );
+        if (z.liftedAt != null)
+          out.add(
+            TimelineEvent(
+              at: z.liftedAt!,
+              icon: 'check',
+              title: 'رفع الحجز${z.no.isEmpty ? '' : ' ${z.no}'}',
+              sub: z.liftNotes,
+              ref: 'debt:${d.id}',
+            ),
+          );
+      }
+      for (final i in d.installments.where((i) => i.paid))
+        out.add(
+          TimelineEvent(
+            at: i.paidAt!,
+            icon: 'check',
+            title: 'سداد قسط ${egp(money(i.amount) ?? 0)}',
+            sub: 'قسط ${dm(i.due)}',
+            ref: 'debt:${d.id}',
+          ),
+        );
+    }
+    out.add(
+      TimelineEvent(
+        at: f.createdAt,
+        icon: 'folder',
+        title: 'فتح الملف ${f.codeLabel}',
+        sub: f.title,
+        ref: '',
+      ),
+    );
+    out.sort((a, b) => b.at.compareTo(a.at));
+    return out;
+  }
+
+  // ---------- الملخص الأسبوعي ----------
+  /// موعد الملخص: كل خميس 10 مساءً (قراره). آخر موعد مضى بالنسبة لـ[now].
+  static DateTime lastWeeklySlot(DateTime now) {
+    var d = DateTime(now.year, now.month, now.day, 22);
+    while (d.weekday != DateTime.thursday || d.isAfter(now)) {
+      d = DateTime(d.year, d.month, d.day - 1, 22);
+    }
+    return d;
+  }
+
+  WeeklySummary weeklySummary(DateTime slot) {
+    // الإنجاز عن الأيام السبعة المنتهية في [slot]، والمتأخر والقادم كما هما الآن.
+    final to = slot;
+    final from = to.subtract(const Duration(days: 7));
+    final t = today();
+    final next = t.add(const Duration(days: 7));
+    final overdue = <(String, String, DateTime)>[];
+    for (final f in openForms) {
+      final d = formDue(f).effective;
+      final fl = file(f.fileId);
+      if (d.isBefore(t))
+        overdue.add((f.name, 'ملف ${fl?.codeLabel} · ${fl?.title}', d));
+    }
+    for (final r in lateReturns)
+      overdue.add((r.title, r.file.title, r.effectiveDue));
+    for (final x in tasks.where(
+      (x) => x.status != TaskStatus.done && dayOnly(x.due).isBefore(t),
+    ))
+      overdue.add((
+        'مهمة: ${x.title}',
+        member(x.assigneeId)?.name ?? '',
+        dayOnly(x.due),
+      ));
+    for (final d in openDebts) {
+      final fl = file(d.fileId);
+      for (final i in d.unpaid.where((i) => dayOnly(i.due).isBefore(t)))
+        overdue.add((
+          'قسط ${egp(money(i.amount) ?? 0)}',
+          'ملف ${fl?.codeLabel} · ${fl?.title}',
+          dayOnly(i.due),
+        ));
+    }
+    overdue.sort((a, b) => a.$3.compareTo(b.$3));
+    final coming = upcoming()
+        .where((u) => !u.due.isBefore(t) && u.due.isBefore(next))
+        .map((u) => (u.title, u.sub, u.due))
+        .toList();
+    for (final d in openDebts) {
+      final fl = file(d.fileId);
+      for (final i in d.unpaid.where(
+        (i) => !dayOnly(i.due).isBefore(t) && dayOnly(i.due).isBefore(next),
+      ))
+        coming.add((
+          'قسط ${egp(money(i.amount) ?? 0)}',
+          'ملف ${fl?.codeLabel} · ${fl?.title}',
+          dayOnly(i.due),
+        ));
+    }
+    coming.sort((a, b) => a.$3.compareTo(b.$3));
+    bool inWeek(DateTime d) => !d.isBefore(from) && !d.isAfter(to);
+    final perMember = <(Member, int, int)>[];
+    for (final m in members.where((m) => m.active)) {
+      final done = tasks
+          .where(
+            (x) =>
+                x.assigneeId == m.id &&
+                x.status == TaskStatus.done &&
+                inWeek(x.updatedAt),
+          )
+          .length;
+      final actions = logEntries
+          .where((l) => l.userId == m.id && inWeek(l.at))
+          .length;
+      if (done > 0 || actions > 0) perMember.add((m, done, actions));
+    }
+    perMember.sort(
+      (a, b) => (b.$2 * 1000 + b.$3).compareTo(a.$2 * 1000 + a.$3),
+    );
+    return WeeklySummary(
+      from: from,
+      to: to,
+      overdue: overdue,
+      coming: coming,
+      perMember: perMember,
+    );
+  }
+
+  /// الخميس 10 مساءً: إشعار بالملخص للمالك ومدير المكتب (مرة لكل أسبوع؛ لو التطبيق مقفول يصل عند أول فتح).
+  Future<void> weeklySummaryIfDue() async {
+    final m = me;
+    if (m == null || !canManage) return;
+    final slot = lastWeeklySlot(DateTime.now());
+    final ref = 'weekly:${slot.year}-${slot.month}-${slot.day}';
+    if (deletedNoticeRefs.contains(ref) ||
+        notices.any((n) => n.userId == m.id && n.ref == ref))
+      return;
+    // لا يُرسل ملخص عن أسبوع قبل تفعيل الميزة على هذا الجهاز.
+    final key = 'weeklyFrom-${m.id}';
+    final since = prefs.getString(key);
+    if (since == null) {
+      await prefs.setString(key, slot.toIso8601String());
+      return;
+    }
+    if (!slot.isAfter(DateTime.parse(since))) return;
+    final w = weeklySummary(slot);
+    await _notify(
+      m.id,
+      'doc',
+      'الملخص الأسبوعي',
+      'متأخر ${w.overdue.length} · مواعيد الأسبوع القادم ${w.coming.length}',
+      ref,
+    );
+    notifyListeners();
+  }
 }
 
 enum ArchiveBlockKind { task, form, ret }
@@ -2321,4 +2818,67 @@ class ArchiveBlocker {
   final String title;
   final String sub;
   final String ref;
+}
+
+/// صف في «ما وفّره المكتب».
+class SavingRow {
+  SavingRow({
+    required this.file,
+    required this.binding,
+    required this.last,
+    required this.original,
+    required this.finalAmount,
+  });
+  final OfficeFile file;
+  final TaxForm binding; // نموذج الربط
+  final TaxForm last; // آخر قرار أو حكم
+  final double original;
+  final double finalAmount;
+  double get saved => original - finalAmount;
+}
+
+/// حدث في الخط الزمني للملف. ref يحدد مصدره: form:ID، task:ID، doc:ID، debt:ID، returns:FILE.
+class TimelineEvent {
+  TimelineEvent({
+    required this.at,
+    required this.icon,
+    required this.title,
+    required this.sub,
+    required this.ref,
+  });
+  final DateTime at;
+  final String icon;
+  final String title;
+  final String sub;
+  final String ref;
+}
+
+class WeeklySummary {
+  WeeklySummary({
+    required this.from,
+    required this.to,
+    required this.overdue,
+    required this.coming,
+    required this.perMember,
+  });
+  final DateTime from;
+  final DateTime to;
+  final List<(String, String, DateTime)> overdue;
+  final List<(String, String, DateTime)> coming;
+  final List<(Member, int, int)> perMember; // العضو، مهام منجزة، إجراءات مسجلة
+}
+
+/// اسم إقرار من مفتاحه المحفوظ (vat-2026-10، pay-2026-q1، pay-2026-annual، cit-2026).
+String returnKeyLabel(String key) {
+  final p = key.split('-');
+  if (p.length >= 3 && p[0] == 'vat') {
+    final m = int.tryParse(p[2]) ?? 1;
+    return 'إقرار قيمة مضافة ${kMonths[(m - 1).clamp(0, 11)]} ${p[1]}';
+  }
+  if (p.length >= 3 && p[0] == 'pay')
+    return p[2] == 'annual'
+        ? 'تسوية كسب العمل السنوية ${p[1]}'
+        : 'إقرار كسب العمل الربع ${p[2].replaceAll('q', '')} ${p[1]}';
+  if (p.length >= 2 && p[0] == 'cit') return 'إقرار أرباح تجارية ${p[1]}';
+  return 'إقرار';
 }

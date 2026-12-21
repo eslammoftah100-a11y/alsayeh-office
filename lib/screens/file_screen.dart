@@ -1,4 +1,7 @@
 import 'package:flutter/services.dart';
+
+import 'v121_screens.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -370,6 +373,7 @@ class _TaxFileView extends StatelessWidget {
                   _TaxTypeCard(f: f, t: t),
                   const Gap(8),
                 ],
+                FileDebtsSection(file: f),
               ],
             ),
           ),
@@ -392,6 +396,11 @@ class _TaxFileView extends StatelessWidget {
                 icon: 'doc',
                 count: docs,
                 onTap: () => push(context, DocsScreen(fileId: f.id)),
+              ),
+              TileBtn(
+                'الخط الزمني',
+                icon: 'timeline',
+                onTap: () => push(context, TimelineScreen(fileId: f.id)),
               ),
             ],
           ),
@@ -432,7 +441,10 @@ Future<void> _clientsSheet(
                     ),
                   ),
                 ),
-                CallWa(phone: s.client(id)!.phone),
+                CallWa(
+                  phone: s.client(id)!.phone,
+                  onContact: (k) => s.logContact(id, k, s.client(id)!.phone),
+                ),
               ],
             ),
           ),
@@ -1781,6 +1793,11 @@ class _LegalFileView extends StatelessWidget {
                 icon: 'doc',
                 count: docs,
                 onTap: () => push(context, DocsScreen(fileId: f.id)),
+              ),
+              TileBtn(
+                'الخط الزمني',
+                icon: 'timeline',
+                onTap: () => push(context, TimelineScreen(fileId: f.id)),
               ),
               TileBtn(
                 'تعديل البيانات',

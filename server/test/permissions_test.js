@@ -71,5 +71,18 @@ let threw=false; try { G.handle && 0; } catch(e){}
 ok(!G.can(C({id:'z',role:'staff',perms:['clients.view']}),'mail.view'),'عضو بلا بريد لا يقرأ البريد');
 ok(G.can(C(lawyer),'mail.view'),'العضو القديم يرى البريد افتراضياً');
 ok(!G.canDownload(C(lawyer),'R2') && G.canDownload(C(acc),'R2'),'تنزيل مرفق ملف سري لمن يراه فقط');
+// 1.21: سجل التواصل والحجز والتحصيل
+put('files',{id:'f9',kind:'tax',confidential:false,title:'عادي 2'});
+r = push(lawyer,[op('contacts',{id:'k1',clientId:'c1',memberId:'m3',kind:'call'})]); ok(r.denied.length===0,'من يرى العملاء يسجّل تواصله');
+r = push(lawyer,[op('contacts',{id:'k2',clientId:'c1',memberId:'m4',kind:'call'})]); ok(r.denied.length===1,'لا يسجّل تواصلاً باسم عضو آخر');
+r = push(acc,[op('contacts',{id:'k1',clientId:'c1',memberId:'m3',kind:'call',note:'x'})]); ok(r.denied.length===1,'لا يعدّل ملاحظة تواصل غيره');
+r = push(lawyer,[op('collections',{id:'d1',fileId:'f9',amount:'1000'})]); ok(r.denied.length===1,'العضو القديم بلا صلاحية التحصيل لا يضيف مديونية');
+r = push(mgr,[op('collections',{id:'d1',fileId:'f9',amount:'1000'})]); ok(r.denied.length===0,'المدير يضيف مديونية');
+const col={id:'m6',role:'staff',phone:'6',passwordHash:'h',perms:['taxFiles.view','collection.view','collection.edit']};
+r = push(col,[op('collections',{id:'d1',fileId:'f9',amount:'900'},9)]); ok(r.denied.length===0,'من أُعطي تعديل التحصيل يعدّل');
+r = push(col,[del('collections','d1',10)]); ok(r.denied.length===1,'ولا يحذف بلا صلاحية الحذف');
+r = push(mgr,[op('collections',{id:'d2',fileId:'f2',amount:'1'})]); put('collections',{id:'d3',fileId:'f2',amount:'1'});
+r = G.pull({since:0}, C(lawyer)); ok(!r.recs.some(x=>x.c==='collections'&&x.id==='d3'),'مديونية الملف السري لا تصل لمن لا يراه');
+ok(G.COLS.indexOf('contacts')>=0 && G.COLS.indexOf('collections')>=0,'الورقتان الجديدتان ضمن المزامنة');
 console.log(fails? fails+' FAILED':'ALL OK');
 process.exit(fails?1:0);

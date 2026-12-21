@@ -417,7 +417,10 @@ void main() {
     await settle();
     expect(b.file('sf'), isNull);
     expect(b.forms.where((x) => x.fileId == 'sf'), isEmpty);
-    expect((b.repo as SyncRepository).pending, 0); // المسح محلي فقط، لا يُرفع حذف
+    expect(
+      (b.repo as SyncRepository).pending,
+      0,
+    ); // المسح محلي فقط، لا يُرفع حذف
 
     // اختاره المالك: يصل في vis فيُسحب كل شيء من جديد.
     server.hidden = {};

@@ -1142,3 +1142,208 @@ class MailFwdCode {
     at: _d(m['at']) ?? DateTime.now(),
   );
 }
+
+// ---------------- 1.21 ----------------
+
+/// اتصال أو رسالة واتساب بدأت من داخل التطبيق مع عميل. التطبيق لا يعرف هل ردّ العميل ولا مدة المكالمة،
+/// فالنتيجة تُكتب في الملاحظة.
+class ContactLog {
+  ContactLog({
+    required this.id,
+    required this.clientId,
+    required this.memberId,
+    required this.kind,
+    required this.phone,
+    this.note = '',
+    DateTime? at,
+  }) : at = at ?? DateTime.now();
+  final String id;
+  final String clientId;
+  final String memberId;
+  final String kind; // call | whatsapp
+  final String phone;
+  String note;
+  final DateTime at;
+  bool get isCall => kind == 'call';
+  String get kindLabel => isCall ? 'اتصال' : 'واتساب';
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'clientId': clientId,
+    'memberId': memberId,
+    'kind': kind,
+    'phone': phone,
+    'note': note,
+    'at': _s(at),
+  };
+  factory ContactLog.fromMap(Map<String, dynamic> m) => ContactLog(
+    id: m['id'],
+    clientId: m['clientId'] ?? '',
+    memberId: m['memberId'] ?? '',
+    kind: m['kind'] ?? 'call',
+    phone: m['phone'] ?? '',
+    note: m['note'] ?? '',
+    at: _d(m['at']),
+  );
+}
+
+/// محضر حجز على مديونية.
+class Seizure {
+  Seizure({
+    required this.id,
+    this.no = '',
+    this.kind = '',
+    DateTime? date,
+    this.notes = '',
+    this.liftedAt,
+    this.liftNotes = '',
+  }) : date = date ?? DateTime.now();
+  final String id;
+  String no; // رقم المحضر
+  String kind; // نوع الحجز (تحت يد الغير، على المنقولات، على العقار، ...)
+  DateTime date;
+  String notes;
+  DateTime? liftedAt; // رفع الحجز
+  String liftNotes;
+  bool get lifted => liftedAt != null;
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'no': no,
+    'kind': kind,
+    'date': _s(date),
+    'notes': notes,
+    'liftedAt': _s(liftedAt),
+    'liftNotes': liftNotes,
+  };
+  factory Seizure.fromMap(Map<String, dynamic> m) => Seizure(
+    id: m['id'] ?? '',
+    no: m['no'] ?? '',
+    kind: m['kind'] ?? '',
+    date: _d(m['date']),
+    notes: m['notes'] ?? '',
+    liftedAt: _d(m['liftedAt']),
+    liftNotes: m['liftNotes'] ?? '',
+  );
+}
+
+/// قسط في جدول التقسيط.
+class Installment {
+  Installment({
+    required this.id,
+    required this.due,
+    required this.amount,
+    this.paidAt,
+    this.paidBy = '',
+  });
+  final String id;
+  DateTime due;
+  String amount; // بالجنيه
+  DateTime? paidAt;
+  String paidBy;
+  bool get paid => paidAt != null;
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'due': _s(due),
+    'amount': amount,
+    'paidAt': _s(paidAt),
+    'paidBy': paidBy,
+  };
+  factory Installment.fromMap(Map<String, dynamic> m) => Installment(
+    id: m['id'] ?? '',
+    due: _d(m['due']) ?? DateTime.now(),
+    amount: '${m['amount'] ?? ''}',
+    paidAt: _d(m['paidAt']),
+    paidBy: m['paidBy'] ?? '',
+  );
+}
+
+/// مديونية ضريبية على ملف: المبلغ ومحاضر الحجز والتقسيط.
+class DebtCase {
+  DebtCase({
+    required this.id,
+    required this.fileId,
+    this.taxType = '',
+    this.period = '',
+    this.amount = '',
+    this.notes = '',
+    List<Seizure>? seizures,
+    List<Installment>? installments,
+    this.closed = false,
+    this.createdBy = '',
+    DateTime? createdAt,
+  }) : seizures = seizures ?? [],
+       installments = installments ?? [],
+       createdAt = createdAt ?? DateTime.now();
+  final String id;
+  String fileId;
+  String taxType;
+  String period; // الفترة (سنوات)
+  String amount; // المديونية بالجنيه
+  String notes;
+  List<Seizure> seizures;
+  List<Installment> installments;
+  bool closed; // سُددت أو انتهت
+  String createdBy;
+  DateTime createdAt;
+
+  List<Seizure> get activeSeizures => seizures.where((x) => !x.lifted).toList();
+  List<Installment> get unpaid =>
+      installments.where((x) => !x.paid).toList()
+        ..sort((a, b) => a.due.compareTo(b.due));
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'fileId': fileId,
+    'taxType': taxType,
+    'period': period,
+    'amount': amount,
+    'notes': notes,
+    'seizures': seizures.map((x) => x.toMap()).toList(),
+    'installments': installments.map((x) => x.toMap()).toList(),
+    'closed': closed,
+    'createdBy': createdBy,
+    'createdAt': _s(createdAt),
+  };
+  factory DebtCase.fromMap(Map<String, dynamic> m) => DebtCase(
+    id: m['id'],
+    fileId: m['fileId'] ?? '',
+    taxType: m['taxType'] ?? '',
+    period: m['period'] ?? '',
+    amount: '${m['amount'] ?? ''}',
+    notes: m['notes'] ?? '',
+    seizures: (m['seizures'] as List? ?? [])
+        .map((e) => Seizure.fromMap(Map<String, dynamic>.from(e)))
+        .toList(),
+    installments: (m['installments'] as List? ?? [])
+        .map((e) => Installment.fromMap(Map<String, dynamic>.from(e)))
+        .toList(),
+    closed: m['closed'] == true,
+    createdBy: m['createdBy'] ?? '',
+    createdAt: _d(m['createdAt']),
+  );
+}
+
+/// مبلغ مكتوب بالجنيه (قد يحوي فواصل أو أرقاماً عربية) إلى رقم.
+double? money(String v) {
+  const ar = '٠١٢٣٤٥٦٧٨٩';
+  var t = v.trim();
+  for (var i = 0; i < 10; i++) t = t.replaceAll(ar[i], '$i');
+  t = t.replaceAll('٫', '.').replaceAll(RegExp(r'[^0-9.\-]'), '');
+  if (t.isEmpty) return null;
+  return double.tryParse(t);
+}
+
+/// مبلغ للعرض: 12,500 جنيه (بلا كسور إلا إن وُجدت).
+String egp(double v) {
+  final neg = v < 0;
+  final a = v.abs();
+  final whole = a.truncate();
+  final frac = ((a - whole) * 100).round();
+  final digits = '$whole';
+  final b = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) b.write(',');
+    b.write(digits[i]);
+  }
+  final f = frac == 0 ? '' : '.${'$frac'.padLeft(2, '0')}';
+  return '${neg ? '-' : ''}$b$f جنيه';
+}

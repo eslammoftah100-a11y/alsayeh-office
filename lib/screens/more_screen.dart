@@ -29,6 +29,7 @@ import 'settings_screens.dart';
 import 'trash_screen.dart';
 import 'tasks_screen.dart';
 import 'welcome_screen.dart';
+import 'v121_screens.dart';
 
 /// الخيارات (فحمي عميق).
 class MoreScreen extends StatelessWidget {
@@ -93,6 +94,14 @@ class MoreScreen extends StatelessWidget {
               '$retLeft هذا الشهر',
               () => push(context, const ObligationsScreen()),
             ).item,
+          // 1.21: الحجز والتحصيل (للمالك والمدير افتراضياً، ويُمنح بالصلاحية).
+          if (s.can('collection.view'))
+            (
+              'money',
+              'الحجز والتحصيل',
+              '${s.openDebts.length} مديونية مفتوحة',
+              () => push(context, const DebtsScreen()),
+            ).item,
           if (s.can('library.view'))
             (
               'folder',
@@ -131,6 +140,20 @@ class MoreScreen extends StatelessWidget {
               'التقارير',
               'أرقام وتقارير المكتب',
               () => push(context, const ReportsScreen()),
+            ).item,
+          if (s.canManage)
+            (
+              'list',
+              'الملخص الأسبوعي',
+              'كل خميس 10 مساءً: المتأخر ومواعيد الأسبوع وإنجاز كل عضو',
+              () => push(context, const WeeklySummaryScreen()),
+            ).item,
+          if (s.can('reports.view'))
+            (
+              'chart',
+              'ما وفّره المكتب',
+              egp(s.savingsTotal(s.savingsOfFiles(s.visibleFiles))),
+              () => push(context, const SavingsScreen()),
             ).item,
           if (s.canManage)
             (

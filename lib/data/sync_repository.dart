@@ -464,7 +464,13 @@ class SyncRepository implements OfficeRepository {
     for (final f in all[Col.files] ?? const <Map<String, dynamic>>[]) {
       if (hid.contains('${f['id']}')) await drop(Col.files, '${f['id']}');
     }
-    for (final c in [Col.forms, Col.returns, Col.attachments, Col.tasks]) {
+    for (final c in [
+      Col.forms,
+      Col.returns,
+      Col.attachments,
+      Col.tasks,
+      Col.collections,
+    ]) {
       for (final x in all[c] ?? const <Map<String, dynamic>>[]) {
         if (!hid.contains('${x['fileId']}')) continue;
         if (c == Col.forms) goneForms.add('${x['id']}');
