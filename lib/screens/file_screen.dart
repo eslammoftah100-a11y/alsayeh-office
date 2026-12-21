@@ -655,13 +655,21 @@ Future<void> editTaxType(
               if (!f.combined)
                 Text('غير المدمجة: الفحص ورقي فقط', style: txt(FS.cap, p.mut)),
               const Gap(10),
-              AppField(label: 'الوعاء', controller: base, compact: true),
+              AppField(
+                label: 'الوعاء',
+                controller: base,
+                compact: true,
+                keyboard: const TextInputType.numberWithOptions(decimal: true),
+              ),
               if (t.name == 'أرباح تجارية') ...[
                 const Gap(10),
                 AppField(
                   label: 'رقم الأعمال (اختياري)',
                   controller: turnover,
                   compact: true,
+                  keyboard: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                 ),
               ],
               const Gap(10),
@@ -924,7 +932,7 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
                   bg: p.surf,
                   fg: p.mut,
                   border: p.line,
-                  text: 'كل نوع له نفس الخانات: آخر فحص، آخر ربط، أساس الربط، ساب أو ورقي، الوعاء، ملاحظات. التصرفات العقارية والضريبة العقارية بدون مواعيد إقرارات حالياً.',
+                  text: 'كل نوع له نفس الخانات: آخر فحص، آخر ربط، أساس الربط، ساب أو ورقي، الوعاء، ملاحظات. التصرفات العقارية بدون مواعيد إقرارات حالياً، وأي نوع آخر يُضاف باسم حر.',
                 ),
               ],
             ),
@@ -1483,6 +1491,9 @@ class TaxFileFields extends StatelessWidget {
                     label: 'الوعاء',
                     controller: d.typeCtl[t.name]![2],
                     compact: true,
+                    keyboard: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                   ),
                   if (t.name == 'أرباح تجارية') ...[
                     const Gap(8),
@@ -1490,6 +1501,9 @@ class TaxFileFields extends StatelessWidget {
                       label: 'رقم الأعمال (اختياري)',
                       controller: d.typeCtl[t.name]![3],
                       compact: true,
+                      keyboard: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                     ),
                   ],
                   const Gap(8),

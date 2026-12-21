@@ -2092,6 +2092,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
                           label: 'رقم القرار',
                           controller: decNo,
                           compact: true,
+                          // لوحة أرقام فيها «/» (1.17): أرقام القرارات أحياناً مثل 123/2025.
+                          keyboard: TextInputType.datetime,
                           ltr: true,
                         ),
                       ),
@@ -2136,6 +2138,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                           label: 'رقم الدائرة',
                           controller: circuit,
                           compact: true,
+                          keyboard: TextInputType.number,
                           ltr: true,
                         ),
                       ),
@@ -2446,7 +2449,7 @@ class SuitCard extends StatelessWidget {
       if (f.suitYear.isNotEmpty) ('السنة القضائية', f.suitYear),
       if (f.suitFiled != null) ('إيداع العريضة', wdmy(f.suitFiled!)),
       if (f.suitCourt.isNotEmpty) ('المحكمة المختصة', f.suitCourt),
-      if (f.suitCircuit.isNotEmpty) ('الدائرة', f.suitCircuit),
+      if (f.suitCircuit.isNotEmpty) ('رقم الدائرة', f.suitCircuit),
       if (f.suitHearing != null) ('تاريخ الجلسة', wdmy(f.suitHearing!)),
     ];
     return AppCard(
@@ -2660,7 +2663,13 @@ class _SuitScreenState extends State<SuitScreen> {
                   onTap: () => _court(s),
                 ),
                 const Gap(10),
-                AppField(label: 'الدائرة', controller: circuit, compact: true),
+                AppField(
+                  label: 'رقم الدائرة',
+                  controller: circuit,
+                  compact: true,
+                  keyboard: TextInputType.number,
+                  ltr: true,
+                ),
                 const Gap(10),
                 date('تاريخ الجلسة', hearing, (d) => hearing = d, first: filed),
                 if (hearing != null) ...[

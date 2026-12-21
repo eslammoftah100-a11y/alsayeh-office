@@ -120,4 +120,12 @@ void main() {
       expect(s.forms.any((f) => f.id == 'old18'), isTrue);
     },
   );
+
+  test(
+    '1.17: الضريبة العقارية ليست نوعاً ثابتاً، والتصرفات العقارية باقية',
+    () {
+      expect(kTaxTypes.contains('الضريبة العقارية'), isFalse);
+      expect(kTaxTypes.contains('تصرفات عقارية'), isTrue);
+    },
+  );
 }
