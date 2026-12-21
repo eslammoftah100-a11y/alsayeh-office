@@ -195,6 +195,9 @@ class FormKind {
   );
 }
 
+/// نموذج أُزيل من قائمة الأنواع في 1.15، وتبقى سجلاته القديمة كما هي.
+const String kRemovedForm18 = 'نموذج 1/8 طعن';
+
 const String kCourtAdmin = 'محكمة القضاء الإداري';
 const String kCourtSupreme = 'المحكمة الإدارية العليا';
 
@@ -206,7 +209,7 @@ List<FormKind> defaultFormKinds() => [
   FormKind('نموذج 8 عقاري', 30, taxType: 'تصرفات عقارية'),
   FormKind('نموذج 3 سداد', 30),
   FormKind('نموذج 3/1 سداد', 30),
-  FormKind('نموذج 1/8 طعن', 60),
+  // نموذج 1/8 أُزيل في 1.15 (قراره): يُكتفى بتسجيل «قرار لجنة طعن» منعاً للازدواج.
   FormKind('نموذج 4 فحص', -1, category: kCatExam, examNotice: true),
   FormKind('نموذج 4/3 فحص', -1, category: kCatExam),
   FormKind('قرار لجنة داخلية', 0, category: kCatDecision),

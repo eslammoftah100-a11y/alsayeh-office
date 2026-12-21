@@ -230,6 +230,8 @@ class AppState extends ChangeNotifier {
           k.taxType == 'الضريبة العقارية')
         k.taxType = 'تصرفات عقارية';
     }
+    // 1.15: نموذج 1/8 أُزيل من القائمة (يُسجَّل «قرار لجنة طعن» بدلاً منه). المسجَّل منه سابقاً يبقى كما هو.
+    kinds.removeWhere((k) => !k.custom && k.name == kRemovedForm18);
     if (savedKinds != null) {
       // أنواع جديدة أُضيفت في تحديث لاحق ولم تكن محفوظة.
       for (final k in defaultFormKinds()) {

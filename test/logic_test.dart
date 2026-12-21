@@ -191,7 +191,8 @@ void main() {
     expect(k['نموذج 15 قيمة مضافة'], 'قيمة مضافة');
     expect(k['نموذج 8 عقاري'], 'تصرفات عقارية');
     expect(k['نموذج 3 سداد'], '');
-    expect(k['نموذج 1/8 طعن'], '');
+    expect(k.containsKey('نموذج 1/8 طعن'), isFalse);
+    expect(k.containsKey('قرار لجنة طعن'), isTrue);
   });
   test('files count text', () {
     expect(filesCountText(0), 'لا يوجد ملفات');
