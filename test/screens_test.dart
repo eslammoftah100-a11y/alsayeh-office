@@ -2046,12 +2046,48 @@ void main() {
         final ctx = t.element(find.byType(AboutAppScreen));
         unawaited(showUpdateSheet(ctx, upd));
         await t.pump(const Duration(milliseconds: 500));
-        expect(find.text('متابعة في الخلفية'), findsOneWidget);
+        expect(find.text('متابعة التحديث في الخلفية'), findsOneWidget);
         await t.tapAt(const Offset(200, 40));
         await t.pump(const Duration(milliseconds: 500));
-        expect(find.text('متابعة في الخلفية'), findsOneWidget);
+        expect(find.text('متابعة التحديث في الخلفية'), findsOneWidget);
         UpdateController.I.debugSet(UpdStage.idle);
         await t.pump(const Duration(milliseconds: 300));
+      },
+    ),
+  );
+  testWidgets(
+    '112 one update indicator: sheet or bottom strip, never both',
+    (t) => shot(
+      t,
+      '112_update_one_indicator',
+      () {
+        UpdateController.I.debugSet(
+          UpdStage.downloading,
+          i: upd,
+          g: 40,
+          t: 100,
+        );
+        addTearDown(() => UpdateController.I.debugSet(UpdStage.idle));
+        return const MainShell();
+      },
+      act: (t) async {
+        final strip = find.textContaining('في الخلفية', skipOffstage: false);
+        expect(find.text('40%'), findsOneWidget);
+        unawaited(showUpdateSheet(t.element(find.byType(MainShell)), upd));
+        await t.pumpAndSettle();
+        // النافذة مفتوحة: مؤشرها فقط، والشريط السفلي مختفٍ.
+        expect(find.text('40%'), findsNothing);
+        expect(find.text('متابعة التحديث في الخلفية'), findsOneWidget);
+        await t.tap(find.text('متابعة التحديث في الخلفية'));
+        await t.pumpAndSettle();
+        expect(find.text('متابعة التحديث في الخلفية'), findsNothing);
+        expect(find.text('40%'), findsOneWidget);
+        // الضغط على الشريط يرجع النافذة ويخفيه.
+        await t.tap(find.text('40%'));
+        await t.pumpAndSettle();
+        expect(find.text('متابعة التحديث في الخلفية'), findsOneWidget);
+        expect(find.text('40%'), findsNothing);
+        expect(strip, findsWidgets);
       },
     ),
   );

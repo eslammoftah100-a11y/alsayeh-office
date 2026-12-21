@@ -9,24 +9,40 @@ import 'nav.dart';
 
 /// رسالة التحديث (1.14): لا تُغلق باللمس خارجها ولا بالسحب. بعد «تحديث الآن» يستمر التنزيل
 /// ولو رجع المستخدم أو خرج من التطبيق، ويظهر شريط أخضر بالتقدم، ثم «التحديث جاهز للتثبيت».
+/// مؤشر واحد فقط (1.16): أثناء ظهور النافذة يختفي الشريط السفلي، و«متابعة التحديث في الخلفية»
+/// تغلقها فيظهر الشريط، والضغط على الشريط يعيدها.
 Future<void> showUpdateSheet(BuildContext context, UpdateInfo info) =>
-    showAppSheet<void>(
-      context,
-      title: 'يوجد تحديث جديد',
-      sub: 'الإصدار ${info.version}',
-      dismissible: false,
-      children: (c) => [UpdateBody(info: info)],
+    _withSheet(
+      showAppSheet<void>(
+        context,
+        title: 'يوجد تحديث جديد',
+        sub: 'الإصدار ${info.version}',
+        dismissible: false,
+        children: (c) => [UpdateBody(info: info)],
+      ),
     );
+
+Future<void> _withSheet(Future<void> f) async {
+  final c = UpdateController.I;
+  c.setSheetOpen(true);
+  try {
+    await f;
+  } finally {
+    c.setSheetOpen(false);
+  }
+}
 
 /// رسالة «التحديث جاهز للتثبيت» بعد اكتمال التنزيل (عند الرجوع للتطبيق أو فتحه).
 Future<void> showUpdateReadySheet(BuildContext context) {
   final c = UpdateController.I;
-  return showAppSheet<void>(
-    context,
-    title: 'التحديث جاهز للتثبيت',
-    sub: c.info == null ? null : 'الإصدار ${c.info!.version}',
-    dismissible: false,
-    children: (_) => [UpdateBody(info: c.info!)],
+  return _withSheet(
+    showAppSheet<void>(
+      context,
+      title: 'التحديث جاهز للتثبيت',
+      sub: c.info == null ? null : 'الإصدار ${c.info!.version}',
+      dismissible: false,
+      children: (_) => [UpdateBody(info: c.info!)],
+    ),
   );
 }
 
@@ -40,6 +56,7 @@ class UpdateStrip extends StatelessWidget {
       listenable: c,
       builder: (context, _) {
         final p = AppPalette.of(context);
+        if (c.sheetOpen) return const SizedBox.shrink();
         if (c.downloading) {
           return Semantics(
             button: true,
@@ -202,12 +219,16 @@ class UpdateBody extends StatelessWidget {
               const Gap(8),
               NoteBox(
                 icon: 'info',
-                text: 'التنزيل مستمر حتى لو رجعت أو خرجت من التطبيق، وتقدّمه يظهر بشريط أخضر أسفل الشاشة. ولو اتقفل التطبيق يكمل من حيث توقف، مش من الأول.',
+                text: 'التنزيل مستمر حتى لو رجعت أو خرجت من التطبيق. «متابعة التحديث في الخلفية» تنزّل المؤشر لشريط أخضر أسفل الشاشة، والضغط عليه يرجّعه هنا. ولو اتقفل التطبيق يكمل من حيث توقف.',
                 bg: p.wab,
                 fg: p.wai,
               ),
               const Gap(10),
-              OBtn('متابعة في الخلفية', onTap: () => popSelf(context)),
+              OBtn(
+                'متابعة التحديث في الخلفية',
+                icon: 'download',
+                onTap: () => popSelf(context),
+              ),
             ],
             if (stage == UpdStage.ready) ...[
               NoteBox(
