@@ -154,13 +154,13 @@ class ContactLogSection extends StatelessWidget {
         const Gap(6),
         if (list.isEmpty)
           const EmptyState(
-            text: 'يُسجَّل هنا كل اتصال أو واتساب مع العميل من داخل التطبيق',
+            text: 'يُسجَّل هنا كل اتصال أو واتساب مع العميل تؤكّد أنه تم',
             icon: 'phone',
           ),
         for (final x in shown) ...[ContactTile(log: x), const Gap(8)],
         if (list.isNotEmpty)
           Text(
-            'التطبيق يسجّل أن التواصل بدأ، ولا يعرف الرد ولا مدة المكالمة. اكتب النتيجة في الملاحظة.',
+            'يُسجَّل التواصل بعد تأكيدك «تم» عند الرجوع للتطبيق. اكتب النتيجة في الملاحظة.',
             style: txt(FS.cap, p.mut),
           ),
       ],
@@ -250,7 +250,22 @@ class ContactTile extends StatelessWidget {
               ],
             ),
           ),
-          if (canEdit) AppIcon('edit', color: p.mut, size: 16),
+          if (canEdit) ...[
+            AppIcon('edit', color: p.mut, size: 16),
+            const Gap(4),
+            // 1.22: حذف السطر لصاحبه وللمالك والمدير، بتأكيد قبل الحذف.
+            Tooltip(
+              message: 'حذف التواصل',
+              child: InkResponse(
+                radius: 20,
+                onTap: () => deleteContactAsk(context, log),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: AppIcon('trash', color: p.red, size: 17),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -267,6 +282,104 @@ Future<void> editContactNote(BuildContext context, ContactLog x) async {
   );
   if (r == null) return;
   await s.setContactNote(x, r);
+}
+
+Future<void> deleteContactAsk(BuildContext context, ContactLog x) async {
+  final s = context.read<AppState>();
+  final ok = await confirm(
+    context,
+    'حذف هذا التواصل؟',
+    'سيُحذف ${x.kindLabel} بتاريخ ${wdm(x.at)} من سجل التواصل ومن كل الأجهزة.',
+    yes: 'حذف',
+    danger: true,
+  );
+  if (ok) await s.deleteContact(x);
+}
+
+/// 1.22: يسأل «هل تم التواصل؟» عند الرجوع للتطبيق بعد اتصال أو واتساب بدأ منه.
+/// لا يُسجَّل شيء إلا عند «تم»؛ «لم يتم» أو إغلاق السؤال لا يسجّل شيئاً.
+class ContactAskHost extends StatefulWidget {
+  const ContactAskHost({super.key, required this.child});
+  final Widget child;
+  @override
+  State<ContactAskHost> createState() => _ContactAskHostState();
+}
+
+class _ContactAskHostState extends State<ContactAskHost>
+    with WidgetsBindingObserver {
+  bool _left = false;
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState st) {
+    final s = context.read<AppState>();
+    if (st == AppLifecycleState.paused || st == AppLifecycleState.hidden) {
+      if (s.pendingContact != null) _left = true;
+    } else if (st == AppLifecycleState.resumed && _left) {
+      _left = false;
+      _ask();
+    }
+  }
+
+  Future<void> _ask() async {
+    if (_asking || !mounted) return;
+    final s = context.read<AppState>();
+    final x = s.takePendingContact();
+    if (x == null) return;
+    _asking = true;
+    try {
+      await askContactDone(context, x);
+    } finally {
+      _asking = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+Future<void> askContactDone(BuildContext context, PendingContact x) async {
+  final s = context.read<AppState>();
+  final p = AppPalette.of(context);
+  final name = s.client(x.clientId)?.name ?? '';
+  final kind = x.isCall ? 'المكالمة' : 'رسالة الواتساب';
+  final ctl = TextEditingController();
+  final done = await showAppSheet<bool>(
+    context,
+    title: 'هل تم التواصل؟',
+    sub: '$kind مع $name',
+    children: (c) => [
+      AppField(label: 'الملاحظة (اختيارية)', controller: ctl),
+      const Gap(4),
+      Text(
+        'لا يُسجَّل شيء في سجل التواصل إلا عند «تم».',
+        style: txt(FS.cap, p.mut),
+      ),
+      const Gap(10),
+      Row(
+        children: [
+          Expanded(
+            child: PBtn('تم', icon: 'check', onTap: () => popSelf(c, true)),
+          ),
+          const Gap(8),
+          Expanded(child: OBtn('لم يتم', onTap: () => popSelf(c, false))),
+        ],
+      ),
+    ],
+  );
+  if (done == true) await s.confirmContact(x, note: ctl.text);
 }
 
 // ======================= الخط الزمني =======================

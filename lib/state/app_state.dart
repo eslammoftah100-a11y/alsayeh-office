@@ -2363,12 +2363,47 @@ class AppState extends ChangeNotifier {
       contacts.where((x) => x.clientId == clientId).toList()
         ..sort((a, b) => b.at.compareTo(a.at));
 
-  /// اتصال أو واتساب بدأ من داخل التطبيق مع عميل: يُسجَّل بتاريخه وفاعله.
+  /// 1.22: الضغط على اتصال/واتساب لا يسجّل شيئاً؛ يُحفظ «تواصل معلّق»، وعند الرجوع
+  /// للتطبيق يُسأل العضو «هل تم التواصل؟»، فيُسجَّل عند «تم» فقط (أندرويد لا يخبر
+  /// التطبيق هل أُرسلت الرسالة أو تمت المكالمة).
+  PendingContact? pendingContact;
+
+  void startContact(String clientId, String kind, String phone) {
+    if (me == null || client(clientId) == null) return;
+    pendingContact = PendingContact(clientId, kind, phone, DateTime.now());
+  }
+
+  /// التواصل المعلّق إن كان حديثاً (أقل من 6 ساعات)؛ الأقدم يُهمل بلا سؤال.
+  PendingContact? takePendingContact() {
+    final x = pendingContact;
+    pendingContact = null;
+    if (x == null || DateTime.now().difference(x.at).inHours >= 6) return null;
+    return x;
+  }
+
+  Future<ContactLog?> confirmContact(
+    PendingContact x, {
+    String note = '',
+  }) async {
+    final r = await logContact(
+      x.clientId,
+      x.kind,
+      x.phone,
+      at: x.at,
+      note: note,
+    );
+    if (r != null) _done('تم تسجيل ${r.kindLabel} في سجل التواصل');
+    return r;
+  }
+
+  /// اتصال أو واتساب أكّد العضو حدوثه: يُسجَّل بتاريخه وفاعله.
   Future<ContactLog?> logContact(
     String clientId,
     String kind,
-    String phone,
-  ) async {
+    String phone, {
+    DateTime? at,
+    String note = '',
+  }) async {
     final m = me;
     if (m == null || client(clientId) == null) return null;
     final x = ContactLog(
@@ -2377,6 +2412,8 @@ class AppState extends ChangeNotifier {
       memberId: m.id,
       kind: kind,
       phone: phone,
+      note: note.trim(),
+      at: at,
     );
     contacts.add(x);
     notifyListeners();
@@ -2881,4 +2918,14 @@ String returnKeyLabel(String key) {
         : 'إقرار كسب العمل الربع ${p[2].replaceAll('q', '')} ${p[1]}';
   if (p.length >= 2 && p[0] == 'cit') return 'إقرار أرباح تجارية ${p[1]}';
   return 'إقرار';
+}
+
+/// 1.22: تواصل بدأ ولم يُؤكَّد بعد.
+class PendingContact {
+  const PendingContact(this.clientId, this.kind, this.phone, this.at);
+  final String clientId;
+  final String kind;
+  final String phone;
+  final DateTime at;
+  bool get isCall => kind == 'call';
 }

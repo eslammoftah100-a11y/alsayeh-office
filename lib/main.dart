@@ -10,6 +10,7 @@ import 'screens/login_screen.dart';
 import 'screens/settings_screens.dart';
 import 'screens/setup_screen.dart';
 import 'screens/shell.dart';
+import 'screens/v121_screens.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/guide_screens.dart';
 import 'state/app_state.dart';
@@ -71,7 +72,7 @@ class RootGate extends StatelessWidget {
     if (s.me!.mustChangePassword)
       return const ChangePasswordScreen(forced: true);
     if (s.showWhatsNew) return WhatsNewScreen(onDone: s.markWhatsNewSeen);
-    return MainShell(key: ValueKey(s.me!.id));
+    return ContactAskHost(child: MainShell(key: ValueKey(s.me!.id)));
   }
 }
 
