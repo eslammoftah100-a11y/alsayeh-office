@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../services/update_service.dart';
@@ -8,7 +9,8 @@ import 'ui.dart';
 import 'nav.dart';
 
 /// رسالة «يوجد تحديث» والتنزيل داخل التطبيق بمؤشر تقدم، ثم فتح التثبيت من التطبيق نفسه.
-Future<void> showUpdateSheet(BuildContext context, UpdateInfo info) => showAppSheet<void>(
+Future<void> showUpdateSheet(BuildContext context, UpdateInfo info) =>
+    showAppSheet<void>(
       context,
       title: 'يوجد تحديث جديد',
       sub: 'الإصدار ${info.version}',
@@ -78,34 +80,71 @@ class _UpdateBodyState extends State<_UpdateBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.info.notes.isNotEmpty) ...[
-          Text('الجديد في هذا الإصدار', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+          Text(
+            'الجديد في هذا الإصدار',
+            style: txt(FS.meta, p.ink, w: FontWeight.w600),
+          ),
           const Gap(6),
           for (final n in widget.info.notes.take(10))
             Padding(
               padding: const EdgeInsets.only(bottom: 3),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsets.only(top: 3), child: AppIcon('check', color: p.gold, size: 13, weight: 2.4)),
-                const Gap(6),
-                Expanded(child: Text(n, style: txt(FS.meta, p.mut, height: 1.5))),
-              ]),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: AppIcon(
+                      'check',
+                      color: p.gold,
+                      size: 13,
+                      weight: 2.4,
+                    ),
+                  ),
+                  const Gap(6),
+                  Expanded(
+                    child: Text(n, style: txt(FS.meta, p.mut, height: 1.5)),
+                  ),
+                ],
+              ),
             ),
           const Gap(12),
         ],
         if (stage == _Stage.downloading) ...[
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(value: frac, minHeight: 8, color: p.gold, backgroundColor: p.chip),
+            child: LinearProgressIndicator(
+              value: frac,
+              minHeight: 8,
+              color: p.gold,
+              backgroundColor: p.chip,
+            ),
           ),
           const Gap(6),
-          Row(children: [
-            Expanded(child: Text('جاري التنزيل داخل التطبيق…', style: txt(FS.meta, p.ink, w: FontWeight.w600))),
-            Text(frac != null ? '${(frac * 100).round()}%  ·  ${_mb(got)} من ${_mb(total)} م.ب' : '${_mb(got)} م.ب', textDirection: TextDirection.rtl, style: txt(FS.meta, p.mut)),
-          ]),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'جاري التنزيل داخل التطبيق…',
+                  style: txt(FS.meta, p.ink, w: FontWeight.w600),
+                ),
+              ),
+              Text(
+                frac != null
+                    ? '${(frac * 100).round()}%  ·  ${_mb(got)} من ${_mb(total)} م.ب'
+                    : '${_mb(got)} م.ب',
+                textDirection: TextDirection.rtl,
+                style: txt(FS.meta, p.mut),
+              ),
+            ],
+          ),
           const Gap(4),
           Text('لا تغلق التطبيق حتى يكتمل التنزيل.', style: txt(FS.cap, p.mut)),
         ],
         if (stage == _Stage.installing) ...[
-          const NoteBox(icon: 'info', text: 'اكتمل التنزيل. اضغط «تثبيت» في رسالة أندرويد. وفي أول مرة فقط قد تظهر رسالة «لأمانك…»: اضغط «الإعدادات» وفعّل «السماح من هذا المصدر» ثم ارجع واضغط «تثبيت». بياناتك تبقى كما هي.'),
+          const NoteBox(
+            icon: 'info',
+            text: 'اكتمل التنزيل. اضغط «تثبيت» في رسالة أندرويد. وفي أول مرة فقط قد تظهر رسالة «لأمانك…»: اضغط «الإعدادات» وفعّل «السماح من هذا المصدر» ثم ارجع واضغط «تثبيت». بياناتك تبقى كما هي.',
+          ),
           const Gap(10),
           PBtn('فتح التثبيت مرة أخرى', icon: 'download', onTap: _install),
         ],
@@ -114,12 +153,25 @@ class _UpdateBodyState extends State<_UpdateBody> {
           const Gap(10),
         ],
         if (stage == _Stage.ready || stage == _Stage.failed)
-          Row(children: [
-            Expanded(child: PBtn(stage == _Stage.failed ? 'إعادة المحاولة' : 'تحديث الآن', icon: 'download', onTap: apk != null && stage == _Stage.failed ? _install : _start)),
-            const Gap(8),
-            Expanded(child: OBtn('لاحقاً', onTap: () => popSelf(context))),
-          ]),
-        if (stage == _Stage.installing) ...[const Gap(8), OBtn('إغلاق', onTap: () => popSelf(context))],
+          Row(
+            children: [
+              Expanded(
+                child: PBtn(
+                  stage == _Stage.failed ? 'إعادة المحاولة' : 'تحديث الآن',
+                  icon: 'download',
+                  onTap: apk != null && stage == _Stage.failed
+                      ? _install
+                      : _start,
+                ),
+              ),
+              const Gap(8),
+              Expanded(child: OBtn('لاحقاً', onTap: () => popSelf(context))),
+            ],
+          ),
+        if (stage == _Stage.installing) ...[
+          const Gap(8),
+          OBtn('إغلاق', onTap: () => popSelf(context)),
+        ],
       ],
     );
   }

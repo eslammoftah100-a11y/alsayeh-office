@@ -38,7 +38,10 @@ class MoreScreen extends StatelessWidget {
     final base = AppPalette.of(context);
     if (base.dark) return _body(context);
     final t = Theme.of(context);
-    return Theme(data: t.copyWith(extensions: [base.lightPanel()]), child: Builder(builder: _body));
+    return Theme(
+      data: t.copyWith(extensions: [base.lightPanel()]),
+      child: Builder(builder: _body),
+    );
   }
 
   Widget _body(BuildContext context) {
@@ -48,61 +51,222 @@ class MoreScreen extends StatelessWidget {
     final running = s.tasks.where((t) => t.status != TaskStatus.done).length;
     final myOpen = s.myTasks.where((t) => t.status != TaskStatus.done).length;
     final retLeft = s.returnsThisMonth.where((r) => !r.submitted).length;
-    final mailNew = s.mailMsgs.where((m) => s.mailCheckedAt != null && DateTime.now().difference(m.at).inDays < 3).length;
+    final mailNew = s.mailMsgs
+        .where(
+          (m) =>
+              s.mailCheckedAt != null &&
+              DateTime.now().difference(m.at).inDays < 3,
+        )
+        .length;
     // أربع مجموعات بعنوان صغير فوق كل مجموعة؛ البنود حسب الصلاحية، والمجموعة الفارغة لا يظهر عنوانها.
     final groups = <(String, List<_MoreItem>)>[
-      ('العمل اليومي', [
-        if (s.canSeeMail) _MoreItem('mail', 'بريد الضرائب', mailNew > 0 ? '$mailNew حديثة' : 'رسائل المنظومة للعملاء', () => push(context, const TaxMailScreen()), highlight: true),
-        ('brief', 'مهامي', myOpen > 0 ? '$myOpen مفتوحة' : '', () => push(context, const MyTasksScreen())).item,
-        if (s.canManage) ('assign', 'المهام المسندة', '$running جارية', () => push(context, const AssignedTasksScreen())).item,
-        ('doc', 'التزامات الإقرارات', '$retLeft هذا الشهر', () => push(context, const ObligationsScreen())).item,
-        ('folder', 'المكتبة الضريبية والقانونية', '${s.libraryItems.length} مادة', () => push(context, const LibraryScreen())).item,
-        ('map', 'دليل المأموريات', 'الإسكندرية · ${officesCount(s.taxOffices.length)}', () => push(context, const TaxOfficesScreen())).item,
-      ]),
-      ('إدارة المكتب', [
-        ('users', 'أعضاء المكتب', membersCount(s.activeMembers.length), () => push(context, const TeamScreen())).item,
-        if (s.canManage) ('chart', 'التقارير', 'للمالك ومدير المكتب', () => push(context, const ReportsScreen())).item,
-        if (s.canManage) ('backup', 'النسخ الاحتياطي', s.lastBackupAt == null ? '' : 'آخر نسخة ${relative(s.lastBackupAt!)}', () => push(context, const BackupScreen())).item,
-        if (s.canManage) ('trash', 'سلة المهملات', s.trash.isEmpty ? 'فارغة' : '${itemsCount(s.trash.length)} · تُحذف نهائياً بعد 30 يوماً', () => push(context, const TrashScreen())).item,
-        ('cal', 'الإجازات الرسمية', 'الجمعة والسبت ثابتين', () => push(context, const HolidaysScreen())).item,
-        if (s.isOwner) ('gear', 'الإعدادات', 'للمالك فقط', () => push(context, const SettingsScreen())).item,
-      ]),
-      ('الحساب والمظهر', [
-        ('lock', 'تغيير كلمة المرور', '', () => push(context, const ChangePasswordScreen())).item,
-        const _MoreItem('finger', 'الدخول بالبصمة أو الوجه', 'الوجه يظهر في الهواتف التي تدعمه فقط', null, biometric: true),
-        ('palette', 'المظهر', s.palette.name, () => push(context, const ThemesScreen())).item,
-        ('edit', 'حجم الخط', AppState.fontNames[s.fontStep], () => push(context, const FontSizeScreen())).item,
-      ]),
-      ('المساعدة والتعريف', [
-        ('list', 'دليل المستخدم', s.isOwner ? 'كل الأقسام' : (s.canManage ? 'أقسام مدير المكتب' : 'حسب صلاحيتك'), () => push(context, const GuideScreen())).item,
-        ('refresh', 'ما الجديد', 'الإصدار $kAppVersion', () => push(context, const ReleasesScreen())).item,
-        ('info', 'عن المكتب', '', () => push(context, const AboutOfficeScreen())).item,
-        ('shield', 'عن التطبيق', 'الإصدار $kAppVersion', () => push(context, const AboutAppScreen())).item,
-      ]),
+      (
+        'العمل اليومي',
+        [
+          if (s.canSeeMail)
+            _MoreItem(
+              'mail',
+              'بريد الضرائب',
+              mailNew > 0 ? '$mailNew حديثة' : 'رسائل المنظومة للعملاء',
+              () => push(context, const TaxMailScreen()),
+              highlight: true,
+            ),
+          (
+            'brief',
+            'مهامي',
+            myOpen > 0 ? '$myOpen مفتوحة' : '',
+            () => push(context, const MyTasksScreen()),
+          ).item,
+          if (s.canManage)
+            (
+              'assign',
+              'المهام المسندة',
+              '$running جارية',
+              () => push(context, const AssignedTasksScreen()),
+            ).item,
+          (
+            'doc',
+            'التزامات الإقرارات',
+            '$retLeft هذا الشهر',
+            () => push(context, const ObligationsScreen()),
+          ).item,
+          (
+            'folder',
+            'المكتبة الضريبية والقانونية',
+            '${s.libraryItems.length} مادة',
+            () => push(context, const LibraryScreen()),
+          ).item,
+          (
+            'map',
+            'دليل المأموريات',
+            'الإسكندرية · ${officesCount(s.taxOffices.length)}',
+            () => push(context, const TaxOfficesScreen()),
+          ).item,
+        ],
+      ),
+      (
+        'إدارة المكتب',
+        [
+          (
+            'users',
+            'أعضاء المكتب',
+            membersCount(s.activeMembers.length),
+            () => push(context, const TeamScreen()),
+          ).item,
+          if (s.canManage)
+            (
+              'chart',
+              'التقارير',
+              'للمالك ومدير المكتب',
+              () => push(context, const ReportsScreen()),
+            ).item,
+          if (s.canManage)
+            (
+              'backup',
+              'النسخ الاحتياطي',
+              s.lastBackupAt == null
+                  ? ''
+                  : 'آخر نسخة ${relative(s.lastBackupAt!)}',
+              () => push(context, const BackupScreen()),
+            ).item,
+          if (s.canManage)
+            (
+              'trash',
+              'سلة المهملات',
+              s.trash.isEmpty
+                  ? 'فارغة'
+                  : '${itemsCount(s.trash.length)} · تُحذف نهائياً بعد 30 يوماً',
+              () => push(context, const TrashScreen()),
+            ).item,
+          (
+            'cal',
+            'الإجازات الرسمية',
+            'الجمعة والسبت ثابتين',
+            () => push(context, const HolidaysScreen()),
+          ).item,
+          if (s.isOwner)
+            (
+              'gear',
+              'الإعدادات',
+              'للمالك فقط',
+              () => push(context, const SettingsScreen()),
+            ).item,
+        ],
+      ),
+      (
+        'الحساب والمظهر',
+        [
+          (
+            'lock',
+            'تغيير كلمة المرور',
+            '',
+            () => push(context, const ChangePasswordScreen()),
+          ).item,
+          const _MoreItem(
+            'finger',
+            'الدخول بالبصمة أو الوجه',
+            'الوجه يظهر في الهواتف التي تدعمه فقط',
+            null,
+            biometric: true,
+          ),
+          (
+            'palette',
+            'المظهر',
+            s.palette.name,
+            () => push(context, const ThemesScreen()),
+          ).item,
+          (
+            'edit',
+            'حجم الخط',
+            AppState.fontNames[s.fontStep],
+            () => push(context, const FontSizeScreen()),
+          ).item,
+        ],
+      ),
+      (
+        'المساعدة والتعريف',
+        [
+          (
+            'list',
+            'دليل المستخدم',
+            s.isOwner
+                ? 'كل الأقسام'
+                : (s.canManage ? 'أقسام مدير المكتب' : 'حسب صلاحيتك'),
+            () => push(context, const GuideScreen()),
+          ).item,
+          (
+            'refresh',
+            'ما الجديد',
+            'الإصدار $kAppVersion',
+            () => push(context, const ReleasesScreen()),
+          ).item,
+          (
+            'info',
+            'عن المكتب',
+            '',
+            () => push(context, const AboutOfficeScreen()),
+          ).item,
+          (
+            'shield',
+            'عن التطبيق',
+            'الإصدار $kAppVersion',
+            () => push(context, const AboutAppScreen()),
+          ).item,
+        ],
+      ),
     ];
     Widget row(_MoreItem it, bool first) {
       if (it.biometric) {
         return Container(
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-          decoration: BoxDecoration(border: first ? null : Border(top: BorderSide(color: p.chl))),
-          child: Row(children: [
-            Container(width: 38, height: 38, decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(12)), alignment: Alignment.center, child: AppIcon('finger', color: p.gold, size: 19)),
-            const Gap(12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(it.title, style: txt(FS.data, p.onch, w: FontWeight.w500)), Text(it.sub, style: txt(FS.cap, p.onch2))])),
-            Switch(
-              value: s.biometricEnabled,
-              onChanged: (v) async {
-                if (!v) return s.setBiometric(false);
-                try {
-                  final ok = await LocalAuthentication().authenticate(localizedReason: 'تأكيد البصمة أو الوجه لتفعيل الدخول بهما', biometricOnly: true);
-                  if (ok) await s.setBiometric(true);
-                } catch (_) {
-                  if (context.mounted) toast(context, 'البصمة والوجه غير متاحين على هذا الجهاز');
-                }
-              },
-            ),
-          ]),
+          decoration: BoxDecoration(
+            border: first ? null : Border(top: BorderSide(color: p.chl)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: p.ch2,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: AppIcon('finger', color: p.gold, size: 19),
+              ),
+              const Gap(12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      it.title,
+                      style: txt(FS.data, p.onch, w: FontWeight.w500),
+                    ),
+                    Text(it.sub, style: txt(FS.cap, p.onch2)),
+                  ],
+                ),
+              ),
+              Switch(
+                value: s.biometricEnabled,
+                onChanged: (v) async {
+                  if (!v) return s.setBiometric(false);
+                  try {
+                    final ok = await LocalAuthentication().authenticate(
+                      localizedReason:
+                          'تأكيد البصمة أو الوجه لتفعيل الدخول بهما',
+                      biometricOnly: true,
+                    );
+                    if (ok) await s.setBiometric(true);
+                  } catch (_) {
+                    if (context.mounted)
+                      toast(context, 'البصمة والوجه غير متاحين على هذا الجهاز');
+                  }
+                },
+              ),
+            ],
+          ),
         );
       }
       return Material(
@@ -112,21 +276,37 @@ class MoreScreen extends StatelessWidget {
           child: Container(
             constraints: const BoxConstraints(minHeight: 50),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(border: first ? null : Border(top: BorderSide(color: p.chl))),
-            child: Row(children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(12)),
-                alignment: Alignment.center,
-                child: AppIcon(it.icon, color: it.highlight ? p.grn : p.gold, size: 19),
-              ),
-              const Gap(12),
-              Expanded(child: Text(it.title, style: txt(FS.data, p.onch, w: FontWeight.w500))),
-              Text(it.sub, style: txt(FS.cap, p.onch2)),
-              const Gap(6),
-              AppIcon('chev', color: p.onch2, size: 16),
-            ]),
+            decoration: BoxDecoration(
+              border: first ? null : Border(top: BorderSide(color: p.chl)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: p.ch2,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: AppIcon(
+                    it.icon,
+                    color: it.highlight ? p.grn : p.gold,
+                    size: 19,
+                  ),
+                ),
+                const Gap(12),
+                Expanded(
+                  child: Text(
+                    it.title,
+                    style: txt(FS.data, p.onch, w: FontWeight.w500),
+                  ),
+                ),
+                Text(it.sub, style: txt(FS.cap, p.onch2)),
+                const Gap(6),
+                AppIcon('chev', color: p.onch2, size: 16),
+              ],
+            ),
           ),
         ),
       );
@@ -134,48 +314,121 @@ class MoreScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: p.deep,
-      body: ListView(padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 22, 18, 18), children: [
-        InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => push(context, const ProfileScreen()),
-          child: Row(children: [
-            Avatar(text: me.initial, photo: me.photoPath, size: 56, borderColor: p.gold),
-            const Gap(12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(me.name, style: head(FS.title + 1, p.onch)), Text(me.job, style: txt(FS.meta, p.gold)), Text('صفحتي الشخصية', style: txt(FS.cap, p.onch2))])),
-            AppIcon('chev', color: p.onch2, size: 16),
-          ]),
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          18,
+          MediaQuery.paddingOf(context).top + 22,
+          18,
+          18,
         ),
-        for (final g in groups)
-          if (g.$2.isNotEmpty) ...[
-            const Gap(16),
-            Padding(padding: const EdgeInsetsDirectional.only(start: 6, bottom: 6), child: Text(g.$1, style: txt(FS.meta, p.gold, w: FontWeight.w600))),
-            Container(
-              decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.chl)),
-              clipBehavior: Clip.antiAlias,
-              child: Column(children: [
-                for (var i = 0; i < g.$2.length; i++) row(g.$2[i], i == 0),
-              ]),
-            ),
-          ],
-        const Gap(14),
-        Material(
-          color: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.chl)),
-          child: InkWell(
+        children: [
+          InkWell(
             borderRadius: BorderRadius.circular(16),
-            onTap: () async {
-              if (await confirm(context, 'تسجيل الخروج؟', 'هترجع لشاشة الدخول.', yes: 'خروج')) await s.logout();
-            },
-            child: SizedBox(height: 50, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [AppIcon('logout', color: p.dark ? const Color(0xFFF08A7E) : p.red, size: 18), const Gap(8), Text('تسجيل الخروج', style: txt(FS.data, p.dark ? const Color(0xFFF08A7E) : p.red, w: FontWeight.w600))])),
+            onTap: () => push(context, const ProfileScreen()),
+            child: Row(
+              children: [
+                Avatar(
+                  text: me.initial,
+                  photo: me.photoPath,
+                  size: 56,
+                  borderColor: p.gold,
+                ),
+                const Gap(12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(me.name, style: head(FS.title + 1, p.onch)),
+                      Text(me.job, style: txt(FS.meta, p.gold)),
+                      Text('صفحتي الشخصية', style: txt(FS.cap, p.onch2)),
+                    ],
+                  ),
+                ),
+                AppIcon('chev', color: p.onch2, size: 16),
+              ],
+            ),
           ),
-        ),
-      ]),
+          for (final g in groups)
+            if (g.$2.isNotEmpty) ...[
+              const Gap(16),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 6, bottom: 6),
+                child: Text(
+                  g.$1,
+                  style: txt(FS.meta, p.gold, w: FontWeight.w600),
+                ),
+              ),
+              Container(
+                decoration: BoxDecoration(
+                  color: p.ch,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: p.chl),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < g.$2.length; i++) row(g.$2[i], i == 0),
+                  ],
+                ),
+              ),
+            ],
+          const Gap(14),
+          Material(
+            color: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: p.chl),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () async {
+                if (await confirm(
+                  context,
+                  'تسجيل الخروج؟',
+                  'هترجع لشاشة الدخول.',
+                  yes: 'خروج',
+                ))
+                  await s.logout();
+              },
+              child: SizedBox(
+                height: 50,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AppIcon(
+                      'logout',
+                      color: p.dark ? const Color(0xFFF08A7E) : p.red,
+                      size: 18,
+                    ),
+                    const Gap(8),
+                    Text(
+                      'تسجيل الخروج',
+                      style: txt(
+                        FS.data,
+                        p.dark ? const Color(0xFFF08A7E) : p.red,
+                        w: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
 class _MoreItem {
-  const _MoreItem(this.icon, this.title, this.sub, this.onTap, {this.highlight = false, this.biometric = false});
+  const _MoreItem(
+    this.icon,
+    this.title,
+    this.sub,
+    this.onTap, {
+    this.highlight = false,
+    this.biometric = false,
+  });
   final String icon;
   final String title;
   final String sub;
@@ -197,12 +450,32 @@ class DeepHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 14, 18, 4),
-      child: Row(children: [
-        HBtn(icon: 'back', label: 'رجوع', bg: p.ch, onTap: () => backSelf(context)),
-        const Gap(10),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: head(FS.title + 1, p.onch)), if (sub != null) Text(sub!, style: txt(FS.meta, p.onch2))])),
-      ]),
+      padding: EdgeInsets.fromLTRB(
+        18,
+        MediaQuery.paddingOf(context).top + 14,
+        18,
+        4,
+      ),
+      child: Row(
+        children: [
+          HBtn(
+            icon: 'back',
+            label: 'رجوع',
+            bg: p.ch,
+            onTap: () => backSelf(context),
+          ),
+          const Gap(10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: head(FS.title + 1, p.onch)),
+                if (sub != null) Text(sub!, style: txt(FS.meta, p.onch2)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -214,37 +487,88 @@ class TeamScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
-    final list = [...s.members]..sort((a, b) => a.role.index.compareTo(b.role.index));
+    final list = [...s.members]
+      ..sort((a, b) => a.role.index.compareTo(b.role.index));
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [
-        TopHeader(title: 'أعضاء المكتب', sub: membersCount(s.activeMembers.length)),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            for (final m in list) ...[
-              AppCard(
-                opacity: m.active ? 1 : 0.55,
-                onTap: s.canManage && (m.role != Role.owner || s.isOwner) ? () => pushFull(context, AddMemberScreen(memberId: m.id)) : null,
-                child: Row(children: [
-                  Avatar(text: m.initial, photo: m.photoPath, size: 48, bg: p.ch, borderColor: m.role == Role.owner ? p.gold : p.ch),
-                  const Gap(12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(m.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                      const Gap(4),
-                      Row(children: [Pill(m.job, bg: m.role == Role.owner ? p.ch : p.chip, fg: m.role == Role.owner ? p.gold : p.ink), if (!m.active) ...[const Gap(6), Pill('موقوف', bg: p.redSoft, fg: p.red)]]),
-                    ]),
+      body: Column(
+        children: [
+          TopHeader(
+            title: 'أعضاء المكتب',
+            sub: membersCount(s.activeMembers.length),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                for (final m in list) ...[
+                  AppCard(
+                    opacity: m.active ? 1 : 0.55,
+                    onTap: s.canManage && (m.role != Role.owner || s.isOwner)
+                        ? () =>
+                              pushFull(context, AddMemberScreen(memberId: m.id))
+                        : null,
+                    child: Row(
+                      children: [
+                        Avatar(
+                          text: m.initial,
+                          photo: m.photoPath,
+                          size: 48,
+                          bg: p.ch,
+                          borderColor: m.role == Role.owner ? p.gold : p.ch,
+                        ),
+                        const Gap(12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                m.name,
+                                style: txt(FS.data, p.ink, w: FontWeight.w600),
+                              ),
+                              const Gap(4),
+                              Row(
+                                children: [
+                                  Pill(
+                                    m.job,
+                                    bg: m.role == Role.owner ? p.ch : p.chip,
+                                    fg: m.role == Role.owner ? p.gold : p.ink,
+                                  ),
+                                  if (!m.active) ...[
+                                    const Gap(6),
+                                    Pill('موقوف', bg: p.redSoft, fg: p.red),
+                                  ],
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        CallWa(phone: m.phone),
+                      ],
+                    ),
                   ),
-                  CallWa(phone: m.phone),
-                ]),
-              ),
-              const Gap(10),
-            ],
-            NoteBox(icon: 'lock', text: 'الإعدادات والصلاحيات يغيّرها المالك وحده. إضافة الأعضاء للمالك ومدير المكتب.', bg: p.chip),
-          ]),
-        ),
-        if (s.canManage) BottomActions(children: [PBtn('إضافة عضو', icon: 'useradd', onTap: () => pushFull(context, const AddMemberScreen()))]),
-      ]),
+                  const Gap(10),
+                ],
+                NoteBox(
+                  icon: 'lock',
+                  text: 'الإعدادات والصلاحيات يغيّرها المالك وحده. إضافة الأعضاء للمالك ومدير المكتب.',
+                  bg: p.chip,
+                ),
+              ],
+            ),
+          ),
+          if (s.canManage)
+            BottomActions(
+              children: [
+                PBtn(
+                  'إضافة عضو',
+                  icon: 'useradd',
+                  onTap: () => pushFull(context, const AddMemberScreen()),
+                ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -285,9 +609,16 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
   Future<void> _photo() async {
     final repo = context.read<AppState>().repo;
     try {
-      final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80, maxWidth: 600);
+      final x = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 600,
+      );
       if (x == null) return;
-      final path = await repo.storeFile('photo_${DateTime.now().millisecondsSinceEpoch}.jpg', await x.readAsBytes());
+      final path = await repo.storeFile(
+        'photo_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        await x.readAsBytes(),
+      );
       photoRid = repo.remoteIdOf(path) ?? '';
       setState(() => photo = path);
     } catch (_) {
@@ -299,24 +630,36 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     final s = context.read<AppState>();
     final ph = s.normalizePhone(phone.text);
     fc.clear();
-    if (name.text.trim().isEmpty) fc.add('name', 'اسم العضو إلزامي: اكتب الاسم الأول والثاني على الأقل');
+    if (name.text.trim().isEmpty)
+      fc.add('name', 'اسم العضو إلزامي: اكتب الاسم الأول والثاني على الأقل');
     if (phone.text.trim().isEmpty) {
       fc.add('phone', 'رقم التليفون إلزامي، لأنه يُستخدم في الدخول والاتصال');
     } else if (ph.length < 10 || !validPhone(phone.text)) {
-      fc.add('phone', 'رقم التليفون غير صحيح: اكتب 11 رقماً يبدأ بـ01، مثل 01xxxxxxxxx');
-    } else if (s.members.any((m) => m.id != existing?.id && s.normalizePhone(m.phone) == ph)) {
+      fc.add(
+        'phone',
+        'رقم التليفون غير صحيح: اكتب 11 رقماً يبدأ بـ01، مثل 01xxxxxxxxx',
+      );
+    } else if (s.members.any(
+      (m) => m.id != existing?.id && s.normalizePhone(m.phone) == ph,
+    )) {
       fc.add('phone', 'هذا الرقم مسجل لعضو آخر، ولا يتكرر رقم الدخول');
     }
     final em = email.text.trim();
-    if (em.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(em)) fc.add('email', 'البريد الإلكتروني غير صحيح، مثل name@example.com');
+    if (em.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(em))
+      fc.add('email', 'البريد الإلكتروني غير صحيح، مثل name@example.com');
     if (existing == null && pw.text.isEmpty) {
-      fc.add('pw', 'كلمة المرور إلزامية للعضو الجديد، والعضو يغيّرها بعد أول دخول');
+      fc.add(
+        'pw',
+        'كلمة المرور إلزامية للعضو الجديد، والعضو يغيّرها بعد أول دخول',
+      );
     } else if (pw.text.isNotEmpty && pw.text.length < 6) {
       fc.add('pw', 'كلمة المرور 6 أحرف على الأقل، والمكتوب ${pw.text.length}');
     }
     setState(() => err = null);
     if (!fc.report(context)) return;
-    final role = existing?.role == Role.owner ? Role.owner : (job == 'مدير المكتب' ? Role.manager : Role.staff);
+    final role = existing?.role == Role.owner
+        ? Role.owner
+        : (job == 'مدير المكتب' ? Role.manager : Role.staff);
     if (existing != null) {
       existing!
         ..name = name.text.trim()
@@ -333,7 +676,20 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
       }
       await s.saveMember(existing!);
     } else {
-      await s.saveMember(Member(id: newId(), name: name.text.trim(), phone: ph, passwordHash: hashPassword(pw.text), role: role, job: job, photoPath: photo, photoRemoteId: photoRid, email: email.text.trim(), mustChangePassword: true));
+      await s.saveMember(
+        Member(
+          id: newId(),
+          name: name.text.trim(),
+          phone: ph,
+          passwordHash: hashPassword(pw.text),
+          role: role,
+          job: job,
+          photoPath: photo,
+          photoRemoteId: photoRid,
+          email: email.text.trim(),
+          mustChangePassword: true,
+        ),
+      );
     }
     if (mounted) popSelf(context);
   }
@@ -345,58 +701,181 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     final isOwnerRow = existing?.role == Role.owner;
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [
-        TopHeader(title: existing != null ? 'تعديل عضو' : 'إضافة عضو', sub: existing?.name),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              GestureDetector(
-                onTap: _photo,
-                child: Semantics(
-                  button: true,
-                  label: 'إضافة صورة العضو',
-                  child: photo != null && File(photo!).existsSync()
-                      ? Avatar(text: '', photo: photo, size: 72, borderColor: p.gold)
-                      : Container(width: 72, height: 72, decoration: BoxDecoration(color: p.chip, shape: BoxShape.circle, border: Border.all(color: p.mut, width: 1.5)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [AppIcon('cam', color: p.mut, size: 22), Text('صورة', style: txt(10, p.mut))])),
+      body: Column(
+        children: [
+          TopHeader(
+            title: existing != null ? 'تعديل عضو' : 'إضافة عضو',
+            sub: existing?.name,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    GestureDetector(
+                      onTap: _photo,
+                      child: Semantics(
+                        button: true,
+                        label: 'إضافة صورة العضو',
+                        child: photo != null && File(photo!).existsSync()
+                            ? Avatar(
+                                text: '',
+                                photo: photo,
+                                size: 72,
+                                borderColor: p.gold,
+                              )
+                            : Container(
+                                width: 72,
+                                height: 72,
+                                decoration: BoxDecoration(
+                                  color: p.chip,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: p.mut, width: 1.5),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    AppIcon('cam', color: p.mut, size: 22),
+                                    Text('صورة', style: txt(10, p.mut)),
+                                  ],
+                                ),
+                              ),
+                      ),
+                    ),
+                    const Gap(12),
+                    Expanded(
+                      child: fc.wrap(
+                        'name',
+                        AppField(
+                          label: 'الاسم',
+                          controller: name,
+                          required: true,
+                          error: fc.err('name'),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const Gap(12),
-              Expanded(child: fc.wrap('name', AppField(label: 'الاسم', controller: name, required: true, error: fc.err('name')))),
-            ]),
-            const Gap(12),
-            fc.wrap('phone', AppField(label: 'رقم التليفون (للدخول والاتصال)', controller: phone, icon: 'contact', keyboard: TextInputType.phone, ltr: true, mic: false, required: true, error: fc.err('phone'))),
-            const Gap(12),
-            fc.wrap('email', AppField(label: 'البريد الإلكتروني (اختياري)', controller: email, icon: 'info', keyboard: TextInputType.emailAddress, ltr: true, mic: false, error: fc.err('email'))),
-            const Gap(12),
-            fc.wrap('pw', AppField(label: existing != null ? 'كلمة مرور جديدة (اتركها فارغة بدون تغيير)' : 'كلمة المرور (يضعها المالك أو مدير المكتب)', controller: pw, icon: 'lock', obscure: true, mic: false, required: existing == null, error: fc.err('pw'), hint: 'العضو يغيّرها بعد أول دخول')),
-            const Gap(12),
-            if (!isOwnerRow)
-              AppField(label: 'الوظيفة', icon: 'brief', dropdown: true, value: job, onTap: () async {
-                final r = await pickFromList(context, title: 'اختيار الوظيفة', options: s.jobs, selected: job, addLabel: 'إضافة وظيفة جديدة');
-                if (r == '__add__') {
-                  if (!context.mounted) return;
-                  final n = await askText(context, title: 'وظيفة جديدة', label: 'اسم الوظيفة');
-                  if (n != null) {
-                    await s.addJob(n);
-                    setState(() => job = n);
-                  }
-                } else if (r != null) {
-                  setState(() => job = r);
-                }
-              }),
-            if (!isOwnerRow) ...[
-              const Gap(6),
-              Text(job == 'مدير المكتب' ? 'مدير المكتب يسند المهام ويتابعها، ويرى التقارير والنسخ الاحتياطي' : 'العضو يرى مهامه وينفذها، ولا يحوّلها لزميل', style: txt(FS.cap, p.mut)),
+                const Gap(12),
+                fc.wrap(
+                  'phone',
+                  AppField(
+                    label: 'رقم التليفون (للدخول والاتصال)',
+                    controller: phone,
+                    icon: 'contact',
+                    keyboard: TextInputType.phone,
+                    ltr: true,
+                    mic: false,
+                    required: true,
+                    error: fc.err('phone'),
+                  ),
+                ),
+                const Gap(12),
+                fc.wrap(
+                  'email',
+                  AppField(
+                    label: 'البريد الإلكتروني (اختياري)',
+                    controller: email,
+                    icon: 'info',
+                    keyboard: TextInputType.emailAddress,
+                    ltr: true,
+                    mic: false,
+                    error: fc.err('email'),
+                  ),
+                ),
+                const Gap(12),
+                fc.wrap(
+                  'pw',
+                  AppField(
+                    label: existing != null
+                        ? 'كلمة مرور جديدة (اتركها فارغة بدون تغيير)'
+                        : 'كلمة المرور (يضعها المالك أو مدير المكتب)',
+                    controller: pw,
+                    icon: 'lock',
+                    obscure: true,
+                    mic: false,
+                    required: existing == null,
+                    error: fc.err('pw'),
+                    hint: 'العضو يغيّرها بعد أول دخول',
+                  ),
+                ),
+                const Gap(12),
+                if (!isOwnerRow)
+                  AppField(
+                    label: 'الوظيفة',
+                    icon: 'brief',
+                    dropdown: true,
+                    value: job,
+                    onTap: () async {
+                      final r = await pickFromList(
+                        context,
+                        title: 'اختيار الوظيفة',
+                        options: s.jobs,
+                        selected: job,
+                        addLabel: 'إضافة وظيفة جديدة',
+                      );
+                      if (r == '__add__') {
+                        if (!context.mounted) return;
+                        final n = await askText(
+                          context,
+                          title: 'وظيفة جديدة',
+                          label: 'اسم الوظيفة',
+                        );
+                        if (n != null) {
+                          await s.addJob(n);
+                          setState(() => job = n);
+                        }
+                      } else if (r != null) {
+                        setState(() => job = r);
+                      }
+                    },
+                  ),
+                if (!isOwnerRow) ...[
+                  const Gap(6),
+                  Text(
+                    job == 'مدير المكتب'
+                        ? 'مدير المكتب يسند المهام ويتابعها، ويرى التقارير والنسخ الاحتياطي'
+                        : 'العضو يرى مهامه وينفذها، ولا يحوّلها لزميل',
+                    style: txt(FS.cap, p.mut),
+                  ),
+                ],
+                if (existing != null && !isOwnerRow) ...[
+                  const Gap(12),
+                  AppCard(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'الحساب مفعّل',
+                            style: txt(FS.data, p.ink, w: FontWeight.w600),
+                          ),
+                        ),
+                        Switch(
+                          value: active,
+                          onChanged: (v) => setState(() => active = v),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (err != null) ...[
+                  const Gap(10),
+                  Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600)),
+                ],
+              ],
+            ),
+          ),
+          BottomActions(
+            children: [
+              PBtn('حفظ العضو', icon: 'check', onTap: _save),
+              OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
-            if (existing != null && !isOwnerRow) ...[
-              const Gap(12),
-              AppCard(padding: const EdgeInsets.fromLTRB(12, 6, 8, 6), child: Row(children: [Expanded(child: Text('الحساب مفعّل', style: txt(FS.data, p.ink, w: FontWeight.w600))), Switch(value: active, onChanged: (v) => setState(() => active = v))])),
-            ],
-            if (err != null) ...[const Gap(10), Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600))],
-          ]),
-        ),
-        BottomActions(children: [PBtn('حفظ العضو', icon: 'check', onTap: _save), OBtn('إلغاء', onTap: () => popSelf(context))]),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -407,55 +886,176 @@ class AboutOfficeScreen extends StatelessWidget {
   static const address = '25 ش شامبليون، الأزاريطة، الإسكندرية';
   static const phone = '01111058099';
   @override
-  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+  Widget build(BuildContext context) =>
+      DayLight(child: Builder(builder: _build));
 
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
-    Widget row(String icon, String t, String v, Widget? actions, {bool ltr = false}) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(children: [
-            Container(width: 38, height: 38, decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(12)), alignment: Alignment.center, child: AppIcon(icon, color: p.gold, size: 18)),
-            const Gap(12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: txt(FS.cap, p.onch2)), Text(v, textDirection: ltr ? TextDirection.ltr : null, style: txt(13.5, p.onch, w: FontWeight.w500))])),
-            ?actions,
-          ]),
-        );
+    Widget row(
+      String icon,
+      String t,
+      String v,
+      Widget? actions, {
+      bool ltr = false,
+    }) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: p.ch2,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            alignment: Alignment.center,
+            child: AppIcon(icon, color: p.gold, size: 18),
+          ),
+          const Gap(12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(t, style: txt(FS.cap, p.onch2)),
+                Text(
+                  v,
+                  textDirection: ltr ? TextDirection.ltr : null,
+                  style: txt(13.5, p.onch, w: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+          ?actions,
+        ],
+      ),
+    );
     return Scaffold(
       backgroundColor: p.deep,
-      body: Column(children: [
-        const DeepHeader(title: 'عن المكتب'),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(18, 10, 18, 16), children: [
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(24), border: Border.all(color: p.gold, width: 1.5), boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 34, offset: Offset(0, 14))]),
-                child: ClipRRect(borderRadius: BorderRadius.circular(19), child: Image.asset('assets/images/founder.jpg', width: 136, height: 170, fit: BoxFit.cover, alignment: const Alignment(0, -0.6), semanticLabel: 'صورة الأستاذ إسلام السايح')),
-              ),
+      body: Column(
+        children: [
+          const DeepHeader(title: 'عن المكتب'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+              children: [
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: p.gold, width: 1.5),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x73000000),
+                          blurRadius: 34,
+                          offset: Offset(0, 14),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(19),
+                      child: Image.asset(
+                        'assets/images/founder.jpg',
+                        width: 136,
+                        height: 170,
+                        fit: BoxFit.cover,
+                        alignment: const Alignment(0, -0.6),
+                        semanticLabel: 'صورة الأستاذ إسلام السايح',
+                      ),
+                    ),
+                  ),
+                ),
+                const Gap(8),
+                Center(
+                  child: Text('إسلام السايح', style: head(FS.title, p.onch)),
+                ),
+                Center(
+                  child: Text(
+                    'مستشار ضريبي · المؤسس',
+                    style: txt(FS.meta, p.gold),
+                  ),
+                ),
+                const Gap(6),
+                for (final l in const [
+                  'ماجستير القانون العام والعلوم الإدارية من حقوق الإسكندرية',
+                  'خبرة 26 سنة في المنازعات الضريبية والتحصيل، في ضريبة المبيعات ثم القيمة المضافة وضريبة الدخل',
+                  'مدير الحجز بمركز كبار ومتوسطي الممولين بالإسكندرية - سابقاً',
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      l,
+                      textAlign: TextAlign.center,
+                      style: txt(FS.meta, p.onch2, height: 1.65),
+                    ),
+                  ),
+                Center(
+                  child: Text(
+                    'مكتب السايح للاستشارات والمنازعات الضريبية والقانونية',
+                    textAlign: TextAlign.center,
+                    style: txt(FS.cap, p.onch2),
+                  ),
+                ),
+                const Gap(12),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final a in kWorkAreas) Pill(a, bg: p.ch2, fg: p.onch),
+                  ],
+                ),
+                const Gap(14),
+                Container(
+                  decoration: BoxDecoration(
+                    color: p.ch,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: p.chl),
+                  ),
+                  child: Column(
+                    children: [
+                      row(
+                        'pin',
+                        'العنوان',
+                        address,
+                        IBtn(
+                          icon: 'map',
+                          label: 'فتح على الخريطة',
+                          bg: p.ch2,
+                          fg: p.onch,
+                          onTap: () => openMap('$address، شقة 403'),
+                        ),
+                      ),
+                      Divider(height: 1, color: p.chl),
+                      row(
+                        'phone',
+                        'التليفون',
+                        phone,
+                        const CallWa(phone: phone, dark: true),
+                        ltr: true,
+                      ),
+                      Divider(height: 1, color: p.chl),
+                      row(
+                        'globe',
+                        'الموقع الإلكتروني',
+                        'el-sayeh.com',
+                        IBtn(
+                          icon: 'chev',
+                          label: 'فتح الموقع',
+                          bg: p.ch2,
+                          fg: p.onch,
+                          onTap: () => openWeb('https://el-sayeh.com/'),
+                        ),
+                        ltr: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const Gap(8),
-            Center(child: Text('إسلام السايح', style: head(FS.title, p.onch))),
-            Center(child: Text('مستشار ضريبي · المؤسس', style: txt(FS.meta, p.gold))),
-            const Gap(6),
-            for (final l in const ['ماجستير القانون العام والعلوم الإدارية من حقوق الإسكندرية', 'خبرة 26 سنة في المنازعات الضريبية والتحصيل، في ضريبة المبيعات ثم القيمة المضافة وضريبة الدخل', 'مدير الحجز بمركز كبار ومتوسطي الممولين بالإسكندرية - سابقاً'])
-              Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(l, textAlign: TextAlign.center, style: txt(FS.meta, p.onch2, height: 1.65))),
-            Center(child: Text('مكتب السايح للاستشارات والمنازعات الضريبية والقانونية', textAlign: TextAlign.center, style: txt(FS.cap, p.onch2))),
-            const Gap(12),
-            Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: [for (final a in kWorkAreas) Pill(a, bg: p.ch2, fg: p.onch)]),
-            const Gap(14),
-            Container(
-              decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.chl)),
-              child: Column(children: [
-                row('pin', 'العنوان', address, IBtn(icon: 'map', label: 'فتح على الخريطة', bg: p.ch2, fg: p.onch, onTap: () => openMap('$address، شقة 403'))),
-                Divider(height: 1, color: p.chl),
-                row('phone', 'التليفون', phone, const CallWa(phone: phone, dark: true), ltr: true),
-                Divider(height: 1, color: p.chl),
-                row('globe', 'الموقع الإلكتروني', 'el-sayeh.com', IBtn(icon: 'chev', label: 'فتح الموقع', bg: p.ch2, fg: p.onch, onTap: () => openWeb('https://el-sayeh.com/')), ltr: true),
-              ]),
-            ),
-          ]),
-        ),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -478,14 +1078,18 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
   @override
   void initState() {
     super.initState();
-    UpdateService.current().then((v) => mounted ? setState(() => version = shortVersion(v.version)) : null);
+    UpdateService.current().then(
+      (v) => mounted ? setState(() => version = shortVersion(v.version)) : null,
+    );
   }
 
   Future<void> _check() async {
     setState(() => busy = true);
     try {
       update = await UpdateService.check();
-      status = update == null ? 'أنت تستخدم أحدث إصدار' : 'يوجد إصدار أحدث ${update!.version}';
+      status = update == null
+          ? 'أنت تستخدم أحدث إصدار'
+          : 'يوجد إصدار أحدث ${update!.version}';
       ok = update == null;
     } catch (_) {
       status = 'تعذّر التحقق، تأكد من الإنترنت';
@@ -496,68 +1100,176 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+  Widget build(BuildContext context) =>
+      DayLight(child: Builder(builder: _build));
 
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     return Scaffold(
       backgroundColor: p.deep,
-      body: Column(children: [
-        const DeepHeader(title: 'عن التطبيق'),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(22, 18, 22, 8), children: [
-            Center(
-              child: const LogoTile(size: 112),
-            ),
-            const Gap(10),
-            Center(child: Text('للاستشارات والمنازعات الضريبية والقانونية', textAlign: TextAlign.center, style: head(FS.sub, p.onch, w: FontWeight.w700))),
-            Center(child: Text('الإصدار $version', style: txt(FS.body, p.onch2))),
-            const Gap(18),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.chl)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  Container(width: 10, height: 10, decoration: BoxDecoration(color: ok ? const Color(0xFF5CC28A) : const Color(0xFFE89A4C), shape: BoxShape.circle)),
-                  const Gap(10),
-                  Expanded(child: Text(status, style: txt(FS.body, p.onch))),
-                  if (checkedAt != null) Text('آخر تحقق ${hm(checkedAt!)}', style: txt(FS.cap, p.onch2)),
-                ]),
-                const Gap(12),
-                Material(
-                  color: Colors.transparent,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.gold, width: 1.5)),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: busy ? null : (update != null ? () => showUpdateSheet(context, update!) : _check),
-                    child: SizedBox(
-                      height: 50,
-                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        busy ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: p.gold)) : AppIcon(update != null ? 'download' : 'refresh', color: p.gold, size: 19),
-                        const Gap(8),
-                        Text(update != null ? 'تحديث الآن' : 'التحقق من التحديث', style: txt(FS.sub, p.gold, w: FontWeight.w600)),
-                      ]),
-                    ),
+      body: Column(
+        children: [
+          const DeepHeader(title: 'عن التطبيق'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(22, 18, 22, 8),
+              children: [
+                Center(child: const LogoTile(size: 112)),
+                const Gap(10),
+                Center(
+                  child: Text(
+                    'للاستشارات والمنازعات الضريبية والقانونية',
+                    textAlign: TextAlign.center,
+                    style: head(FS.sub, p.onch, w: FontWeight.w700),
                   ),
                 ),
-                if (update != null && update!.notes.isNotEmpty) ...[const Gap(10), for (final n in update!.notes) Text('• $n', style: txt(FS.meta, p.onch2, height: 1.6))],
-              ]),
+                Center(
+                  child: Text('الإصدار $version', style: txt(FS.body, p.onch2)),
+                ),
+                const Gap(18),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: p.ch,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: p.chl),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: ok
+                                  ? const Color(0xFF5CC28A)
+                                  : const Color(0xFFE89A4C),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const Gap(10),
+                          Expanded(
+                            child: Text(status, style: txt(FS.body, p.onch)),
+                          ),
+                          if (checkedAt != null)
+                            Text(
+                              'آخر تحقق ${hm(checkedAt!)}',
+                              style: txt(FS.cap, p.onch2),
+                            ),
+                        ],
+                      ),
+                      const Gap(12),
+                      Material(
+                        color: Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(color: p.gold, width: 1.5),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: busy
+                              ? null
+                              : (update != null
+                                    ? () => showUpdateSheet(context, update!)
+                                    : _check),
+                          child: SizedBox(
+                            height: 50,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                busy
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: p.gold,
+                                        ),
+                                      )
+                                    : AppIcon(
+                                        update != null ? 'download' : 'refresh',
+                                        color: p.gold,
+                                        size: 19,
+                                      ),
+                                const Gap(8),
+                                Text(
+                                  update != null
+                                      ? 'تحديث الآن'
+                                      : 'التحقق من التحديث',
+                                  style: txt(
+                                    FS.sub,
+                                    p.gold,
+                                    w: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (update != null && update!.notes.isNotEmpty) ...[
+                        const Gap(10),
+                        for (final n in update!.notes)
+                          Text(
+                            '• $n',
+                            style: txt(FS.meta, p.onch2, height: 1.6),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+                const Gap(14),
+                Container(
+                  decoration: BoxDecoration(
+                    color: p.ch,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: p.chl),
+                  ),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(13),
+                        child: Row(
+                          children: [
+                            Text(
+                              'مُعدّ خصيصاً لـ',
+                              style: txt(FS.body, p.onch2),
+                            ),
+                            const Spacer(),
+                            Text('مكتب السايح', style: txt(FS.body, p.onch)),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: p.chl),
+                      Padding(
+                        padding: const EdgeInsets.all(13),
+                        child: Row(
+                          children: [
+                            Text('حفظ البيانات', style: txt(FS.body, p.onch2)),
+                            const Spacer(),
+                            Flexible(
+                              child: Text(
+                                s.repo.storageLabel,
+                                textAlign: TextAlign.left,
+                                style: txt(FS.body, p.onch),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Gap(10),
+                const FooterCredit(),
+              ],
             ),
-            const Gap(14),
-            Container(
-              decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(20), border: Border.all(color: p.chl)),
-              child: Column(children: [
-                Padding(padding: const EdgeInsets.all(13), child: Row(children: [Text('مُعدّ خصيصاً لـ', style: txt(FS.body, p.onch2)), const Spacer(), Text('مكتب السايح', style: txt(FS.body, p.onch))])),
-                Divider(height: 1, color: p.chl),
-                Padding(padding: const EdgeInsets.all(13), child: Row(children: [Text('حفظ البيانات', style: txt(FS.body, p.onch2)), const Spacer(), Flexible(child: Text(s.repo.storageLabel, textAlign: TextAlign.left, style: txt(FS.body, p.onch)))])),
-              ]),
-            ),
-            const Gap(10),
-            const FooterCredit(),
-          ]),
-        ),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 }

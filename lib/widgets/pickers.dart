@@ -8,7 +8,11 @@ import 'ui.dart';
 import 'nav.dart';
 
 /// اختيار ملف من القائمة مع بحث (لتصوير مستند أو تسجيل نموذج من الرئيسية).
-Future<OfficeFile?> chooseFile(BuildContext context, {bool taxOnly = false, String title = 'اختر الملف'}) {
+Future<OfficeFile?> chooseFile(
+  BuildContext context, {
+  bool taxOnly = false,
+  String title = 'اختر الملف',
+}) {
   final p = AppPalette.of(context);
   final s = context.read<AppState>();
   final q = TextEditingController();
@@ -17,11 +21,23 @@ Future<OfficeFile?> chooseFile(BuildContext context, {bool taxOnly = false, Stri
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: p.bg,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    ),
     builder: (c) => StatefulBuilder(
       builder: (c, set) {
         final text = q.text.trim();
-        final list = s.visibleFiles.where((f) => (!taxOnly || f.isTax) && !f.closed && (text.isEmpty || f.title.contains(text) || f.code == int.tryParse(text) || s.clientNames(f).contains(text))).toList();
+        final list = s.visibleFiles
+            .where(
+              (f) =>
+                  (!taxOnly || f.isTax) &&
+                  !f.closed &&
+                  (text.isEmpty ||
+                      f.title.contains(text) ||
+                      f.code == int.tryParse(text) ||
+                      s.clientNames(f).contains(text)),
+            )
+            .toList();
         return SizedBox(
           height: MediaQuery.sizeOf(c).height * 0.8,
           child: Column(
@@ -32,7 +48,10 @@ Future<OfficeFile?> chooseFile(BuildContext context, {bool taxOnly = false, Stri
                 child: Container(
                   width: 40,
                   height: 4,
-                  decoration: BoxDecoration(color: const Color(0xFFC9C9C4), borderRadius: BorderRadius.circular(2)),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFC9C9C4),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
               Padding(
@@ -41,7 +60,14 @@ Future<OfficeFile?> chooseFile(BuildContext context, {bool taxOnly = false, Stri
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: AppField(label: 'بحث', controller: q, icon: 'search', placeholder: 'اسم العميل أو رقم الملف', mic: false, onChanged: (_) => set(() {})),
+                child: AppField(
+                  label: 'بحث',
+                  controller: q,
+                  icon: 'search',
+                  placeholder: 'اسم العميل أو رقم الملف',
+                  mic: false,
+                  onChanged: (_) => set(() {}),
+                ),
               ),
               const Gap(8),
               Expanded(
@@ -60,17 +86,42 @@ Future<OfficeFile?> chooseFile(BuildContext context, {bool taxOnly = false, Stri
                                 Container(
                                   width: 44,
                                   height: 44,
-                                  decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(12)),
+                                  decoration: BoxDecoration(
+                                    color: p.ch,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                   alignment: Alignment.center,
-                                  child: Text('${f.codeLabel}', style: txt(FS.data, p.gold, w: FontWeight.w700)),
+                                  child: Text(
+                                    '${f.codeLabel}',
+                                    style: txt(
+                                      FS.data,
+                                      p.gold,
+                                      w: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
                                 const Gap(12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Text(f.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                                      Text(f.isTax ? f.typeNames.join(' · ') : 'قانوني · ${f.legalType}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                      Text(
+                                        f.title,
+                                        style: txt(
+                                          FS.data,
+                                          p.ink,
+                                          w: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Text(
+                                        f.isTax
+                                            ? f.typeNames.join(' · ')
+                                            : 'قانوني · ${f.legalType}',
+                                        style: txt(FS.meta, p.mut),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ],
                                   ),
                                 ),

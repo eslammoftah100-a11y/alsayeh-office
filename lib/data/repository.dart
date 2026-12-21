@@ -15,7 +15,20 @@ class Col {
   static const log = 'log';
   static const settings = 'settings';
   static const trash = 'trash';
-  static const all = [members, clients, files, forms, returns, attachments, tasks, notices, holidays, log, settings, trash];
+  static const all = [
+    members,
+    clients,
+    files,
+    forms,
+    returns,
+    attachments,
+    tasks,
+    notices,
+    holidays,
+    log,
+    settings,
+    trash,
+  ];
 }
 
 /// طبقة البيانات المجردة. الشاشات لا تعرف أين تُحفظ البيانات.
@@ -35,7 +48,11 @@ abstract class OfficeRepository {
   Future<void> replaceAll(Map<String, List<Map<String, dynamic>>> data);
 
   /// يحفظ ملف مرفق ويعيد مساره. التقدم من 0 إلى 1.
-  Future<String> storeFile(String name, Uint8List bytes, {void Function(double progress)? onProgress});
+  Future<String> storeFile(
+    String name,
+    Uint8List bytes, {
+    void Function(double progress)? onProgress,
+  });
   Future<void> deleteFile(String path, {String? remoteId});
 
   /// يُستدعى عند وصول تغييرات من أعضاء آخرين (الخادم المشترك فقط).

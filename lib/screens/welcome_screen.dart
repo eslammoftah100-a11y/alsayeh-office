@@ -10,7 +10,8 @@ import '../widgets/logo.dart';
 import '../widgets/ui.dart';
 
 String get kAppVersion => kCurrentRelease.version;
-const kOfficeBrief = 'مكتب متخصص في المنازعات والطعون الضريبية، والتحصيل والحجز، والاستشارات الضريبية والقانونية، بخبرة 26 سنة في الدخل والقيمة المضافة.';
+const kOfficeBrief =
+    'مكتب متخصص في المنازعات والطعون الضريبية، والتحصيل والحجز، والاستشارات الضريبية والقانونية، بخبرة 26 سنة في الدخل والقيمة المضافة.';
 
 /// شاشات الترحيب والتعريف عند أول استخدام: تُقلَّب بالسحب يميناً ويساراً، مع «تخطي» و«ابدأ».
 class WelcomeScreen extends StatefulWidget {
@@ -32,7 +33,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   void _finish() => context.read<AppState>().markFirstOpenDone();
 
-  Widget _feature(BuildContext context, String icon, String title, String sub, List<(String, String)> points) {
+  Widget _feature(
+    BuildContext context,
+    String icon,
+    String title,
+    String sub,
+    List<(String, String)> points,
+  ) {
     final p = AppPalette.of(context);
     return ListView(
       padding: const EdgeInsets.fromLTRB(26, 30, 26, 10),
@@ -60,7 +67,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         ),
         const Gap(6),
         Center(
-          child: Text(sub, textAlign: TextAlign.center, style: txt(FS.body, p.onch2, height: 1.6)),
+          child: Text(
+            sub,
+            textAlign: TextAlign.center,
+            style: txt(FS.body, p.onch2, height: 1.6),
+          ),
         ),
         const Gap(20),
         for (final pt in points)
@@ -80,7 +91,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   child: AppIcon(pt.$1, color: p.gold, size: 18),
                 ),
                 const Gap(10),
-                Expanded(child: Text(pt.$2, style: txt(FS.body, p.onch, height: 1.6))),
+                Expanded(
+                  child: Text(pt.$2, style: txt(FS.body, p.onch, height: 1.6)),
+                ),
               ],
             ),
           ),
@@ -89,7 +102,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+  Widget build(BuildContext context) =>
+      DayLight(child: Builder(builder: _build));
 
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -102,12 +116,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           const Center(child: LogoPanel(width: 140)),
           const Gap(18),
           Center(
-            child: Text('أهلاً بك في تطبيق السايح', style: head(FS.title + 2, p.onch, w: FontWeight.w700)),
+            child: Text(
+              'أهلاً بك في تطبيق السايح',
+              style: head(FS.title + 2, p.onch, w: FontWeight.w700),
+            ),
           ),
           const Gap(14),
           Container(
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(18)),
+            decoration: BoxDecoration(
+              color: p.ch,
+              borderRadius: BorderRadius.circular(18),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -118,21 +138,78 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             ),
           ),
           const Gap(12),
-          Center(child: Text('اسحب لتتعرف على التطبيق', style: txt(FS.meta, p.onch2))),
+          Center(
+            child: Text(
+              'اسحب لتتعرف على التطبيق',
+              style: txt(FS.meta, p.onch2),
+            ),
+          ),
         ],
       ),
-      _feature(context, 'folder', 'العملاء والملفات', 'كل ممول له ملف برقم موحّد، والعميل يربط أكثر من ملف', [('users', 'سجل العملاء بالاتصال والواتساب، والاستيراد من جهات الاتصال'), ('doc', 'الملف الضريبي بأنواع الضريبة وآخر فحص وآخر ربط وأساس الربط لكل نوع'), ('scale', 'الأعمال القانونية: القضايا والتوكيلات والشركات وغيرها')]),
-      _feature(context, 'cal', 'المواعيد والتنبيهات', 'لا يفوتك ميعاد طعن أو إقرار', [('cal', 'النماذج وقرارات اللجان وأحكام المحاكم، وميعاد الطعن يُحسب تلقائياً'), ('list', 'الإقرارات تتولّد من أنواع الضريبة، مع تنبيه قبل كل ميعاد'), ('info', 'لو آخر يوم عطلة يُمد الميعاد لأول يوم عمل، ويصلك تنبيه')]),
-      _feature(context, 'assign', 'المهام والمستندات', 'فريق المكتب يعمل على نفس الملفات', [('assign', 'إسناد المهام بميعاد وتذكيرات، ومتابعة التنفيذ والاستعجال'), ('cam', 'تصوير المستندات والتوكيلات وحفظها على الملف، ثم مشاركتها أو طباعتها'), ('export', 'تصدير أي قائمة إلى Excel أو PDF بشعار المكتب')]),
+      _feature(
+        context,
+        'folder',
+        'العملاء والملفات',
+        'كل ممول له ملف برقم موحّد، والعميل يربط أكثر من ملف',
+        [
+          (
+            'users',
+            'سجل العملاء بالاتصال والواتساب، والاستيراد من جهات الاتصال',
+          ),
+          (
+            'doc',
+            'الملف الضريبي بأنواع الضريبة وآخر فحص وآخر ربط وأساس الربط لكل نوع',
+          ),
+          ('scale', 'الأعمال القانونية: القضايا والتوكيلات والشركات وغيرها'),
+        ],
+      ),
+      _feature(
+        context,
+        'cal',
+        'المواعيد والتنبيهات',
+        'لا يفوتك ميعاد طعن أو إقرار',
+        [
+          (
+            'cal',
+            'النماذج وقرارات اللجان وأحكام المحاكم، وميعاد الطعن يُحسب تلقائياً',
+          ),
+          ('list', 'الإقرارات تتولّد من أنواع الضريبة، مع تنبيه قبل كل ميعاد'),
+          ('info', 'لو آخر يوم عطلة يُمد الميعاد لأول يوم عمل، ويصلك تنبيه'),
+        ],
+      ),
+      _feature(
+        context,
+        'assign',
+        'المهام والمستندات',
+        'فريق المكتب يعمل على نفس الملفات',
+        [
+          (
+            'assign',
+            'إسناد المهام بميعاد وتذكيرات، ومتابعة التنفيذ والاستعجال',
+          ),
+          (
+            'cam',
+            'تصوير المستندات والتوكيلات وحفظها على الملف، ثم مشاركتها أو طباعتها',
+          ),
+          ('export', 'تصدير أي قائمة إلى Excel أو PDF بشعار المكتب'),
+        ],
+      ),
       ListView(
         padding: const EdgeInsets.fromLTRB(26, 34, 26, 10),
         children: [
           Center(
-            child: Text('أعضاء المكتب', style: head(FS.title + 1, p.onch, w: FontWeight.w700)),
+            child: Text(
+              'أعضاء المكتب',
+              style: head(FS.title + 1, p.onch, w: FontWeight.w700),
+            ),
           ),
           const Gap(6),
           Center(
-            child: Text('كل عضو يرى ما يخصه حسب صلاحيته، ودليل المستخدم في الخيارات', textAlign: TextAlign.center, style: txt(FS.body, p.onch2, height: 1.6)),
+            child: Text(
+              'كل عضو يرى ما يخصه حسب صلاحيته، ودليل المستخدم في الخيارات',
+              textAlign: TextAlign.center,
+              style: txt(FS.body, p.onch2, height: 1.6),
+            ),
           ),
           const Gap(20),
           Wrap(
@@ -145,9 +222,19 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   width: 76,
                   child: Column(
                     children: [
-                      Avatar(text: m.initial, photo: m.photoPath, size: 52, borderColor: m.role == Role.owner ? p.gold : p.chl),
+                      Avatar(
+                        text: m.initial,
+                        photo: m.photoPath,
+                        size: 52,
+                        borderColor: m.role == Role.owner ? p.gold : p.chl,
+                      ),
                       const Gap(4),
-                      Text(m.name, textAlign: TextAlign.center, maxLines: 2, style: txt(FS.cap, p.onch)),
+                      Text(
+                        m.name,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        style: txt(FS.cap, p.onch),
+                      ),
                       Text(m.job, style: txt(10, p.onch2)),
                     ],
                   ),
@@ -173,12 +260,19 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ? const SizedBox(height: 44)
                     : TextButton(
                         onPressed: _finish,
-                        child: Text('تخطي', style: txt(FS.data, p.onch2, w: FontWeight.w600)),
+                        child: Text(
+                          'تخطي',
+                          style: txt(FS.data, p.onch2, w: FontWeight.w600),
+                        ),
                       ),
               ),
             ),
             Expanded(
-              child: PageView(controller: _pc, onPageChanged: (i) => setState(() => page = i), children: pages),
+              child: PageView(
+                controller: _pc,
+                onPageChanged: (i) => setState(() => page = i),
+                children: pages,
+              ),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -189,7 +283,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     margin: const EdgeInsets.symmetric(horizontal: 3),
                     width: i == page ? 22 : 8,
                     height: 8,
-                    decoration: BoxDecoration(color: i == page ? p.gold : p.chl, borderRadius: BorderRadius.circular(999)),
+                    decoration: BoxDecoration(
+                      color: i == page ? p.gold : p.chl,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
               ],
             ),
@@ -197,7 +294,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               padding: const EdgeInsets.fromLTRB(22, 14, 22, 14),
               child: GoldBtn(
                 last ? 'ابدأ' : 'التالي',
-                onTap: () => last ? _finish() : _pc.nextPage(duration: const Duration(milliseconds: 300), curve: Curves.easeOut),
+                onTap: () => last
+                    ? _finish()
+                    : _pc.nextPage(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOut,
+                      ),
               ),
             ),
           ],

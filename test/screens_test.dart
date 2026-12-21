@@ -612,6 +612,28 @@ void main() {
         final st = t.state(find.byType(FormsScreen)) as dynamic;
         expect(st.filter, 'أحكام المحاكم');
       }));
+  testWidgets('106 appeal on committee decision opens lawsuit screen', (t) => shot(t, '106_suit_screen', () => const FormDetailScreen(formId: 'fm2'), act: (t) async {
+        await t.scrollUntilVisible(find.text('تم الطعن'), 200, scrollable: find.byType(Scrollable).first);
+        await t.tap(find.text('تم الطعن'));
+        await t.pumpAndSettle();
+        expect(find.text('بيانات الدعوى'), findsWidgets);
+        for (final x in ['رقم الدعوى', 'السنة القضائية', 'تاريخ إيداع عريضة الدعوى', 'المحكمة المختصة', 'الدائرة', 'تاريخ الجلسة', 'ملاحظات']) {
+          expect(find.text(x), findsWidgets, reason: x);
+        }
+      }));
+  testWidgets('107 lawsuit card on decision after appeal', (t) => shot(t, '107_suit_card', () => const FormDetailScreen(formId: 'fm2'), act: (t) async {
+        final f = state.forms.firstWhere((x) => x.id == 'fm2')
+          ..done = true
+          ..suitNo = '1234'
+          ..suitYear = '79'
+          ..suitCourt = 'محكمة القضاء الإداري'
+          ..suitCircuit = 'السابعة'
+          ..suitHearing = DateTime.now().add(const Duration(days: 12));
+        await t.runAsync(() => state.saveForm(f));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.scrollUntilVisible(find.text('تعديل بيانات الدعوى'), 200, scrollable: find.byType(Scrollable).first);
+        expect(find.text('1234'), findsWidgets);
+      }));
   testWidgets('102 assigned cards with options button', (t) => shot(t, '102_assigned_options_btn', () => const AssignedTasksScreen(), act: (t) async {
         expect(find.text('خيارات'), findsWidgets);
       }));

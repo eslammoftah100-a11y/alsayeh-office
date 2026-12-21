@@ -27,4 +27,29 @@ void main() {
     expect(s.file('f7')!.typeNames, ['قيمة مضافة', 'دمغة', 'أرباح تجارية', 'ضريبة الملاهي']);
     expect(s.logEntries.any((l) => l.action.contains('إضافة نوع ضريبة للملف')), isTrue);
   });
+
+  test('بيانات الدعوى على قرار لجنة الطعن: تُحفظ وتظهر الجلسة في المواعيد', () async {
+    final s = await _state();
+    final f = s.forms.firstWhere((x) => x.id == 'fm2');
+    expect(f.suitOnAppeal, isTrue);
+    expect(s.forms.firstWhere((x) => x.id == 'fm1').suitOnAppeal, isFalse);
+    final h = DateTime.now().add(const Duration(days: 20));
+    f
+      ..suitNo = '1234'
+      ..suitYear = '79'
+      ..suitCourt = 'محكمة القضاء الإداري'
+      ..suitCircuit = 'السابعة ضرائب'
+      ..suitFiled = DateTime.now()
+      ..suitHearing = h
+      ..suitNotes = 'أي ملاحظة'
+      ..done = true;
+    await s.saveForm(f);
+    final back = TaxForm.fromMap(f.toMap());
+    expect(back.suitNo, '1234');
+    expect(back.suitCircuit, 'السابعة ضرائب');
+    expect(back.suitHearing!.day, h.day);
+    expect(back.suitNotes, 'أي ملاحظة');
+    expect(s.upcomingHearings.map((x) => x.id), contains('fm2'));
+    expect(s.upcoming().any((u) => u.formId == 'fm2' && u.title.contains('جلسة الدعوى 1234 لسنة 79 ق')), isTrue);
+  });
 }

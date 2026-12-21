@@ -10,7 +10,14 @@ import '../widgets/ui.dart';
 
 /// عارض داخلي للمرفقات: صورة بتكبير بالأصابع، وPDF صفحة صفحة. وإن تعذّر الـPDF يُفتح بقارئ الموبايل.
 class AttachmentViewer extends StatefulWidget {
-  const AttachmentViewer({super.key, required this.path, required this.name, required this.isImage, this.onShare, this.onPrint});
+  const AttachmentViewer({
+    super.key,
+    required this.path,
+    required this.name,
+    required this.isImage,
+    this.onShare,
+    this.onPrint,
+  });
   final String path;
   final String name;
   final bool isImage;
@@ -53,35 +60,63 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
     }
   }
 
-  Widget _zoom(ImageProvider img) => InteractiveViewer(minScale: 1, maxScale: 6, child: Center(child: Image(image: img, fit: BoxFit.contain, gaplessPlayback: true)));
+  Widget _zoom(ImageProvider img) => InteractiveViewer(
+    minScale: 1,
+    maxScale: 6,
+    child: Center(
+      child: Image(image: img, fit: BoxFit.contain, gaplessPlayback: true),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Column(children: [
-        TopHeader(
-          title: widget.name,
-          sub: widget.isImage ? 'اضغط بإصبعين للتكبير' : (_pages.isEmpty ? 'جارٍ تجهيز الملف…' : 'صفحة ${_index + 1} من ${_pages.length}${_loading ? '+' : ''}'),
-          right: [
-            if (widget.onShare != null) HBtn(icon: 'export', label: 'مشاركة', onTap: widget.onShare!),
-            if (widget.onPrint != null) HBtn(icon: 'print', label: 'طباعة', onTap: widget.onPrint!),
-          ],
-        ),
-        Expanded(
-          child: widget.isImage
-              ? _zoom(FileImage(File(widget.path)))
-              : (_pages.isEmpty
-                  ? Center(child: _failed ? Text('تعذّر العرض', style: txt(FS.body, Colors.white)) : const CircularProgressIndicator())
-                  : PageView.builder(
-                      itemCount: _pages.length,
-                      onPageChanged: (i) => setState(() => _index = i),
-                      itemBuilder: (_, i) => _zoom(MemoryImage(_pages[i])),
-                    )),
-        ),
-        if (!widget.isImage && _pages.length > 1) Padding(padding: const EdgeInsets.all(8), child: Text('اسحب يميناً ويساراً للتنقل بين الصفحات', style: txt(FS.cap, p.mut))),
-      ]),
+      body: Column(
+        children: [
+          TopHeader(
+            title: widget.name,
+            sub: widget.isImage
+                ? 'اضغط بإصبعين للتكبير'
+                : (_pages.isEmpty
+                      ? 'جارٍ تجهيز الملف…'
+                      : 'صفحة ${_index + 1} من ${_pages.length}${_loading ? '+' : ''}'),
+            right: [
+              if (widget.onShare != null)
+                HBtn(icon: 'export', label: 'مشاركة', onTap: widget.onShare!),
+              if (widget.onPrint != null)
+                HBtn(icon: 'print', label: 'طباعة', onTap: widget.onPrint!),
+            ],
+          ),
+          Expanded(
+            child: widget.isImage
+                ? _zoom(FileImage(File(widget.path)))
+                : (_pages.isEmpty
+                      ? Center(
+                          child: _failed
+                              ? Text(
+                                  'تعذّر العرض',
+                                  style: txt(FS.body, Colors.white),
+                                )
+                              : const CircularProgressIndicator(),
+                        )
+                      : PageView.builder(
+                          itemCount: _pages.length,
+                          onPageChanged: (i) => setState(() => _index = i),
+                          itemBuilder: (_, i) => _zoom(MemoryImage(_pages[i])),
+                        )),
+          ),
+          if (!widget.isImage && _pages.length > 1)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                'اسحب يميناً ويساراً للتنقل بين الصفحات',
+                style: txt(FS.cap, p.mut),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

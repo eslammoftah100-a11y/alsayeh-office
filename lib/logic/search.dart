@@ -31,12 +31,17 @@ String normSearch(String s) {
 String digitsOf(String s) => normSearch(s).replaceAll(RegExp(r'[^0-9]'), '');
 
 /// هل الاستعلام «أرقام فقط» (مع مسافات أو شرطات)؟ فنطابقه كأرقام بتجاهل الفواصل.
-bool isNumericQuery(String q) => q.trim().isNotEmpty && RegExp(r'^[0-9\s\-/.]+$').hasMatch(normSearch(q).trim());
+bool isNumericQuery(String q) =>
+    q.trim().isNotEmpty &&
+    RegExp(r'^[0-9\s\-/.]+$').hasMatch(normSearch(q).trim());
 
 /// مطابقة نص بالاستعلام. كل كلمات الاستعلام يجب أن تظهر (بأي ترتيب).
 bool textMatches(String hay, String q) {
   final h = normSearch(hay);
-  final words = normSearch(q).trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  final words = normSearch(q)
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty);
   if (words.isEmpty) return true;
   return words.every(h.contains);
 }
@@ -86,7 +91,9 @@ List<(int, int)> highlightRanges(String text, String q) {
   // نص: تطبيع حرف بحرف يحافظ على الأطوال.
   final h = normSearch(text);
   if (h.length != text.length) return out; // أحرف خارج BMP: لا نبرز
-  for (final w in normSearch(q).trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty)) {
+  for (final w in normSearch(
+    q,
+  ).trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty)) {
     var from = 0;
     while (true) {
       final i = h.indexOf(w, from);

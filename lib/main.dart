@@ -19,7 +19,11 @@ import 'widgets/ui.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final local = LocalRepository();
-  final state = AppState(repository: kSyncUrl.isEmpty ? local : SyncRepository(local, HttpSyncTransport(kSyncUrl)));
+  final state = AppState(
+    repository: kSyncUrl.isEmpty
+        ? local
+        : SyncRepository(local, HttpSyncTransport(kSyncUrl)),
+  );
   AppState.onDone = (m) => doneToast(m);
   runApp(ChangeNotifierProvider.value(value: state, child: const AlsayehApp()));
   await state.init();
@@ -44,7 +48,10 @@ class AlsayehApp extends StatelessWidget {
         final mq = MediaQuery.of(context);
         // تكبير الخط من «حجم الخط»: فوق إعداد الهاتف، بحد أعلى 1.5 حتى لا تنكسر الشاشات.
         final scale = (mq.textScaler.scale(1) * s.fontScale).clamp(0.8, 1.5);
-        return MediaQuery(data: mq.copyWith(textScaler: TextScaler.linear(scale)), child: child ?? const SizedBox.shrink());
+        return MediaQuery(
+          data: mq.copyWith(textScaler: TextScaler.linear(scale)),
+          child: child ?? const SizedBox.shrink(),
+        );
       },
       home: const RootGate(),
     );
@@ -61,7 +68,8 @@ class RootGate extends StatelessWidget {
     if (!s.firstOpenDone) return const WelcomeScreen();
     if (s.needsSetup) return const OwnerSetupScreen();
     if (s.me == null) return const LoginScreen();
-    if (s.me!.mustChangePassword) return const ChangePasswordScreen(forced: true);
+    if (s.me!.mustChangePassword)
+      return const ChangePasswordScreen(forced: true);
     if (s.showWhatsNew) return WhatsNewScreen(onDone: s.markWhatsNewSeen);
     return MainShell(key: ValueKey(s.me!.id));
   }
@@ -70,15 +78,14 @@ class RootGate extends StatelessWidget {
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
   @override
-  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+  Widget build(BuildContext context) =>
+      DayLight(child: Builder(builder: _build));
 
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
     return Scaffold(
       backgroundColor: p.deep,
-      body: Center(
-        child: const LogoPanel(width: 148),
-      ),
+      body: Center(child: const LogoPanel(width: 148)),
     );
   }
 }

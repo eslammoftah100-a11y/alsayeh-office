@@ -31,10 +31,14 @@ class UploadIcon extends StatelessWidget {
     final s = context.watch<AppState>();
     if (s.uploads.isEmpty) return const SizedBox.shrink();
     final active = s.uploads.where((u) => u.state != UploadState.done).toList();
-    final prog = active.isEmpty ? 1.0 : active.map((u) => u.progress).reduce((a, b) => a + b) / active.length;
+    final prog = active.isEmpty
+        ? 1.0
+        : active.map((u) => u.progress).reduce((a, b) => a + b) / active.length;
     return Semantics(
       button: true,
-      label: active.isEmpty ? 'تم الرفع' : 'جاري الرفع: ${elementsCount(active.length)}',
+      label: active.isEmpty
+          ? 'تم الرفع'
+          : 'جاري الرفع: ${elementsCount(active.length)}',
       child: GestureDetector(
         onTap: () => showUploadPanel(context),
         child: SizedBox(
@@ -50,9 +54,18 @@ class UploadIcon extends StatelessWidget {
               SizedBox(
                 width: 40,
                 height: 40,
-                child: CircularProgressIndicator(value: prog, strokeWidth: 2.5, color: p.gold, backgroundColor: p.chl),
+                child: CircularProgressIndicator(
+                  value: prog,
+                  strokeWidth: 2.5,
+                  color: p.gold,
+                  backgroundColor: p.chl,
+                ),
               ),
-              AppIcon(active.isEmpty ? 'check' : 'cloud', color: p.gold, size: 20),
+              AppIcon(
+                active.isEmpty ? 'check' : 'cloud',
+                color: p.gold,
+                size: 20,
+              ),
               if (active.isNotEmpty)
                 Positioned(
                   top: -2,
@@ -61,9 +74,15 @@ class UploadIcon extends StatelessWidget {
                     constraints: const BoxConstraints(minWidth: 18),
                     height: 18,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(color: p.gold, borderRadius: BorderRadius.circular(9)),
+                    decoration: BoxDecoration(
+                      color: p.gold,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                     alignment: Alignment.center,
-                    child: Text('${active.length}', style: txt(10.5, p.deep, w: FontWeight.w700)),
+                    child: Text(
+                      '${active.length}',
+                      style: txt(10.5, p.deep, w: FontWeight.w700),
+                    ),
                   ),
                 ),
             ],
@@ -88,7 +107,12 @@ Future<void> showUploadPanel(BuildContext context) {
         return Align(
           alignment: Alignment.topCenter,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(c).top + 70, 12, 20),
+            padding: EdgeInsets.fromLTRB(
+              12,
+              MediaQuery.paddingOf(c).top + 70,
+              12,
+              20,
+            ),
             child: Material(
               color: p.surf,
               borderRadius: BorderRadius.circular(22),
@@ -103,15 +127,24 @@ Future<void> showUploadPanel(BuildContext context) {
                       children: [
                         AppIcon('cloud', color: p.goldt, size: 20),
                         const Gap(8),
-                        Text(s.repo.isRemote ? 'جاري الرفع' : 'الحفظ في الخلفية', style: head(FS.sub, p.ink)),
+                        Text(
+                          s.repo.isRemote ? 'جاري الرفع' : 'الحفظ في الخلفية',
+                          style: head(FS.sub, p.ink),
+                        ),
                         const Spacer(),
-                        Text(elementsCount(s.uploads.length), style: txt(FS.meta, p.mut)),
+                        Text(
+                          elementsCount(s.uploads.length),
+                          style: txt(FS.meta, p.mut),
+                        ),
                       ],
                     ),
                   ),
                   for (final u in s.uploads)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         border: Border(top: BorderSide(color: p.line)),
                       ),
@@ -120,7 +153,10 @@ Future<void> showUploadPanel(BuildContext context) {
                           Container(
                             width: 36,
                             height: 36,
-                            decoration: BoxDecoration(color: p.chip, borderRadius: BorderRadius.circular(10)),
+                            decoration: BoxDecoration(
+                              color: p.chip,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             alignment: Alignment.center,
                             child: AppIcon(u.kind, color: p.ink, size: 17),
                           ),
@@ -133,31 +169,63 @@ Future<void> showUploadPanel(BuildContext context) {
                                   u.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: txt(FS.body, p.ink, w: FontWeight.w600),
+                                  style: txt(
+                                    FS.body,
+                                    p.ink,
+                                    w: FontWeight.w600,
+                                  ),
                                 ),
-                                Text(u.sub, style: txt(FS.cap, u.state == UploadState.wait ? p.org : p.mut)),
+                                Text(
+                                  u.sub,
+                                  style: txt(
+                                    FS.cap,
+                                    u.state == UploadState.wait ? p.org : p.mut,
+                                  ),
+                                ),
                                 if (u.state == UploadState.up) ...[
                                   const Gap(4),
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(3),
-                                    child: LinearProgressIndicator(value: u.progress, minHeight: 5, color: p.gold, backgroundColor: p.chip),
+                                    child: LinearProgressIndicator(
+                                      value: u.progress,
+                                      minHeight: 5,
+                                      color: p.gold,
+                                      backgroundColor: p.chip,
+                                    ),
                                   ),
                                 ],
                               ],
                             ),
                           ),
                           const Gap(8),
-                          if (u.state == UploadState.up) Text('${(u.progress * 100).round()}%', style: txt(FS.meta, p.goldt, w: FontWeight.w700)),
-                          if (u.state == UploadState.done) AppIcon('check', color: p.grn, size: 18, weight: 2.4),
-                          if (u.state == UploadState.wait) AppIcon('wifioff', color: p.org, size: 18),
+                          if (u.state == UploadState.up)
+                            Text(
+                              '${(u.progress * 100).round()}%',
+                              style: txt(FS.meta, p.goldt, w: FontWeight.w700),
+                            ),
+                          if (u.state == UploadState.done)
+                            AppIcon(
+                              'check',
+                              color: p.grn,
+                              size: 18,
+                              weight: 2.4,
+                            ),
+                          if (u.state == UploadState.wait)
+                            AppIcon('wifioff', color: p.org, size: 18),
                         ],
                       ),
                     ),
                   Container(
                     width: double.infinity,
                     color: p.bg,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: Text('كل ده شغال في الخلفية، تقدر تقفل التطبيق أو تفتحه عادي. والأيقونة بتختفي لما الرفع يخلص.', style: txt(FS.cap, p.mut, height: 1.6)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Text(
+                      'كل ده شغال في الخلفية، تقدر تقفل التطبيق أو تفتحه عادي. والأيقونة بتختفي لما الرفع يخلص.',
+                      style: txt(FS.cap, p.mut, height: 1.6),
+                    ),
                   ),
                 ],
               ),
@@ -178,26 +246,52 @@ Future<List<PickedDoc>> pickDocs(BuildContext context, DocSource src) async {
     switch (src) {
       case DocSource.camera:
         while (true) {
-          final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 82, maxWidth: 2400);
+          final x = await ImagePicker().pickImage(
+            source: ImageSource.camera,
+            imageQuality: 82,
+            maxWidth: 2400,
+          );
           if (x == null) break;
-          out.add(PickedDoc(x.name, await x.readAsBytes(), 'image', fromCamera: true));
+          out.add(
+            PickedDoc(x.name, await x.readAsBytes(), 'image', fromCamera: true),
+          );
           if (!context.mounted) break;
           final more = await _askMorePages(context, out.length);
           if (!more) break;
         }
       case DocSource.gallery:
-        final xs = await ImagePicker().pickMultiImage(imageQuality: 82, maxWidth: 2400);
+        final xs = await ImagePicker().pickMultiImage(
+          imageQuality: 82,
+          maxWidth: 2400,
+        );
         for (final x in xs) {
           out.add(PickedDoc(x.name, await x.readAsBytes(), 'image'));
         }
       case DocSource.pdf:
-        final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf', 'doc', 'docx']);
+        final r = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['pdf', 'doc', 'docx'],
+        );
         for (final pf in r) {
-          out.add(PickedDoc(pf.name, await pf.xFile.readAsBytes(), mimeOfName(pf.name)));
+          out.add(
+            PickedDoc(
+              pf.name,
+              await pf.xFile.readAsBytes(),
+              mimeOfName(pf.name),
+            ),
+          );
         }
     }
   } catch (_) {
-    if (context.mounted) toast(context, src == DocSource.camera ? 'الكاميرا غير متاحة' : (src == DocSource.gallery ? 'تعذّر فتح المعرض' : 'تعذّر فتح الملفات'));
+    if (context.mounted)
+      toast(
+        context,
+        src == DocSource.camera
+            ? 'الكاميرا غير متاحة'
+            : (src == DocSource.gallery
+                  ? 'تعذّر فتح المعرض'
+                  : 'تعذّر فتح الملفات'),
+      );
   }
   return out;
 }
@@ -209,10 +303,25 @@ Future<bool> _askMorePages(BuildContext context, int count) async {
     barrierDismissible: false,
     builder: (c) => AlertDialog(
       title: Text('تصوير صفحة أخرى؟', style: head(FS.h2, p.ink)),
-      content: Text(count == 1 ? 'تم تصوير صفحة واحدة.' : 'تم تصوير $count صفحات.', style: txt(FS.body, p.mut, height: 1.6)),
+      content: Text(
+        count == 1 ? 'تم تصوير صفحة واحدة.' : 'تم تصوير $count صفحات.',
+        style: txt(FS.body, p.mut, height: 1.6),
+      ),
       actions: [
-        TextButton(onPressed: () => popSelf(c, false), child: Text('تم، إنهاء', style: txt(FS.body, p.mut, w: FontWeight.w600))),
-        TextButton(onPressed: () => popSelf(c, true), child: Text('تصوير صفحة أخرى', style: txt(FS.body, p.goldt, w: FontWeight.w700))),
+        TextButton(
+          onPressed: () => popSelf(c, false),
+          child: Text(
+            'تم، إنهاء',
+            style: txt(FS.body, p.mut, w: FontWeight.w600),
+          ),
+        ),
+        TextButton(
+          onPressed: () => popSelf(c, true),
+          child: Text(
+            'تصوير صفحة أخرى',
+            style: txt(FS.body, p.goldt, w: FontWeight.w700),
+          ),
+        ),
       ],
     ),
   );
@@ -220,17 +329,48 @@ Future<bool> _askMorePages(BuildContext context, int count) async {
 }
 
 /// ورقة «إضافة مرفق»: كاميرا أو معرض أو PDF، وكلها متعددة. ترجع الملفات المختارة (فارغة عند الإلغاء).
-Future<List<PickedDoc>> chooseDocs(BuildContext context, {String title = 'إضافة مرفق', String? sub, bool askName = true, String nameHint = 'مستند'}) async {
+Future<List<PickedDoc>> chooseDocs(
+  BuildContext context, {
+  String title = 'إضافة مرفق',
+  String? sub,
+  bool askName = true,
+  String nameHint = 'مستند',
+}) async {
   final p = AppPalette.of(context);
   final src = await showAppSheet<DocSource>(
     context,
     title: title,
     sub: sub,
     children: (c) => [
-      OptRow(icon: 'cam', title: 'تصوير بالكاميرا', sub: 'صفحة أو أكثر، وتُسأل بعد كل صورة', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.camera)),
-      OptRow(icon: 'image', title: 'اختيار من المعرض', sub: 'صورة أو أكثر من الموبايل', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.gallery)),
-      OptRow(icon: 'doc', title: 'ملف PDF أو Word', sub: 'ملف أو أكثر من الملفات أو التنزيلات', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, DocSource.pdf)),
-      Text('الرفع يكمل في الخلفية، ولو مفيش إنترنت يترفع لما يرجع', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
+      OptRow(
+        icon: 'cam',
+        title: 'تصوير بالكاميرا',
+        sub: 'صفحة أو أكثر، وتُسأل بعد كل صورة',
+        tint: p.ch,
+        iconColor: p.gold,
+        onTap: () => popSelf(c, DocSource.camera),
+      ),
+      OptRow(
+        icon: 'image',
+        title: 'اختيار من المعرض',
+        sub: 'صورة أو أكثر من الموبايل',
+        tint: p.ch,
+        iconColor: p.gold,
+        onTap: () => popSelf(c, DocSource.gallery),
+      ),
+      OptRow(
+        icon: 'doc',
+        title: 'ملف PDF أو Word',
+        sub: 'ملف أو أكثر من الملفات أو التنزيلات',
+        tint: p.ch,
+        iconColor: p.gold,
+        onTap: () => popSelf(c, DocSource.pdf),
+      ),
+      Text(
+        'الرفع يكمل في الخلفية، ولو مفيش إنترنت يترفع لما يرجع',
+        textAlign: TextAlign.center,
+        style: txt(FS.cap, p.mut),
+      ),
       OBtn('إلغاء', onTap: () => popSelf(c)),
     ],
   );
@@ -243,36 +383,75 @@ Future<List<PickedDoc>> chooseDocs(BuildContext context, {String title = 'إضا
 
 /// اسم المرفق اختياري: يمتلئ تلقائياً باسم الملف الحقيقي (بدون الامتداد) ويُعدَّل قبل الحفظ.
 /// صورة الكاميرا لا اسم حقيقياً لها فتبقى فارغة = الاسم التلقائي. مع عدة ملفات يظهر الاسم الحقيقي لكل ملف.
-Future<void> askDocsName(BuildContext context, List<PickedDoc> docs, {String hint = 'مستند'}) async {
+Future<void> askDocsName(
+  BuildContext context,
+  List<PickedDoc> docs, {
+  String hint = 'مستند',
+}) async {
   final ctls = [for (final d in docs) TextEditingController(text: d.realName)];
   final go = await showAppSheet<bool>(
     context,
-    title: docs.length == 1 ? 'اسم المرفق (اختياري)' : 'أسماء المرفقات (اختيارية)',
-    sub: docs.length == 1 ? 'الاسم الذي تبحث به لاحقاً' : '${docs.length} ملفات، ولكل ملف اسمه الحقيقي',
+    title: docs.length == 1
+        ? 'اسم المرفق (اختياري)'
+        : 'أسماء المرفقات (اختيارية)',
+    sub: docs.length == 1
+        ? 'الاسم الذي تبحث به لاحقاً'
+        : '${docs.length} ملفات، ولكل ملف اسمه الحقيقي',
     children: (c) {
       final p = AppPalette.of(c);
       return [
         for (var i = 0; i < docs.length; i++) ...[
-          if (docs.length > 1) Text(docs[i].fromCamera ? 'صورة ${i + 1} من الكاميرا' : 'الملف ${i + 1}: ${docs[i].name}', style: txt(FS.meta, p.goldt, w: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
-          AppField(label: docs.length == 1 ? 'الاسم' : 'اسم الملف ${i + 1}', controller: ctls[i], compact: true, placeholder: docs[i].fromCamera ? '$hint (اسم تلقائي)' : hint),
-          Text(docs[i].fromCamera ? 'اتركه فارغاً للاسم التلقائي، أو اكتب اسماً' : 'يمكنك تعديل اسم الملف قبل حفظه', style: txt(FS.cap, p.mut, w: FontWeight.w300)),
+          if (docs.length > 1)
+            Text(
+              docs[i].fromCamera
+                  ? 'صورة ${i + 1} من الكاميرا'
+                  : 'الملف ${i + 1}: ${docs[i].name}',
+              style: txt(FS.meta, p.goldt, w: FontWeight.w600),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          AppField(
+            label: docs.length == 1 ? 'الاسم' : 'اسم الملف ${i + 1}',
+            controller: ctls[i],
+            compact: true,
+            placeholder: docs[i].fromCamera ? '$hint (اسم تلقائي)' : hint,
+          ),
+          Text(
+            docs[i].fromCamera
+                ? 'اتركه فارغاً للاسم التلقائي، أو اكتب اسماً'
+                : 'يمكنك تعديل اسم الملف قبل حفظه',
+            style: txt(FS.cap, p.mut, w: FontWeight.w300),
+          ),
         ],
-        Row(children: [
-          Expanded(child: PBtn('حفظ', icon: 'check', onTap: () => popSelf(c, true))),
-          const Gap(8),
-          Expanded(child: OBtn('الاسم التلقائي', onTap: () => popSelf(c, false))),
-        ]),
+        Row(
+          children: [
+            Expanded(
+              child: PBtn('حفظ', icon: 'check', onTap: () => popSelf(c, true)),
+            ),
+            const Gap(8),
+            Expanded(
+              child: OBtn('الاسم التلقائي', onTap: () => popSelf(c, false)),
+            ),
+          ],
+        ),
       ];
     },
   );
   for (var i = 0; i < docs.length; i++) {
-    docs[i].customName = go == true ? ctls[i].text.trim() : (go == null ? docs[i].realName : '');
+    docs[i].customName = go == true
+        ? ctls[i].text.trim()
+        : (go == null ? docs[i].realName : '');
   }
 }
 
 /// يحفظ مستندات الملف. التسمية تلقائية («مستند 1…») أو بالاسم الاختياري الذي كتبه المستخدم.
 /// سؤال التوكيل لا يظهر إلا عند «إضافة التوكيل» صراحةً (poa = true): أول مستند هو التوكيل.
-Future<void> addDocsToFile(BuildContext context, OfficeFile f, List<PickedDoc> docs, {bool poa = false}) async {
+Future<void> addDocsToFile(
+  BuildContext context,
+  OfficeFile f,
+  List<PickedDoc> docs, {
+  bool poa = false,
+}) async {
   if (docs.isEmpty) return;
   final s = context.read<AppState>();
   var poaNo = '';
@@ -285,13 +464,26 @@ Future<void> addDocsToFile(BuildContext context, OfficeFile f, List<PickedDoc> d
       title: 'بيانات التوكيل',
       sub: 'التوكيل أول مستند في الملف ومتاح لكل الأعضاء',
       children: (c) => [
-        AppField(label: 'رقم التوكيل', controller: no, compact: true, ltr: true),
+        AppField(
+          label: 'رقم التوكيل',
+          controller: no,
+          compact: true,
+          ltr: true,
+        ),
         AppField(label: 'مكتب التوثيق', controller: nt, compact: true),
-        Row(children: [
-          Expanded(child: PBtn('حفظ التوكيل', icon: 'check', onTap: () => popSelf(c, true))),
-          const Gap(8),
-          Expanded(child: OBtn('إلغاء', onTap: () => popSelf(c, false))),
-        ]),
+        Row(
+          children: [
+            Expanded(
+              child: PBtn(
+                'حفظ التوكيل',
+                icon: 'check',
+                onTap: () => popSelf(c, true),
+              ),
+            ),
+            const Gap(8),
+            Expanded(child: OBtn('إلغاء', onTap: () => popSelf(c, false))),
+          ],
+        ),
       ],
     );
     if (r != true) return;
@@ -302,14 +494,47 @@ Future<void> addDocsToFile(BuildContext context, OfficeFile f, List<PickedDoc> d
   final state = ValueNotifier<bool>(false);
   final nav = Navigator.of(context, rootNavigator: true);
   // مؤشر الرفع في منتصف الصفحة بدون الخروج منها
-  unawaited(showDialog<void>(context: context, barrierDismissible: false, barrierColor: const Color(0x80000000), builder: (_) => PopScope(canPop: false, child: Center(child: Material(color: Colors.transparent, child: SizedBox(width: 260, child: ValueListenableBuilder<bool>(valueListenable: state, builder: (_, d, _) => UploadStatus(done: d, count: docs.length))))))));
-  var n = s.attachments.where((a) => a.fileId == f.id && a.formId.isEmpty && !a.isPoa).length;
+  unawaited(
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: const Color(0x80000000),
+      builder: (_) => PopScope(
+        canPop: false,
+        child: Center(
+          child: Material(
+            color: Colors.transparent,
+            child: SizedBox(
+              width: 260,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: state,
+                builder: (_, d, _) => UploadStatus(done: d, count: docs.length),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  var n = s.attachments
+      .where((a) => a.fileId == f.id && a.formId.isEmpty && !a.isPoa)
+      .length;
   try {
     for (var i = 0; i < docs.length; i++) {
       final isPoa = poa && i == 0;
       if (!isPoa) n++;
       final c = docs[i].customName?.trim() ?? '';
-      await s.addAttachment(f: f, name: isPoa ? 'توكيل العميل' : (c.isNotEmpty ? c : 'مستند $n'), bytes: docs[i].bytes, mime: docs[i].mime, ext: docs[i].ext, isPoa: isPoa, poaNo: poaNo, notary: notary, quiet: true);
+      await s.addAttachment(
+        f: f,
+        name: isPoa ? 'توكيل العميل' : (c.isNotEmpty ? c : 'مستند $n'),
+        bytes: docs[i].bytes,
+        mime: docs[i].mime,
+        ext: docs[i].ext,
+        isPoa: isPoa,
+        poaNo: poaNo,
+        notary: notary,
+        quiet: true,
+      );
     }
     state.value = true;
     await Future<void>.delayed(const Duration(milliseconds: 1300));
@@ -319,8 +544,17 @@ Future<void> addDocsToFile(BuildContext context, OfficeFile f, List<PickedDoc> d
 }
 
 /// «إضافة مرفق» لملف العميل (نفس الورقة من الرئيسية ومن شاشة المستندات).
-Future<void> showAddAttachment(BuildContext context, OfficeFile f, {bool poa = false}) async {
-  final docs = await chooseDocs(context, title: poa ? 'إضافة التوكيل' : 'إضافة مرفق', sub: 'ملف ${f.codeLabel} · ${f.title}', askName: !poa);
+Future<void> showAddAttachment(
+  BuildContext context,
+  OfficeFile f, {
+  bool poa = false,
+}) async {
+  final docs = await chooseDocs(
+    context,
+    title: poa ? 'إضافة التوكيل' : 'إضافة مرفق',
+    sub: 'ملف ${f.codeLabel} · ${f.title}',
+    askName: !poa,
+  );
   if (!context.mounted) return;
   await addDocsToFile(context, f, docs, poa: poa);
 }
@@ -328,24 +562,44 @@ Future<void> showAddAttachment(BuildContext context, OfficeFile f, {bool poa = f
 Future<void> openAttachment(BuildContext context, Attachment a) async {
   final path = await context.read<AppState>().ensureAttachment(a);
   if (path == null) {
-    if (context.mounted) toast(context, 'الملف غير متاح الآن: تأكد من الاتصال بالإنترنت');
+    if (context.mounted)
+      toast(context, 'الملف غير متاح الآن: تأكد من الاتصال بالإنترنت');
     return;
   }
   if (!context.mounted) return;
   if (a.isWord) {
     // العارض الداخلي لا يعرض Word: يُفتح بتطبيق على الهاتف (Word أو غيره)
     final res = await OpenFilex.open(await _withExt(path, a.shareName));
-    if (res.type != ResultType.done && context.mounted) toast(context, 'لا يوجد تطبيق يفتح ملفات Word على الهاتف: شاركه أو ثبّت Microsoft Word');
+    if (res.type != ResultType.done && context.mounted)
+      toast(
+        context,
+        'لا يوجد تطبيق يفتح ملفات Word على الهاتف: شاركه أو ثبّت Microsoft Word',
+      );
     return;
   }
   // عرض داخل التطبيق بدل «فتح بواسطة»
-  await push(context, AttachmentViewer(path: path, name: a.name, isImage: a.isImage, onShare: () => shareAttachment(context, a), onPrint: () => printAttachment(context, a)));
+  await push(
+    context,
+    AttachmentViewer(
+      path: path,
+      name: a.name,
+      isImage: a.isImage,
+      onShare: () => shareAttachment(context, a),
+      onPrint: () => printAttachment(context, a),
+    ),
+  );
 }
 
 Future<void> shareAttachment(BuildContext context, Attachment a) async {
   final path = await context.read<AppState>().ensureAttachment(a);
   if (path == null) return;
-  final res = await SharePlus.instance.share(ShareParams(files: [XFile(path)], fileNameOverrides: [a.shareName], title: a.name));
+  final res = await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile(path)],
+      fileNameOverrides: [a.shareName],
+      title: a.name,
+    ),
+  );
   if (res.status == ShareResultStatus.success) doneToast('تم إرسال ${a.name}');
 }
 
@@ -355,7 +609,9 @@ Future<String> _withExt(String path, String shareName) async {
   final ext = dot < 0 ? '' : shareName.substring(dot).toLowerCase();
   if (ext.isEmpty || path.toLowerCase().endsWith(ext)) return path;
   final dir = await getTemporaryDirectory();
-  final out = File('${dir.path}/${shareName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}');
+  final out = File(
+    '${dir.path}/${shareName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}',
+  );
   await File(path).copy(out.path);
   return out.path;
 }
@@ -363,11 +619,22 @@ Future<String> _withExt(String path, String shareName) async {
 /// حذف أي مرفق أو مادة في المكتبة: صفحة تحذير، ثم البصمة أو الوجه، أو كلمة المرور (للمالك ومدير المكتب).
 Future<bool> deleteAttachmentFlow(BuildContext context, Attachment a) async {
   final s = context.read<AppState>();
-  final where = a.isLibrary ? 'من المكتبة الضريبية والقانونية' : (a.isPoa ? 'من الملف (التوكيل)' : (a.taskId.isNotEmpty ? 'من المهمة' : (a.formId.isNotEmpty ? 'من السجل ومن مستندات الملف' : 'من مستندات الملف')));
+  final where = a.isLibrary
+      ? 'من المكتبة الضريبية والقانونية'
+      : (a.isPoa
+            ? 'من الملف (التوكيل)'
+            : (a.taskId.isNotEmpty
+                  ? 'من المهمة'
+                  : (a.formId.isNotEmpty
+                        ? 'من السجل ومن مستندات الملف'
+                        : 'من مستندات الملف')));
   final ok = await confirmSecureDelete(
     context,
-    title: a.isLibrary ? 'حذف من المكتبة؟' : (a.isPoa ? 'حذف التوكيل؟' : 'حذف المرفق؟'),
-    body: 'سيُحذف «${a.name}» (${a.kindLabel}) $where، ومن حساب المكتب.\n\nالحذف نهائي ولا يُنقل إلى سلة المهملات.\n\nبعد التأكيد سيُطلب منك البصمة أو الوجه، أو كلمة المرور.',
+    title: a.isLibrary
+        ? 'حذف من المكتبة؟'
+        : (a.isPoa ? 'حذف التوكيل؟' : 'حذف المرفق؟'),
+    body:
+        'سيُحذف «${a.name}» (${a.kindLabel}) $where، ومن حساب المكتب.\n\nالحذف نهائي ولا يُنقل إلى سلة المهملات.\n\nبعد التأكيد سيُطلب منك البصمة أو الوجه، أو كلمة المرور.',
     note: 'الحذف النهائي لا يمكن التراجع عنه',
   );
   if (!ok) return false;
@@ -393,7 +660,8 @@ Future<void> printAttachment(BuildContext context, Attachment a) async {
         doc.addPage(
           pw.Page(
             pageFormat: PdfPageFormat.a4,
-            build: (_) => pw.Center(child: pw.Image(img, fit: pw.BoxFit.contain)),
+            build: (_) =>
+                pw.Center(child: pw.Image(img, fit: pw.BoxFit.contain)),
           ),
         );
         return doc.save();
@@ -424,7 +692,15 @@ class AttachmentTile extends StatelessWidget {
             decoration: BoxDecoration(
               color: p.chip,
               borderRadius: BorderRadius.circular(10),
-              image: a.isImage && File(a.localPath).existsSync() ? DecorationImage(image: ResizeImage(FileImage(File(a.localPath)), width: 120), fit: BoxFit.cover) : null,
+              image: a.isImage && File(a.localPath).existsSync()
+                  ? DecorationImage(
+                      image: ResizeImage(
+                        FileImage(File(a.localPath)),
+                        width: 120,
+                      ),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
             ),
             alignment: Alignment.center,
             child: a.isImage ? null : AppIcon('doc', color: p.ink, size: 18),
@@ -434,13 +710,36 @@ class AttachmentTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(a.name, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text('${a.kindLabel} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  a.name,
+                  style: txt(FS.body, p.ink, w: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '${a.kindLabel} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}',
+                  style: txt(FS.meta, p.mut),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
           ),
-          IBtn(icon: 'download', label: 'تنزيل ${a.name}', onTap: () => shareAttachment(context, a)),
-          if (onDelete != null) ...[const Gap(6), IBtn(icon: 'trash', label: 'حذف ${a.name}', bg: p.redSoft, fg: p.red, onTap: onDelete)],
+          IBtn(
+            icon: 'download',
+            label: 'تنزيل ${a.name}',
+            onTap: () => shareAttachment(context, a),
+          ),
+          if (onDelete != null) ...[
+            const Gap(6),
+            IBtn(
+              icon: 'trash',
+              label: 'حذف ${a.name}',
+              bg: p.redSoft,
+              fg: p.red,
+              onTap: onDelete,
+            ),
+          ],
         ],
       ),
     );
@@ -462,7 +761,16 @@ class PendingDocTile extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(color: p.chip, borderRadius: BorderRadius.circular(10), image: doc.isImage ? DecorationImage(image: ResizeImage(MemoryImage(doc.bytes), width: 120), fit: BoxFit.cover) : null),
+            decoration: BoxDecoration(
+              color: p.chip,
+              borderRadius: BorderRadius.circular(10),
+              image: doc.isImage
+                  ? DecorationImage(
+                      image: ResizeImage(MemoryImage(doc.bytes), width: 120),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
+            ),
             alignment: Alignment.center,
             child: doc.isImage ? null : AppIcon('doc', color: p.ink, size: 18),
           ),
@@ -471,8 +779,18 @@ class PendingDocTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text((doc.customName ?? '').isNotEmpty ? doc.customName! : doc.name, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text('${doc.kindLabel} · ${(doc.bytes.length / 1048576).toStringAsFixed(1)} ميجا · يُحفظ عند الحفظ', style: txt(FS.meta, p.mut)),
+                Text(
+                  (doc.customName ?? '').isNotEmpty
+                      ? doc.customName!
+                      : doc.name,
+                  style: txt(FS.body, p.ink, w: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '${doc.kindLabel} · ${(doc.bytes.length / 1048576).toStringAsFixed(1)} ميجا · يُحفظ عند الحفظ',
+                  style: txt(FS.meta, p.mut),
+                ),
               ],
             ),
           ),
@@ -483,7 +801,9 @@ class PendingDocTile extends StatelessWidget {
   }
 }
 
-String _recordKind(TaxForm f) => f.isRuling ? 'حكم' : (f.isDecision ? 'قرار' : (f.isExam ? 'نموذج فحص' : 'نموذج'));
+String _recordKind(TaxForm f) => f.isRuling
+    ? 'حكم'
+    : (f.isDecision ? 'قرار' : (f.isExam ? 'نموذج فحص' : 'نموذج'));
 
 /// المستندات والتوكيلات.
 class DocsScreen extends StatelessWidget {
@@ -502,7 +822,11 @@ class DocsScreen extends StatelessWidget {
       backgroundColor: p.bg,
       body: Column(
         children: [
-          TopHeader(title: 'المستندات', sub: 'ملف ${f.codeLabel} · ${f.title}', right: const [UploadIcon()]),
+          TopHeader(
+            title: 'المستندات',
+            sub: 'ملف ${f.codeLabel} · ${f.title}',
+            right: const [UploadIcon()],
+          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -512,7 +836,15 @@ class DocsScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: p.ch,
                     borderRadius: BorderRadius.circular(20),
-                    boxShadow: p.dark ? null : const [BoxShadow(color: Color(0x3814161A), blurRadius: 22, offset: Offset(0, 8))],
+                    boxShadow: p.dark
+                        ? null
+                        : const [
+                            BoxShadow(
+                              color: Color(0x3814161A),
+                              blurRadius: 22,
+                              offset: Offset(0, 8),
+                            ),
+                          ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -525,20 +857,52 @@ class DocsScreen extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: p.ch2,
                               borderRadius: BorderRadius.circular(10),
-                              image: poa != null && poa.isImage && File(poa.localPath).existsSync() ? DecorationImage(image: FileImage(File(poa.localPath)), fit: BoxFit.cover) : null,
+                              image:
+                                  poa != null &&
+                                      poa.isImage &&
+                                      File(poa.localPath).existsSync()
+                                  ? DecorationImage(
+                                      image: FileImage(File(poa.localPath)),
+                                      fit: BoxFit.cover,
+                                    )
+                                  : null,
                             ),
                             alignment: Alignment.center,
-                            child: poa != null && poa.isImage ? null : Text(poa == null ? 'صورة التوكيل' : 'PDF', textAlign: TextAlign.center, style: txt(10, p.onch2)),
+                            child: poa != null && poa.isImage
+                                ? null
+                                : Text(
+                                    poa == null ? 'صورة التوكيل' : 'PDF',
+                                    textAlign: TextAlign.center,
+                                    style: txt(10, p.onch2),
+                                  ),
                           ),
                           const Gap(12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('أول مستند في الملف', style: txt(FS.cap, p.gold, w: FontWeight.w600)),
-                                Text(poa?.name ?? 'توكيل العميل', style: head(FS.h2, p.onch)),
-                                Text(poa == null ? 'لم يُضف التوكيل بعد' : 'رقم ${poa.poaNo.isEmpty ? '[—]' : poa.poaNo} · ${poa.notary.isEmpty ? '[مكتب التوثيق]' : poa.notary}', style: txt(FS.cap, p.onch2)),
-                                Text('متاح لكل أعضاء المكتب', style: txt(FS.cap, p.onch2)),
+                                Text(
+                                  'أول مستند في الملف',
+                                  style: txt(
+                                    FS.cap,
+                                    p.gold,
+                                    w: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  poa?.name ?? 'توكيل العميل',
+                                  style: head(FS.h2, p.onch),
+                                ),
+                                Text(
+                                  poa == null
+                                      ? 'لم يُضف التوكيل بعد'
+                                      : 'رقم ${poa.poaNo.isEmpty ? '[—]' : poa.poaNo} · ${poa.notary.isEmpty ? '[مكتب التوثيق]' : poa.notary}',
+                                  style: txt(FS.cap, p.onch2),
+                                ),
+                                Text(
+                                  'متاح لكل أعضاء المكتب',
+                                  style: txt(FS.cap, p.onch2),
+                                ),
                               ],
                             ),
                           ),
@@ -548,15 +912,43 @@ class DocsScreen extends StatelessWidget {
                       if (poa != null)
                         Row(
                           children: [
-                            Expanded(child: _darkBtn(context, 'فتح', null, () => openAttachment(context, poa), gold: true)),
+                            Expanded(
+                              child: _darkBtn(
+                                context,
+                                'فتح',
+                                null,
+                                () => openAttachment(context, poa),
+                                gold: true,
+                              ),
+                            ),
                             const Gap(8),
-                            Expanded(child: _darkBtn(context, 'تنزيل', 'download', () => shareAttachment(context, poa))),
+                            Expanded(
+                              child: _darkBtn(
+                                context,
+                                'تنزيل',
+                                'download',
+                                () => shareAttachment(context, poa),
+                              ),
+                            ),
                             const Gap(8),
-                            Expanded(child: _darkBtn(context, 'طباعة', 'print', () => printAttachment(context, poa))),
+                            Expanded(
+                              child: _darkBtn(
+                                context,
+                                'طباعة',
+                                'print',
+                                () => printAttachment(context, poa),
+                              ),
+                            ),
                           ],
                         )
                       else
-                        _darkBtn(context, 'إضافة التوكيل', 'plus', () => showAddAttachment(context, f, poa: true), gold: true),
+                        _darkBtn(
+                          context,
+                          'إضافة التوكيل',
+                          'plus',
+                          () => showAddAttachment(context, f, poa: true),
+                          gold: true,
+                        ),
                     ],
                   ),
                 ),
@@ -564,10 +956,14 @@ class DocsScreen extends StatelessWidget {
                 SectionTitle(
                   'مستندات الملف',
                   size: FS.sub,
-                  trailing: Text(docsCount(docs.length), style: txt(FS.meta, p.mut)),
+                  trailing: Text(
+                    docsCount(docs.length),
+                    style: txt(FS.meta, p.mut),
+                  ),
                 ),
                 const Gap(8),
-                if (docs.isEmpty) const EmptyState(text: 'لا توجد مستندات بعد', icon: 'doc'),
+                if (docs.isEmpty)
+                  const EmptyState(text: 'لا توجد مستندات بعد', icon: 'doc'),
                 for (final a in docs) ...[
                   AppCard(
                     padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -580,10 +976,20 @@ class DocsScreen extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: p.chip,
                             borderRadius: BorderRadius.circular(12),
-                            image: a.isImage && File(a.localPath).existsSync() ? DecorationImage(image: ResizeImage(FileImage(File(a.localPath)), width: 120), fit: BoxFit.cover) : null,
+                            image: a.isImage && File(a.localPath).existsSync()
+                                ? DecorationImage(
+                                    image: ResizeImage(
+                                      FileImage(File(a.localPath)),
+                                      width: 120,
+                                    ),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
                           ),
                           alignment: Alignment.center,
-                          child: a.isImage ? null : AppIcon('doc', color: p.ink, size: 20),
+                          child: a.isImage
+                              ? null
+                              : AppIcon('doc', color: p.ink, size: 20),
                         ),
                         const Gap(12),
                         Expanded(
@@ -596,12 +1002,32 @@ class DocsScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              Text('${a.kindLabel} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
-                              if (a.formId.isNotEmpty && s.forms.any((x) => x.id == a.formId)) Text('${_recordKind(s.forms.firstWhere((x) => x.id == a.formId))}: ${s.forms.firstWhere((x) => x.id == a.formId).name}', style: txt(FS.cap, p.goldt, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              Text(
+                                '${a.kindLabel} · ${dm(a.addedAt)} · ${s.member(a.addedBy)?.name ?? ''}',
+                                style: txt(FS.meta, p.mut),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (a.formId.isNotEmpty &&
+                                  s.forms.any((x) => x.id == a.formId))
+                                Text(
+                                  '${_recordKind(s.forms.firstWhere((x) => x.id == a.formId))}: ${s.forms.firstWhere((x) => x.id == a.formId).name}',
+                                  style: txt(
+                                    FS.cap,
+                                    p.goldt,
+                                    w: FontWeight.w600,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                             ],
                           ),
                         ),
-                        IBtn(icon: 'download', label: 'تنزيل ${a.name}', onTap: () => shareAttachment(context, a)),
+                        IBtn(
+                          icon: 'download',
+                          label: 'تنزيل ${a.name}',
+                          onTap: () => shareAttachment(context, a),
+                        ),
                         if (s.canManage) ...[
                           const Gap(6),
                           IBtn(
@@ -617,7 +1043,10 @@ class DocsScreen extends StatelessWidget {
                   ),
                   const Gap(8),
                 ],
-                Text('أي عضو يقدر يستعرض المرفق وينزّله، والحذف للمالك ومدير المكتب فقط', style: txt(FS.cap, p.mut)),
+                Text(
+                  'أي عضو يقدر يستعرض المرفق وينزّله، والحذف للمالك ومدير المكتب فقط',
+                  style: txt(FS.cap, p.mut),
+                ),
                 if (poa != null && s.canManage)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
@@ -630,17 +1059,36 @@ class DocsScreen extends StatelessWidget {
             ),
           ),
           if (f.archived)
-            const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 16), child: NoteBox(icon: 'archive', text: 'الملف في الأرشيف للعرض فقط. أرجعه من الأرشيف لإضافة مرفق.'))
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: NoteBox(
+                icon: 'archive',
+                text:
+                    'الملف في الأرشيف للعرض فقط. أرجعه من الأرشيف لإضافة مرفق.',
+              ),
+            )
           else
             BottomActions(
-              children: [PBtn('إضافة مرفق', icon: 'plus', onTap: () => showAddAttachment(context, f))],
+              children: [
+                PBtn(
+                  'إضافة مرفق',
+                  icon: 'plus',
+                  onTap: () => showAddAttachment(context, f),
+                ),
+              ],
             ),
         ],
       ),
     );
   }
 
-  Widget _darkBtn(BuildContext context, String t, String? icon, VoidCallback onTap, {bool gold = false}) {
+  Widget _darkBtn(
+    BuildContext context,
+    String t,
+    String? icon,
+    VoidCallback onTap, {
+    bool gold = false,
+  }) {
     final p = AppPalette.of(context);
     return Material(
       color: gold ? p.gold : p.ch2,
@@ -653,8 +1101,18 @@ class DocsScreen extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (icon != null) ...[AppIcon(icon, color: gold ? p.deep : p.onch, size: 15), const Gap(5)],
-              Text(t, style: txt(FS.body, gold ? const Color(0xFF17191C) : p.onch, w: gold ? FontWeight.w700 : FontWeight.w600)),
+              if (icon != null) ...[
+                AppIcon(icon, color: gold ? p.deep : p.onch, size: 15),
+                const Gap(5),
+              ],
+              Text(
+                t,
+                style: txt(
+                  FS.body,
+                  gold ? const Color(0xFF17191C) : p.onch,
+                  w: gold ? FontWeight.w700 : FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ),

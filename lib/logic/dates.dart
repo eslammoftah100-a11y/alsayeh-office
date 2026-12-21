@@ -1,7 +1,28 @@
 // تنسيق التواريخ بالعربية وقاعدة المواعيد الموحدة (قرار 19:08).
 
-const List<String> kMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-const List<String> kWeekdays = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+const List<String> kMonths = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+const List<String> kWeekdays = [
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+  'السبت',
+  'الأحد',
+];
 
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 DateTime today() => dayOnly(DateTime.now());
@@ -24,7 +45,8 @@ String relative(DateTime t) {
   final now = DateTime.now();
   final diff = now.difference(t);
   if (diff.inMinutes < 1) return 'الآن';
-  if (diff.inMinutes < 60) return 'منذ ${diff.inMinutes} ${diff.inMinutes <= 10 ? 'دقائق' : 'دقيقة'}';
+  if (diff.inMinutes < 60)
+    return 'منذ ${diff.inMinutes} ${diff.inMinutes <= 10 ? 'دقائق' : 'دقيقة'}';
   if (dayOnly(t) == today()) return 'اليوم ${hm(t)}';
   if (dayOnly(t) == today().subtract(const Duration(days: 1))) return 'أمس';
   return dm(t);
@@ -33,7 +55,14 @@ String relative(DateTime t) {
 int daysLeft(DateTime due) => dayOnly(due).difference(today()).inDays;
 
 /// قواعد العدد: 1 مفرد، 2 مثنى، 3–10 جمع، 11 فأكثر مفرد منصوب.
-String countAr(int n, {required String one, required String two, required String few, required String many, String zero = ''}) {
+String countAr(
+  int n, {
+  required String one,
+  required String two,
+  required String few,
+  required String many,
+  String zero = '',
+}) {
   if (n == 0 && zero.isNotEmpty) return zero;
   if (n == 1) return one;
   if (n == 2) return two;
@@ -42,24 +71,78 @@ String countAr(int n, {required String one, required String two, required String
   return '$n $many';
 }
 
-String clientsCount(int n) => countAr(n, one: 'عميل واحد', two: 'عميلان', few: 'عملاء', many: 'عميلاً', zero: 'لا يوجد عملاء');
-String tasksCount(int n) => countAr(n, one: 'مهمة واحدة', two: 'مهمتان', few: 'مهام', many: 'مهمة', zero: 'لا توجد مهام');
-String returnsCount(int n) => countAr(n, one: 'إقرار واحد', two: 'إقراران', few: 'إقرارات', many: 'إقراراً', zero: 'لا توجد إقرارات');
-String itemsCount(int n) => countAr(n, one: 'بند واحد', two: 'بندان', few: 'بنود', many: 'بنداً', zero: 'لا توجد بنود');
-String opsCount(int n) => countAr(n, one: 'عملية واحدة', two: 'عمليتان', few: 'عمليات', many: 'عملية', zero: 'لا توجد عمليات');
-String filesCount(int n) => countAr(n, one: 'ملف واحد', two: 'ملفان', few: 'ملفات', many: 'ملفاً', zero: 'لا يوجد ملفات');
+String clientsCount(int n) => countAr(
+  n,
+  one: 'عميل واحد',
+  two: 'عميلان',
+  few: 'عملاء',
+  many: 'عميلاً',
+  zero: 'لا يوجد عملاء',
+);
+String tasksCount(int n) => countAr(
+  n,
+  one: 'مهمة واحدة',
+  two: 'مهمتان',
+  few: 'مهام',
+  many: 'مهمة',
+  zero: 'لا توجد مهام',
+);
+String returnsCount(int n) => countAr(
+  n,
+  one: 'إقرار واحد',
+  two: 'إقراران',
+  few: 'إقرارات',
+  many: 'إقراراً',
+  zero: 'لا توجد إقرارات',
+);
+String itemsCount(int n) => countAr(
+  n,
+  one: 'بند واحد',
+  two: 'بندان',
+  few: 'بنود',
+  many: 'بنداً',
+  zero: 'لا توجد بنود',
+);
+String opsCount(int n) => countAr(
+  n,
+  one: 'عملية واحدة',
+  two: 'عمليتان',
+  few: 'عمليات',
+  many: 'عملية',
+  zero: 'لا توجد عمليات',
+);
+String filesCount(int n) => countAr(
+  n,
+  one: 'ملف واحد',
+  two: 'ملفان',
+  few: 'ملفات',
+  many: 'ملفاً',
+  zero: 'لا يوجد ملفات',
+);
 
-String membersCount(int n) => countAr(n, one: 'عضو واحد', two: 'عضوان', few: 'أعضاء', many: 'عضواً');
-String docsCount(int n) => countAr(n, one: 'مستند واحد', two: 'مستندان', few: 'مستندات', many: 'مستنداً', zero: 'لا توجد مستندات');
-String elementsCount(int n) => countAr(n, one: 'عنصر واحد', two: 'عنصران', few: 'عناصر', many: 'عنصراً');
+String membersCount(int n) =>
+    countAr(n, one: 'عضو واحد', two: 'عضوان', few: 'أعضاء', many: 'عضواً');
+String docsCount(int n) => countAr(
+  n,
+  one: 'مستند واحد',
+  two: 'مستندان',
+  few: 'مستندات',
+  many: 'مستنداً',
+  zero: 'لا توجد مستندات',
+);
+String elementsCount(int n) =>
+    countAr(n, one: 'عنصر واحد', two: 'عنصران', few: 'عناصر', many: 'عنصراً');
 
 /// مدة بالأيام بقواعد العدد: يوم واحد، يومان، 3 أيام، 11 يوماً.
-String daysCount(int n) => countAr(n, one: 'يوم واحد', two: 'يومان', few: 'أيام', many: 'يوماً');
+String daysCount(int n) =>
+    countAr(n, one: 'يوم واحد', two: 'يومان', few: 'أيام', many: 'يوماً');
 
 /// تاريخ لا ينكسر على سطرين.
 String nb(String v) => v.replaceAll(' ', '\u00A0');
 
-String daysWord(int n) => n == 1 ? 'يوم' : (n == 2 ? 'يومان' : (n >= 3 && n <= 10 ? '$n أيام' : '$n يوماً'));
+String daysWord(int n) => n == 1
+    ? 'يوم'
+    : (n == 2 ? 'يومان' : (n >= 3 && n <= 10 ? '$n أيام' : '$n يوماً'));
 
 /// نتيجة حساب ميعاد بعد تطبيق العطلات.
 class Due {
@@ -71,11 +154,15 @@ class Due {
 }
 
 class HolidayCalendar {
-  HolidayCalendar(Iterable<DateTime> holidays) : _set = holidays.map(dayOnly).toSet();
+  HolidayCalendar(Iterable<DateTime> holidays)
+    : _set = holidays.map(dayOnly).toSet();
   final Set<DateTime> _set;
 
   /// العطلة الأسبوعية لمصلحة الضرائب: الجمعة والسبت.
-  bool isOff(DateTime d) => d.weekday == DateTime.friday || d.weekday == DateTime.saturday || _set.contains(dayOnly(d));
+  bool isOff(DateTime d) =>
+      d.weekday == DateTime.friday ||
+      d.weekday == DateTime.saturday ||
+      _set.contains(dayOnly(d));
 
   /// مد تلقائي لأول يوم عمل، وتنبيه لو آخر يوم أو اليوم السابق عطلة.
   Due adjust(DateTime last) {
@@ -89,8 +176,16 @@ class HolidayCalendar {
     return Due(original: o, effective: e, alert: alert);
   }
 
-  Due fromNotice(DateTime notice, int days) => adjust(dayOnly(notice).add(Duration(days: days)));
+  Due fromNotice(DateTime notice, int days) =>
+      adjust(dayOnly(notice).add(Duration(days: days)));
 }
 
 DateTime lastDayOfMonth(int year, int month) => DateTime(year, month + 1, 0);
-String officesCount(int n) => countAr(n, one: 'مأمورية واحدة', two: 'مأموريتان', few: 'مأموريات', many: 'مأمورية', zero: 'لا توجد مأموريات');
+String officesCount(int n) => countAr(
+  n,
+  one: 'مأمورية واحدة',
+  two: 'مأموريتان',
+  few: 'مأموريات',
+  many: 'مأمورية',
+  zero: 'لا توجد مأموريات',
+);

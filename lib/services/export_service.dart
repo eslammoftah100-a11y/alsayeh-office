@@ -21,7 +21,16 @@ import '../widgets/nav.dart';
 
 /// جدول تقرير يصلح للتصدير إلى Excel أو PDF.
 class Report {
-  Report({required this.title, required this.subtitle, required this.headers, required this.rows, this.summary = '', this.widths, this.redRows = const {}, this.fileName = 'تقرير'});
+  Report({
+    required this.title,
+    required this.subtitle,
+    required this.headers,
+    required this.rows,
+    this.summary = '',
+    this.widths,
+    this.redRows = const {},
+    this.fileName = 'تقرير',
+  });
   final String title;
   final String subtitle;
   final List<String> headers;
@@ -50,25 +59,58 @@ class _Ras {
 
 const _scale = 3.0;
 
-Future<_Ras> _ras(String text, {required double width, double size = 11, FontWeight weight = FontWeight.w400, Color color = const Color(0xFF1D2024), TextAlign align = TextAlign.right, double height = 1.4}) async {
+Future<_Ras> _ras(
+  String text, {
+  required double width,
+  double size = 11,
+  FontWeight weight = FontWeight.w400,
+  Color color = const Color(0xFF1D2024),
+  TextAlign align = TextAlign.right,
+  double height = 1.4,
+}) async {
   final t = text.trim().isEmpty ? '—' : text.trim();
-  final pb = ui.ParagraphBuilder(ui.ParagraphStyle(textDirection: ui.TextDirection.rtl, textAlign: align, fontFamily: 'IBMPlexSansArabic', fontSize: size * _scale, fontWeight: weight, height: height))
-    ..pushStyle(ui.TextStyle(color: color, fontFamily: 'IBMPlexSansArabic', fontSize: size * _scale, fontWeight: weight, height: height))
-    ..addText(t);
-  final para = pb.build()..layout(ui.ParagraphConstraints(width: width * _scale));
+  final pb =
+      ui.ParagraphBuilder(
+          ui.ParagraphStyle(
+            textDirection: ui.TextDirection.rtl,
+            textAlign: align,
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: size * _scale,
+            fontWeight: weight,
+            height: height,
+          ),
+        )
+        ..pushStyle(
+          ui.TextStyle(
+            color: color,
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: size * _scale,
+            fontWeight: weight,
+            height: height,
+          ),
+        )
+        ..addText(t);
+  final para = pb.build()
+    ..layout(ui.ParagraphConstraints(width: width * _scale));
   final pw0 = (width * _scale).ceil();
   final ph = para.height.ceil().clamp(1, 100000);
   final rec = ui.PictureRecorder();
   ui.Canvas(rec).drawParagraph(para, Offset.zero);
   final img = await rec.endRecording().toImage(pw0, ph);
-  final bytes = (await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+  final bytes = (await img.toByteData(format: ui.ImageByteFormat.png))!.buffer
+      .asUint8List();
   img.dispose();
   return _Ras(pw.MemoryImage(bytes), width, ph / _scale);
 }
 
 Future<Uint8List> buildPdf(Report r, String printedBy) async {
-  final regular = pw.Font.ttf(await rootBundle.load('assets/fonts/IBMPlexSansArabic-Regular.ttf'));
-  final logo = pw.MemoryImage((await rootBundle.load('assets/images/logo_light.png')).buffer.asUint8List());
+  final regular = pw.Font.ttf(
+    await rootBundle.load('assets/fonts/IBMPlexSansArabic-Regular.ttf'),
+  );
+  final logo = pw.MemoryImage(
+    (await rootBundle.load('assets/images/logo_light.png')).buffer
+        .asUint8List(),
+  );
   const ink = Color(0xFF1D2024);
   const mut = Color(0xFF5A606B);
   const ch = PdfColor.fromInt(0xFF23262B);
@@ -84,41 +126,107 @@ Future<Uint8List> buildPdf(Report r, String printedBy) async {
   const logoW = 112.0;
 
   // الترويسة والتذييل
-  final title = await _ras(r.title, width: contentW - logoW - 12, size: 19, weight: FontWeight.w700, height: 1.3);
-  final sub = await _ras(r.subtitle, width: contentW - logoW - 12, size: 12.5, color: mut);
-  final office = await _ras(_office, width: contentW - logoW - 12, size: 11.5, color: mut);
+  final title = await _ras(
+    r.title,
+    width: contentW - logoW - 12,
+    size: 19,
+    weight: FontWeight.w700,
+    height: 1.3,
+  );
+  final sub = await _ras(
+    r.subtitle,
+    width: contentW - logoW - 12,
+    size: 12.5,
+    color: mut,
+  );
+  final office = await _ras(
+    _office,
+    width: contentW - logoW - 12,
+    size: 11.5,
+    color: mut,
+  );
   final half = contentW / 2 - 6;
-  final dateLine = await _ras('تاريخ الاستخراج: ${wdmy(now)} · ${hm(now)}', width: half, size: 11.5);
-  final byLine = await _ras('تمت الطباعة بواسطة: ${printedBy.isEmpty ? '—' : printedBy}', width: half, size: 11.5, align: TextAlign.left);
-  final footer = await _ras(_footer, width: contentW * 0.72, size: 10, color: mut);
-  final summary = r.summary.isEmpty ? null : await _ras(r.summary, width: contentW, size: 12, weight: FontWeight.w600);
-  final empty = r.rows.isEmpty ? await _ras('لا توجد بيانات', width: contentW - 24, size: 11, color: mut) : null;
+  final dateLine = await _ras(
+    'تاريخ الاستخراج: ${wdmy(now)} · ${hm(now)}',
+    width: half,
+    size: 11.5,
+  );
+  final byLine = await _ras(
+    'تمت الطباعة بواسطة: ${printedBy.isEmpty ? '—' : printedBy}',
+    width: half,
+    size: 11.5,
+    align: TextAlign.left,
+  );
+  final footer = await _ras(
+    _footer,
+    width: contentW * 0.72,
+    size: 10,
+    color: mut,
+  );
+  final summary = r.summary.isEmpty
+      ? null
+      : await _ras(
+          r.summary,
+          width: contentW,
+          size: 12,
+          weight: FontWeight.w600,
+        );
+  final empty = r.rows.isEmpty
+      ? await _ras('لا توجد بيانات', width: contentW - 24, size: 11, color: mut)
+      : null;
 
   // الجدول: أول عمود أقصى اليمين، وكل خلية مرسومة بعرض عمودها فتلتف السطور داخلها.
   final flex = r.widths ?? List.filled(r.headers.length, 1.0);
   final total = flex.fold<double>(0, (a, b) => a + b);
   const rowPadH = 4.0, cellPadH = 4.0;
-  final colW = [for (final f in flex) (contentW - rowPadH * 2) * f / total - cellPadH * 2];
-  final head = [for (var i = 0; i < r.headers.length; i++) await _ras(r.headers[i], width: colW[i], size: 11.5, weight: FontWeight.w600, color: const Color(0xFFFFFFFF))];
+  final colW = [
+    for (final f in flex) (contentW - rowPadH * 2) * f / total - cellPadH * 2,
+  ];
+  final head = [
+    for (var i = 0; i < r.headers.length; i++)
+      await _ras(
+        r.headers[i],
+        width: colW[i],
+        size: 11.5,
+        weight: FontWeight.w600,
+        color: const Color(0xFFFFFFFF),
+      ),
+  ];
   final cells = <List<_Ras>>[];
   for (var i = 0; i < r.rows.length; i++) {
     final row = <_Ras>[];
     for (var c = 0; c < r.headers.length; c++) {
       final v = c < r.rows[i].length ? r.rows[i][c] : '';
       final isRed = r.redRows.contains(i) && c == r.headers.length - 1;
-      row.add(await _ras(v, width: colW[c], size: 11, weight: isRed || (c == 0 && r.headers.length == 2) ? FontWeight.w600 : FontWeight.w400, color: isRed ? red : ink));
+      row.add(
+        await _ras(
+          v,
+          width: colW[c],
+          size: 11,
+          weight: isRed || (c == 0 && r.headers.length == 2)
+              ? FontWeight.w600
+              : FontWeight.w400,
+          color: isRed ? red : ink,
+        ),
+      );
     }
     cells.add(row);
   }
 
   pw.Widget tableRow(List<_Ras> rs, {PdfColor? bg}) => pw.Container(
-        color: bg,
-        padding: const pw.EdgeInsets.symmetric(horizontal: rowPadH, vertical: 6),
-        child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [for (final x in rs) pw.Padding(padding: const pw.EdgeInsets.symmetric(horizontal: cellPadH), child: x.widget)],
-        ),
-      );
+    color: bg,
+    padding: const pw.EdgeInsets.symmetric(horizontal: rowPadH, vertical: 6),
+    child: pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        for (final x in rs)
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(horizontal: cellPadH),
+            child: x.widget,
+          ),
+      ],
+    ),
+  );
 
   doc.addPage(
     pw.MultiPage(
@@ -126,7 +234,10 @@ Future<Uint8List> buildPdf(Report r, String printedBy) async {
       textDirection: pw.TextDirection.rtl,
       margin: const pw.EdgeInsets.fromLTRB(margin, 34, margin, 28),
       header: (c) => c.pageNumber > 1
-          ? pw.Padding(padding: const pw.EdgeInsets.only(bottom: 6), child: tableRow(head, bg: ch))
+          ? pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 6),
+              child: tableRow(head, bg: ch),
+            )
           : pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
@@ -136,20 +247,36 @@ Future<Uint8List> buildPdf(Report r, String printedBy) async {
                     pw.Expanded(
                       child: pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
-                        children: [pw.SizedBox(height: 8), title.widget, pw.SizedBox(height: 2), sub.widget, office.widget],
+                        children: [
+                          pw.SizedBox(height: 8),
+                          title.widget,
+                          pw.SizedBox(height: 2),
+                          sub.widget,
+                          office.widget,
+                        ],
                       ),
                     ),
                     pw.SizedBox(width: 12),
-                    pw.SizedBox(width: logoW, height: 100, child: pw.Image(logo, fit: pw.BoxFit.contain)),
+                    pw.SizedBox(
+                      width: logoW,
+                      height: 100,
+                      child: pw.Image(logo, fit: pw.BoxFit.contain),
+                    ),
                   ],
                 ),
                 pw.SizedBox(height: 12),
                 pw.Container(
                   padding: const pw.EdgeInsets.symmetric(vertical: 7),
                   decoration: const pw.BoxDecoration(
-                    border: pw.Border(top: pw.BorderSide(color: ch, width: 2), bottom: pw.BorderSide(color: gold, width: 1)),
+                    border: pw.Border(
+                      top: pw.BorderSide(color: ch, width: 2),
+                      bottom: pw.BorderSide(color: gold, width: 1),
+                    ),
                   ),
-                  child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [dateLine.widget, byLine.widget]),
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [dateLine.widget, byLine.widget],
+                  ),
                 ),
                 pw.SizedBox(height: 14),
                 tableRow(head, bg: ch),
@@ -157,19 +284,31 @@ Future<Uint8List> buildPdf(Report r, String printedBy) async {
             ),
       footer: (c) => pw.Container(
         padding: const pw.EdgeInsets.only(top: 8),
-        decoration: const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(color: PdfColor.fromInt(0xFFE2E2DE)))),
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(
+            top: pw.BorderSide(color: PdfColor.fromInt(0xFFE2E2DE)),
+          ),
+        ),
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           crossAxisAlignment: pw.CrossAxisAlignment.center,
           children: [
             footer.widget,
-            pw.Text(pdfText('صفحة ${c.pageNumber} من ${c.pagesCount}'), style: const pw.TextStyle(fontSize: 10, color: PdfColor.fromInt(0xFF5A606B))),
+            pw.Text(
+              pdfText('صفحة ${c.pageNumber} من ${c.pagesCount}'),
+              style: const pw.TextStyle(
+                fontSize: 10,
+                color: PdfColor.fromInt(0xFF5A606B),
+              ),
+            ),
           ],
         ),
       ),
       build: (c) => [
-        for (var i = 0; i < cells.length; i++) tableRow(cells[i], bg: i.isOdd ? zebra : null),
-        if (empty != null) pw.Padding(padding: const pw.EdgeInsets.all(12), child: empty.widget),
+        for (var i = 0; i < cells.length; i++)
+          tableRow(cells[i], bg: i.isOdd ? zebra : null),
+        if (empty != null)
+          pw.Padding(padding: const pw.EdgeInsets.all(12), child: empty.widget),
         if (summary != null) ...[pw.SizedBox(height: 12), summary.widget],
       ],
     ),
@@ -186,44 +325,117 @@ Uint8List buildExcel(Report r, String printedBy) {
   final now = DateTime.now();
   final n = r.headers.length;
   const font = 'Arial';
-  final titleSt = xl.CellStyle(bold: true, fontSize: 15, fontFamily: font, horizontalAlign: xl.HorizontalAlign.Right);
-  final mutSt = xl.CellStyle(fontSize: 11, fontFamily: font, fontColorHex: xl.ExcelColor.fromHexString('#5A606B'), horizontalAlign: xl.HorizontalAlign.Right);
-  final headSt = xl.CellStyle(bold: true, fontSize: 11, fontFamily: font, fontColorHex: xl.ExcelColor.white, backgroundColorHex: xl.ExcelColor.fromHexString('#23262B'), horizontalAlign: xl.HorizontalAlign.Right, verticalAlign: xl.VerticalAlign.Center);
-  xl.CellStyle body(bool zebra, {bool red = false, bool bold = false}) => xl.CellStyle(fontSize: 11, fontFamily: font, bold: bold || red, fontColorHex: red ? xl.ExcelColor.fromHexString('#C0392B') : xl.ExcelColor.black, backgroundColorHex: zebra ? xl.ExcelColor.fromHexString('#F6F6F4') : xl.ExcelColor.none, horizontalAlign: xl.HorizontalAlign.Right, verticalAlign: xl.VerticalAlign.Top, textWrapping: xl.TextWrapping.WrapText);
+  final titleSt = xl.CellStyle(
+    bold: true,
+    fontSize: 15,
+    fontFamily: font,
+    horizontalAlign: xl.HorizontalAlign.Right,
+  );
+  final mutSt = xl.CellStyle(
+    fontSize: 11,
+    fontFamily: font,
+    fontColorHex: xl.ExcelColor.fromHexString('#5A606B'),
+    horizontalAlign: xl.HorizontalAlign.Right,
+  );
+  final headSt = xl.CellStyle(
+    bold: true,
+    fontSize: 11,
+    fontFamily: font,
+    fontColorHex: xl.ExcelColor.white,
+    backgroundColorHex: xl.ExcelColor.fromHexString('#23262B'),
+    horizontalAlign: xl.HorizontalAlign.Right,
+    verticalAlign: xl.VerticalAlign.Center,
+  );
+  xl.CellStyle body(bool zebra, {bool red = false, bool bold = false}) =>
+      xl.CellStyle(
+        fontSize: 11,
+        fontFamily: font,
+        bold: bold || red,
+        fontColorHex: red
+            ? xl.ExcelColor.fromHexString('#C0392B')
+            : xl.ExcelColor.black,
+        backgroundColorHex: zebra
+            ? xl.ExcelColor.fromHexString('#F6F6F4')
+            : xl.ExcelColor.none,
+        horizontalAlign: xl.HorizontalAlign.Right,
+        verticalAlign: xl.VerticalAlign.Top,
+        textWrapping: xl.TextWrapping.WrapText,
+      );
 
   var row = 0;
   void line(String text, xl.CellStyle st) {
-    sheet.updateCell(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row), xl.TextCellValue(_arabic.hasMatch(text) && !_arabic.hasMatch(text[0]) ? '\u200F$text' : text), cellStyle: st);
-    if (n > 1) sheet.merge(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row), xl.CellIndex.indexByColumnRow(columnIndex: n - 1, rowIndex: row));
+    sheet.updateCell(
+      xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row),
+      xl.TextCellValue(
+        _arabic.hasMatch(text) && !_arabic.hasMatch(text[0])
+            ? '\u200F$text'
+            : text,
+      ),
+      cellStyle: st,
+    );
+    if (n > 1)
+      sheet.merge(
+        xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row),
+        xl.CellIndex.indexByColumnRow(columnIndex: n - 1, rowIndex: row),
+      );
     row++;
   }
 
   line(r.title, titleSt);
   line(r.subtitle, mutSt);
   line(_office, mutSt);
-  line('تاريخ الاستخراج: ${wdmy(now)} · ${hm(now)} · تمت الطباعة بواسطة: ${printedBy.isEmpty ? '—' : printedBy}', mutSt);
+  line(
+    'تاريخ الاستخراج: ${wdmy(now)} · ${hm(now)} · تمت الطباعة بواسطة: ${printedBy.isEmpty ? '—' : printedBy}',
+    mutSt,
+  );
   row++;
   for (var c = 0; c < n; c++) {
-    sheet.updateCell(xl.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: row), xl.TextCellValue(r.headers[c]), cellStyle: headSt);
+    sheet.updateCell(
+      xl.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: row),
+      xl.TextCellValue(r.headers[c]),
+      cellStyle: headSt,
+    );
   }
   row++;
   for (var i = 0; i < r.rows.length; i++) {
     for (var c = 0; c < n; c++) {
-      final v = c < r.rows[i].length ? r.rows[i][c].replaceAll('\u00A0', ' ').trim() : '';
-      final st = body(i.isOdd, red: r.redRows.contains(i) && c == n - 1, bold: c == 0 && n == 2);
+      final v = c < r.rows[i].length
+          ? r.rows[i][c].replaceAll('\u00A0', ' ').trim()
+          : '';
+      final st = body(
+        i.isOdd,
+        red: r.redRows.contains(i) && c == n - 1,
+        bold: c == 0 && n == 2,
+      );
       final asNum = int.tryParse(v);
       // الأرقام الصريحة (مثل «م») أرقاماً، وما عداها نصاً حتى لا تُحذف الأصفار من أكواد مثل 0001.
       // نص عربي يبدأ برقم (مثل «9 ديسمبر 2026») يُثبَّت اتجاهه من اليمين لليسار بعلامة اتجاه غير مرئية.
-      final txt = v.isEmpty ? '—' : (_arabic.hasMatch(v) && !_arabic.hasMatch(v[0]) ? '\u200F$v' : v);
-      final cell = asNum != null && !v.startsWith('0') && v.length < 6 ? xl.IntCellValue(asNum) : xl.TextCellValue(txt);
-      sheet.updateCell(xl.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: row), cell, cellStyle: st);
+      final txt = v.isEmpty
+          ? '—'
+          : (_arabic.hasMatch(v) && !_arabic.hasMatch(v[0]) ? '\u200F$v' : v);
+      final cell = asNum != null && !v.startsWith('0') && v.length < 6
+          ? xl.IntCellValue(asNum)
+          : xl.TextCellValue(txt);
+      sheet.updateCell(
+        xl.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: row),
+        cell,
+        cellStyle: st,
+      );
     }
     row++;
   }
   if (r.rows.isEmpty) line('لا توجد بيانات', mutSt);
   if (r.summary.isNotEmpty) {
     row++;
-    line(r.summary, xl.CellStyle(bold: true, fontSize: 11, fontFamily: font, horizontalAlign: xl.HorizontalAlign.Right));
+    line(
+      r.summary,
+      xl.CellStyle(
+        bold: true,
+        fontSize: 11,
+        fontFamily: font,
+        horizontalAlign: xl.HorizontalAlign.Right,
+      ),
+    );
   }
   // عرض الأعمدة بنسب عرض الـPDF، بحد أدنى يكفي العنوان.
   final flex = r.widths ?? List.filled(n, 1.0);
@@ -249,9 +461,25 @@ Future<void> showExportSheet(BuildContext context, Report r) async {
       StatefulBuilder(
         builder: (c, set) => Column(
           children: [
-            OptRow(icon: 'grid', title: 'ملف Excel', sub: 'جدول بكل الخانات، قابل للتعديل والفرز', selected: !pdf, tint: p.dark ? p.chip : const Color(0xFFE3F1E8), iconColor: p.dark ? p.grn : const Color(0xFF1E6B41), onTap: () => set(() => pdf = false)),
+            OptRow(
+              icon: 'grid',
+              title: 'ملف Excel',
+              sub: 'جدول بكل الخانات، قابل للتعديل والفرز',
+              selected: !pdf,
+              tint: p.dark ? p.chip : const Color(0xFFE3F1E8),
+              iconColor: p.dark ? p.grn : const Color(0xFF1E6B41),
+              onTap: () => set(() => pdf = false),
+            ),
             const Gap(10),
-            OptRow(icon: 'doc', title: 'ملف PDF', sub: 'بلوجو المكتب وتاريخ الاستخراج واسم من طبعه', selected: pdf, tint: p.dark ? p.chip : const Color(0xFFF7E5E2), iconColor: p.dark ? p.red : const Color(0xFF9B2C20), onTap: () => set(() => pdf = true)),
+            OptRow(
+              icon: 'doc',
+              title: 'ملف PDF',
+              sub: 'بلوجو المكتب وتاريخ الاستخراج واسم من طبعه',
+              selected: pdf,
+              tint: p.dark ? p.chip : const Color(0xFFF7E5E2),
+              iconColor: p.dark ? p.red : const Color(0xFF9B2C20),
+              onTap: () => set(() => pdf = true),
+            ),
           ],
         ),
       ),
@@ -266,12 +494,18 @@ Future<void> showExportSheet(BuildContext context, Report r) async {
                 try {
                   final bytes = pdf ? await buildPdf(r, by) : buildExcel(r, by);
                   final dir = Directory.systemTemp.createTempSync('alsayeh');
-                  final file = File('${dir.path}/${_safe(r.fileName)} ${dmy(DateTime.now())}.${pdf ? 'pdf' : 'xlsx'}');
+                  final file = File(
+                    '${dir.path}/${_safe(r.fileName)} ${dmy(DateTime.now())}.${pdf ? 'pdf' : 'xlsx'}',
+                  );
                   await file.writeAsBytes(bytes);
                   s.log('تصدير ${r.title} (${pdf ? 'PDF' : 'Excel'})');
-                  final res = await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], title: r.title));
-                  if (res.status == ShareResultStatus.success) doneToast('تم إرسال ${r.title}');
-                  if (res.status == ShareResultStatus.unavailable) doneToast('تم تجهيز ${r.title} ${pdf ? 'PDF' : 'Excel'}');
+                  final res = await SharePlus.instance.share(
+                    ShareParams(files: [XFile(file.path)], title: r.title),
+                  );
+                  if (res.status == ShareResultStatus.success)
+                    doneToast('تم إرسال ${r.title}');
+                  if (res.status == ShareResultStatus.unavailable)
+                    doneToast('تم تجهيز ${r.title} ${pdf ? 'PDF' : 'Excel'}');
                 } catch (e) {
                   if (context.mounted) toast(context, 'تعذّر التصدير');
                 }
@@ -285,7 +519,10 @@ Future<void> showExportSheet(BuildContext context, Report r) async {
               icon: 'print',
               onTap: () async {
                 popSelf(c);
-                await Printing.layoutPdf(name: r.title, onLayout: (_) => buildPdf(r, by));
+                await Printing.layoutPdf(
+                  name: r.title,
+                  onLayout: (_) => buildPdf(r, by),
+                );
               },
             ),
           ),
@@ -303,7 +540,15 @@ Report clientsReport(AppState s, List<Client> list, String filter) => Report(
   headers: const ['م', 'العميل', 'النوع', 'الصفة', 'التليفون', 'الملفات'],
   widths: const [0.5, 2.6, 1.1, 1.3, 1.6, 1.6],
   rows: [
-    for (var i = 0; i < list.length; i++) ['${i + 1}', list[i].name, clientTypeLabel[list[i].type]!, list[i].role, list[i].phones.join('\n'), s.filesOfClient(list[i].id).map((f) => f.codeLabel).join('، ')],
+    for (var i = 0; i < list.length; i++)
+      [
+        '${i + 1}',
+        list[i].name,
+        clientTypeLabel[list[i].type]!,
+        list[i].role,
+        list[i].phones.join('\n'),
+        s.filesOfClient(list[i].id).map((f) => f.codeLabel).join('، '),
+      ],
   ],
 );
 
@@ -314,7 +559,14 @@ Report taxOfficesReport(List<TaxOffice> list, String filter) => Report(
   headers: const ['م', 'المأمورية', 'النوع', 'المنطقة الضريبية', 'العنوان'],
   widths: const [0.5, 2.2, 1.0, 1.7, 3.2],
   rows: [
-    for (var i = 0; i < list.length; i++) ['${i + 1}', list[i].name, taxOfficeKindLabel[list[i].kind]!, list[i].region, list[i].address.isEmpty ? 'غير متوفر' : list[i].address],
+    for (var i = 0; i < list.length; i++)
+      [
+        '${i + 1}',
+        list[i].name,
+        taxOfficeKindLabel[list[i].kind]!,
+        list[i].region,
+        list[i].address.isEmpty ? 'غير متوفر' : list[i].address,
+      ],
   ],
   summary: 'المصدر: $kOfficesSource',
 );
@@ -326,19 +578,30 @@ Report filesReport(AppState s, List<OfficeFile> list) => Report(
   headers: const ['الكود', 'الاسم', 'النوع', 'التفاصيل', 'العملاء'],
   widths: const [0.7, 2.2, 1, 2.4, 2],
   rows: [
-    for (final f in list) [f.codeLabel, f.title, f.isTax ? 'ضريبي' : 'قانوني', f.isTax ? f.typeNames.join('، ') : f.legalType, s.clientNames(f)],
+    for (final f in list)
+      [
+        f.codeLabel,
+        f.title,
+        f.isTax ? 'ضريبي' : 'قانوني',
+        f.isTax ? f.typeNames.join('، ') : f.legalType,
+        s.clientNames(f),
+      ],
   ],
 );
 
 Report formsReport(AppState s, List<TaxForm> list) => Report(
   title: 'المواعيد والنماذج',
-  subtitle: '${itemsCount(list.length)} من النماذج والفحص والقرارات والأحكام · مرتبة بأقرب ميعاد',
+  subtitle:
+      '${itemsCount(list.length)} من النماذج والفحص والقرارات والأحكام · مرتبة بأقرب ميعاد',
   fileName: 'المواعيد',
   headers: const ['م', 'الملف', 'البند', 'تاريخ البدء', 'آخر ميعاد', 'الحالة'],
   widths: const [0.4, 2.1, 2, 1.6, 1.7, 1.3],
   redRows: {
     for (var i = 0; i < list.length; i++)
-      if (!list[i].done && list[i].appealable && daysLeft(s.formDue(list[i]).effective) < 0) i,
+      if (!list[i].done &&
+          list[i].appealable &&
+          daysLeft(s.formDue(list[i]).effective) < 0)
+        i,
   },
   rows: [
     for (var i = 0; i < list.length; i++)
@@ -347,28 +610,75 @@ Report formsReport(AppState s, List<TaxForm> list) => Report(
         final d = s.formDue(f);
         final file = s.file(f.fileId);
         final left = daysLeft(d.effective);
-        if (!f.appealable) return ['${i + 1}', '${file?.codeLabel} · ${file?.title}', '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}', nb(dmy(f.noticeDate)), f.isExam && f.examNotice && f.examDate != null ? 'الفحص ${weekday(f.examDate!)} ${nb(dmy(f.examDate!))}' : '—', f.done ? f.doneLabel : (f.isExam ? 'بلا مهلة' : daysText(f.days))];
-        return ['${i + 1}', '${file?.codeLabel} · ${file?.title}', '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}', nb(dmy(f.noticeDate)), '${weekday(d.effective)} ${nb(dmy(d.effective))}', f.done ? f.doneLabel : (left < 0 ? 'فات الميعاد منذ ${daysCount(-left)}' : (left == 0 ? 'آخر يوم اليوم' : 'باقٍ ${daysCount(left)}'))];
+        if (!f.appealable)
+          return [
+            '${i + 1}',
+            '${file?.codeLabel} · ${file?.title}',
+            '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
+            nb(dmy(f.noticeDate)),
+            f.isExam && f.examNotice && f.examDate != null
+                ? 'الفحص ${weekday(f.examDate!)} ${nb(dmy(f.examDate!))}'
+                : '—',
+            f.done ? f.doneLabel : (f.isExam ? 'بلا مهلة' : daysText(f.days)),
+          ];
+        return [
+          '${i + 1}',
+          '${file?.codeLabel} · ${file?.title}',
+          '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
+          nb(dmy(f.noticeDate)),
+          '${weekday(d.effective)} ${nb(dmy(d.effective))}',
+          f.done
+              ? f.doneLabel
+              : (left < 0
+                    ? 'فات الميعاد منذ ${daysCount(-left)}'
+                    : (left == 0
+                          ? 'آخر يوم اليوم'
+                          : 'باقٍ ${daysCount(left)}')),
+        ];
       }(),
   ],
 );
 
 Report obligationsReport(AppState s, List<ReturnDue> list, String sub) {
-  final late = list.where((r) => !r.submitted && r.effectiveDue.isBefore(today())).length;
+  final late = list
+      .where((r) => !r.submitted && r.effectiveDue.isBefore(today()))
+      .length;
   return Report(
     title: 'تقرير التزامات الإقرارات',
     subtitle: '$sub · كل العملاء',
     fileName: 'التزامات الإقرارات',
-    headers: const ['م', 'العميل', 'الملف', 'الإقرار', 'الفترة', 'آخر ميعاد', 'الحالة'],
+    headers: const [
+      'م',
+      'العميل',
+      'الملف',
+      'الإقرار',
+      'الفترة',
+      'آخر ميعاد',
+      'الحالة',
+    ],
     widths: const [0.4, 2.2, 0.7, 1.1, 1.3, 1.5, 1.3],
     redRows: {
       for (var i = 0; i < list.length; i++)
         if (!list[i].submitted && list[i].effectiveDue.isBefore(today())) i,
     },
     rows: [
-      for (var i = 0; i < list.length; i++) ['${i + 1}', list[i].file.title, list[i].file.codeLabel, list[i].taxType, list[i].periodLabel, nb(dmy(list[i].effectiveDue)), list[i].submitted ? 'قُدِّم' : (list[i].effectiveDue.isBefore(today()) ? 'متأخر ${daysCount(today().difference(list[i].effectiveDue).inDays)}' : 'لم يُقدَّم')],
+      for (var i = 0; i < list.length; i++)
+        [
+          '${i + 1}',
+          list[i].file.title,
+          list[i].file.codeLabel,
+          list[i].taxType,
+          list[i].periodLabel,
+          nb(dmy(list[i].effectiveDue)),
+          list[i].submitted
+              ? 'قُدِّم'
+              : (list[i].effectiveDue.isBefore(today())
+                    ? 'متأخر ${daysCount(today().difference(list[i].effectiveDue).inDays)}'
+                    : 'لم يُقدَّم'),
+        ],
     ],
-    summary: 'الإجمالي ${returnsCount(list.length)} · قُدِّم ${list.where((r) => r.submitted).length} · لم يُقدَّم ${list.where((r) => !r.submitted).length}، منها متأخر $late',
+    summary:
+        'الإجمالي ${returnsCount(list.length)} · قُدِّم ${list.where((r) => r.submitted).length} · لم يُقدَّم ${list.where((r) => !r.submitted).length}، منها متأخر $late',
   );
 }
 
@@ -383,20 +693,35 @@ Report tasksReport(AppState s, List<TaskItem> list) => Report(
       if (list[i].status != TaskStatus.done && list[i].due.isBefore(today())) i,
   },
   rows: [
-    for (var i = 0; i < list.length; i++) ['${i + 1}', list[i].title, s.member(list[i].assigneeId)?.name ?? '', s.file(list[i].fileId)?.codeLabel ?? '—', '${weekday(list[i].due)} ${nb(dmy(list[i].due))}', list[i].status == TaskStatus.done ? 'تمت' : (list[i].due.isBefore(today()) ? 'متأخرة' : (list[i].status == TaskStatus.doing ? 'جارية' : 'جديدة'))],
+    for (var i = 0; i < list.length; i++)
+      [
+        '${i + 1}',
+        list[i].title,
+        s.member(list[i].assigneeId)?.name ?? '',
+        s.file(list[i].fileId)?.codeLabel ?? '—',
+        '${weekday(list[i].due)} ${nb(dmy(list[i].due))}',
+        list[i].status == TaskStatus.done
+            ? 'تمت'
+            : (list[i].due.isBefore(today())
+                  ? 'متأخرة'
+                  : (list[i].status == TaskStatus.doing ? 'جارية' : 'جديدة')),
+      ],
   ],
 );
 
 Report fileReport(AppState s, OfficeFile f) {
   String v(String x) => x.trim().isEmpty || x.trim() == '0' ? '—' : x.trim();
-  String yr(String x) => x.trim().isEmpty || x.trim() == '0' ? 'غير مسجلة' : x.trim();
+  String yr(String x) =>
+      x.trim().isEmpty || x.trim() == '0' ? 'غير مسجلة' : x.trim();
   final rows = <List<String>>[
     ['الكود', f.codeLabel],
     ['الاسم', v(f.title)],
     ['العملاء', v(s.clientNames(f))],
   ];
   if (f.isTax) {
-    final fileNo = f.fileNo.any((x) => x.trim().isNotEmpty) ? f.fileNo.map((x) => x.trim().isEmpty ? '—' : x.trim()).join(' / ') : '—';
+    final fileNo = f.fileNo.any((x) => x.trim().isNotEmpty)
+        ? f.fileNo.map((x) => x.trim().isEmpty ? '—' : x.trim()).join(' / ')
+        : '—';
     final mam = f.mamuriyaText;
     rows.addAll([
       ['الكيان', f.isLegalEntity ? 'شخص اعتباري' : 'شخص طبيعي'],
@@ -407,21 +732,42 @@ Report fileReport(AppState s, OfficeFile f) {
       ['السجل التجاري', v(f.commercialRegister)],
       ['المأمورية', v(mam)],
       ['بداية السنة المالية', '${f.fyStartDay} ${kMonths[f.fyStartMonth - 1]}'],
-      for (final t in f.taxTypes) [t.name, 'آخر فحص: ${yr(t.lastExamYear)} · آخر ربط: ${yr(t.lastAccountingYear)}${t.bindingBasis.trim().isNotEmpty ? ' (${t.bindingBasis.trim()})' : ''} · ${t.sap ? 'ساب' : 'ورقي'}${t.base.trim().isNotEmpty ? ' · الوعاء: ${t.base.trim()}' : ''}'],
+      for (final t in f.taxTypes)
+        [
+          t.name,
+          'آخر فحص: ${yr(t.lastExamYear)} · آخر ربط: ${yr(t.lastAccountingYear)}${t.bindingBasis.trim().isNotEmpty ? ' (${t.bindingBasis.trim()})' : ''} · ${t.sap ? 'ساب' : 'ورقي'}${t.base.trim().isNotEmpty ? ' · الوعاء: ${t.base.trim()}' : ''}',
+        ],
     ]);
-    if (f.archived) rows.add(['الحالة', 'مؤرشف${f.archivedAt != null ? ' منذ ${dmy(f.archivedAt!)}' : ''}']);
+    if (f.archived)
+      rows.add([
+        'الحالة',
+        'مؤرشف${f.archivedAt != null ? ' منذ ${dmy(f.archivedAt!)}' : ''}',
+      ]);
     for (final fm in s.forms.where((x) => x.fileId == f.id)) {
-      rows.add(['${fm.name}${fm.taxType.isNotEmpty ? ' · ${fm.taxType}' : ''}', '${fm.isExam && fm.examNotice && fm.examDate != null ? 'موعد الفحص ${fm.examMode}: ${weekday(fm.examDate!)} ${nb(dmy(fm.examDate!))} · ' : ''}${fm.baseDateLabel}: ${nb(dmy(fm.noticeDate))} · ${fm.appealable ? '${fm.isExam ? 'آخر يوم في المهلة' : 'آخر ميعاد'}: ${weekday(s.formDue(fm).effective)} ${nb(dmy(s.formDue(fm).effective))}' : (fm.isExam ? 'بلا مهلة' : daysText(fm.days))}${fm.isRuling && fm.verdict.isNotEmpty ? ' · المنطوق: ${fm.verdict}' : ''}${fm.isExam && fm.examiner.isNotEmpty ? ' · المأمور: ${fm.examiner}' : ''}${fm.done ? ' · ${fm.doneLabel}' : ''}']);
+      rows.add([
+        '${fm.name}${fm.taxType.isNotEmpty ? ' · ${fm.taxType}' : ''}',
+        '${fm.isExam && fm.examNotice && fm.examDate != null ? 'موعد الفحص ${fm.examMode}: ${weekday(fm.examDate!)} ${nb(dmy(fm.examDate!))} · ' : ''}${fm.baseDateLabel}: ${nb(dmy(fm.noticeDate))} · ${fm.appealable ? '${fm.isExam ? 'آخر يوم في المهلة' : 'آخر ميعاد'}: ${weekday(s.formDue(fm).effective)} ${nb(dmy(s.formDue(fm).effective))}' : (fm.isExam ? 'بلا مهلة' : daysText(fm.days))}${fm.isRuling && fm.verdict.isNotEmpty ? ' · المنطوق: ${fm.verdict}' : ''}${fm.isExam && fm.examiner.isNotEmpty ? ' · المأمور: ${fm.examiner}' : ''}${fm.done ? ' · ${fm.doneLabel}' : ''}',
+      ]);
     }
   } else {
     rows.add(['نوع العمل', v(f.legalType)]);
     for (final e in f.legalFields.entries) {
       final d = DateTime.tryParse(e.value);
-      rows.add([e.key, d != null && e.value.contains('T') ? wdmy(d) : v(e.value)]);
+      rows.add([
+        e.key,
+        d != null && e.value.contains('T') ? wdmy(d) : v(e.value),
+      ]);
     }
     if (f.notes.isNotEmpty) rows.add(['ملاحظات', f.notes]);
   }
-  return Report(title: 'ملف ${f.codeLabel} · ${f.title}', subtitle: f.isTax ? 'ملف ضريبي' : 'ملف قانوني', fileName: 'ملف ${f.codeLabel}', headers: const ['البيان', 'القيمة'], widths: const [1.5, 4], rows: rows);
+  return Report(
+    title: 'ملف ${f.codeLabel} · ${f.title}',
+    subtitle: f.isTax ? 'ملف ضريبي' : 'ملف قانوني',
+    fileName: 'ملف ${f.codeLabel}',
+    headers: const ['البيان', 'القيمة'],
+    widths: const [1.5, 4],
+    rows: rows,
+  );
 }
 
 Report summaryReport(AppState s) {
@@ -440,12 +786,24 @@ Report summaryReport(AppState s) {
       ['الملفات الضريبية', '${s.files.where((f) => f.isTax).length}'],
       ['الملفات القانونية', '${s.files.where((f) => !f.isTax).length}'],
       ['نماذج وقرارات مفتوحة', '${s.openForms.length}'],
-      ['مواعيد خلال 7 أيام', '${s.openForms.where((f) => daysLeft(s.formDue(f).effective) <= 7).length}'],
+      [
+        'مواعيد خلال 7 أيام',
+        '${s.openForms.where((f) => daysLeft(s.formDue(f).effective) <= 7).length}',
+      ],
       ['إقرارات هذا الشهر', '${month.length}'],
-      ['إقرارات متبقية هذا الشهر', '${month.where((r) => !r.submitted).length}'],
+      [
+        'إقرارات متبقية هذا الشهر',
+        '${month.where((r) => !r.submitted).length}',
+      ],
       ['إقرارات متأخرة', '${s.lateReturns.length}'],
-      ['مهام جارية', '${s.tasks.where((x) => x.status != TaskStatus.done).length}'],
-      ['مهام متأخرة', '${s.tasks.where((x) => x.status != TaskStatus.done && x.due.isBefore(t)).length}'],
+      [
+        'مهام جارية',
+        '${s.tasks.where((x) => x.status != TaskStatus.done).length}',
+      ],
+      [
+        'مهام متأخرة',
+        '${s.tasks.where((x) => x.status != TaskStatus.done && x.due.isBefore(t)).length}',
+      ],
     ],
   );
 }
@@ -457,6 +815,11 @@ Report logReport(AppState s, List<LogEntry> list) => Report(
   headers: const ['التاريخ', 'العضو', 'العملية'],
   widths: const [1.4, 1.4, 4],
   rows: [
-    for (final e in list) ['${nb(dmy(e.at))} ${hm(e.at)}', s.member(e.userId)?.name ?? '', e.action],
+    for (final e in list)
+      [
+        '${nb(dmy(e.at))} ${hm(e.at)}',
+        s.member(e.userId)?.name ?? '',
+        e.action,
+      ],
   ],
 );

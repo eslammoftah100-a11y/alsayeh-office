@@ -278,9 +278,14 @@ class FormCard extends StatelessWidget {
             if (f.caseNo.isNotEmpty)
               'دعوى ${f.caseNo}${f.judicialYear.isNotEmpty ? ' لسنة ${f.judicialYear} ق' : ''}',
           ].join(' · ')
-        : (f.isDecision && f.decisionNo.isNotEmpty
-              ? 'قرار رقم ${f.decisionNo}'
-              : '');
+        : [
+            if (f.isDecision && f.decisionNo.isNotEmpty)
+              'قرار رقم ${f.decisionNo}',
+            if (f.done && f.suitNo.isNotEmpty)
+              'دعوى ${f.suitNo}${f.suitYear.isNotEmpty ? ' لسنة ${f.suitYear} ق' : ''}',
+            if (f.done && f.suitHearing != null)
+              'الجلسة ${wdm(f.suitHearing!)}',
+          ].join(' · ');
     return AppCard(
       opacity: f.done ? 0.75 : 1,
       border: (d != null && !f.done && left < 0)
@@ -575,6 +580,10 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                     fg: p.wai,
                   ),
                 ],
+                if (f.done && f.suitOnAppeal) ...[
+                  const Gap(10),
+                  SuitCard(form: f, canEdit: !ro),
+                ],
                 if (!ro && (d != null || (f.isExam && f.examNotice))) ...[
                   const Gap(10),
                   Row(
@@ -586,6 +595,14 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                           icon: 'check',
                           goldBorder: true,
                           onTap: () async {
+                            // الطعن على قرار لجنة الطعن يكون بدعوى: تُسجَّل بياناتها مع «تم الطعن».
+                            if (!f.done && f.suitOnAppeal) {
+                              await pushFull<bool>(
+                                context,
+                                SuitScreen(formId: f.id),
+                              );
+                              return;
+                            }
                             f.done = !f.done;
                             await s.saveForm(f);
                           },
@@ -2375,6 +2392,270 @@ class _AddFormScreenState extends State<AddFormScreen> {
                 isEdit ? 'حفظ التعديل' : 'حفظ $catWord',
                 icon: 'check',
                 onTap: _save,
+              ),
+              OBtn('إلغاء', onTap: () => popSelf(context)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// بيانات الدعوى المقامة طعناً على قرار لجنة الطعن (تظهر في صفحة القرار بعد «تم الطعن»).
+class SuitCard extends StatelessWidget {
+  const SuitCard({super.key, required this.form, this.canEdit = true});
+  final TaxForm form;
+  final bool canEdit;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final f = form;
+    final facts = <(String, String)>[
+      if (f.suitNo.isNotEmpty) ('رقم الدعوى', f.suitNo),
+      if (f.suitYear.isNotEmpty) ('السنة القضائية', f.suitYear),
+      if (f.suitFiled != null) ('إيداع العريضة', wdmy(f.suitFiled!)),
+      if (f.suitCourt.isNotEmpty) ('المحكمة المختصة', f.suitCourt),
+      if (f.suitCircuit.isNotEmpty) ('الدائرة', f.suitCircuit),
+      if (f.suitHearing != null) ('تاريخ الجلسة', wdmy(f.suitHearing!)),
+    ];
+    return AppCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              AppIcon('scale', color: p.gold, size: 18),
+              const Gap(8),
+              Expanded(
+                child: Text(
+                  'بيانات الدعوى',
+                  style: txt(FS.title, p.ink, w: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const Gap(10),
+          if (!f.hasSuit)
+            Text('لم تُسجَّل بيانات الدعوى بعد', style: txt(FS.meta, p.mut))
+          else
+            LayoutBuilder(
+              builder: (c, box) => Wrap(
+                runSpacing: 10,
+                children: [
+                  for (final kv in facts)
+                    SizedBox(
+                      width: (box.maxWidth - 2) / 2,
+                      child: Kv(kv.$1, kv.$2),
+                    ),
+                ],
+              ),
+            ),
+          if (f.suitNotes.isNotEmpty) ...[
+            const Gap(10),
+            Kv('ملاحظات', f.suitNotes),
+          ],
+          if (canEdit) ...[
+            const Gap(12),
+            OBtn(
+              f.hasSuit ? 'تعديل بيانات الدعوى' : 'إضافة بيانات الدعوى',
+              icon: 'edit',
+              onTap: () => pushFull<bool>(context, SuitScreen(formId: f.id)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// شاشة بيانات الدعوى: تُفتح عند «تم الطعن» على قرار لجنة الطعن، وللتعديل بعده.
+/// كل الخانات اختيارية؛ والحفظ يسجّل «تم الطعن» إن لم يكن مسجلاً.
+class SuitScreen extends StatefulWidget {
+  const SuitScreen({super.key, required this.formId});
+  final String formId;
+  @override
+  State<SuitScreen> createState() => _SuitScreenState();
+}
+
+class _SuitScreenState extends State<SuitScreen> {
+  late final TaxForm f;
+  late final TextEditingController no, year, circuit, notes;
+  DateTime? filed, hearing;
+  String court = kCourtAdmin;
+
+  @override
+  void initState() {
+    super.initState();
+    f = context.read<AppState>().forms.firstWhere((x) => x.id == widget.formId);
+    no = TextEditingController(text: f.suitNo);
+    year = TextEditingController(text: f.suitYear);
+    circuit = TextEditingController(text: f.suitCircuit);
+    notes = TextEditingController(text: f.suitNotes);
+    filed = f.suitFiled;
+    hearing = f.suitHearing;
+    if (f.suitCourt.isNotEmpty) court = f.suitCourt;
+  }
+
+  @override
+  void dispose() {
+    for (final c in [no, year, circuit, notes]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _court(AppState s) async {
+    final opts = [...s.courts, if (!s.courts.contains(court)) court];
+    final r = await pickFromList(
+      context,
+      title: 'المحكمة المختصة',
+      options: opts,
+      selected: court,
+      addLabel: 'إضافة محكمة',
+    );
+    if (r == null || !mounted) return;
+    if (r == '__add__') {
+      final n = await askText(
+        context,
+        title: 'محكمة أخرى',
+        label: 'اسم المحكمة',
+      );
+      if (n == null || n.trim().isEmpty) return;
+      await s.addCourt(n);
+      setState(() => court = n.trim());
+    } else {
+      setState(() => court = r);
+    }
+  }
+
+  Future<void> _save(AppState s) async {
+    final wasDone = f.done;
+    f
+      ..suitNo = no.text.trim()
+      ..suitYear = year.text.trim()
+      ..suitFiled = filed
+      ..suitCourt = court.trim()
+      ..suitCircuit = circuit.text.trim()
+      ..suitHearing = hearing
+      ..suitNotes = notes.text.trim()
+      ..done = true;
+    await s.saveForm(f);
+    if (!wasDone)
+      s.log(
+        'تم الطعن بدعوى: ${f.name}${f.suitNo.isNotEmpty ? ' · دعوى ${f.suitNo}' : ''}',
+      );
+    if (mounted) popSelf(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final file = s.file(f.fileId);
+    Widget date(
+      String label,
+      DateTime? v,
+      ValueChanged<DateTime?> set, {
+      DateTime? first,
+    }) => AppField(
+      label: label,
+      icon: 'cal',
+      compact: true,
+      value: v == null ? null : wdm(v),
+      placeholder: '[التاريخ]',
+      onTap: () async {
+        final r = await pickDate(context, initial: v, first: first);
+        if (r != null) setState(() => set(r));
+      },
+    );
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          TopHeader(
+            title: 'بيانات الدعوى',
+            sub: '${f.name}${file == null ? '' : ' · ملف ${file.codeLabel}'}',
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (!f.done) ...[
+                  NoteBox(
+                    icon: 'scale',
+                    text: 'الطعن على قرار لجنة الطعن يكون بدعوى أمام المحكمة. اكتب ما لديك من بياناتها، وكل الخانات اختيارية.',
+                    bg: p.golds,
+                    fg: p.goldt,
+                  ),
+                  const Gap(12),
+                ],
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: AppField(
+                        label: 'رقم الدعوى',
+                        controller: no,
+                        compact: true,
+                        keyboard: TextInputType.number,
+                        ltr: true,
+                      ),
+                    ),
+                    const Gap(8),
+                    Expanded(
+                      child: AppField(
+                        label: 'السنة القضائية',
+                        controller: year,
+                        compact: true,
+                        keyboard: TextInputType.number,
+                        digitsOnly: true,
+                        maxLength: 4,
+                        ltr: true,
+                        mic: false,
+                      ),
+                    ),
+                  ],
+                ),
+                const Gap(10),
+                date('تاريخ إيداع عريضة الدعوى', filed, (d) => filed = d),
+                const Gap(10),
+                AppField(
+                  label: 'المحكمة المختصة',
+                  icon: 'scale',
+                  compact: true,
+                  dropdown: true,
+                  value: court,
+                  onTap: () => _court(s),
+                ),
+                const Gap(10),
+                AppField(label: 'الدائرة', controller: circuit, compact: true),
+                const Gap(10),
+                date('تاريخ الجلسة', hearing, (d) => hearing = d, first: filed),
+                if (hearing != null) ...[
+                  const Gap(6),
+                  Text(
+                    'تظهر الجلسة في المواعيد، مع تنبيه قبلها بأسبوع وبيوم وفي يومها',
+                    style: txt(FS.meta, p.mut),
+                  ),
+                ],
+                const Gap(10),
+                AppField(
+                  label: 'ملاحظات',
+                  controller: notes,
+                  multiline: true,
+                  minLines: 3,
+                ),
+              ],
+            ),
+          ),
+          BottomActions(
+            children: [
+              PBtn(
+                f.done ? 'حفظ' : 'حفظ وتسجيل «تم الطعن»',
+                icon: 'check',
+                onTap: () => _save(s),
               ),
               OBtn('إلغاء', onTap: () => popSelf(context)),
             ],

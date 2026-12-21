@@ -61,44 +61,46 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color redSoft;
   final Color navBg;
 
-  static AppPalette of(BuildContext context) => Theme.of(context).extension<AppPalette>()!;
+  static AppPalette of(BuildContext context) =>
+      Theme.of(context).extension<AppPalette>()!;
 
   @override
   AppPalette copyWith() => this;
 
   /// نسخة فاتحة من الألوان «الفاخرة» لشاشة الخيارات في الوضع النهاري (قرار 2026-12-18 23:12).
   AppPalette lightPanel() => AppPalette(
-        id: id,
-        name: name,
-        dark: dark,
-        deep: bg,
-        ch: surf,
-        ch2: chip,
-        chl: line,
-        onch: ink,
-        onch2: mut,
-        bg: bg,
-        surf: surf,
-        ink: ink,
-        mut: mut,
-        line: line,
-        chip: chip,
-        gold: gold,
-        goldt: goldt,
-        golds: golds,
-        red: red,
-        org: org,
-        grn: grn,
-        wab: wab,
-        wai: wai,
-        extb: extb,
-        extt: extt,
-        redSoft: redSoft,
-        navBg: navBg,
-      );
+    id: id,
+    name: name,
+    dark: dark,
+    deep: bg,
+    ch: surf,
+    ch2: chip,
+    chl: line,
+    onch: ink,
+    onch2: mut,
+    bg: bg,
+    surf: surf,
+    ink: ink,
+    mut: mut,
+    line: line,
+    chip: chip,
+    gold: gold,
+    goldt: goldt,
+    golds: golds,
+    red: red,
+    org: org,
+    grn: grn,
+    wab: wab,
+    wai: wai,
+    extb: extb,
+    extt: extt,
+    redSoft: redSoft,
+    navBg: navBg,
+  );
 
   @override
-  AppPalette lerp(AppPalette? other, double t) => t < 0.5 ? this : (other ?? this);
+  AppPalette lerp(AppPalette? other, double t) =>
+      t < 0.5 ? this : (other ?? this);
 
   static const Color _gold = Color(0xFFC9A45C);
 
@@ -255,7 +257,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     ),
   ];
 
-  static AppPalette byId(String id) => all.firstWhere((p) => p.id == id, orElse: () => all.first);
+  static AppPalette byId(String id) =>
+      all.firstWhere((p) => p.id == id, orElse: () => all.first);
 }
 
 /// سلم المقاسات الموحد (قرار 20:07).
@@ -291,8 +294,16 @@ ThemeData buildTheme(AppPalette p) {
     extensions: [p],
   );
   return base.copyWith(
-    textTheme: base.textTheme.apply(bodyColor: p.ink, displayColor: p.ink, fontFamily: kBodyFont),
-    textSelectionTheme: TextSelectionThemeData(cursorColor: p.goldt, selectionColor: p.gold.withValues(alpha: 0.35), selectionHandleColor: p.gold),
+    textTheme: base.textTheme.apply(
+      bodyColor: p.ink,
+      displayColor: p.ink,
+      fontFamily: kBodyFont,
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: p.goldt,
+      selectionColor: p.gold.withValues(alpha: 0.35),
+      selectionHandleColor: p.gold,
+    ),
     dividerColor: p.line,
     splashFactory: InkRipple.splashFactory,
     datePickerTheme: DatePickerThemeData(
@@ -300,22 +311,39 @@ ThemeData buildTheme(AppPalette p) {
       headerBackgroundColor: p.ch,
       headerForegroundColor: p.onch,
       todayBorder: BorderSide(color: p.gold),
-      dayBackgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.gold : null),
-      dayForegroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? const Color(0xFF17191C) : p.ink),
+      dayBackgroundColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? p.gold : null,
+      ),
+      dayForegroundColor: WidgetStateProperty.resolveWith(
+        (s) =>
+            s.contains(WidgetState.selected) ? const Color(0xFF17191C) : p.ink,
+      ),
       confirmButtonStyle: TextButton.styleFrom(foregroundColor: p.goldt),
       cancelButtonStyle: TextButton.styleFrom(foregroundColor: p.mut),
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: p.ch,
-      contentTextStyle: TextStyle(fontFamily: kBodyFont, color: p.onch, fontSize: FS.body),
+      contentTextStyle: TextStyle(
+        fontFamily: kBodyFont,
+        color: p.onch,
+        fontSize: FS.body,
+      ),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
-    dialogTheme: DialogThemeData(backgroundColor: p.surf, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
-    bottomSheetTheme: BottomSheetThemeData(backgroundColor: p.bg, modalBackgroundColor: p.bg),
+    dialogTheme: DialogThemeData(
+      backgroundColor: p.surf,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.bg,
+      modalBackgroundColor: p.bg,
+    ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.all(Colors.white),
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.gold : p.chl),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? p.gold : p.chl,
+      ),
       trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
     ),
   );
@@ -330,6 +358,9 @@ class DayLight extends StatelessWidget {
     final t = Theme.of(context);
     final base = t.extension<AppPalette>()!;
     if (base.dark || base.deep == base.bg) return child;
-    return Theme(data: t.copyWith(extensions: [base.lightPanel()]), child: child);
+    return Theme(
+      data: t.copyWith(extensions: [base.lightPanel()]),
+      child: child,
+    );
   }
 }
