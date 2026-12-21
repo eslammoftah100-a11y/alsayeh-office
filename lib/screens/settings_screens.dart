@@ -338,26 +338,30 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
         Row(
           children: [
             if (h == null || s.can('holidays.edit'))
-            Expanded(
-              child: PBtn(
-                'حفظ',
-                icon: 'check',
-                onTap: () async {
-                  if (name.text.trim().isEmpty || date == null) return;
-                  if (h != null) {
-                    h
-                      ..name = name.text.trim()
-                      ..date = date!;
-                    await s.saveHoliday(h);
-                  } else {
-                    await s.saveHoliday(
-                      Holiday(id: newId(), date: date!, name: name.text.trim()),
-                    );
-                  }
-                  if (c.mounted) popSelf(c);
-                },
+              Expanded(
+                child: PBtn(
+                  'حفظ',
+                  icon: 'check',
+                  onTap: () async {
+                    if (name.text.trim().isEmpty || date == null) return;
+                    if (h != null) {
+                      h
+                        ..name = name.text.trim()
+                        ..date = date!;
+                      await s.saveHoliday(h);
+                    } else {
+                      await s.saveHoliday(
+                        Holiday(
+                          id: newId(),
+                          date: date!,
+                          name: name.text.trim(),
+                        ),
+                      );
+                    }
+                    if (c.mounted) popSelf(c);
+                  },
+                ),
               ),
-            ),
             if (h != null && s.can('holidays.delete')) ...[
               const Gap(8),
               Expanded(
@@ -526,7 +530,11 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                           children: [
                             for (var i = 0; i < list.length; i++)
                               InkWell(
-                                onTap: s.canAny(['holidays.edit', 'holidays.delete'])
+                                onTap:
+                                    s.canAny([
+                                      'holidays.edit',
+                                      'holidays.delete',
+                                    ])
                                     ? () => _edit(context, list[i])
                                     : null,
                                 child: Container(
@@ -564,7 +572,10 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                                         weekday(list[i].date),
                                         style: txt(FS.cap, p.onch2),
                                       ),
-                                      if (s.canAny(['holidays.edit', 'holidays.delete'])) ...[
+                                      if (s.canAny([
+                                        'holidays.edit',
+                                        'holidays.delete',
+                                      ])) ...[
                                         const Gap(6),
                                         AppIcon(
                                           'chev',

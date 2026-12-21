@@ -1761,6 +1761,14 @@ void main() {
           find.text('الصلاحيات ولوحة التحكم', skipOffstage: false),
           findsNothing,
         );
+        // 1.20: «صلاحياتي» لا تظهر لغير المالك ومدير المكتب.
+        for (var i = 0; i < 12; i++) {
+          if (find.text('تغيير كلمة المرور').evaluate().isNotEmpty) break;
+          await t.drag(find.byType(Scrollable).first, const Offset(0, -250));
+          await t.pumpAndSettle();
+        }
+        expect(find.text('تغيير كلمة المرور'), findsOneWidget);
+        expect(find.text('صلاحياتي', skipOffstage: false), findsNothing);
       },
     ),
   );
@@ -2329,12 +2337,19 @@ void main() {
 
   testWidgets(
     '118 permissions panel: members with progress',
-    (t) => shot(t, '118_perms_panel', () => const PermissionsPanelScreen(),
-        act: (t) async {
-      expect(find.text('الصلاحيات ولوحة التحكم'), findsOneWidget);
-      expect(find.text('المالك · كل الصلاحيات دائماً'), findsOneWidget);
-      expect(find.textContaining('من ${kAllPerms.length} صلاحية'), findsWidgets);
-    }),
+    (t) => shot(
+      t,
+      '118_perms_panel',
+      () => const PermissionsPanelScreen(),
+      act: (t) async {
+        expect(find.text('الصلاحيات ولوحة التحكم'), findsOneWidget);
+        expect(find.text('المالك · كل الصلاحيات دائماً'), findsOneWidget);
+        expect(
+          find.textContaining('من ${kAllPerms.length} صلاحية'),
+          findsWidgets,
+        );
+      },
+    ),
   );
   testWidgets(
     '119 member perms grid: tapping delete turns view on, save count',
@@ -2407,6 +2422,69 @@ void main() {
         await t.tap(find.byKey(const ValueKey('perm-clients.delete')));
         await t.pumpAndSettle();
         expect(state.can('clients.delete'), isFalse);
+      },
+    ),
+  );
+  Future<void> rebuildWithPerms(WidgetTester t, List<String> perms) async {
+    state.me!.perms = perms;
+    await t.pumpWidget(
+      app(KeyedSubtree(key: UniqueKey(), child: const MainShell())),
+    );
+    await t.pumpAndSettle();
+  }
+
+  testWidgets(
+    '123 home without quick actions has no empty gap',
+    (t) => shot(
+      t,
+      '123_home_staff_no_actions',
+      () => const MainShell(),
+      user: 'm3',
+      act: (t) async {
+        await rebuildWithPerms(t, [
+          'clients.view',
+          'taxFiles.view',
+          'forms.view',
+        ]);
+        for (final l in [
+          'عميل جديد',
+          'ملف جديد',
+          'إضافة مستند',
+          'تسجيل نموذج',
+        ]) {
+          expect(find.text(l), findsNothing);
+        }
+        // أول عنوان تحت بطاقات الأرقام مباشرة، بلا مكان محجوز للأزرار.
+        final stats = t.getRect(find.text('ملف نشط'));
+        final title = t.getRect(find.text('مواعيد تقترب'));
+        expect(title.top - stats.bottom, lessThan(70));
+      },
+    ),
+  );
+  testWidgets(
+    '124 home with one quick action keeps tile size and centers it',
+    (t) => shot(
+      t,
+      '124_home_staff_one_action',
+      () => const MainShell(),
+      user: 'm3',
+      act: (t) async {
+        await rebuildWithPerms(t, ['clients.view', 'clients.add']);
+        expect(find.text('عميل جديد'), findsOneWidget);
+        expect(find.text('ملف جديد'), findsNothing);
+        final tile = t.getRect(
+          find
+              .ancestor(
+                of: find.text('عميل جديد'),
+                matching: find.byType(Tooltip),
+              )
+              .first,
+        );
+        // نفس عرض الزر مع الأربعة أزرار (ربع العرض تقريباً)، وفي المنتصف.
+        expect(tile.width, lessThan(100));
+        expect((tile.center.dx - 195).abs(), lessThan(3));
+        final title = t.getRect(find.text('مواعيد تقترب'));
+        expect(title.top, greaterThan(tile.bottom));
       },
     ),
   );

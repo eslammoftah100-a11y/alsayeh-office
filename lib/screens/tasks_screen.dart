@@ -104,15 +104,17 @@ List<MenuAction> assignMenu(
       : s.openTasksOf(fileId: fileId);
   return [
     if (s.can('tasks.assign'))
-    MenuAction(
-      'assign',
-      'إسناد',
-      form != null
-          ? 'مهمة تحمل بيانات ${form.name}، مع تحديد المهلة'
-          : 'مهمة على الملف بعنوان حر، مع تحديد المهلة',
-      () =>
-          pushFull(context, AssignTaskScreen(fileId: fileId, formId: form?.id)),
-    ),
+      MenuAction(
+        'assign',
+        'إسناد',
+        form != null
+            ? 'مهمة تحمل بيانات ${form.name}، مع تحديد المهلة'
+            : 'مهمة على الملف بعنوان حر، مع تحديد المهلة',
+        () => pushFull(
+          context,
+          AssignTaskScreen(fileId: fileId, formId: form?.id),
+        ),
+      ),
     if (open.isNotEmpty && s.can('tasks.reassign'))
       MenuAction(
         'refresh',
@@ -451,7 +453,10 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                             ) ||
                             !f.confidential) {
                           if (context.mounted && !s.canSetConfidential)
-                            toast(context, '${m.name} لا يرى هذا الملف، فلا تُسند له المهمة');
+                            toast(
+                              context,
+                              '${m.name} لا يرى هذا الملف، فلا تُسند له المهمة',
+                            );
                           return;
                         }
                         await s.setFileConfidential(f, true, {
@@ -685,7 +690,9 @@ List<Widget> taskExtras(BuildContext context, AppState s, TaskItem t) {
         onTap: () => showFormDetail(
           context,
           form,
-          readOnly: t.assigneeId == s.me?.id && !s.can('${formSection(form.category)}.edit'),
+          readOnly:
+              t.assigneeId == s.me?.id &&
+              !s.can('${formSection(form.category)}.edit'),
         ),
       ),
     ],
@@ -959,11 +966,11 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
             sub: 'تتابعها أنت ومدير المكتب',
             right: [
               if (s.can('export.lists'))
-              HBtn(
-                icon: 'export',
-                label: 'تصدير المهام المسندة',
-                onTap: () => showExportSheet(context, tasksReport(s, list)),
-              ),
+                HBtn(
+                  icon: 'export',
+                  label: 'تصدير المهام المسندة',
+                  onTap: () => showExportSheet(context, tasksReport(s, list)),
+                ),
             ],
             extra: FilterChips(
               options: tabs,
@@ -1056,7 +1063,8 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                   ],
                 ),
               ),
-              if (t.status != TaskStatus.done && s.canAny(kTaskManagePerms)) ...[
+              if (t.status != TaskStatus.done &&
+                  s.canAny(kTaskManagePerms)) ...[
                 const Gap(8),
                 CardOptionsBtn(
                   title: t.title,
@@ -1064,48 +1072,48 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                       '${m?.name ?? ''}${f != null ? ' · ملف ${f.codeLabel}' : ''}',
                   actions: () => [
                     if (s.can('tasks.deadline')) ...[
-                    MenuAction(
-                      'clock',
-                      'زيادة المهلة',
-                      'أيام إضافية على المهلة الحالية',
-                      () => extendTaskDue(context, t),
-                    ),
-                    MenuAction(
-                      'cal',
-                      'تعديل المهلة',
-                      'تاريخ جديد لآخر يوم في المهلة',
-                      () => editTaskDue(context, t),
-                    ),
+                      MenuAction(
+                        'clock',
+                        'زيادة المهلة',
+                        'أيام إضافية على المهلة الحالية',
+                        () => extendTaskDue(context, t),
+                      ),
+                      MenuAction(
+                        'cal',
+                        'تعديل المهلة',
+                        'تاريخ جديد لآخر يوم في المهلة',
+                        () => editTaskDue(context, t),
+                      ),
                     ],
                     if (s.can('tasks.urge'))
-                    MenuAction(
-                      'urgent',
-                      'استعجال',
-                      'إشعار أو رسالة واتساب جاهزة لـ ${m?.name ?? 'المسؤول'}',
-                      () => push(context, UrgeTaskScreen(taskId: t.id)),
-                    ),
+                      MenuAction(
+                        'urgent',
+                        'استعجال',
+                        'إشعار أو رسالة واتساب جاهزة لـ ${m?.name ?? 'المسؤول'}',
+                        () => push(context, UrgeTaskScreen(taskId: t.id)),
+                      ),
                     if (s.can('tasks.reassign'))
-                    MenuAction(
-                      'assign',
-                      'إعادة الإسناد',
-                      'لعضو آخر أو بتعديل البيانات',
-                      () => pushFull(context, AssignTaskScreen(taskId: t.id)),
-                    ),
+                      MenuAction(
+                        'assign',
+                        'إعادة الإسناد',
+                        'لعضو آخر أو بتعديل البيانات',
+                        () => pushFull(context, AssignTaskScreen(taskId: t.id)),
+                      ),
                     if (s.can('tasks.reassign'))
-                    MenuAction(
-                      'check',
-                      'تنفيذ بنفسه',
-                      'تتسجل المهمة باسمك وتتعلم «تمت»',
-                      () async {
-                        if (await confirm(
-                          context,
-                          'تنفيذ المهمة بنفسك؟',
-                          'المهمة هتتسجل باسمك وتتعلم «تمت».',
-                          yes: 'تم',
-                        ))
-                          await s.doMyself(t);
-                      },
-                    ),
+                      MenuAction(
+                        'check',
+                        'تنفيذ بنفسه',
+                        'تتسجل المهمة باسمك وتتعلم «تمت»',
+                        () async {
+                          if (await confirm(
+                            context,
+                            'تنفيذ المهمة بنفسك؟',
+                            'المهمة هتتسجل باسمك وتتعلم «تمت».',
+                            yes: 'تم',
+                          ))
+                            await s.doMyself(t);
+                        },
+                      ),
                     if (s.can('tasks.delete'))
                       MenuAction(
                         'trash',

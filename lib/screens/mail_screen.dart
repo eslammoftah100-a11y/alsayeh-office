@@ -918,26 +918,26 @@ class ClientMailGuideScreen extends StatelessWidget {
             ),
           ),
           if (s.can('mail.link'))
-          BottomActions(
-            children: [
-              PBtn(
-                'إرسال للعميل واتساب',
-                icon: 'wa',
-                onTap: () async {
-                  final ok = await openWhatsApp(c?.phone ?? '', text);
-                  if (!ok && context.mounted) {
-                    await Clipboard.setData(ClipboardData(text: text));
-                    doneToast('تم نسخ الإرشادات');
-                  }
-                },
-              ),
-              OBtn(
-                'PDF',
-                icon: 'doc',
-                onTap: () => showExportSheet(context, mailGuideReport(s, c)),
-              ),
-            ],
-          ),
+            BottomActions(
+              children: [
+                PBtn(
+                  'إرسال للعميل واتساب',
+                  icon: 'wa',
+                  onTap: () async {
+                    final ok = await openWhatsApp(c?.phone ?? '', text);
+                    if (!ok && context.mounted) {
+                      await Clipboard.setData(ClipboardData(text: text));
+                      doneToast('تم نسخ الإرشادات');
+                    }
+                  },
+                ),
+                OBtn(
+                  'PDF',
+                  icon: 'doc',
+                  onTap: () => showExportSheet(context, mailGuideReport(s, c)),
+                ),
+              ],
+            ),
         ],
       ),
     );

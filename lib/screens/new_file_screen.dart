@@ -244,7 +244,9 @@ class _NewFileScreenState extends State<NewFileScreen> {
       context,
       title: add ? 'إضافة عميل آخر للملف' : 'العميل',
       options: others.map((c) => c.name).toList(),
-      addLabel: context.read<AppState>().can('clients.add') ? 'عميل جديد' : null,
+      addLabel: context.read<AppState>().can('clients.add')
+          ? 'عميل جديد'
+          : null,
     );
     if (r == null || !mounted) return;
     String? id;
@@ -521,25 +523,25 @@ class _NewFileScreenState extends State<NewFileScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (s.can('taxFiles.add'))
-                      _typeCard(
-                        context,
-                        'doc',
-                        'أعمال ضريبية',
-                        'دخل، قيمة مضافة، دمغة، كسب عمل',
-                        !legal,
-                        () => setState(() => legal = false),
-                      ),
+                        _typeCard(
+                          context,
+                          'doc',
+                          'أعمال ضريبية',
+                          'دخل، قيمة مضافة، دمغة، كسب عمل',
+                          !legal,
+                          () => setState(() => legal = false),
+                        ),
                       if (s.can('taxFiles.add') && s.can('legalFiles.add'))
                         const Gap(10),
                       if (s.can('legalFiles.add'))
-                      _typeCard(
-                        context,
-                        'scale',
-                        'أعمال قانونية',
-                        'قضايا، جنح، توكيلات، شركات وغيرها',
-                        legal,
-                        () => setState(() => legal = true),
-                      ),
+                        _typeCard(
+                          context,
+                          'scale',
+                          'أعمال قانونية',
+                          'قضايا، جنح، توكيلات، شركات وغيرها',
+                          legal,
+                          () => setState(() => legal = true),
+                        ),
                     ],
                   ),
                   const Gap(12),

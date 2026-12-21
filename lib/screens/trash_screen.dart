@@ -110,50 +110,52 @@ class TrashScreen extends StatelessWidget {
                           Row(
                             children: [
                               if (s.can('trash.restore'))
-                              Expanded(
-                                child: PBtn(
-                                  'استرجاع',
-                                  icon: 'refresh',
-                                  height: 40,
-                                  onTap: () async {
-                                    await s.restoreTrash(x);
-                                    if (context.mounted)
-                                      doneToast(
-                                        x.isFile
-                                            ? 'تم استرجاع الملف ${codeStr(x.code)} برقمه'
-                                            : 'تم استرجاع ${x.title}',
-                                        context: context,
-                                      );
-                                  },
-                                ),
-                              ),
-                              if (s.can('trash.restore') && s.can('trash.empty'))
-                                const Gap(8),
-                              if (s.can('trash.empty'))
-                              Expanded(
-                                child: OBtn(
-                                  'حذف نهائي',
-                                  icon: 'trash',
-                                  height: 40,
-                                  onTap: () async {
-                                    if (await confirmSecureDelete(
-                                      context,
-                                      title: 'حذف نهائي؟',
-                                      body:
-                                          'سيُحذف «${x.title}» نهائياً${x.isFile ? ' ومعه صور ومستندات الملف' : ''}، ولا يمكن استرجاعه بعد ذلك.${x.isFile ? ' ورقم الملف ${codeStr(x.code)} لا يُعطى لأي ملف آخر.' : ''}\n\nبعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
-                                      yes: 'حذف نهائي',
-                                      note: 'الحذف النهائي لا يمكن التراجع عنه',
-                                    )) {
-                                      await s.purgeTrash(x);
+                                Expanded(
+                                  child: PBtn(
+                                    'استرجاع',
+                                    icon: 'refresh',
+                                    height: 40,
+                                    onTap: () async {
+                                      await s.restoreTrash(x);
                                       if (context.mounted)
                                         doneToast(
-                                          'تم الحذف نهائياً',
+                                          x.isFile
+                                              ? 'تم استرجاع الملف ${codeStr(x.code)} برقمه'
+                                              : 'تم استرجاع ${x.title}',
                                           context: context,
                                         );
-                                    }
-                                  },
+                                    },
+                                  ),
                                 ),
-                              ),
+                              if (s.can('trash.restore') &&
+                                  s.can('trash.empty'))
+                                const Gap(8),
+                              if (s.can('trash.empty'))
+                                Expanded(
+                                  child: OBtn(
+                                    'حذف نهائي',
+                                    icon: 'trash',
+                                    height: 40,
+                                    onTap: () async {
+                                      if (await confirmSecureDelete(
+                                        context,
+                                        title: 'حذف نهائي؟',
+                                        body:
+                                            'سيُحذف «${x.title}» نهائياً${x.isFile ? ' ومعه صور ومستندات الملف' : ''}، ولا يمكن استرجاعه بعد ذلك.${x.isFile ? ' ورقم الملف ${codeStr(x.code)} لا يُعطى لأي ملف آخر.' : ''}\n\nبعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
+                                        yes: 'حذف نهائي',
+                                        note:
+                                            'الحذف النهائي لا يمكن التراجع عنه',
+                                      )) {
+                                        await s.purgeTrash(x);
+                                        if (context.mounted)
+                                          doneToast(
+                                            'تم الحذف نهائياً',
+                                            context: context,
+                                          );
+                                      }
+                                    },
+                                  ),
+                                ),
                             ],
                           ),
                         ],

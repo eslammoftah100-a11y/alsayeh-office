@@ -144,11 +144,11 @@ class _FormsScreenState extends State<FormsScreen> {
             showBack: widget.standalone || perFile,
             right: [
               if (s.can('export.lists'))
-              HBtn(
-                icon: 'export',
-                label: 'تصدير المواعيد',
-                onTap: () => showExportSheet(context, formsReport(s, list)),
-              ),
+                HBtn(
+                  icon: 'export',
+                  label: 'تصدير المواعيد',
+                  onTap: () => showExportSheet(context, formsReport(s, list)),
+                ),
             ],
             extra: FilterChips(
               options: perFile ? _fileTabs : _mainTabs,
@@ -185,13 +185,16 @@ class _FormsScreenState extends State<FormsScreen> {
                           trailing: !s.can('${formSection(sec.$1)}.add')
                               ? null
                               : LinkText(
-                            'إضافة',
-                            icon: 'plus',
-                            onTap: () => pushFull(
-                              context,
-                              AddFormTypeScreen(fileId: file.id, focus: sec.$1),
-                            ),
-                          ),
+                                  'إضافة',
+                                  icon: 'plus',
+                                  onTap: () => pushFull(
+                                    context,
+                                    AddFormTypeScreen(
+                                      fileId: file.id,
+                                      focus: sec.$1,
+                                    ),
+                                  ),
+                                ),
                         ),
                         const Gap(6),
                         if (!list.any((f) => f.category == sec.$1))
@@ -238,7 +241,12 @@ class _FormsScreenState extends State<FormsScreen> {
                     'الملف في الأرشيف للعرض فقط. أرجعه من الأرشيف لتسجيل جديد.',
               ),
             )
-          else if (s.canAny(['forms.add', 'exams.add', 'decisions.add', 'rulings.add']))
+          else if (s.canAny([
+            'forms.add',
+            'exams.add',
+            'decisions.add',
+            'rulings.add',
+          ]))
             BottomActions(
               children: [
                 PBtn(
@@ -572,12 +580,12 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                 ? const []
                 : [
                     if (s.can('export.lists'))
-                    HBtn(
-                      icon: 'export',
-                      label: 'تصدير',
-                      onTap: () =>
-                          showExportSheet(context, formsReport(s, [f])),
-                    ),
+                      HBtn(
+                        icon: 'export',
+                        label: 'تصدير',
+                        onTap: () =>
+                            showExportSheet(context, formsReport(s, [f])),
+                      ),
                     OptionsBtn(
                       title: 'خيارات',
                       sub: f.name,
@@ -1517,7 +1525,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
           ? '${fromD.text}/${fromM.text}/${fromY.text}'
           : ''
       ..periodTo = form.hasPeriod ? '${toD.text}/${toM.text}/${toY.text}' : '';
-    if (s.can('deadlines.edit') || form.isExam) form.days = parseDays(days.text);
+    if (s.can('deadlines.edit') || form.isExam)
+      form.days = parseDays(days.text);
     form.examiner = examiner.text.trim();
     final fixedTax = _fixedTax(s);
     if (fixedTax.isNotEmpty) {

@@ -87,26 +87,26 @@ class MoreScreen extends StatelessWidget {
               () => push(context, const AssignedTasksScreen()),
             ).item,
           if (s.can('returns.view'))
-          (
-            'doc',
-            'التزامات الإقرارات',
-            '$retLeft هذا الشهر',
-            () => push(context, const ObligationsScreen()),
-          ).item,
+            (
+              'doc',
+              'التزامات الإقرارات',
+              '$retLeft هذا الشهر',
+              () => push(context, const ObligationsScreen()),
+            ).item,
           if (s.can('library.view'))
-          (
-            'folder',
-            'المكتبة الضريبية والقانونية',
-            '${s.libraryItems.length} مادة',
-            () => push(context, const LibraryScreen()),
-          ).item,
+            (
+              'folder',
+              'المكتبة الضريبية والقانونية',
+              '${s.libraryItems.length} مادة',
+              () => push(context, const LibraryScreen()),
+            ).item,
           if (s.can('offices.view'))
-          (
-            'map',
-            'دليل المأموريات',
-            'الإسكندرية · ${officesCount(s.taxOffices.length)}',
-            () => push(context, const TaxOfficesScreen()),
-          ).item,
+            (
+              'map',
+              'دليل المأموريات',
+              'الإسكندرية · ${officesCount(s.taxOffices.length)}',
+              () => push(context, const TaxOfficesScreen()),
+            ).item,
         ],
       ),
       (
@@ -168,12 +168,14 @@ class MoreScreen extends StatelessWidget {
       (
         'الحساب والمظهر',
         [
-          (
-            'shield',
-            'صلاحياتي',
-            s.isOwner ? 'كل الصلاحيات' : permsCountText(s.myPerms.length),
-            () => push(context, const MyPermsScreen()),
-          ).item,
+          // «صلاحياتي» للمالك ومدير المكتب فقط (قراره 2026-12-21).
+          if (s.canManage)
+            (
+              'shield',
+              'صلاحياتي',
+              s.isOwner ? 'كل الصلاحيات' : permsCountText(s.myPerms.length),
+              () => push(context, const MyPermsScreen()),
+            ).item,
           (
             'lock',
             'تغيير كلمة المرور',
