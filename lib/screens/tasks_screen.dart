@@ -558,32 +558,6 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
     final p = AppPalette.of(context);
     final m = s.member(t.assigneeId);
     final f = s.file(t.fileId);
-    Widget b(String icon, String label, VoidCallback onTap) => Expanded(
-      child: Material(
-        color: p.surf,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: p.line),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: SizedBox(
-            height: 44,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AppIcon(icon, color: p.ink, size: 15),
-                const Gap(5),
-                Flexible(
-                  child: Text(label, style: txt(FS.meta, p.ink, w: FontWeight.w600), maxLines: 1),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
     return AppCard(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -612,32 +586,26 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                   ],
                 ),
               ),
+              if (t.status != TaskStatus.done) ...[
+                const Gap(8),
+                CardOptionsBtn(
+                  title: t.title,
+                  sub: '${m?.name ?? ''}${f != null ? ' · ملف ${f.codeLabel}' : ''}',
+                  actions: () => [
+                    MenuAction('clock', 'زيادة المهلة', 'أيام إضافية على المهلة الحالية', () => extendTaskDue(context, t)),
+                    MenuAction('cal', 'تعديل المهلة', 'تاريخ جديد لآخر يوم في المهلة', () => editTaskDue(context, t)),
+                    MenuAction('urgent', 'استعجال', 'إشعار أو رسالة واتساب جاهزة لـ ${m?.name ?? 'المسؤول'}', () => push(context, UrgeTaskScreen(taskId: t.id))),
+                    MenuAction('assign', 'إعادة الإسناد', 'لعضو آخر أو بتعديل البيانات', () => pushFull(context, AssignTaskScreen(taskId: t.id))),
+                    MenuAction('check', 'تنفيذ بنفسه', 'تتسجل المهمة باسمك وتتعلم «تمت»', () async {
+                      if (await confirm(context, 'تنفيذ المهمة بنفسك؟', 'المهمة هتتسجل باسمك وتتعلم «تمت».', yes: 'تم')) await s.doMyself(t);
+                    }),
+                  ],
+                ),
+              ],
             ],
           ),
           ...taskExtras(context, s, t),
           if (t.doneNote.isNotEmpty) ...[const Gap(6), NoteBox(icon: 'check', text: t.doneNote, bg: p.wab, fg: p.wai)],
-          if (t.status != TaskStatus.done) ...[
-            const Gap(10),
-            Row(
-              children: [
-                b('clock', 'زيادة المهلة', () => extendTaskDue(context, t)),
-                const Gap(6),
-                b('cal', 'تعديل المهلة', () => editTaskDue(context, t)),
-              ],
-            ),
-            const Gap(6),
-            Row(
-              children: [
-                b('urgent', 'استعجال', () => push(context, UrgeTaskScreen(taskId: t.id))),
-                const Gap(6),
-                b('assign', 'إعادة الإسناد', () => pushFull(context, AssignTaskScreen(taskId: t.id))),
-                const Gap(6),
-                b('check', 'تنفيذ بنفسه', () async {
-                  if (await confirm(context, 'تنفيذ المهمة بنفسك؟', 'المهمة هتتسجل باسمك وتتعلم «تمت».', yes: 'تم')) await s.doMyself(t);
-                }),
-              ],
-            ),
-          ],
         ],
       ),
     );

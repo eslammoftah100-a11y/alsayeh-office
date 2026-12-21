@@ -1750,27 +1750,57 @@ class OptionsBtn extends StatelessWidget {
   final String? sub;
   final List<MenuAction> Function() actions;
   @override
-  Widget build(BuildContext context) => HBtn(
-    icon: 'more',
-    label: 'خيارات',
-    onTap: () async {
-      final list = actions();
-      if (list.isEmpty) return;
-      final picked = await showAppSheet<MenuAction>(
-        context,
-        title: title,
-        sub: sub,
-        children: (c) {
-          final p = AppPalette.of(c);
-          return [
-            for (final a in list) OptRow(icon: a.icon, title: a.title, sub: a.sub, tint: a.danger ? p.redSoft : p.ch, iconColor: a.danger ? p.red : p.gold, onTap: () => popSelf(c, a)),
-            OBtn('إغلاق', onTap: () => popSelf(c)),
-          ];
-        },
-      );
-      picked?.onTap();
+  Widget build(BuildContext context) => HBtn(icon: 'more', label: 'خيارات', onTap: () => showMenuActions(context, title: title, sub: sub, actions: actions()));
+}
+
+/// قائمة خيارات مكتوبة بأسمائها، تُفتح من زر «خيارات».
+Future<void> showMenuActions(BuildContext context, {required String title, String? sub, required List<MenuAction> actions}) async {
+  if (actions.isEmpty) return;
+  final picked = await showAppSheet<MenuAction>(
+    context,
+    title: title,
+    sub: sub,
+    children: (c) {
+      final p = AppPalette.of(c);
+      return [
+        for (final a in actions) OptRow(icon: a.icon, title: a.title, sub: a.sub, tint: a.danger ? p.redSoft : p.ch, iconColor: a.danger ? p.red : p.gold, onTap: () => popSelf(c, a)),
+        OBtn('إغلاق', onTap: () => popSelf(c)),
+      ];
     },
   );
+  picked?.onTap();
+}
+
+/// زر «خيارات» صغير داخل الكارت (على الخلفية الفاتحة)، يوفّر مساحة صف الأزرار.
+class CardOptionsBtn extends StatelessWidget {
+  const CardOptionsBtn({super.key, required this.title, this.sub, required this.actions});
+  final String title;
+  final String? sub;
+  final List<MenuAction> Function() actions;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      label: 'خيارات',
+      child: Material(
+        color: p.surf,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: p.line)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => showMenuActions(context, title: title, sub: sub, actions: actions()),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              AppIcon('more', color: p.ink, size: 18),
+              Text('خيارات', style: txt(FS.cap, p.ink, w: FontWeight.w600)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// اختيارات سريعة تظهر عند خانة نص لتسهيل الكتابة: الضغط يكتب العبارة في الخانة (أو يضيفها لنهايتها).
