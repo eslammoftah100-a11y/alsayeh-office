@@ -1,11 +1,10 @@
 {
-  "version": "1.14",
-  "build": 14,
-  "tag": "v1.14",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.14/alsayeh-v1.14-all-phones.apk",
+  "version": "1.15",
+  "build": 15,
+  "tag": "v1.15",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.15/alsayeh-v1.15-all-phones.apk",
   "notes": [
-    "التحديث يستمر في الخلفية بعد «تحديث الآن» ولو خرجت من التطبيق",
-    "شريط أخضر بتقدّم التنزيل، والتنزيل يكمل من حيث توقف",
-    "«التحديث جاهز للتثبيت» في التطبيق وشاشة التحقق، والضغط يبدأ التثبيت فوراً"
+    "إزالة نموذج 1/8: الطعن يُسجَّل من «قرار لجنة طعن» منعاً للازدواج",
+    "تقليب صفحات سلس بين أقسام النماذج والمواعيد، يميناً ويساراً"
   ]
 }
