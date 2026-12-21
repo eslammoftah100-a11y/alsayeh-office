@@ -41,6 +41,7 @@ class MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _pages.dispose();
     UpdateController.I.removeListener(_onUpdate);
     if (current == this) current = null;
     super.dispose();
@@ -92,7 +93,61 @@ class MainShellState extends State<MainShell> {
         ..remove(index)
         ..add(index);
     }
+    _show(i);
+  }
+
+  // 1.17: التبويبات صفحات تُقلَّب بالسحب يميناً ويساراً، بنفس تقليب النماذج والمواعيد.
+  final PageController _pages = PageController();
+  late final List<_TabObserver> _observers = List.generate(
+    5,
+    (_) => _TabObserver(() {
+      if (mounted) setState(() {});
+    }),
+  );
+
+  /// يعرض التبويب i فوراً كما كان (الضغط على شريط التنقل والرجوع)؛ التقليب بالحركة للسحب فقط.
+  void _show(int i) {
     setState(() => index = i);
+    if (_pages.hasClients && (_pages.page?.round() ?? i) != i) {
+      _pages.jumpToPage(i);
+    }
+  }
+
+  /// السحب بين التبويبات فقط وأنت في الشاشة الأولى للتبويب؛ داخل ملف أو شاشة مفتوحة لا يتغير التبويب.
+  bool get _canSwipeTabs => !(_keys[index].currentState?.canPop() ?? false);
+
+  // السحب الداخلي (أقسام النماذج، الشرائح الأفقية) له الأولوية، ولما يوصل لطرفه يكمل السحب للتبويب المجاور.
+  bool _handoff = false;
+  int _handoffFrom = 0;
+  bool _onInnerScroll(ScrollNotification n) {
+    if (n.depth == 0 || n.metrics.axis != Axis.horizontal) return false;
+    if (!_pages.hasClients || !_canSwipeTabs) return false;
+    final pos = _pages.position;
+    if (n is OverscrollNotification && n.dragDetails != null) {
+      if (!_handoff) {
+        _handoff = true;
+        _handoffFrom = index;
+      }
+      pos.jumpTo(
+        (pos.pixels + n.overscroll).clamp(
+          pos.minScrollExtent,
+          pos.maxScrollExtent,
+        ),
+      );
+    } else if (n is ScrollEndNotification && _handoff) {
+      _handoff = false;
+      final w = pos.viewportDimension;
+      final moved = pos.pixels - _handoffFrom * w;
+      var target = _handoffFrom;
+      if (moved.abs() > w * 0.2) target += moved > 0 ? 1 : -1;
+      target = target.clamp(0, 4);
+      _pages.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    return false;
   }
 
   /// يفتح شاشة داخل التبويب الحالي، فيرجع منها للشاشة التي جاء منها.
@@ -128,9 +183,9 @@ class MainShellState extends State<MainShell> {
         if (nav != null && nav.canPop()) {
           nav.pop();
         } else if (_history.isNotEmpty) {
-          setState(() => index = _history.removeLast());
+          _show(_history.removeLast());
         } else if (index != 0) {
-          setState(() => index = 0);
+          _show(0);
         } else {
           final dl = UpdateController.I.downloading;
           final ok = await confirm(
@@ -146,16 +201,33 @@ class MainShellState extends State<MainShell> {
       },
       child: Scaffold(
         backgroundColor: p.bg,
-        body: IndexedStack(
-          index: index,
-          children: [
-            for (var i = 0; i < 5; i++)
-              Navigator(
-                key: _keys[i],
-                onGenerateRoute: (_) =>
-                    MaterialPageRoute(builder: (_) => roots[i]),
-              ),
-          ],
+        body: NotificationListener<ScrollNotification>(
+          onNotification: _onInnerScroll,
+          child: PageView(
+            controller: _pages,
+            physics: _canSwipeTabs
+                ? const PageScrollPhysics()
+                : const NeverScrollableScrollPhysics(),
+            onPageChanged: (i) {
+              if (i == index) return;
+              HapticFeedback.selectionClick();
+              _history
+                ..remove(index)
+                ..add(index);
+              setState(() => index = i);
+            },
+            children: [
+              for (var i = 0; i < 5; i++)
+                _KeepAlive(
+                  child: Navigator(
+                    key: _keys[i],
+                    observers: [_observers[i]],
+                    onGenerateRoute: (_) =>
+                        MaterialPageRoute(builder: (_) => roots[i]),
+                  ),
+                ),
+            ],
+          ),
         ),
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
@@ -256,4 +328,41 @@ class MainShellState extends State<MainShell> {
       ),
     );
   }
+}
+
+/// يُبقي كل تبويب حياً (موضعه وحالته) عند التقليب، كما كان IndexedStack.
+class _KeepAlive extends StatefulWidget {
+  const _KeepAlive({required this.child});
+  final Widget child;
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+/// يعيد بناء الهيكل عند فتح شاشة أو الرجوع منها داخل تبويب، ليُقفل السحب بين التبويبات داخلها.
+class _TabObserver extends NavigatorObserver {
+  _TabObserver(this.onChange);
+  final VoidCallback onChange;
+  void _later() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => onChange());
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _later();
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _later();
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _later();
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _later();
 }

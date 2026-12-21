@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -15,6 +17,9 @@ import '../widgets/ui.dart';
 import 'docs_screen.dart';
 
 /// المكتبة الضريبية والقانونية: مواد خاصة بالمكتب (كتب دورية، تعليمات تنفيذية، قوانين)، ببحث مستقل عن العملاء والملفات.
+/// لون رمز ملفات Word (أزرق) في المكتبة.
+const Color kWordBlue = Color(0xFF2B6CC4);
+
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
   @override
@@ -24,6 +29,41 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   final _q = TextEditingController();
   String _cat = 'الكل';
+
+  // 1.17: أقسام المكتبة صفحات تُقلَّب بالسحب يميناً ويساراً، بنفس تقليب النماذج والمواعيد.
+  final PageController _pages = PageController();
+  static List<String> get _tabs => ['الكل', ...kLibraryCategories];
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    _q.dispose();
+    super.dispose();
+  }
+
+  void _goTo(String v) {
+    final i = _tabs.indexOf(v);
+    if (i < 0) return;
+    setState(() => _cat = v);
+    _pages.animateToPage(
+      i,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  List<Attachment> _listFor(AppState s, String cat) {
+    final q = _q.text.trim();
+    return s.libraryItems
+        .where(
+          (a) =>
+              (cat == 'الكل' || a.category == cat) &&
+              (q.isEmpty ||
+                  textMatches(a.name, q) ||
+                  textMatches(a.category, q)),
+        )
+        .toList();
+  }
 
   /// اسم المادة اختياري: يمتلئ باسم الملف الحقيقي (بدون الامتداد) ويُعدَّل، مع اختيار التصنيف.
   /// صورة الكاميرا لا اسم حقيقياً لها فيُستخدم اسم تلقائي. الإغلاق بلا حفظ = تخطي هذا الملف.
@@ -279,15 +319,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final s = context.watch<AppState>();
     final q = _q.text.trim();
     final all = s.libraryItems;
-    final list = all
-        .where(
-          (a) =>
-              (_cat == 'الكل' || a.category == _cat) &&
-              (q.isEmpty ||
-                  textMatches(a.name, q) ||
-                  textMatches(a.category, q)),
-        )
-        .toList();
+    final list = _listFor(s, _cat);
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -305,106 +337,128 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   onChanged: (_) => setState(() {}),
                 ),
                 const Gap(10),
-                FilterChips(
-                  options: ['الكل', ...kLibraryCategories],
-                  selected: _cat,
-                  onChanged: (v) => setState(() => _cat = v),
-                ),
+                FilterChips(options: _tabs, selected: _cat, onChanged: _goTo),
               ],
             ),
           ),
           Expanded(
-            child: list.isEmpty
-                ? EmptyState(
-                    text: all.isEmpty
-                        ? 'المكتبة فارغة: أضف الكتب الدورية والتعليمات والقوانين المهمة'
-                        : 'لا توجد مواد مطابقة',
-                    icon: 'folder',
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                    itemCount: list.length,
-                    separatorBuilder: (_, _) => const Gap(10),
-                    itemBuilder: (c, i) {
-                      final a = list[i];
-                      final mine = s.canManage || a.addedBy == s.me?.id;
-                      return AppCard(
-                        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                        onTap: () => openAttachment(context, a),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: p.chip,
-                                borderRadius: BorderRadius.circular(10),
-                                image:
-                                    a.isImage && File(a.localPath).existsSync()
-                                    ? DecorationImage(
-                                        image: ResizeImage(
-                                          FileImage(File(a.localPath)),
-                                          width: 130,
-                                        ),
-                                        fit: BoxFit.cover,
-                                      )
-                                    : null,
-                              ),
-                              alignment: Alignment.center,
-                              child: a.isImage
-                                  ? null
-                                  : AppIcon('doc', color: p.ink, size: 20),
-                            ),
-                            const Gap(10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  HText(
-                                    a.name,
-                                    q,
-                                    style: txt(
-                                      FS.body,
-                                      p.ink,
-                                      w: FontWeight.w600,
-                                    ),
-                                    maxLines: 2,
+            child: PageView.builder(
+              controller: _pages,
+              itemCount: _tabs.length,
+              onPageChanged: (i) {
+                HapticFeedback.selectionClick();
+                setState(() => _cat = _tabs[i]);
+              },
+              itemBuilder: (context, pi) {
+                final list = _listFor(s, _tabs[pi]);
+                return list.isEmpty
+                    ? EmptyState(
+                        text: all.isEmpty
+                            ? 'المكتبة فارغة: أضف الكتب الدورية والتعليمات والقوانين المهمة'
+                            : 'لا توجد مواد مطابقة',
+                        icon: 'folder',
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                        key: PageStorageKey('lib-${_tabs[pi]}'),
+                        itemCount: list.length,
+                        separatorBuilder: (_, _) => const Gap(10),
+                        itemBuilder: (c, i) {
+                          final a = list[i];
+                          final mine = s.canManage || a.addedBy == s.me?.id;
+                          return AppCard(
+                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                            onTap: () => openAttachment(context, a),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: a.isImage
+                                        ? p.chip
+                                        : (a.isWord
+                                              ? kWordBlue.withValues(
+                                                  alpha: 0.12,
+                                                )
+                                              : p.redSoft),
+                                    borderRadius: BorderRadius.circular(10),
+                                    image:
+                                        a.isImage &&
+                                            File(a.localPath).existsSync()
+                                        ? DecorationImage(
+                                            image: ResizeImage(
+                                              FileImage(File(a.localPath)),
+                                              width: 130,
+                                            ),
+                                            fit: BoxFit.cover,
+                                          )
+                                        : null,
                                   ),
-                                  Text(
-                                    '${a.category.isEmpty ? 'أخرى' : a.category} · ${a.kindLabel} · ${dm(a.addedAt)}',
-                                    style: txt(FS.cap, p.mut),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                  alignment: Alignment.center,
+                                  // 1.17: Word بالأزرق وPDF بالأحمر، والصورة مصغّرتها كما هي.
+                                  child: a.isImage
+                                      ? null
+                                      : AppIcon(
+                                          'doc',
+                                          color: a.isWord ? kWordBlue : p.red,
+                                          size: 20,
+                                        ),
+                                ),
+                                const Gap(10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      HText(
+                                        a.name,
+                                        q,
+                                        style: txt(
+                                          FS.body,
+                                          p.ink,
+                                          w: FontWeight.w600,
+                                        ),
+                                        maxLines: 2,
+                                      ),
+                                      Text(
+                                        '${a.category.isEmpty ? 'أخرى' : a.category} · ${a.kindLabel} · ${dm(a.addedAt)}',
+                                        style: txt(FS.cap, p.mut),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IBtn(
+                                  icon: 'download',
+                                  label: 'تنزيل ${a.name}',
+                                  onTap: () => shareAttachment(context, a),
+                                ),
+                                if (mine) ...[
+                                  const Gap(4),
+                                  IBtn(
+                                    icon: 'edit',
+                                    label: 'تعديل ${a.name}',
+                                    onTap: () => _edit(context, a),
+                                  ),
+                                  const Gap(4),
+                                  IBtn(
+                                    icon: 'trash',
+                                    label: 'حذف ${a.name}',
+                                    bg: p.redSoft,
+                                    fg: p.red,
+                                    onTap: () =>
+                                        deleteAttachmentFlow(context, a),
                                   ),
                                 ],
-                              ),
+                              ],
                             ),
-                            IBtn(
-                              icon: 'download',
-                              label: 'تنزيل ${a.name}',
-                              onTap: () => shareAttachment(context, a),
-                            ),
-                            if (mine) ...[
-                              const Gap(4),
-                              IBtn(
-                                icon: 'edit',
-                                label: 'تعديل ${a.name}',
-                                onTap: () => _edit(context, a),
-                              ),
-                              const Gap(4),
-                              IBtn(
-                                icon: 'trash',
-                                label: 'حذف ${a.name}',
-                                bg: p.redSoft,
-                                fg: p.red,
-                                onTap: () => deleteAttachmentFlow(context, a),
-                              ),
-                            ],
-                          ],
-                        ),
+                          );
+                        },
                       );
-                    },
-                  ),
+              },
+            ),
           ),
           BottomActions(
             children: [

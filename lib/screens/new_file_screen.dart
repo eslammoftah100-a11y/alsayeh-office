@@ -462,7 +462,8 @@ class _NewFileScreenState extends State<NewFileScreen> {
             label: d.name,
             controller: _c(d.name),
             compact: true,
-            keyboard: TextInputType.number,
+            // لوحة أرقام فيها «/» لأن هذه الخانات تقبل مثل 123/2025.
+            keyboard: TextInputType.datetime,
             ltr: true,
             error: fc.err('lf-${d.name}'),
           ),
