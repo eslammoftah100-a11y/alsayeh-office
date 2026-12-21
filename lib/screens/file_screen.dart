@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
+import '../data/permissions.dart';
+import 'permissions_screen.dart';
 import '../logic/dates.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
@@ -36,6 +38,7 @@ class FileScreen extends StatelessWidget {
 /// زر «تصدير» ظاهر، وبجواره زر «خيارات» أعلى يسار الملف: الإسناد والمهلة، الأرشيف، الحذف. يترك مساحة الاسم كاملة.
 List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
   // التصدير ظاهر دائماً بجوار «خيارات» (1.13)، لا داخل القائمة.
+  if (s.can('export.fileReport'))
   HBtn(
     icon: 'export',
     label: 'تصدير الملف',
@@ -46,7 +49,16 @@ List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
     sub: 'ملف ${f.codeLabel} · ${f.title}',
     actions: () => [
       ...assignMenu(context, file: f),
-      if (s.canManage)
+      if (s.canSetConfidential)
+        MenuAction(
+          'lock',
+          f.confidential ? 'سرية الملف ومن يراه' : 'جعل الملف سرياً',
+          f.confidential
+              ? confidentialViewersText(s, f)
+              : 'يظهر للمالك ومدير المكتب ومن تختاره فقط',
+          () => showConfidentialSheet(context, f),
+        ),
+      if (s.can('${fileSection(f.kind)}.archive'))
         MenuAction(
           'archive',
           f.archived ? 'إرجاع من الأرشيف' : 'نقل إلى الأرشيف',
@@ -55,7 +67,7 @@ List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
               : 'بعد انتهاء كل إجراءاته، ويحتفظ برقمه',
           () => archiveFileFlow(context, f.id),
         ),
-      if (s.canManage)
+      if (s.can('${fileSection(f.kind)}.delete'))
         MenuAction(
           'trash',
           'حذف الملف',
@@ -80,7 +92,7 @@ Widget _tagsRow({required List<Widget> tags, Widget? edit}) => Row(
 Future<void> archiveFileFlow(BuildContext context, String fileId) async {
   final s = context.read<AppState>();
   final f = s.file(fileId);
-  if (f == null || !s.canManage) return;
+  if (f == null || !s.can('${fileSection(f.kind)}.archive')) return;
   if (f.archived) {
     if (await confirm(
       context,
@@ -174,7 +186,7 @@ Future<bool> deleteFileFlow(
 }) async {
   final s = context.read<AppState>();
   final f = s.file(fileId);
-  if (f == null || !s.canManage) return false;
+  if (f == null || !s.can('${fileSection(f.kind)}.delete')) return false;
   final fm = s.forms.where((x) => x.fileId == f.id).length;
   final docs = s.attachmentsOf(f.id).length;
   final tk = s.tasks.where((t) => t.fileId == f.id).length;
@@ -229,14 +241,15 @@ class _TaxFileView extends StatelessWidget {
             extra: _tagsRow(
               tags: [
                 for (final t in f.typeNames) TaxTag(t),
+                if (f.confidential) const TaxTag('سري'),
                 if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
-                if (!f.archived)
+                if (!f.archived && s.can('taxFiles.edit'))
                   DashTag(
                     '+ إضافة نوع',
                     onTap: () => pushFull(context, TaxTagsScreen(fileId: f.id)),
                   ),
               ],
-              edit: f.archived
+              edit: f.archived || !s.can('taxFiles.edit')
                   ? null
                   : DashTag(
                       'تعديل',
@@ -434,7 +447,7 @@ Future<void> _clientsSheet(
             c,
             title: 'إضافة عميل للملف',
             options: others.map((o) => o.name).toList(),
-            addLabel: 'عميل جديد',
+            addLabel: context.read<AppState>().can('clients.add') ? 'عميل جديد' : null,
           );
           if (r == null) return;
           if (r == '__add__') {
@@ -1169,7 +1182,6 @@ class TaxFileFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final s = context.watch<AppState>();
     final f = d.f;
     Widget label(String t, [String? side]) => Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -1533,19 +1545,6 @@ class TaxFileFields extends StatelessWidget {
           multiline: true,
           minLines: 2,
         ),
-        if (s.canManage) ...[
-          const Gap(12),
-          _switch(
-            context,
-            'ملف سري',
-            'يظهر للمالك ومدير المكتب ومن تُسند له مهمة عليه فقط',
-            f.confidential,
-            (v) {
-              f.confidential = v;
-              refresh();
-            },
-          ),
-        ],
       ],
     );
   }
@@ -1658,33 +1657,6 @@ class _TaxFileEditScreenState extends State<TaxFileEditScreen> {
   }
 }
 
-Widget _switch(
-  BuildContext context,
-  String t,
-  String sub,
-  bool v,
-  ValueChanged<bool> on,
-) {
-  final p = AppPalette.of(context);
-  return AppCard(
-    padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(t, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-              Text(sub, style: txt(FS.cap, p.mut)),
-            ],
-          ),
-        ),
-        Switch(value: v, onChanged: on),
-      ],
-    ),
-  );
-}
-
 class _LegalFileView extends StatelessWidget {
   const _LegalFileView({required this.f});
   final OfficeFile f;
@@ -1719,7 +1691,7 @@ class _LegalFileView extends StatelessWidget {
                 if (f.confidential) const TaxTag('سري'),
                 if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
               ],
-              edit: f.archived
+              edit: f.archived || !s.can('legalFiles.edit')
                   ? null
                   : DashTag(
                       'تعديل',

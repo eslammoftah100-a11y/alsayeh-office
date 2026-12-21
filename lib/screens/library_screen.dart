@@ -317,6 +317,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    if (!s.can('library.view'))
+      return const NoAccessScreen(title: 'المكتبة الضريبية والقانونية');
     final q = _q.text.trim();
     final all = s.libraryItems;
     final list = _listFor(s, _cat);
@@ -365,7 +367,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         separatorBuilder: (_, _) => const Gap(10),
                         itemBuilder: (c, i) {
                           final a = list[i];
-                          final mine = s.canManage || a.addedBy == s.me?.id;
+                          final own = a.addedBy == s.me?.id;
+                          final canEdit = own || s.can('library.edit');
+                          final canDel = own || s.can('library.delete');
                           return AppCard(
                             padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                             onTap: () => openAttachment(context, a),
@@ -435,13 +439,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                   label: 'تنزيل ${a.name}',
                                   onTap: () => shareAttachment(context, a),
                                 ),
-                                if (mine) ...[
+                                if (canEdit) ...[
                                   const Gap(4),
                                   IBtn(
                                     icon: 'edit',
                                     label: 'تعديل ${a.name}',
                                     onTap: () => _edit(context, a),
                                   ),
+                                ],
+                                if (canDel) ...[
                                   const Gap(4),
                                   IBtn(
                                     icon: 'trash',
@@ -460,6 +466,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               },
             ),
           ),
+          if (s.can('library.add'))
           BottomActions(
             children: [
               PBtn(

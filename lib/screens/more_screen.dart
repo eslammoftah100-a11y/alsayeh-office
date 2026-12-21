@@ -9,12 +9,14 @@ import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/demo_data.dart';
 import '../data/models.dart';
+import '../data/permissions.dart';
 import '../logic/dates.dart';
 import '../services/contact.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/logo.dart';
 import 'tax_offices_screen.dart';
+import 'permissions_screen.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
@@ -77,25 +79,28 @@ class MoreScreen extends StatelessWidget {
             myOpen > 0 ? '$myOpen مفتوحة' : '',
             () => push(context, const MyTasksScreen()),
           ).item,
-          if (s.canManage)
+          if (s.canAny(kTaskManagePerms))
             (
               'assign',
               'المهام المسندة',
               '$running جارية',
               () => push(context, const AssignedTasksScreen()),
             ).item,
+          if (s.can('returns.view'))
           (
             'doc',
             'التزامات الإقرارات',
             '$retLeft هذا الشهر',
             () => push(context, const ObligationsScreen()),
           ).item,
+          if (s.can('library.view'))
           (
             'folder',
             'المكتبة الضريبية والقانونية',
             '${s.libraryItems.length} مادة',
             () => push(context, const LibraryScreen()),
           ).item,
+          if (s.can('offices.view'))
           (
             'map',
             'دليل المأموريات',
@@ -115,9 +120,16 @@ class MoreScreen extends StatelessWidget {
           ).item,
           if (s.canManage)
             (
+              'shield',
+              'الصلاحيات ولوحة التحكم',
+              'صلاحيات كل عضو والملفات السرية',
+              () => push(context, const PermissionsPanelScreen()),
+            ).item,
+          if (s.can('reports.view'))
+            (
               'chart',
               'التقارير',
-              'للمالك ومدير المكتب',
+              'أرقام وتقارير المكتب',
               () => push(context, const ReportsScreen()),
             ).item,
           if (s.canManage)
@@ -129,7 +141,7 @@ class MoreScreen extends StatelessWidget {
                   : 'آخر نسخة ${relative(s.lastBackupAt!)}',
               () => push(context, const BackupScreen()),
             ).item,
-          if (s.canManage)
+          if (s.can('trash.view'))
             (
               'trash',
               'سلة المهملات',
@@ -156,6 +168,12 @@ class MoreScreen extends StatelessWidget {
       (
         'الحساب والمظهر',
         [
+          (
+            'shield',
+            'صلاحياتي',
+            s.isOwner ? 'كل الصلاحيات' : permsCountText(s.myPerms.length),
+            () => push(context, const MyPermsScreen()),
+          ).item,
           (
             'lock',
             'تغيير كلمة المرور',
@@ -542,6 +560,15 @@ class TeamScreen extends StatelessWidget {
                             ],
                           ),
                         ),
+                        if (s.canEditPermsOf(m))
+                          IBtn(
+                            icon: 'shield',
+                            label: 'صلاحيات ${m.name}',
+                            onTap: () => pushFull(
+                              context,
+                              MemberPermsScreen(memberId: m.id),
+                            ),
+                          ),
                         CallWa(phone: m.phone),
                       ],
                     ),
@@ -550,7 +577,7 @@ class TeamScreen extends StatelessWidget {
                 ],
                 NoteBox(
                   icon: 'lock',
-                  text: 'الإعدادات والصلاحيات يغيّرها المالك وحده. إضافة الأعضاء للمالك ومدير المكتب.',
+                  text: 'الصلاحيات يحددها المالك ومدير المكتب لكل عضو باسمه (زر الدرع بجانب العضو). الإعدادات العامة للمالك وحده.',
                   bg: p.chip,
                 ),
               ],

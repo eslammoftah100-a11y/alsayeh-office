@@ -18,6 +18,8 @@ class TrashScreen extends StatelessWidget {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final now = DateTime.now();
+    if (!s.can('trash.view'))
+      return const NoAccessScreen(title: 'سلة المهملات');
     final list = s.trash;
     return Scaffold(
       backgroundColor: p.bg,
@@ -29,7 +31,7 @@ class TrashScreen extends StatelessWidget {
                 ? 'فارغة'
                 : '${itemsCount(list.length)} · تُحذف نهائياً بعد ${daysCount(kTrashDays)}',
             right: [
-              if (list.isNotEmpty && s.canManage)
+              if (list.isNotEmpty && s.can('trash.empty'))
                 HBtn(
                   icon: 'trash',
                   label: 'تفريغ السلة',
@@ -103,10 +105,11 @@ class TrashScreen extends StatelessWidget {
                             ),
                           ],
                         ),
-                        if (s.canManage) ...[
+                        if (s.canAny(['trash.restore', 'trash.empty'])) ...[
                           const Gap(10),
                           Row(
                             children: [
+                              if (s.can('trash.restore'))
                               Expanded(
                                 child: PBtn(
                                   'استرجاع',
@@ -124,7 +127,9 @@ class TrashScreen extends StatelessWidget {
                                   },
                                 ),
                               ),
-                              const Gap(8),
+                              if (s.can('trash.restore') && s.can('trash.empty'))
+                                const Gap(8),
+                              if (s.can('trash.empty'))
                               Expanded(
                                 child: OBtn(
                                   'حذف نهائي',

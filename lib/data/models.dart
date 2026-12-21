@@ -29,6 +29,7 @@ class Member {
     this.email = '',
     this.active = true,
     this.mustChangePassword = false,
+    this.perms,
   });
   final String id;
   String name;
@@ -41,6 +42,9 @@ class Member {
   String email; // اختياري
   bool active;
   bool mustChangePassword;
+
+  /// صلاحياته (1.19). null = عضو من قبل 1.19 يأخذ ما كان يقدر عليه (انظر permissions.dart).
+  List<String>? perms;
 
   bool get canManage => role == Role.owner || role == Role.manager;
   String get initial => name.trim().isEmpty
@@ -71,6 +75,7 @@ class Member {
     'email': email,
     'active': active,
     'mustChangePassword': mustChangePassword,
+    if (perms != null) 'perms': perms,
   };
   factory Member.fromMap(Map<String, dynamic> m) => Member(
     id: m['id'],
@@ -84,6 +89,7 @@ class Member {
     email: m['email'] ?? '',
     active: m['active'] ?? true,
     mustChangePassword: m['mustChangePassword'] ?? false,
+    perms: m['perms'] is List ? _ls(m['perms']) : null,
   );
 }
 
@@ -346,6 +352,8 @@ class OfficeFile {
     List<TaxTypeEntry>? taxTypes,
     this.summary = '',
     this.confidential = false,
+    List<String>? viewers,
+    this.viewersSet = false,
     this.legalType = '',
     Map<String, String>? legalFields,
     this.notes = '',
@@ -355,6 +363,7 @@ class OfficeFile {
     DateTime? createdAt,
   }) : fileNo = fileNo ?? ['', '', '', '', ''],
        taxTypes = taxTypes ?? [],
+       viewers = viewers ?? [],
        legalFields = legalFields ?? {},
        createdAt = createdAt ?? DateTime.now();
 
@@ -390,6 +399,12 @@ class OfficeFile {
   List<TaxTypeEntry> taxTypes;
   String summary; // نبذة
   bool confidential;
+
+  /// من يرى الملف السري من الأعضاء (المالك ومدير المكتب يرونه دائماً).
+  List<String> viewers;
+
+  /// قائمة من يرى الملف حُددت في 1.19 فما بعد (ملف سري أقدم بلا قائمة: يراه من عنده مهمة عليه).
+  bool viewersSet;
   String legalType;
   Map<String, String> legalFields;
   String notes;
@@ -429,6 +444,7 @@ class OfficeFile {
     'taxTypes': taxTypes.map((t) => t.toMap()).toList(),
     'summary': summary,
     'confidential': confidential,
+    if (viewersSet) 'viewers': viewers,
     'legalType': legalType,
     'legalFields': legalFields,
     'notes': notes,
@@ -461,6 +477,8 @@ class OfficeFile {
         .toList(),
     summary: m['summary'] ?? '',
     confidential: m['confidential'] ?? false,
+    viewers: _ls(m['viewers']),
+    viewersSet: m.containsKey('viewers'),
     legalType: m['legalType'] ?? '',
     legalFields: Map<String, String>.from(
       (m['legalFields'] as Map? ?? {}).map((k, v) => MapEntry('$k', '$v')),

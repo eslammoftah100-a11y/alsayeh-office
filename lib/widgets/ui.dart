@@ -2773,3 +2773,30 @@ class _SwipeSectionsState extends State<SwipeSections> {
     ),
   );
 }
+
+/// شاشة كاملة لقسم لا يملك العضو صلاحية عرضه (1.19).
+class NoAccessScreen extends StatelessWidget {
+  const NoAccessScreen({super.key, required this.title, this.showBack = true});
+  final String title;
+  final bool showBack;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          TopHeader(title: title, showBack: showBack),
+          const Expanded(
+            child: Center(
+              child: EmptyState(
+                text: 'ليس لديك صلاحية عرض هذا القسم.\nاطلبها من المالك أو مدير المكتب.',
+                icon: 'lock',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

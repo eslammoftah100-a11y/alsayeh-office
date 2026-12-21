@@ -139,12 +139,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     final actions = <(String, String, VoidCallback)>[
+      if (s.can('clients.add'))
       (
         'useradd',
         'عميل جديد',
         () => pushFull(context, const ClientFormScreen()),
       ),
+      if (s.canAny(['taxFiles.add', 'legalFiles.add']))
       ('folder', 'ملف جديد', () => pushFull(context, const NewFileScreen())),
+      if (s.can('docs.upload'))
       (
         'cam',
         'إضافة مستند',
@@ -153,6 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (f != null && context.mounted) await showAddAttachment(context, f);
         },
       ),
+      if (s.canAny(['forms.add', 'exams.add', 'decisions.add', 'rulings.add']))
       (
         'cal',
         'تسجيل نموذج',
@@ -698,7 +702,7 @@ Future<void> showNotifications(BuildContext context) {
                               'تعليم الكل كمقروء',
                               onTap: s.unreadCount > 0 ? s.markAllRead : null,
                             ),
-                            if (s.canManage && list.isNotEmpty) ...[
+                            if (s.can('notices.deleteAll') && list.isNotEmpty) ...[
                               const Gap(12),
                               InkWell(
                                 onTap: () async {
@@ -834,7 +838,7 @@ Future<void> showNotifications(BuildContext context) {
                                           shape: BoxShape.circle,
                                         ),
                                       ),
-                                    if (s.canManage)
+                                    if (s.can('notices.deleteAll'))
                                       InkWell(
                                         borderRadius: BorderRadius.circular(
                                           999,
@@ -857,7 +861,7 @@ Future<void> showNotifications(BuildContext context) {
                               ),
                             );
                             // الحذف بالسحب للمالك ومدير المكتب فقط، ويمسح الإشعار عند الجميع.
-                            if (!s.canManage) return item;
+                            if (!s.can('notices.deleteAll')) return item;
                             return Dismissible(
                               key: ValueKey(n.id),
                               direction: DismissDirection.horizontal,

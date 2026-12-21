@@ -46,6 +46,8 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    if (!s.can('offices.view'))
+      return const NoAccessScreen(title: 'دليل المأموريات');
     final q = _q.text.trim();
     final list = _listFor(s, _filter);
     return Scaffold(
@@ -56,6 +58,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
             title: 'دليل المأموريات',
             sub: 'الإسكندرية · ${officesCount(list.length)}',
             right: [
+              if (s.can('export.lists'))
               HBtn(
                 icon: 'export',
                 label: 'تصدير الدليل',
@@ -97,7 +100,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
                     for (final o in list) ...[
                       OfficeCard(
                         office: o,
-                        onEdit: s.canManage
+                        onEdit: s.canAny(['offices.edit', 'offices.delete'])
                             ? () => editTaxOffice(context, o)
                             : null,
                       ),
@@ -113,7 +116,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
               },
             ),
           ),
-          if (s.canManage)
+          if (s.can('offices.add'))
             BottomActions(
               children: [
                 PBtn(
@@ -251,7 +254,8 @@ Future<void> openOfficeMap(TaxOffice o) async {
 /// إضافة مأمورية أو تعديلها أو حذفها (المالك ومدير المكتب).
 Future<void> editTaxOffice(BuildContext context, [TaxOffice? o]) async {
   final s = context.read<AppState>();
-  if (!s.canManage) return;
+  if (o == null ? !s.can('offices.add') : !s.canAny(['offices.edit', 'offices.delete']))
+    return;
   final name = TextEditingController(text: o?.name ?? '');
   final region = TextEditingController(text: o?.region ?? '');
   final address = TextEditingController(text: o?.address ?? '');
@@ -305,6 +309,7 @@ Future<void> editTaxOffice(BuildContext context, [TaxOffice? o]) async {
             const Gap(12),
             Row(
               children: [
+                if (o == null || s.can('offices.edit'))
                 Expanded(
                   child: PBtn(
                     'حفظ',
@@ -338,7 +343,7 @@ Future<void> editTaxOffice(BuildContext context, [TaxOffice? o]) async {
                     },
                   ),
                 ),
-                if (o != null) ...[
+                if (o != null && s.can('offices.delete')) ...[
                   const Gap(8),
                   Expanded(
                     child: OBtn(

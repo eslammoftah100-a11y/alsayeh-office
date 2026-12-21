@@ -69,6 +69,8 @@ class _ClientsScreenState extends State<ClientsScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    if (!s.can('clients.view'))
+      return const NoAccessScreen(title: 'سجل العملاء', showBack: false);
     final list = _list(s);
     return Scaffold(
       backgroundColor: p.bg,
@@ -79,6 +81,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
             sub: clientsCount(s.clients.length),
             showBack: false,
             right: [
+              if (s.can('export.lists'))
               HBtn(
                 icon: 'export',
                 label: 'تصدير سجل العملاء',
@@ -157,6 +160,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
               },
             ),
           ),
+          if (s.can('clients.add'))
           BottomActions(
             children: [
               PBtn(
@@ -224,7 +228,7 @@ class ClientDetailScreen extends StatelessWidget {
             title: c.name,
             sub: '${clientTypeLabel[c.type]} · ${filesCountText(fl.length)}',
             right: [
-              if (s.canManage)
+              if (s.can('clients.delete'))
                 HBtn(
                   icon: 'trash',
                   label: 'حذف العميل',
@@ -232,6 +236,7 @@ class ClientDetailScreen extends StatelessWidget {
                     await deleteClientFlow(context, c.id, popAfter: true);
                   },
                 ),
+              if (s.can('clients.edit'))
               HBtn(
                 icon: 'edit',
                 label: 'تعديل بيانات العميل',
@@ -487,7 +492,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                     await importFromContacts(context);
                   },
                 ),
-              if (isEdit && s.canManage)
+              if (isEdit && s.can('clients.delete'))
                 HBtn(
                   icon: 'trash',
                   label: 'حذف العميل',
@@ -702,7 +707,7 @@ Future<bool> deleteClientFlow(
 }) async {
   final s = context.read<AppState>();
   final c = s.client(clientId);
-  if (c == null || !s.canManage) return false;
+  if (c == null || !s.can('clients.delete')) return false;
   final fl = s.files.where((f) => f.clientIds.contains(c.id)).toList();
   final alone = fl.where((f) => f.clientIds.length == 1).length;
   final body = [

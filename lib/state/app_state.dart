@@ -13,6 +13,7 @@ import '../core/build_flags.dart';
 import '../data/demo_data.dart';
 import '../data/local_repository.dart';
 import '../data/models.dart';
+import '../data/permissions.dart';
 import '../data/tax_offices.dart';
 import '../data/releases.dart';
 import '../data/repository.dart';
@@ -113,6 +114,8 @@ class AppState extends ChangeNotifier {
   List<String> bindingBases = []; // أسس ربط أضافها المكتب
   List<String> clientRoles = []; // مسميات صفة العميل المضافة من المكتب
   String mailSender = ''; // عنوان مرسل منظومة الضرائب (يعدّله المالك أو المدير)
+  /// قوالب الوظائف كما عدّلها المكتب (الوظيفة ← الصلاحيات). الوظيفة غير الموجودة تأخذ القالب الافتراضي.
+  Map<String, Set<String>> permTemplates = {};
   Set<String> mailViewers =
       {}; // أعضاء سمح لهم المالك أو المدير برؤية بريد الضرائب
   List<LogEntry> logEntries = [];
@@ -147,6 +150,11 @@ class AppState extends ChangeNotifier {
     await repo.init();
     repo.onRemoteChange = _reload;
     repo.onUploaded = _onUploaded;
+    repo.onDenied = (n) => _done(
+      n == 1
+          ? 'رفض الخادم إجراءً لأنه خارج صلاحياتك، ورجع كما كان'
+          : 'رفض الخادم $n إجراءات لأنها خارج صلاحياتك، ورجعت كما كانت',
+    );
     var data = await repo.loadAll();
     if ((data[Col.members] ?? []).isEmpty) {
       if (repo.isRemote) {
@@ -164,6 +172,7 @@ class AppState extends ChangeNotifier {
     if (sid != null)
       me = members.where((m) => m.id == sid && m.active).firstOrNull;
     if (me != null) {
+      _restrict();
       repo.setCredentials(me!.phone, me!.passwordHash);
       repo.sync();
     }
@@ -252,6 +261,12 @@ class AppState extends ChangeNotifier {
         .map((e) => '$e')
         .toList();
     mailSender = '${settings['mailSender'] ?? ''}';
+    permTemplates = {
+      for (final e in (settings['permTemplates'] as Map? ?? {}).entries)
+        '${e.key}': normalizePerms(
+          (e.value as List? ?? []).map((x) => '$x'),
+        ),
+    };
     mailViewers = (settings['mailViewers'] as List? ?? [])
         .map((e) => '$e')
         .toSet();
@@ -375,6 +390,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> reload() async {
     _apply(await repo.loadAll());
+    if (me != null) {
+      me = members.where((m) => m.id == me!.id && m.active).firstOrNull;
+      if (me != null) _restrict();
+    }
     notifyListeners();
   }
 
@@ -453,6 +472,7 @@ class AppState extends ChangeNotifier {
       if (me == null) {
         await prefs.remove('sessionUserId');
       } else {
+        _restrict();
         repo.setCredentials(me!.phone, me!.passwordHash);
       }
     }
@@ -566,6 +586,7 @@ class AppState extends ChangeNotifier {
 
   void _startSession(Member m) {
     me = m;
+    _restrict();
     repo.setCredentials(m.phone, m.passwordHash);
     repo.sync();
     _hydratePhotos();
@@ -582,6 +603,8 @@ class AppState extends ChangeNotifier {
     log('تسجيل خروج');
     me = null;
     await prefs.remove('sessionUserId');
+    // البيانات المخفية عن العضو الخارج ترجع في الذاكرة لمن يدخل بعده (حسب صلاحياته هو).
+    _apply(await repo.loadAll());
     notifyListeners();
     _done('تم تسجيل الخروج');
   }
@@ -622,11 +645,153 @@ class AppState extends ChangeNotifier {
   List<Member> get managers =>
       members.where((m) => m.active && m.canManage).toList();
 
-  /// الملفات السرية تظهر للمالك ومدير المكتب ومن عنده مهمة عليها.
-  bool canSeeFile(OfficeFile f) =>
-      !f.confidential ||
-      canManage ||
-      tasks.any((t) => t.fileId == f.id && t.assigneeId == me?.id);
+  // ---------------- الصلاحيات (1.19) ----------------
+  /// صلاحيات العضو الحالي الفعلية.
+  Set<String> get myPerms => me == null ? <String>{} : effectivePerms(me!);
+  bool can(String key) => me != null && (isOwner || myPerms.contains(key));
+  bool canAny(Iterable<String> keys) => keys.any(can);
+
+  /// المالك يعدّل صلاحيات الجميع عدا نفسه، ومدير المكتب يعدّل صلاحيات الأعضاء (لا المالك ولا مدير آخر).
+  bool canEditPermsOf(Member m) {
+    if (me == null || m.role == Role.owner) return false;
+    if (isOwner) return true;
+    return canManage && m.role == Role.staff;
+  }
+
+  /// جعل الملف سرياً واختيار من يراه: المالك ومدير المكتب.
+  bool get canSetConfidential => canManage;
+
+  /// الملف السري: المالك ومدير المكتب دائماً، ومن اختاره المالك أو المدير.
+  /// ملف سري من قبل 1.19 بلا قائمة: يراه أيضاً من عنده مهمة عليه، كما كان.
+  bool canSeeFile(OfficeFile f) {
+    if (me == null) return false;
+    if (!can('${fileSection(f.kind)}.view')) return false;
+    if (!f.confidential || canManage) return true;
+    if (f.viewersSet) return f.viewers.contains(me!.id);
+    return tasks.any((t) => t.fileId == f.id && t.assigneeId == me!.id);
+  }
+
+  /// هل يرى العضو [m] الملف؟ (لاختيار من تُسند إليه مهمة على ملف سري).
+  bool memberSeesFile(Member m, OfficeFile f) {
+    if (!effectivePerms(m).contains('${fileSection(f.kind)}.view')) return false;
+    if (!f.confidential || m.canManage) return true;
+    if (f.viewersSet) return f.viewers.contains(m.id);
+    return tasks.any((t) => t.fileId == f.id && t.assigneeId == m.id);
+  }
+
+  bool _canSeeAttachment(Attachment a, Set<String> taskIds) {
+    if (a.fileId == kLibraryId) return can('library.view');
+    if (a.fileId == kNoFileId) return a.taskId.isEmpty || taskIds.contains(a.taskId);
+    return can(a.isPoa ? 'poa.view' : 'docs.view');
+  }
+
+  /// يُخفي من الذاكرة كل ما لا يحق للعضو الحالي رؤيته، فلا يظهر في أي قائمة أو بحث أو مواعيد
+  /// أو إشعارات أو تصدير. الخادم نفسه لا يرسل الملفات السرية لغير المسموح لهم.
+  void _restrict() {
+    if (me == null || isOwner) return;
+    final hidden = files.where((f) => !canSeeFile(f)).map((f) => f.id).toSet();
+    files.removeWhere((f) => hidden.contains(f.id));
+    final goneForms = forms
+        .where(
+          (x) =>
+              hidden.contains(x.fileId) ||
+              !can('${formSection(x.category)}.view'),
+        )
+        .map((x) => x.id)
+        .toSet();
+    forms.removeWhere((x) => goneForms.contains(x.id));
+    returnRecords.removeWhere((x) => hidden.contains(x.fileId));
+    final goneTasks = tasks
+        .where((t) => t.fileId != null && hidden.contains(t.fileId))
+        .map((t) => t.id)
+        .toSet();
+    tasks.removeWhere((t) => goneTasks.contains(t.id));
+    final taskIds = tasks.map((t) => t.id).toSet();
+    attachments.removeWhere(
+      (a) => hidden.contains(a.fileId) || !_canSeeAttachment(a, taskIds),
+    );
+    notices.removeWhere((n) {
+      final r = n.ref;
+      if (r.startsWith('form:')) return goneForms.contains(r.substring(5));
+      if (r.startsWith('task:')) return goneTasks.contains(r.substring(5));
+      if (r.startsWith('file:')) return hidden.contains(r.substring(5));
+      return false;
+    });
+    trash.removeWhere((x) {
+      if (x.kind != 'file') return false;
+      try {
+        return !canSeeFile(OfficeFile.fromMap(x.data));
+      } catch (_) {
+        return false;
+      }
+    });
+  }
+
+  Future<void> setMemberPerms(Member m, Set<String> perms) async {
+    if (!canEditPermsOf(m)) return;
+    m.perms = normalizePerms(perms).toList()..sort();
+    await repo.upsert(Col.members, m.toMap());
+    log('تعديل صلاحيات ${m.name}');
+    await _notify(
+      m.id,
+      'doc',
+      'تم تعديل صلاحياتك',
+      'عدّل ${me?.name ?? ''} صلاحياتك في التطبيق. تقدر تراجعها من «صفحتي» ← «صلاحياتي».',
+      'perms:${m.id}',
+    );
+    notifyListeners();
+    _done('تم حفظ صلاحيات ${m.name}');
+  }
+
+  /// قالب الوظيفة كما هو الآن (المعدّل أو الافتراضي).
+  Set<String> templateOf(String job) => templateFor(job, permTemplates);
+
+  Future<void> setPermTemplate(String job, Set<String> perms) async {
+    if (!canManage) return;
+    permTemplates[job] = normalizePerms(perms);
+    await repo.upsert(Col.settings, {
+      'id': 'permTemplates',
+      'value': {
+        for (final e in permTemplates.entries) e.key: (e.value.toList()..sort()),
+      },
+    });
+    log('تعديل قالب صلاحيات وظيفة: $job');
+    notifyListeners();
+    _done('تم حفظ قالب $job');
+  }
+
+  /// تطبيق قالب الوظيفة على كل أعضائها الذين يحق للعضو الحالي تعديل صلاحياتهم.
+  Future<int> applyTemplateToJob(String job) async {
+    var n = 0;
+    for (final m in activeMembers.where(
+      (m) => m.job.trim() == job.trim() && canEditPermsOf(m),
+    )) {
+      m.perms = templateOf(job).toList()..sort();
+      await repo.upsert(Col.members, m.toMap());
+      n++;
+    }
+    log('تطبيق قالب $job على $n');
+    notifyListeners();
+    _done('تم تطبيق القالب على $n');
+    return n;
+  }
+
+  /// جعل الملف سرياً (أو إلغاؤه) واختيار من يراه.
+  Future<void> setFileConfidential(
+    OfficeFile f,
+    bool on,
+    Set<String> viewers,
+  ) async {
+    if (!canSetConfidential) return;
+    f.confidential = on;
+    f.viewers = on ? (viewers.toList()..sort()) : [];
+    f.viewersSet = true;
+    await repo.upsert(Col.files, f.toMap());
+    log(on ? 'جعل الملف ${f.codeLabel} سرياً' : 'إلغاء سرية الملف ${f.codeLabel}');
+    notifyListeners();
+    _done(on ? 'تم حفظ سرية الملف' : 'الملف لم يعد سرياً');
+  }
+
   List<OfficeFile> get visibleFiles =>
       files.where(canSeeFile).toList()
         ..sort((a, b) => b.code.compareTo(a.code));
@@ -795,6 +960,7 @@ class AppState extends ChangeNotifier {
   ].join(' · ');
 
   List<ReturnDue> returnsOf(OfficeFile f, DateTime from, DateTime to) {
+    if (!can('returns.view')) return [];
     final list = generateReturns(f, calendar, from, to);
     for (final r in list) {
       r.record = returnRecords
@@ -805,6 +971,7 @@ class AppState extends ChangeNotifier {
   }
 
   List<ReturnDue> allReturns(DateTime from, DateTime to) {
+    if (!can('returns.view')) return [];
     final out = <ReturnDue>[];
     for (final f in visibleFiles) {
       out.addAll(returnsOf(f, from, to));
@@ -1148,6 +1315,7 @@ class AppState extends ChangeNotifier {
 
   /// يُحذف نهائياً ما مضى عليه 30 يوماً في السلة.
   Future<void> purgeExpiredTrash() async {
+    if (!can('trash.empty')) return;
     final now = DateTime.now();
     for (final x in trash.where((x) => !now.isBefore(x.purgeAt)).toList()) {
       await purgeTrash(x, auto: true);
@@ -1772,6 +1940,9 @@ class AppState extends ChangeNotifier {
   // ---------------- الأعضاء والإعدادات ----------------
   Future<void> saveMember(Member m) async {
     final isNew = !members.any((x) => x.id == m.id);
+    // عضو جديد يأخذ قالب وظيفته، والمالك أو المدير يعدّله بعد ذلك.
+    if (isNew && m.role == Role.staff && m.perms == null)
+      m.perms = templateOf(m.job).toList()..sort();
     if (isNew) members.add(m);
     await repo.upsert(Col.members, m.toMap());
     // المالك أو المدير غيّر كلمة مروره هو من شاشة الأعضاء: تُستخدم الجديدة، والقديمة لرفع التغيير مرة.
@@ -1856,8 +2027,8 @@ class AppState extends ChangeNotifier {
 
   // ---------------- بريد الضرائب ----------------
   /// المالك ومدير المكتب ومن يحددانه.
-  bool get canSeeMail =>
-      canManage || (me != null && mailViewers.contains(me!.id));
+  /// بريد الضرائب (1.19): بند «بريد الضرائب: عرض» في الصلاحيات، مفعّل للجميع افتراضياً.
+  bool get canSeeMail => can('mail.view');
 
   /// حالة قراءة البريد: unknown (لم يُقرأ بعد)، off (السكريبت القديم: لم يُفعَّل بعد)، local (نسخة بلا خادم)، offline، ok.
   String mailStatus = 'unknown';
@@ -2103,6 +2274,8 @@ class AppState extends ChangeNotifier {
 
   bool _backingUp = false;
   Future<void> autoBackupIfDue() async {
+    // النسخ الاحتياطي للمالك ومدير المكتب فقط (قراره 6): فيه كل بيانات المكتب.
+    if (!canManage) return;
     if (_backingUp || !backupDue(lastBackupAt, DateTime.now())) return;
     _backingUp = true;
     try {

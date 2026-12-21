@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
+import '../data/permissions.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
 import '../logic/search.dart';
@@ -142,6 +143,7 @@ class _FormsScreenState extends State<FormsScreen> {
                 : 'مرتبة حسب أقرب ميعاد · اسحب الصفحة يميناً ويساراً',
             showBack: widget.standalone || perFile,
             right: [
+              if (s.can('export.lists'))
               HBtn(
                 icon: 'export',
                 label: 'تصدير المواعيد',
@@ -180,7 +182,9 @@ class _FormsScreenState extends State<FormsScreen> {
                         SectionTitle(
                           sec.$2,
                           size: FS.sub,
-                          trailing: LinkText(
+                          trailing: !s.can('${formSection(sec.$1)}.add')
+                              ? null
+                              : LinkText(
                             'إضافة',
                             icon: 'plus',
                             onTap: () => pushFull(
@@ -234,7 +238,7 @@ class _FormsScreenState extends State<FormsScreen> {
                     'الملف في الأرشيف للعرض فقط. أرجعه من الأرشيف لتسجيل جديد.',
               ),
             )
-          else
+          else if (s.canAny(['forms.add', 'exams.add', 'decisions.add', 'rulings.add']))
             BottomActions(
               children: [
                 PBtn(
@@ -530,7 +534,7 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
 
   List<MenuAction> _menu(BuildContext context, AppState s, TaxForm f) => [
     ...assignMenu(context, form: f),
-    if (s.canManage)
+    if (s.can('${formSection(f.category)}.delete'))
       MenuAction('trash', 'حذف', 'يُحذف من الملف والمواعيد نهائياً', () async {
         if (await confirm(
           context,
@@ -567,6 +571,7 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
             right: ro
                 ? const []
                 : [
+                    if (s.can('export.lists'))
                     HBtn(
                       icon: 'export',
                       label: 'تصدير',
@@ -612,9 +617,11 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                 ],
                 if (f.done && f.suitOnAppeal) ...[
                   const Gap(10),
-                  SuitCard(form: f, canEdit: !ro),
+                  SuitCard(form: f, canEdit: !ro && s.can('decisions.suit')),
                 ],
-                if (!ro && (d != null || (f.isExam && f.examNotice))) ...[
+                if (!ro &&
+                    s.can(formSpecial(f.category)) &&
+                    (d != null || (f.isExam && f.examNotice))) ...[
                   const Gap(10),
                   Row(
                     children: [
@@ -700,14 +707,14 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: AttachmentTile(
                       a: a,
-                      onDelete: !ro && s.canManage
+                      onDelete: !ro && s.can('docs.delete')
                           ? () => deleteAttachmentFlow(context, a)
                           : null,
                     ),
                   ),
                 if (upState != null)
                   UploadStatus(done: upState == 'done', count: upCount),
-                if (!ro)
+                if (!ro && s.can('docs.upload'))
                   OBtn(
                     'إضافة مرفق',
                     icon: 'plus',
@@ -736,7 +743,7 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                   icon: 'folder',
                   onTap: () => push(context, FileScreen(fileId: file.id)),
                 ),
-              if (!ro)
+              if (!ro && s.can('${formSection(f.category)}.edit'))
                 OBtn(
                   'تعديل',
                   icon: 'edit',
@@ -1099,7 +1106,7 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
                 else
                   InkWell(
                     borderRadius: BorderRadius.circular(999),
-                    onTap: s.canManage
+                    onTap: s.can('deadlines.edit')
                         ? () async {
                             await editKindDays(context, k);
                             if (mounted) setState(() {});
@@ -1113,7 +1120,7 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
                           bg: strong ? p.ch : p.chip,
                           fg: strong ? p.gold : p.ink,
                         ),
-                        if (s.canManage) ...[
+                        if (s.can('deadlines.edit')) ...[
                           const Gap(4),
                           AppIcon('edit', color: p.mut, size: 14),
                         ],
@@ -1137,6 +1144,8 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
   ) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    // قسم لا يملك العضو صلاحية الإضافة فيه لا يظهر.
+    if (!s.can('${formSection(cat)}.add')) return SizedBox(key: _keys[cat]);
     return Column(
       key: _keys[cat],
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1209,7 +1218,7 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
                     bg: p.surf,
                     fg: p.mut,
                     border: p.line,
-                    text: s.canManage
+                    text: s.can('deadlines.edit')
                         ? 'مدة الطعن لكل نوع قابلة للتعديل بالضغط عليها. صفر = غير قابل للطعن.'
                         : 'مدد الطعن يعدّلها المالك ومدير المكتب.',
                   ),
@@ -1374,7 +1383,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
         for (final a in saved) ...[
           AttachmentTile(
             a: a,
-            onDelete: s.canManage
+            onDelete: s.can('docs.delete')
                 ? () async {
                     if (await deleteAttachmentFlow(context, a) && mounted)
                       setState(() {});
@@ -1508,7 +1517,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
           ? '${fromD.text}/${fromM.text}/${fromY.text}'
           : ''
       ..periodTo = form.hasPeriod ? '${toD.text}/${toM.text}/${toY.text}' : '';
-    if (s.canManage || form.isExam) form.days = parseDays(days.text);
+    if (s.can('deadlines.edit') || form.isExam) form.days = parseDays(days.text);
     form.examiner = examiner.text.trim();
     final fixedTax = _fixedTax(s);
     if (fixedTax.isNotEmpty) {
@@ -1821,7 +1830,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
       ...form.taxList,
       ..._extraTax,
     }.toList();
-    final curDays = s.canManage || form.isExam
+    final curDays = s.can('deadlines.edit') || form.isExam
         ? parseDays(days.text)
         : form.days;
     // نماذج الفحص: الساب من تاريخ الصادر، والورقي من تاريخ الاستلام (قراره 07:14).
@@ -2306,13 +2315,13 @@ class _AddFormScreenState extends State<AddFormScreen> {
                   ),
                 ] else
                   AppField(
-                    label: s.canManage
+                    label: s.can('deadlines.edit')
                         ? 'مدة الطعن بالأيام (تعديل للمالك ومدير المكتب)'
                         : 'مدة الطعن',
-                    controller: s.canManage ? days : null,
-                    value: s.canManage ? null : daysText(form.days),
-                    lock: !s.canManage,
-                    onTap: s.canManage ? null : () {},
+                    controller: s.can('deadlines.edit') ? days : null,
+                    value: s.can('deadlines.edit') ? null : daysText(form.days),
+                    lock: !s.can('deadlines.edit'),
+                    onTap: s.can('deadlines.edit') ? null : () {},
                     keyboard: TextInputType.number,
                     digitsOnly: true,
                     maxLength: 4,
@@ -2321,7 +2330,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                     compact: true,
                     onChanged: (_) => setState(() {}),
                   ),
-                if (s.canManage && !form.isExam) ...[
+                if (s.can('deadlines.edit') && !form.isExam) ...[
                   const Gap(4),
                   Text(
                     'صفر = غير قابل للطعن · فارغ = بلا ميعاد طعن · يُعاد حساب الميعاد عند التعديل',

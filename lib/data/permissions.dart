@@ -1,0 +1,295 @@
+/// نظام الصلاحيات (1.19، خطة أستاذ إسلام المعتمدة 2026-12-21).
+///
+/// - الصلاحيات لكل عضو باسمه. الوظيفة تعطي قالباً يُطبَّق عند إضافة العضو، ثم يعدّله المالك أو مدير المكتب.
+/// - المالك له كل شيء دائماً.
+/// - عضو بلا صلاحيات محفوظة (من قبل 1.19) يأخذ بالضبط ما كان يقدر عليه قبلها، وبريد الضرائب للعرض.
+/// - نفس الجدول ونفس القواعد مكررة في server/Code.gs ليرفض الخادم أي عملية غير مسموحة.
+library;
+
+import 'models.dart';
+
+class PermAction {
+  const PermAction(this.key, this.label);
+  final String key; // مثل add
+  final String label; // مثل إضافة
+}
+
+class PermSection {
+  const PermSection(this.key, this.title, this.group, this.actions);
+  final String key; // مثل clients
+  final String title;
+  final String group;
+  final List<PermAction> actions;
+  String k(String action) => '$key.$action';
+  bool get hasView => actions.any((a) => a.key == 'view');
+  Iterable<String> get keys => actions.map((a) => k(a.key));
+}
+
+const _v = PermAction('view', 'عرض');
+const _a = PermAction('add', 'إضافة');
+const _e = PermAction('edit', 'تعديل');
+const _d = PermAction('delete', 'حذف');
+
+const kPermGroups = [
+  'العملاء والملفات',
+  'المواعيد',
+  'المستندات',
+  'المهام',
+  'المكتبة والدليل والبريد',
+  'الإدارة',
+];
+
+const List<PermSection> kPermSections = [
+  PermSection('clients', 'العملاء', 'العملاء والملفات', [_v, _a, _e, _d]),
+  PermSection('taxFiles', 'الملفات الضريبية', 'العملاء والملفات', [
+    _v,
+    _a,
+    _e,
+    _d,
+    PermAction('archive', 'أرشفة'),
+  ]),
+  PermSection('legalFiles', 'الملفات القانونية', 'العملاء والملفات', [
+    _v,
+    _a,
+    _e,
+    _d,
+    PermAction('archive', 'أرشفة'),
+  ]),
+  PermSection('returns', 'الإقرارات', 'المواعيد', [
+    _v,
+    PermAction('submit', 'تسجيل التقديم'),
+    PermAction('extend', 'مد الميعاد'),
+  ]),
+  PermSection('forms', 'النماذج', 'المواعيد', [
+    _v,
+    _a,
+    _e,
+    _d,
+    PermAction('appeal', 'تم الطعن ومد الميعاد'),
+  ]),
+  PermSection('exams', 'نماذج الفحص', 'المواعيد', [
+    _v,
+    _a,
+    _e,
+    _d,
+    PermAction('done', 'تم الفحص ومد المهلة'),
+  ]),
+  PermSection('decisions', 'قرارات اللجان', 'المواعيد', [
+    _v,
+    _a,
+    _e,
+    _d,
+    PermAction('suit', 'تم الطعن وبيانات الدعوى'),
+  ]),
+  PermSection('rulings', 'أحكام المحاكم', 'المواعيد', [
+    _v,
+    _a,
+    _e,
+    _d,
+    PermAction('appeal', 'تم الطعن ومد الميعاد'),
+  ]),
+  PermSection('docs', 'المستندات والمرفقات', 'المستندات', [
+    PermAction('view', 'عرض وتنزيل'),
+    PermAction('upload', 'رفع'),
+    _d,
+  ]),
+  PermSection('poa', 'التوكيلات', 'المستندات', [
+    _v,
+    PermAction('upload', 'رفع'),
+    _d,
+  ]),
+  PermSection('tasks', 'المهام', 'المهام', [
+    PermAction('assign', 'إسناد'),
+    PermAction('reassign', 'إعادة إسناد'),
+    PermAction('deadline', 'المهلة'),
+    PermAction('urge', 'استعجال'),
+    _d,
+  ]),
+  PermSection('library', 'المكتبة الضريبية والقانونية', 'المكتبة والدليل والبريد', [
+    _v,
+    _a,
+    _e,
+    _d,
+  ]),
+  PermSection('offices', 'دليل المأموريات', 'المكتبة والدليل والبريد', [
+    _v,
+    _a,
+    _e,
+    _d,
+  ]),
+  PermSection('mail', 'بريد الضرائب', 'المكتبة والدليل والبريد', [
+    _v,
+    PermAction('link', 'ربط العملاء والإرشادات'),
+    PermAction('settings', 'الإعدادات'),
+  ]),
+  PermSection('export', 'التصدير', 'الإدارة', [
+    PermAction('lists', 'القوائم'),
+    PermAction('fileReport', 'تقرير الملف'),
+  ]),
+  PermSection('reports', 'التقارير', 'الإدارة', [_v]),
+  PermSection('holidays', 'الإجازات الرسمية', 'الإدارة', [_a, _e, _d]),
+  PermSection('deadlines', 'مدد الطعن وأنواع النماذج', 'الإدارة', [_e]),
+  PermSection('trash', 'سلة المهملات', 'الإدارة', [
+    _v,
+    PermAction('restore', 'استرجاع'),
+    PermAction('empty', 'تفريغ'),
+  ]),
+  PermSection('notices', 'الإشعارات', 'الإدارة', [
+    PermAction('deleteAll', 'حذف للجميع'),
+  ]),
+];
+
+/// كل مفاتيح الصلاحيات بالترتيب.
+final List<String> kAllPerms = [for (final s in kPermSections) ...s.keys];
+
+PermSection? permSection(String key) =>
+    kPermSections.where((s) => s.key == key).firstOrNull;
+
+/// أي إضافة أو تعديل أو حذف تشغّل «عرض» في نفس البند؛ وإلغاء «عرض» يلغي باقي البند.
+Set<String> normalizePerms(Iterable<String> keys) {
+  final out = keys.where(kAllPerms.contains).toSet();
+  for (final s in kPermSections) {
+    if (!s.hasView) continue;
+    final view = s.k('view');
+    final others = s.keys.where((k) => k != view);
+    if (others.any(out.contains)) out.add(view);
+  }
+  return out;
+}
+
+Set<String> _sec(String sec, List<String> actions) => {
+  for (final a in actions) '$sec.$a',
+};
+
+/// ما كان العضو (غير المالك والمدير) يقدر عليه قبل 1.19 بالضبط، + عرض بريد الضرائب (قراره 7).
+final Set<String> kLegacyStaffPerms = normalizePerms({
+  ..._sec('clients', ['view', 'add', 'edit']),
+  ..._sec('taxFiles', ['view', 'add', 'edit']),
+  ..._sec('legalFiles', ['view', 'add', 'edit']),
+  ..._sec('returns', ['view', 'submit', 'extend']),
+  ..._sec('forms', ['view', 'add', 'edit', 'appeal']),
+  ..._sec('exams', ['view', 'add', 'edit', 'done']),
+  ..._sec('decisions', ['view', 'add', 'edit', 'suit']),
+  ..._sec('rulings', ['view', 'add', 'edit', 'appeal']),
+  ..._sec('docs', ['view', 'upload']),
+  ..._sec('poa', ['view', 'upload']),
+  ..._sec('library', ['view', 'add']),
+  ..._sec('offices', ['view']),
+  ..._sec('mail', ['view']),
+  ..._sec('export', ['lists', 'fileReport']),
+});
+
+/// قوالب الوظائف المعتمدة (الخطة، الجدول الرابع). أي وظيفة أخرى تأخذ قالب «موظف».
+final Map<String, Set<String>> kDefaultJobTemplates = {
+  'مدير المكتب': kAllPerms.toSet(),
+  'محامٍ': normalizePerms({
+    ..._sec('clients', ['view', 'add', 'edit']),
+    ..._sec('taxFiles', ['view']),
+    ..._sec('legalFiles', ['view', 'add', 'edit']),
+    ..._sec('returns', ['view']),
+    ..._sec('forms', ['view', 'add', 'edit']),
+    ..._sec('exams', ['view', 'add', 'edit']),
+    ..._sec('decisions', ['view', 'add', 'edit']),
+    ..._sec('rulings', ['view', 'add', 'edit']),
+    ..._sec('docs', ['view', 'upload']),
+    ..._sec('poa', ['view', 'upload']),
+    ..._sec('library', ['view', 'add']),
+    ..._sec('offices', ['view']),
+    ..._sec('mail', ['view']),
+    ..._sec('export', ['lists', 'fileReport']),
+  }),
+  'محاسب': normalizePerms({
+    ..._sec('clients', ['view', 'add', 'edit']),
+    ..._sec('taxFiles', ['view', 'add', 'edit']),
+    ..._sec('legalFiles', ['view']),
+    ..._sec('returns', ['view', 'submit', 'extend']),
+    ..._sec('forms', ['view', 'add', 'edit']),
+    ..._sec('exams', ['view', 'add', 'edit']),
+    ..._sec('decisions', ['view', 'add', 'edit']),
+    ..._sec('rulings', ['view', 'add', 'edit']),
+    ..._sec('docs', ['view', 'upload']),
+    ..._sec('poa', ['view', 'upload']),
+    ..._sec('library', ['view', 'add']),
+    ..._sec('offices', ['view']),
+    ..._sec('mail', ['view']),
+    ..._sec('export', ['lists', 'fileReport']),
+  }),
+  'موظف إداري': normalizePerms({
+    ..._sec('clients', ['view', 'add', 'edit']),
+    ..._sec('taxFiles', ['view']),
+    ..._sec('legalFiles', ['view']),
+    ..._sec('returns', ['view']),
+    ..._sec('forms', ['view', 'add']),
+    ..._sec('exams', ['view', 'add']),
+    ..._sec('decisions', ['view']),
+    ..._sec('rulings', ['view']),
+    ..._sec('docs', ['view', 'upload']),
+    ..._sec('poa', ['view', 'upload']),
+    ..._sec('library', ['view']),
+    ..._sec('offices', ['view', 'add', 'edit']),
+    ..._sec('mail', ['view']),
+    ..._sec('export', ['lists', 'fileReport']),
+  }),
+  'موظف': normalizePerms({
+    ..._sec('clients', ['view']),
+    ..._sec('taxFiles', ['view']),
+    ..._sec('legalFiles', ['view']),
+    ..._sec('returns', ['view']),
+    ..._sec('forms', ['view']),
+    ..._sec('exams', ['view']),
+    ..._sec('decisions', ['view']),
+    ..._sec('rulings', ['view']),
+    ..._sec('docs', ['view', 'upload']),
+    ..._sec('poa', ['view', 'upload']),
+    ..._sec('library', ['view']),
+    ..._sec('offices', ['view']),
+    ..._sec('mail', ['view']),
+  }),
+};
+
+/// القالب الافتراضي لوظيفة (مع ما عدّله المكتب في القوالب).
+Set<String> templateFor(String job, Map<String, Set<String>> custom) {
+  final j = job.trim();
+  return {
+    ...(custom[j] ??
+        kDefaultJobTemplates[j] ??
+        custom['موظف'] ??
+        kDefaultJobTemplates['موظف']!),
+  };
+}
+
+/// الصلاحيات الفعلية لعضو.
+Set<String> effectivePerms(Member m) {
+  if (m.role == Role.owner) return kAllPerms.toSet();
+  final p = m.perms;
+  if (p != null) return normalizePerms(p);
+  return m.role == Role.manager ? kAllPerms.toSet() : {...kLegacyStaffPerms};
+}
+
+/// بند الملف حسب نوعه.
+String fileSection(FileKind k) => k == FileKind.legal ? 'legalFiles' : 'taxFiles';
+
+/// بند النموذج حسب فئته.
+String formSection(String category) => switch (category) {
+  kCatExam => 'exams',
+  kCatDecision => 'decisions',
+  kCatRuling => 'rulings',
+  _ => 'forms',
+};
+
+/// صلاحية الإجراء الخاص (تم الطعن/تم الفحص/بيانات الدعوى) حسب الفئة.
+String formSpecial(String category) => switch (category) {
+  kCatExam => 'exams.done',
+  kCatDecision => 'decisions.suit',
+  kCatRuling => 'rulings.appeal',
+  _ => 'forms.appeal',
+};
+
+/// صلاحيات «المهام المسندة» (من يملك أياً منها يرى المهام المسندة ويتابعها).
+const kTaskManagePerms = [
+  'tasks.assign',
+  'tasks.reassign',
+  'tasks.deadline',
+  'tasks.urge',
+  'tasks.delete',
+];

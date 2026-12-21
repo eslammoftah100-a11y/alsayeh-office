@@ -37,7 +37,7 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
   bool t(String h) => textMatches(h, q);
   bool d(String h) => numeric && digitsMatch(h, q);
 
-  for (final c in s.clients) {
+  for (final c in s.can('clients.view') ? s.clients : const <Client>[]) {
     final files = s.filesOfClient(c.id);
     final regHit = files.where((f) => d(f.regNo)).firstOrNull;
     final phoneHit = c.phones.where((x) => d(x) || t(x)).firstOrNull;

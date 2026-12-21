@@ -58,6 +58,9 @@ abstract class OfficeRepository {
   /// يُستدعى عند وصول تغييرات من أعضاء آخرين (الخادم المشترك فقط).
   void Function()? onRemoteChange;
 
+  /// يُستدعى بعدد العمليات التي رفضها الخادم لعدم وجود صلاحية (1.19).
+  void Function(int count)? onDenied;
+
   /// يُستدعى بعد اكتمال رفع مرفق كان في الانتظار: (مسار الملف المحلي، معرّفه على درايف).
   void Function(String path, String remoteId)? onUploaded;
 

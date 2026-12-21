@@ -337,6 +337,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
         ),
         Row(
           children: [
+            if (h == null || s.can('holidays.edit'))
             Expanded(
               child: PBtn(
                 'حفظ',
@@ -357,7 +358,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                 },
               ),
             ),
-            if (h != null) ...[
+            if (h != null && s.can('holidays.delete')) ...[
               const Gap(8),
               Expanded(
                 child: OBtn(
@@ -525,7 +526,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                           children: [
                             for (var i = 0; i < list.length; i++)
                               InkWell(
-                                onTap: s.canManage
+                                onTap: s.canAny(['holidays.edit', 'holidays.delete'])
                                     ? () => _edit(context, list[i])
                                     : null,
                                 child: Container(
@@ -563,7 +564,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                                         weekday(list[i].date),
                                         style: txt(FS.cap, p.onch2),
                                       ),
-                                      if (s.canManage) ...[
+                                      if (s.canAny(['holidays.edit', 'holidays.delete'])) ...[
                                         const Gap(6),
                                         AppIcon(
                                           'chev',
@@ -581,7 +582,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
               ],
             ),
           ),
-          if (s.canManage)
+          if (s.can('holidays.add'))
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
               child: OBtn(
@@ -883,6 +884,7 @@ class ReportsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    if (!s.can('reports.view')) return const NoAccessScreen(title: 'التقارير');
     final t = today();
     final items = <(String, String, String, Report Function())>[
       (

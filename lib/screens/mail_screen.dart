@@ -38,6 +38,7 @@ class _TaxMailScreenState extends State<TaxMailScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    if (!s.canSeeMail) return const NoAccessScreen(title: 'بريد الضرائب');
     final q = _q.text.trim();
     final list = s.mailMsgs.where((m) {
       if (q.isEmpty) return true;
@@ -101,7 +102,7 @@ class _TaxMailScreenState extends State<TaxMailScreen> {
                         onTap: () => push(context, const MailLinkScreen()),
                       ),
                     ),
-                    if (s.canManage) ...[
+                    if (s.can('mail.settings')) ...[
                       const Gap(8),
                       Expanded(
                         child: OBtn(
@@ -194,7 +195,7 @@ class _TaxMailScreenState extends State<TaxMailScreen> {
       out.add(
         NoteBox(
           icon: 'mail',
-          text: s.canManage
+          text: s.can('mail.settings')
               ? 'حدّد «عنوان مرسل المنظومة» من «إعدادات البريد» حتى تظهر رسائلها هنا. أكواد تأكيد التحويل تظهر من الآن.'
               : 'لم يحدد المالك أو مدير المكتب عنوان مرسل المنظومة بعد.',
           bg: p.golds,
@@ -364,8 +365,6 @@ Future<void> showMailSettings(BuildContext context) async {
       StatefulBuilder(
         builder: (c, set) {
           final p = AppPalette.of(c);
-          final s2 = c.watch<AppState>();
-          final staff = s2.activeMembers.where((m) => !m.canManage).toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -405,27 +404,9 @@ Future<void> showMailSettings(BuildContext context) async {
                 style: txt(FS.meta, p.ink, w: FontWeight.w600),
               ),
               Text(
-                'المالك ومدير المكتب يرونه دائماً، ويمكن السماح لأعضاء آخرين',
-                style: txt(FS.cap, p.mut),
+                'يظهر لكل الأعضاء للعرض والمتابعة، ويمكن إلغاؤه لأي عضو من «الصلاحيات ولوحة التحكم» ← بند «بريد الضرائب».',
+                style: txt(FS.cap, p.mut, height: 1.6),
               ),
-              const Gap(6),
-              if (staff.isEmpty)
-                Text('لا يوجد أعضاء آخرون', style: txt(FS.meta, p.mut)),
-              for (final m in staff)
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${m.name} · ${m.job}',
-                        style: txt(FS.body, p.ink),
-                      ),
-                    ),
-                    Switch(
-                      value: s2.mailViewers.contains(m.id),
-                      onChanged: (v) => s2.setMailViewer(m.id, v),
-                    ),
-                  ],
-                ),
             ],
           );
         },
@@ -858,7 +839,7 @@ class ClientMailGuideScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (code != null) ...[
+                        if (code != null && s.can('mail.link')) ...[
                           CopyBtn(text: code.code, label: 'نسخ الكود'),
                           if (c.phone.isNotEmpty) ...[
                             const Gap(6),
@@ -936,6 +917,7 @@ class ClientMailGuideScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (s.can('mail.link'))
           BottomActions(
             children: [
               PBtn(

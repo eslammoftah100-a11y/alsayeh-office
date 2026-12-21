@@ -25,6 +25,11 @@ class FakeServer implements SyncTransport {
   bool mailEnabled = false; // السكريبت القديم لا يعرف «mail»
   List<Map<String, dynamic>> mailMsgs = [];
 
+  /// 1.19: ملفات سرية مخفية عن العضو (لا تُرسل هي وما يتبعها)، وما يراه منها، وعمليات يرفضها الخادم.
+  Set<String> hidden = {};
+  List<String> visible = [];
+  Set<String> deny = {};
+
   bool get membersEmpty => rows['members']!.isEmpty;
 
   @override
@@ -39,6 +44,10 @@ class FakeServer implements SyncTransport {
         final recs = <Map<String, dynamic>>[];
         rows.forEach(
           (c, m) => m.forEach((id, r) {
+            if (hidden.isNotEmpty && r[2] != '') {
+              final d = jsonDecode(r[2]) as Map;
+              if (hidden.contains(c == 'files' ? id : '${d['fileId']}')) return;
+            }
             if ((r[3] as int) > since)
               recs.add({
                 'c': c,
@@ -50,13 +59,23 @@ class FakeServer implements SyncTransport {
               });
           }),
         );
-        return {'ok': true, 'recs': recs};
+        return {
+          'ok': true,
+          'recs': recs,
+          'hid': hidden.toList(),
+          'vis': visible,
+        };
       case 'push':
         stamp++;
         var applied = 0;
+        final denied = <Map<String, dynamic>>[];
         for (final o in (body['ops'] as List)) {
           final m = rows[o['c']]!;
           final cur = m[o['id']];
+          if (deny.contains(o['id'])) {
+            denied.add({'c': o['c'], 'id': o['id'], 'exists': cur != null});
+            continue;
+          }
           if (cur == null || (cur[0] as int) <= (o['u'] as int)) {
             m[o['id']] = [
               o['u'],
@@ -67,7 +86,7 @@ class FakeServer implements SyncTransport {
             applied++;
           }
         }
-        return {'ok': true, 'applied': applied};
+        return {'ok': true, 'applied': applied, 'denied': denied};
       case 'upload':
         final id = 'F${files.length + 1}';
         files[id] = base64Decode(body['b64']);
@@ -351,5 +370,72 @@ void main() {
     await b.saveClient(Client(id: 'c-x', name: 'س'));
     await b.repo.sync();
     expect(b.repo.syncAlert, contains('المزامنة متوقفة'));
+  });
+
+  test('1.19: الملف السري يُمسح من جهاز من لا يراه ويرجع كاملاً عند اختياره، والرفض يرجّع التعديل', () async {
+    final server = FakeServer();
+    final a = await device(server, 'p1');
+    await a.createOwner(name: 'م', phone: kOwnerPhone, password: '123456');
+    await a.saveMember(
+      Member(
+        id: 'st',
+        name: 'محامٍ',
+        phone: '01000000077',
+        passwordHash: hashPassword('123456'),
+        role: Role.staff,
+        job: 'محامٍ',
+      ),
+    );
+    final f = OfficeFile(
+      id: 'sf',
+      code: 1,
+      kind: FileKind.tax,
+      clientIds: const [],
+      title: 'ملف سري',
+    );
+    await a.saveFile(f);
+    await a.saveForm(
+      TaxForm(
+        id: 'sx',
+        fileId: 'sf',
+        name: 'نموذج 19 ضرائب',
+        days: 30,
+        noticeDate: DateTime.now(),
+        createdBy: 'm',
+      ),
+    );
+    await a.repo.sync();
+
+    final b = await device(server, 'p2');
+    expect(await b.loginAsync('01000000077', '123456'), isNull);
+    expect(b.file('sf'), isNotNull);
+    expect(b.forms.where((x) => x.fileId == 'sf'), isNotEmpty);
+
+    // صار سرياً ولم يُختر العضو: الخادم يذكره في hid فيُمسح من جهازه بكل ما يتبعه.
+    server.hidden = {'sf'};
+    await b.repo.sync();
+    await settle();
+    expect(b.file('sf'), isNull);
+    expect(b.forms.where((x) => x.fileId == 'sf'), isEmpty);
+    expect((b.repo as SyncRepository).pending, 0); // المسح محلي فقط، لا يُرفع حذف
+
+    // اختاره المالك: يصل في vis فيُسحب كل شيء من جديد.
+    server.hidden = {};
+    server.visible = ['sf'];
+    await b.repo.sync();
+    await settle();
+    expect(b.file('sf'), isNotNull);
+    expect(b.forms.where((x) => x.fileId == 'sf'), isNotEmpty);
+
+    // الخادم يرفض إضافة لا يملكها: تختفي من الجهاز ويظهر تنبيه.
+    var deniedCount = 0;
+    b.repo.onDenied = (n) => deniedCount = n;
+    server.deny = {'cz'};
+    await b.saveClient(Client(id: 'cz', name: 'مرفوض'));
+    await b.repo.sync();
+    await settle();
+    expect(deniedCount, 1);
+    expect(b.clients.where((c) => c.id == 'cz'), isEmpty);
+    expect(server.rows['clients']!.containsKey('cz'), isFalse);
   });
 }
