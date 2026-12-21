@@ -434,6 +434,8 @@ void main() {
       }));
   testWidgets('78 exam 4/3 paper', (t) => shot(t, '78_exam43_paper', () => AddFormScreen(fileId: 'f3', kind: FormKind('نموذج 4/3 فحص', -1, category: kCatExam)), act: (t) async {
         await t.scrollUntilVisible(find.textContaining('تاريخ استلام الخطاب', findRichText: true).first, 200, scrollable: find.byType(Scrollable).first);
+        await t.drag(find.byType(Scrollable).first, const Offset(0, -300));
+        await t.pump(const Duration(milliseconds: 300));
         expect(find.textContaining('مهلة توفير البيانات', findRichText: true), findsWidgets);
       }));
   testWidgets('79 file forms with exams', (t) => shot(t, '79_forms_exams', () => const FormsScreen(fileId: 'f1')));
@@ -588,6 +590,17 @@ void main() {
         for (final x in ['زيادة المهلة', 'تعديل المهلة', 'استعجال', 'إعادة الإسناد', 'تنفيذ بنفسه']) {
           expect(find.text(x), findsWidgets);
         }
+      }));
+  testWidgets('103 all tax types in form 3 even if file has one type', (t) => shot(t, '103_all_tax_types', () => AddFormScreen(fileId: 'f7', kind: FormKind('نموذج 3 سداد', 30, category: kCatForm)), act: (t) async {
+        // ملف 0007 مسجل فيه قيمة مضافة فقط، ومع ذلك تظهر كل الأنواع.
+        for (final x in ['أرباح تجارية', 'كسب عمل', 'دمغة', 'قيمة مضافة', 'تصرفات عقارية', 'نوع آخر']) {
+          expect(find.text(x), findsWidgets, reason: x);
+        }
+      }));
+  testWidgets('104 all tax types in committee decision', (t) => shot(t, '104_decision_tax_types', () => AddFormScreen(fileId: 'f7', kind: FormKind('قرار لجنة طعن', 60, category: kCatDecision)), act: (t) async {
+        await t.scrollUntilVisible(find.text('نوع آخر'), 200, scrollable: find.byType(Scrollable).first);
+        expect(find.text('أرباح تجارية'), findsWidgets);
+        expect(find.text('كسب عمل'), findsWidgets);
       }));
   testWidgets('102 assigned cards with options button', (t) => shot(t, '102_assigned_options_btn', () => const AssignedTasksScreen(), act: (t) async {
         expect(find.text('خيارات'), findsWidgets);

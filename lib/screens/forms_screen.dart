@@ -690,6 +690,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
   bool isEdit = false;
   Set<String> taxSel = {};
   bool multiTax = false;
+  final Set<String> _extraTax = {}; // أنواع أُضيفت باسم حر من «نوع آخر»
   final List<PickedDoc> pending = []; // مرفقات مختارة تُحفظ بعد حفظ السجل
 
   @override
@@ -834,8 +835,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
     final fixedTax = _fixedTax(s);
     if (fixedTax.isNotEmpty) {
       form.taxType = fixedTax;
-    } else if (form.isForm || form.isExam) {
-      final order = [...file.typeNames, ...kTaxTypes];
+    } else {
+      final order = [...kTaxTypes, ...file.typeNames];
       final l = taxSel.toList()..sort((a, b) => (order.contains(a) ? order.indexOf(a) : 99).compareTo(order.contains(b) ? order.indexOf(b) : 99));
       form.taxType = l.join(kTaxJoin);
     }
@@ -990,6 +991,32 @@ class _AddFormScreenState extends State<AddFormScreen> {
                   ),
                 ),
               ),
+            Semantics(
+              button: true,
+              child: GestureDetector(
+                onTap: () async {
+                  final n = (await askText(context, title: 'نوع ضريبة آخر', label: 'اسم النوع'))?.trim();
+                  if (n == null || n.isEmpty) return;
+                  setState(() {
+                    _extraTax.add(n);
+                    if (multiTax) {
+                      taxSel.add(n);
+                    } else {
+                      taxSel = {n};
+                    }
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(color: p.surf, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.line)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    AppIcon('plus', color: p.gold, size: 14, weight: 2.2),
+                    const Gap(6),
+                    Text('نوع آخر', style: txt(FS.body, p.ink, w: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+            ),
           ],
         ),
         const Gap(4),
@@ -1015,9 +1042,9 @@ class _AddFormScreenState extends State<AddFormScreen> {
     final file = s.file(widget.fileId)!;
     final fixedTax = _fixedTax(s);
     final lockName = form.isRuling || form.isForm || form.isExam;
-    // أنواع الملف، ومعها ضريبة الدمغة دائماً (نماذج السداد مثل 3 و3/1 قد تصدر عنها ولو لم تُسجَّل في الملف)،
-    // وأي نوع محفوظ على النموذج نفسه.
-    final taxOptions = <String>{...file.typeNames, kStampTax, ...form.taxList}.toList();
+    // كل أنواع الضريبة دائماً (1.13): نماذج السداد ومحاضر الحجز وقرارات اللجان والأحكام قد تصدر في أي نوع،
+    // ولو لم يُسجَّل في الملف. ومعها أي نوع آخر للملف أو محفوظ على النموذج، أو يُضاف باسم حر.
+    final taxOptions = <String>{...kTaxTypes, ...file.typeNames, ...form.taxList, ..._extraTax}.toList();
     final curDays = s.canManage || form.isExam ? parseDays(days.text) : form.days;
     // نماذج الفحص: الساب من تاريخ الصادر، والورقي من تاريخ الاستلام (قراره 07:14).
     final base = form.isExam && form.sap ? form.outgoingDate : (noticeSet ? form.noticeDate : null);
@@ -1058,13 +1085,17 @@ class _AddFormScreenState extends State<AddFormScreen> {
                                     form.days = k.days;
                                     days.text = daysField(k.days);
                                     if (k.court.isNotEmpty) form.court = k.court;
-                                    if (file.typeNames.contains(k.taxType)) form.taxType = k.taxType;
+                                    if (k.taxType.isNotEmpty) {
+                                      form.taxType = k.taxType;
+                                      taxSel = {k.taxType};
+                                      multiTax = false;
+                                    }
                                   });
                                 }
                               },
                       ),
                     ),
-                    if (fixedTax.isNotEmpty || (!form.isForm && !form.isExam && taxOptions.isNotEmpty)) ...[
+                    if (fixedTax.isNotEmpty) ...[
                       const Gap(8),
                       Expanded(
                         child: AppField(
@@ -1085,7 +1116,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                   ],
                 ),
                 const Gap(10),
-                if ((form.isForm || form.isExam) && fixedTax.isEmpty && taxOptions.isNotEmpty) ...[
+                if (fixedTax.isEmpty) ...[
                   fc.wrap('tax', _taxPicker(context, taxOptions)),
                   const Gap(10),
                 ],
