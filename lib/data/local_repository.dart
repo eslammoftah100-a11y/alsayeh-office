@@ -114,6 +114,9 @@ class LocalRepository implements OfficeRepository {
   String get syncSummary => 'البيانات على هذا الجهاز فقط';
 
   @override
+  String? get syncAlert => null;
+
+  @override
   Future<void> deleteFile(String path, {String? remoteId}) async {
     final f = File(path);
     if (await f.exists()) await f.delete();
