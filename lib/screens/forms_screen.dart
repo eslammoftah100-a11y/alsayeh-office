@@ -1,4 +1,7 @@
 import 'package:flutter/services.dart';
+
+import 'v121_screens.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -607,6 +610,11 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                   const Gap(10),
                 ],
                 FormFactsCard(form: f),
+                // 1.21: «أضف لتقويمي» لمواعيد النموذج (الميعاد، الفحص، الجلسة).
+                if (calendarDatesOf(s, f).isNotEmpty) ...[
+                  const Gap(10),
+                  FormCalendarButton(form: f),
+                ],
                 if (d != null && d.extended && f.manualDue == null) ...[
                   const Gap(10),
                   ExtBadge(

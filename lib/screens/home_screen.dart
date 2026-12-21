@@ -24,6 +24,7 @@ import 'search_screen.dart';
 import 'returns_screen.dart';
 import 'shell.dart';
 import 'tasks_screen.dart';
+import 'v121_screens.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -269,6 +270,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       16,
                     ),
                     children: [
+                      // 1.21: ما وفّره المكتب (للمالك ومدير المكتب).
+                      const SavingsHomeCard(),
                       SectionTitle(
                         'مواعيد تقترب',
                         trailing: LinkText(
@@ -333,7 +336,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ],
                                 ),
                               ),
-                              AppIcon('chev', color: p.mut, size: 18),
+                              // 1.21: «أضف لتقويمي» على كل موعد.
+                              AddToCalendarBtn(
+                                title: '${u.title} · ${u.sub}',
+                                day: u.due,
+                                details: 'من تطبيق السايح',
+                                size: 36,
+                              ),
                             ],
                           ),
                         ),
@@ -789,6 +798,26 @@ Future<void> showNotifications(BuildContext context) {
                                 } else if (n.ref.startsWith('ret') ||
                                     n.ref.startsWith('returns')) {
                                   push(context, const ObligationsScreen());
+                                } else if (n.ref.startsWith('weekly:')) {
+                                  final d = n.ref.substring(7).split('-');
+                                  push(
+                                    context,
+                                    WeeklySummaryScreen(
+                                      slot: DateTime(
+                                        int.parse(d[0]),
+                                        int.parse(d[1]),
+                                        int.parse(d[2]),
+                                        22,
+                                      ),
+                                    ),
+                                  );
+                                } else if (n.ref.startsWith('inst:')) {
+                                  push(
+                                    context,
+                                    DebtDetailScreen(
+                                      debtId: n.ref.split(':')[1],
+                                    ),
+                                  );
                                 }
                               },
                               child: Container(

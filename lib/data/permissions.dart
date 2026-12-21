@@ -55,6 +55,13 @@ const List<PermSection> kPermSections = [
     _d,
     PermAction('archive', 'أرشفة'),
   ]),
+  // 1.21: الحجز والتحصيل للمالك ومدير المكتب افتراضياً، ويُمنح لغيرهما من الجدول (قراره).
+  PermSection('collection', 'الحجز والتحصيل', 'العملاء والملفات', [
+    _v,
+    _a,
+    _e,
+    _d,
+  ]),
   PermSection('returns', 'الإقرارات', 'المواعيد', [
     _v,
     PermAction('submit', 'تسجيل التقديم'),
@@ -125,6 +132,8 @@ const List<PermSection> kPermSections = [
   PermSection('export', 'التصدير', 'الإدارة', [
     PermAction('lists', 'القوائم'),
     PermAction('fileReport', 'تقرير الملف'),
+    // 1.21: تقرير الموقف الضريبي للعميل (السري مستبعد منه)، للمالك والمدير افتراضياً.
+    PermAction('clientReport', 'تقرير موقف العميل'),
   ]),
   PermSection('reports', 'التقارير', 'الإدارة', [_v]),
   PermSection('holidays', 'الإجازات الرسمية', 'الإدارة', [_a, _e, _d]),

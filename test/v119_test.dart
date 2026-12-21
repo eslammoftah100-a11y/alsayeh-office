@@ -31,19 +31,22 @@ Future<void> _as(AppState s, String id) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('الأعضاء الحاليون بلا صلاحيات محفوظة يأخذون ما كانوا يقدرون عليه + البريد', () async {
-    final s = await _state();
-    final m3 = s.member('m3')!;
-    expect(m3.perms, isNull);
-    final p = effectivePerms(m3);
-    expect(p, kLegacyStaffPerms);
-    expect(p.contains('mail.view'), isTrue);
-    expect(p.contains('clients.add'), isTrue);
-    expect(p.contains('clients.delete'), isFalse);
-    expect(p.contains('tasks.assign'), isFalse);
-    expect(effectivePerms(s.member('m2')!).length, kAllPerms.length);
-    expect(effectivePerms(s.member('m1')!).length, kAllPerms.length);
-  });
+  test(
+    'الأعضاء الحاليون بلا صلاحيات محفوظة يأخذون ما كانوا يقدرون عليه + البريد',
+    () async {
+      final s = await _state();
+      final m3 = s.member('m3')!;
+      expect(m3.perms, isNull);
+      final p = effectivePerms(m3);
+      expect(p, kLegacyStaffPerms);
+      expect(p.contains('mail.view'), isTrue);
+      expect(p.contains('clients.add'), isTrue);
+      expect(p.contains('clients.delete'), isFalse);
+      expect(p.contains('tasks.assign'), isFalse);
+      expect(effectivePerms(s.member('m2')!).length, kAllPerms.length);
+      expect(effectivePerms(s.member('m1')!).length, kAllPerms.length);
+    },
+  );
 
   test('عضو جديد يأخذ قالب وظيفته، والوظيفة الجديدة قالب «موظف»', () async {
     final s = await _state();
@@ -83,41 +86,47 @@ void main() {
     expect(s.canEditPermsOf(s.member('m4')!), isFalse);
   });
 
-  test('الملف السري يختفي بكل ما يتبعه عمن لم يُختر، ويظهر للمختار وللمدير', () async {
-    final s = await _state();
-    final f = s.file('f1')!;
-    final formsOfF1 = s.forms.where((x) => x.fileId == 'f1').length;
-    expect(formsOfF1, greaterThan(0));
-    await s.setFileConfidential(f, true, {'m5'});
-    // المحامي: لا ملف ولا نماذج ولا مهام ولا مرفقات.
-    await _as(s, 'm3');
-    expect(s.file('f1'), isNull);
-    expect(s.forms.where((x) => x.fileId == 'f1'), isEmpty);
-    expect(s.tasks.where((x) => x.fileId == 'f1'), isEmpty);
-    expect(s.attachments.where((x) => x.fileId == 'f1'), isEmpty);
-    // المحاسب عنده مهمة على الملف لكنه ليس ضمن من اختارهم المالك.
-    await _as(s, 'm4');
-    expect(s.file('f1'), isNull);
-    // المختار يراه كاملاً.
-    await _as(s, 'm5');
-    expect(s.file('f1'), isNotNull);
-    expect(s.forms.where((x) => x.fileId == 'f1').length, formsOfF1);
-    // المدير يرى كل الملفات السرية.
-    await _as(s, 'm2');
-    expect(s.file('f1'), isNotNull);
-  });
+  test(
+    'الملف السري يختفي بكل ما يتبعه عمن لم يُختر، ويظهر للمختار وللمدير',
+    () async {
+      final s = await _state();
+      final f = s.file('f1')!;
+      final formsOfF1 = s.forms.where((x) => x.fileId == 'f1').length;
+      expect(formsOfF1, greaterThan(0));
+      await s.setFileConfidential(f, true, {'m5'});
+      // المحامي: لا ملف ولا نماذج ولا مهام ولا مرفقات.
+      await _as(s, 'm3');
+      expect(s.file('f1'), isNull);
+      expect(s.forms.where((x) => x.fileId == 'f1'), isEmpty);
+      expect(s.tasks.where((x) => x.fileId == 'f1'), isEmpty);
+      expect(s.attachments.where((x) => x.fileId == 'f1'), isEmpty);
+      // المحاسب عنده مهمة على الملف لكنه ليس ضمن من اختارهم المالك.
+      await _as(s, 'm4');
+      expect(s.file('f1'), isNull);
+      // المختار يراه كاملاً.
+      await _as(s, 'm5');
+      expect(s.file('f1'), isNotNull);
+      expect(s.forms.where((x) => x.fileId == 'f1').length, formsOfF1);
+      // المدير يرى كل الملفات السرية.
+      await _as(s, 'm2');
+      expect(s.file('f1'), isNotNull);
+    },
+  );
 
-  test('ملف سري من قبل 1.19 بلا قائمة: يراه من عنده مهمة عليه كما كان', () async {
-    final s = await _state();
-    final f = s.file('f1')!;
-    f.confidential = true; // حُفظ قديماً بلا «viewers»
-    await s.saveFile(f);
-    expect(f.viewersSet, isFalse);
-    await _as(s, 'm4'); // عنده مهمة على f1 في البيانات التوضيحية
-    expect(s.file('f1'), isNotNull);
-    await _as(s, 'm3');
-    expect(s.file('f1'), isNull);
-  });
+  test(
+    'ملف سري من قبل 1.19 بلا قائمة: يراه من عنده مهمة عليه كما كان',
+    () async {
+      final s = await _state();
+      final f = s.file('f1')!;
+      f.confidential = true; // حُفظ قديماً بلا «viewers»
+      await s.saveFile(f);
+      expect(f.viewersSet, isFalse);
+      await _as(s, 'm4'); // عنده مهمة على f1 في البيانات التوضيحية
+      expect(s.file('f1'), isNotNull);
+      await _as(s, 'm3');
+      expect(s.file('f1'), isNull);
+    },
+  );
 
   test('إلغاء «عرض» بند يخفيه، والصلاحيات المعدّلة تُحفظ', () async {
     final s = await _state();

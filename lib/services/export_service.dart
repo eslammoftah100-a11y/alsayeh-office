@@ -823,3 +823,143 @@ Report logReport(AppState s, List<LogEntry> list) => Report(
       ],
   ],
 );
+
+// ================= 1.21 =================
+
+/// تقرير الموقف الضريبي للعميل: الملفات، أنواع الضريبة وآخر فحص وربط، النزاعات وحالتها، المواعيد القادمة،
+/// المديونيات، وما وفّره المكتب. الملفات السرية مستبعدة دائماً (قراره).
+Report clientPositionReport(AppState s, Client c) {
+  String yr(String x) =>
+      x.trim().isEmpty || x.trim() == '0' ? 'غير مسجلة' : x.trim();
+  final fl = s.filesOfClient(c.id).where((f) => !f.confidential).toList();
+  final rows = <List<String>>[];
+  final t = today();
+  for (final f in fl) {
+    rows.add([
+      'ملف ${f.codeLabel}',
+      '${f.title}${f.isTax ? '' : ' · ${f.legalType}'}${f.archived ? ' · مؤرشف' : ''}',
+    ]);
+    if (f.isTax) {
+      for (final ty in f.taxTypes)
+        rows.add([
+          '  ${ty.name}',
+          'آخر فحص: ${yr(ty.lastExamYear)} · آخر ربط: ${yr(ty.lastAccountingYear)}${ty.bindingBasis.trim().isNotEmpty ? ' (${ty.bindingBasis.trim()})' : ''}',
+        ]);
+      final disputes =
+          s.forms
+              .where(
+                (x) =>
+                    x.fileId == f.id &&
+                    (x.isForm || x.isDecision || x.isRuling),
+              )
+              .toList()
+            ..sort((a, b) => b.noticeDate.compareTo(a.noticeDate));
+      for (final x in disputes) {
+        final state = x.done
+            ? x.doneLabel
+            : x.appealable
+            ? 'آخر ميعاد ${weekday(s.formDue(x).effective)} ${nb(dmy(s.formDue(x).effective))}'
+            : (x.isRuling && x.verdict.isNotEmpty
+                  ? 'المنطوق: ${x.verdict}'
+                  : 'لا ميعاد');
+        rows.add([
+          '  ${x.name}',
+          [
+            if (x.taxType.isNotEmpty) x.taxType,
+            if (x.periodFrom.isNotEmpty)
+              'الفترة ${x.periodFrom}${x.periodTo.isEmpty ? '' : ' - ${x.periodTo}'}',
+            if (x.impact.isNotEmpty) 'الأثر ${x.impact}',
+            state,
+            if (x.hasSuit &&
+                x.suitHearing != null &&
+                !dayOnly(x.suitHearing!).isBefore(t))
+              'الجلسة ${nb(dmy(x.suitHearing!))}',
+          ].join(' · '),
+        ]);
+      }
+    }
+    for (final d in s.debtsOf(f.id).where((d) => !d.closed)) {
+      final next = d.unpaid.firstOrNull;
+      rows.add([
+        '  مديونية',
+        [
+          egp(money(d.amount) ?? 0),
+          if (d.taxType.isNotEmpty) d.taxType,
+          if (d.activeSeizures.isNotEmpty)
+            'حجز قائم (${d.activeSeizures.length})',
+          if (next != null)
+            'القسط القادم ${egp(money(next.amount) ?? 0)} في ${nb(dmy(next.due))}',
+        ].join(' · '),
+      ]);
+    }
+  }
+  final ids = fl.map((f) => f.id).toSet();
+  final coming = s
+      .upcoming()
+      .where((u) => ids.contains(u.fileId) && !u.due.isBefore(t))
+      .toList();
+  if (coming.isNotEmpty) {
+    rows.add(['المواعيد القادمة', '']);
+    for (final u in coming)
+      rows.add(['  ${weekday(u.due)} ${nb(dmy(u.due))}', u.title]);
+  }
+  final saved = s.savingsOfFiles(fl);
+  final total = s.savingsTotal(saved);
+  if (saved.isNotEmpty)
+    rows.add([
+      'ما وفّره المكتب',
+      '${egp(total)} (الفرق بين الربط الأصلي وآخر قرار أو حكم في ${saved.length} ${saved.length == 1 ? 'ربط' : 'ربوط'})',
+    ]);
+  return Report(
+    title: 'تقرير الموقف الضريبي · ${c.name}',
+    subtitle: "${filesCount(fl.length)} · ${dmy(t)}",
+    fileName: 'تقرير موقف ${c.name}',
+    headers: const ['البند', 'الموقف'],
+    widths: const [1.6, 4],
+    rows: rows.isEmpty
+        ? [
+            ['—', 'لا توجد ملفات'],
+          ]
+        : rows,
+  );
+}
+
+Report savingsReport(AppState s, List<SavingRow> rows) => Report(
+  title: 'ما وفّره المكتب',
+  subtitle: 'الإجمالي ${egp(s.savingsTotal(rows))}',
+  fileName: 'ما وفره المكتب',
+  headers: const ['العميل', 'الملف', 'الربط', 'الأصلي', 'النهائي', 'التخفيض'],
+  widths: const [1.6, 1.6, 1.8, 1.2, 1.2, 1.2],
+  rows: [
+    for (final r in rows)
+      [
+        s.clientNames(r.file),
+        '${r.file.codeLabel} ${r.file.title}',
+        '${r.binding.name} ${r.binding.taxType} ${r.binding.periodFrom}${r.binding.periodTo.isEmpty ? '' : '-${r.binding.periodTo}'}',
+        egp(r.original),
+        egp(r.finalAmount),
+        egp(r.saved),
+      ],
+  ],
+);
+
+Report weeklyReport(AppState s, WeeklySummary w) => Report(
+  title: 'الملخص الأسبوعي',
+  subtitle: 'من ${dm(w.from)} إلى ${dm(w.to)}',
+  fileName: 'الملخص الأسبوعي',
+  headers: const ['القسم', 'البند', 'التاريخ'],
+  widths: const [1.3, 4, 1.4],
+  redRows: {for (var i = 0; i < w.overdue.length; i++) i},
+  rows: [
+    for (final x in w.overdue)
+      ['متأخر', '${x.$1}${x.$2.isEmpty ? '' : ' · ${x.$2}'}', nb(dmy(x.$3))],
+    for (final x in w.coming)
+      [
+        'الأسبوع القادم',
+        '${x.$1}${x.$2.isEmpty ? '' : ' · ${x.$2}'}',
+        nb(dmy(x.$3)),
+      ],
+    for (final m in w.perMember)
+      ['إنجاز العضو', m.$1.name, '${m.$2} مهام · ${m.$3} إجراء'],
+  ],
+);

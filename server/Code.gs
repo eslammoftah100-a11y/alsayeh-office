@@ -8,7 +8,7 @@
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
-var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash'];
+var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections'];
 var MAX_CELL = 49000;
 
 function doGet() { return out({ ok: true, service: 'alsayeh-sync' }); }
@@ -31,7 +31,14 @@ function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setM
 function ss() { return SpreadsheetApp.openById(SHEET_ID); }
 function sheet(c) {
   var sh = ss().getSheetByName(c);
-  if (!sh) throw new Error('missing sheet ' + c);
+  if (!sh) {
+    // 1.21: ورقة جديدة (سجل التواصل، الحجز والتحصيل) تُنشأ تلقائياً عند أول استخدام.
+    if (COLS.indexOf(c) < 0) throw new Error('missing sheet ' + c);
+    sh = ss().insertSheet(c);
+    sh.getRange('A:A').setNumberFormat('@');
+    sh.getRange('D:D').setNumberFormat('@');
+    sh.getRange(1, 1, 1, 5).setValues([['id', 'updated_at', 'deleted', 'data', 'synced_at']]);
+  }
   return sh;
 }
 
@@ -102,6 +109,7 @@ var PERM_SECTIONS = {
   clients: ['view', 'add', 'edit', 'delete'],
   taxFiles: ['view', 'add', 'edit', 'delete', 'archive'],
   legalFiles: ['view', 'add', 'edit', 'delete', 'archive'],
+  collection: ['view', 'add', 'edit', 'delete'],
   returns: ['view', 'submit', 'extend'],
   forms: ['view', 'add', 'edit', 'delete', 'appeal'],
   exams: ['view', 'add', 'edit', 'delete', 'done'],
@@ -113,7 +121,7 @@ var PERM_SECTIONS = {
   library: ['view', 'add', 'edit', 'delete'],
   offices: ['view', 'add', 'edit', 'delete'],
   mail: ['view', 'link', 'settings'],
-  'export': ['lists', 'fileReport'],
+  'export': ['lists', 'fileReport', 'clientReport'],
   reports: ['view'],
   holidays: ['add', 'edit', 'delete'],
   deadlines: ['edit'],
@@ -347,6 +355,15 @@ function allowed(ctx, c, id, isDel, old, nw, idx, hid) {
       return canAny(ctx, ['tasks.assign', 'tasks.reassign', 'tasks.deadline', 'tasks.urge']);
     case 'holidays':
       return can(ctx, isDel ? 'holidays.delete' : isNew ? 'holidays.add' : 'holidays.edit');
+    case 'contacts':
+      // 1.21: من يرى العملاء يسجّل تواصله؛ والحذف لصاحب السجل أو المالك والمدير.
+      if (isDel) return ctx.manager || String(rec.memberId) === ctx.id;
+      if (isNew) return can(ctx, 'clients.view') && String(rec.memberId) === ctx.id;
+      return ctx.manager || String(rec.memberId) === ctx.id;
+    case 'collections':
+      if (isDel) return can(ctx, 'collection.delete') || parentDel();
+      if (isNew) return can(ctx, 'collection.add') || can(ctx, 'trash.restore');
+      return can(ctx, 'collection.edit');
     case 'trash':
       if (isDel) return canAny(ctx, ['trash.restore', 'trash.empty']);
       return canAny(ctx, ['clients.delete', 'taxFiles.delete', 'legalFiles.delete']);

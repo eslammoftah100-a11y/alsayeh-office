@@ -15,6 +15,8 @@ class Col {
   static const log = 'log';
   static const settings = 'settings';
   static const trash = 'trash';
+  static const contacts = 'contacts'; // 1.21: سجل التواصل مع العملاء
+  static const collections = 'collections'; // 1.21: الحجز والتحصيل
   static const all = [
     members,
     clients,
@@ -28,6 +30,8 @@ class Col {
     log,
     settings,
     trash,
+    contacts,
+    collections,
   ];
 }
 

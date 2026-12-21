@@ -918,9 +918,17 @@ class IBtn extends StatelessWidget {
 }
 
 class CallWa extends StatelessWidget {
-  const CallWa({super.key, required this.phone, this.dark = false});
+  const CallWa({
+    super.key,
+    required this.phone,
+    this.dark = false,
+    this.onContact,
+  });
   final String phone;
   final bool dark;
+
+  /// 1.21: يُستدعى عند الاتصال أو الواتساب مع عميل ليُسجَّل في سجل التواصل ('call' أو 'whatsapp').
+  final void Function(String kind)? onContact;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -933,7 +941,12 @@ class CallWa extends StatelessWidget {
           label: 'اتصال',
           bg: dark ? p.ch2 : null,
           fg: dark ? p.onch : null,
-          onTap: enabled ? () => callPhone(phone) : null,
+          onTap: enabled
+              ? () {
+                  onContact?.call('call');
+                  callPhone(phone);
+                }
+              : null,
         ),
         const Gap(6),
         IBtn(
@@ -941,7 +954,12 @@ class CallWa extends StatelessWidget {
           label: 'واتساب',
           bg: dark ? p.ch2 : p.wab,
           fg: dark ? const Color(0xFF6FD39B) : p.wai,
-          onTap: enabled ? () => openWhatsApp(phone) : null,
+          onTap: enabled
+              ? () {
+                  onContact?.call('whatsapp');
+                  openWhatsApp(phone);
+                }
+              : null,
         ),
       ],
     );
