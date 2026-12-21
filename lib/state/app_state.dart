@@ -27,7 +27,12 @@ String newId() => _uuid.v4().substring(0, 12);
 enum UploadState { up, wait, done }
 
 class UploadJob {
-  UploadJob({required this.id, required this.kind, required this.name, required this.sub});
+  UploadJob({
+    required this.id,
+    required this.kind,
+    required this.name,
+    required this.sub,
+  });
   final String id;
   final String kind; // image / doc / brief
   final String name;
@@ -77,7 +82,8 @@ String mimeOfName(String name) {
 }
 
 class AppState extends ChangeNotifier {
-  AppState({OfficeRepository? repository, this.demoMode = kDemoBuild}) : repo = repository ?? LocalRepository();
+  AppState({OfficeRepository? repository, this.demoMode = kDemoBuild})
+    : repo = repository ?? LocalRepository();
   final OfficeRepository repo;
 
   /// نسخة تجريبية تبدأ بالبيانات التوضيحية؛ النهائية تبدأ فارغة وتطلب إعداد المالك.
@@ -98,7 +104,8 @@ class AppState extends ChangeNotifier {
   List<Attachment> attachments = [];
   List<TaskItem> tasks = [];
   List<AppNotice> notices = [];
-  Set<String> deletedNoticeRefs = {}; // إشعارات حذفها المالك أو المدير، فلا تتولّد مرة أخرى
+  Set<String> deletedNoticeRefs =
+      {}; // إشعارات حذفها المالك أو المدير، فلا تتولّد مرة أخرى
   List<Holiday> holidays = [];
   List<FormKind> kinds = defaultFormKinds();
   List<String> courts = [kCourtAdmin, kCourtSupreme];
@@ -106,15 +113,18 @@ class AppState extends ChangeNotifier {
   List<String> bindingBases = []; // أسس ربط أضافها المكتب
   List<String> clientRoles = []; // مسميات صفة العميل المضافة من المكتب
   String mailSender = ''; // عنوان مرسل منظومة الضرائب (يعدّله المالك أو المدير)
-  Set<String> mailViewers = {}; // أعضاء سمح لهم المالك أو المدير برؤية بريد الضرائب
+  Set<String> mailViewers =
+      {}; // أعضاء سمح لهم المالك أو المدير برؤية بريد الضرائب
   List<LogEntry> logEntries = [];
   List<String> jobs = [];
+
   /// صندوق الحسابات التجريبية في شاشة الدخول: لنسخة العرض فقط، ولا يُقرأ من الشيت أبداً.
   bool get demo => demoMode;
 
   // الجلسة والإعدادات
   Member? me;
   String themeId = 'charcoal_day';
+
   /// درجة تكبير الخط (0 = عادي … 3 = أكبر): تكبير بصري فقط، لا يغيّر ترتيب الأرقام أو الملفات أو البيانات.
   int fontStep = 0;
   static const fontScales = [1.0, 1.08, 1.16, 1.24];
@@ -140,7 +150,9 @@ class AppState extends ChangeNotifier {
     var data = await repo.loadAll();
     if ((data[Col.members] ?? []).isEmpty) {
       if (repo.isRemote) {
-        serverEmpty = await repo.probeEmpty() == true; // null = لا اتصال: لا نعرض الإعداد الأول
+        serverEmpty =
+            await repo.probeEmpty() ==
+            true; // null = لا اتصال: لا نعرض الإعداد الأول
       } else if (demoMode) {
         await repo.replaceAll(buildDemoData());
         data = await repo.loadAll();
@@ -149,7 +161,8 @@ class AppState extends ChangeNotifier {
     _apply(data);
     _hydratePhotos();
     final sid = prefs.getString('sessionUserId');
-    if (sid != null) me = members.where((m) => m.id == sid && m.active).firstOrNull;
+    if (sid != null)
+      me = members.where((m) => m.id == sid && m.active).firstOrNull;
     if (me != null) {
       repo.setCredentials(me!.phone, me!.passwordHash);
       repo.sync();
@@ -172,7 +185,8 @@ class AppState extends ChangeNotifier {
     _ticker = Timer.periodic(const Duration(minutes: 1), (_) async {
       _ticks++;
       await autoBackupIfDue();
-      if (_ticks % 10 == 0 && canSeeMail && repo.isRemote) await fetchMail(quiet: true);
+      if (_ticks % 10 == 0 && canSeeMail && repo.isRemote)
+        await fetchMail(quiet: true);
       if (repo.syncAlert != _shownAlert) {
         _shownAlert = repo.syncAlert;
         notifyListeners();
@@ -191,43 +205,79 @@ class AppState extends ChangeNotifier {
     notices = (d[Col.notices] ?? []).map(AppNotice.fromMap).toList();
     holidays = (d[Col.holidays] ?? []).map(Holiday.fromMap).toList();
     logEntries = (d[Col.log] ?? []).map(LogEntry.fromMap).toList();
-    trash = (d[Col.trash] ?? []).map(TrashItem.fromMap).toList()..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
-    final settings = {for (final s in d[Col.settings] ?? <Map<String, dynamic>>[]) s['id']: s['value']};
-    jobs = (settings['jobs'] as List? ?? ['مدير المكتب', 'محامٍ', 'محاسب', 'موظف إداري', 'موظف']).map((e) => '$e').toList();
+    trash = (d[Col.trash] ?? []).map(TrashItem.fromMap).toList()
+      ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+    final settings = {
+      for (final s in d[Col.settings] ?? <Map<String, dynamic>>[])
+        s['id']: s['value'],
+    };
+    jobs =
+        (settings['jobs'] as List? ??
+                ['مدير المكتب', 'محامٍ', 'محاسب', 'موظف إداري', 'موظف'])
+            .map((e) => '$e')
+            .toList();
     lastFileCode = (settings['lastFileCode'] as num?)?.toInt() ?? 0;
     final savedKinds = settings['formKinds'] as List?;
-    kinds = savedKinds == null ? defaultFormKinds() : savedKinds.map((e) => FormKind.fromMap(Map<String, dynamic>.from(e))).toList();
+    kinds = savedKinds == null
+        ? defaultFormKinds()
+        : savedKinds
+              .map((e) => FormKind.fromMap(Map<String, dynamic>.from(e)))
+              .toList();
     // تصحيح: نموذج 8 عقاري على ضريبة التصرفات العقارية
     for (final k in kinds) {
-      if (!k.custom && k.name == 'نموذج 8 عقاري' && k.taxType == 'الضريبة العقارية') k.taxType = 'تصرفات عقارية';
+      if (!k.custom &&
+          k.name == 'نموذج 8 عقاري' &&
+          k.taxType == 'الضريبة العقارية')
+        k.taxType = 'تصرفات عقارية';
     }
     if (savedKinds != null) {
       // أنواع جديدة أُضيفت في تحديث لاحق ولم تكن محفوظة.
       for (final k in defaultFormKinds()) {
-        if (!kinds.any((x) => x.name == k.name && x.category == k.category)) kinds.add(k);
+        if (!kinds.any((x) => x.name == k.name && x.category == k.category))
+          kinds.add(k);
       }
     }
-    deletedNoticeRefs = (settings['deletedNotices'] as List? ?? []).map((e) => '$e').toSet();
-    courts = (settings['courts'] as List? ?? [kCourtAdmin, kCourtSupreme]).map((e) => '$e').toList();
-    bindingBases = (settings['bindingBases'] as List? ?? []).map((e) => '$e').toList();
-    clientRoles = (settings['clientRoles'] as List? ?? []).map((e) => '$e').toList();
+    deletedNoticeRefs = (settings['deletedNotices'] as List? ?? [])
+        .map((e) => '$e')
+        .toSet();
+    courts = (settings['courts'] as List? ?? [kCourtAdmin, kCourtSupreme])
+        .map((e) => '$e')
+        .toList();
+    bindingBases = (settings['bindingBases'] as List? ?? [])
+        .map((e) => '$e')
+        .toList();
+    clientRoles = (settings['clientRoles'] as List? ?? [])
+        .map((e) => '$e')
+        .toList();
     mailSender = '${settings['mailSender'] ?? ''}';
-    mailViewers = (settings['mailViewers'] as List? ?? []).map((e) => '$e').toSet();
+    mailViewers = (settings['mailViewers'] as List? ?? [])
+        .map((e) => '$e')
+        .toSet();
     final savedOffices = settings['taxOffices'] as List?;
-    taxOffices = savedOffices == null ? seedTaxOffices() : savedOffices.map((e) => TaxOffice.fromMap(Map<String, dynamic>.from(e))).toList();
+    taxOffices = savedOffices == null
+        ? seedTaxOffices()
+        : savedOffices
+              .map((e) => TaxOffice.fromMap(Map<String, dynamic>.from(e)))
+              .toList();
     // النشاط والعنوان انتقلا من العميل إلى الملف: ننقلهما للملفات القديمة مرة واحدة.
     for (final f in files) {
-      final c = f.clientIds.isEmpty ? null : clients.where((x) => x.id == f.clientIds.first).firstOrNull;
+      final c = f.clientIds.isEmpty
+          ? null
+          : clients.where((x) => x.id == f.clientIds.first).firstOrNull;
       if (c == null) continue;
       if (f.activity.isEmpty && c.activity.isNotEmpty) f.activity = c.activity;
       if (f.address.isEmpty && c.address.isNotEmpty) f.address = c.address;
     }
   }
 
-  List<FormKind> kindsOf(String category) => kinds.where((k) => k.category == category).toList();
+  List<FormKind> kindsOf(String category) =>
+      kinds.where((k) => k.category == category).toList();
 
   Future<void> saveKinds() async {
-    await repo.upsert(Col.settings, {'id': 'formKinds', 'value': kinds.map((k) => k.toMap()).toList()});
+    await repo.upsert(Col.settings, {
+      'id': 'formKinds',
+      'value': kinds.map((k) => k.toMap()).toList(),
+    });
     notifyListeners();
   }
 
@@ -250,9 +300,13 @@ class AppState extends ChangeNotifier {
   /// أساس ربط جديد («إضافة جديد»): يُحفظ مشتركاً لكل أنواع الضريبة.
   Future<void> addBindingBasis(String name) async {
     final r = name.trim();
-    if (r.isEmpty || kBindingBases.contains(r) || bindingBases.contains(r)) return;
+    if (r.isEmpty || kBindingBases.contains(r) || bindingBases.contains(r))
+      return;
     bindingBases.add(r);
-    await repo.upsert(Col.settings, {'id': 'bindingBases', 'value': bindingBases});
+    await repo.upsert(Col.settings, {
+      'id': 'bindingBases',
+      'value': bindingBases,
+    });
     log('إضافة أساس ربط: $r');
     notifyListeners();
   }
@@ -260,25 +314,36 @@ class AppState extends ChangeNotifier {
   /// مسمى جديد لصفة العميل («آخر»): يُحفظ ليظهر في القائمة بعد ذلك.
   Future<void> addClientRole(String role) async {
     final r = role.trim();
-    if (r.isEmpty || kClientRoles.contains(r) || clientRoles.contains(r)) return;
+    if (r.isEmpty || kClientRoles.contains(r) || clientRoles.contains(r))
+      return;
     clientRoles.add(r);
-    await repo.upsert(Col.settings, {'id': 'clientRoles', 'value': clientRoles});
+    await repo.upsert(Col.settings, {
+      'id': 'clientRoles',
+      'value': clientRoles,
+    });
     log('إضافة صفة عميل: $r');
     notifyListeners();
   }
 
   // ---------------- دليل المأموريات ----------------
-  List<TaxOffice> officesOf(TaxOfficeKind k) => taxOffices.where((o) => o.kind == k).toList()..sort((a, b) => a.sortKey.compareTo(b.sortKey));
+  List<TaxOffice> officesOf(TaxOfficeKind k) =>
+      taxOffices.where((o) => o.kind == k).toList()
+        ..sort((a, b) => a.sortKey.compareTo(b.sortKey));
 
   Future<void> _saveOffices() async {
-    await repo.upsert(Col.settings, {'id': 'taxOffices', 'value': taxOffices.map((o) => o.toMap()).toList()});
+    await repo.upsert(Col.settings, {
+      'id': 'taxOffices',
+      'value': taxOffices.map((o) => o.toMap()).toList(),
+    });
     notifyListeners();
   }
 
   Future<void> saveTaxOffice(TaxOffice o) async {
     final isNew = !taxOffices.any((x) => x.id == o.id);
     if (isNew) taxOffices.add(o);
-    log('${isNew ? 'إضافة' : 'تعديل'} مأمورية: ${o.name} (${taxOfficeKindLabel[o.kind]})');
+    log(
+      '${isNew ? 'إضافة' : 'تعديل'} مأمورية: ${o.name} (${taxOfficeKindLabel[o.kind]})',
+    );
     await _saveOffices();
     _done(isNew ? 'تم الحفظ' : 'تم حفظ التعديل');
   }
@@ -327,12 +392,19 @@ class AppState extends ChangeNotifier {
   Future<void> markFirstOpenDone() async {
     firstOpenDone = true;
     await prefs.setBool('firstOpenDone', true);
-    await prefs.setInt('onboardedBuild', kCurrentRelease.build); // من رأى الترحيب في هذا الإصدار لا يرى «ما الجديد» له
+    await prefs.setInt(
+      'onboardedBuild',
+      kCurrentRelease.build,
+    ); // من رأى الترحيب في هذا الإصدار لا يرى «ما الجديد» له
     notifyListeners();
   }
 
   /// «ما الجديد»: تظهر لكل عضو مرة واحدة عند أول فتح بعد التحديث.
-  int get lastSeenBuild => me == null ? kCurrentRelease.build : (prefs.getInt('lastSeenBuild-${me!.id}') ?? prefs.getInt('onboardedBuild') ?? 0);
+  int get lastSeenBuild => me == null
+      ? kCurrentRelease.build
+      : (prefs.getInt('lastSeenBuild-${me!.id}') ??
+            prefs.getInt('onboardedBuild') ??
+            0);
   bool get showWhatsNew => me != null && lastSeenBuild < kCurrentRelease.build;
   Future<void> markWhatsNewSeen() async {
     if (me == null) return;
@@ -345,7 +417,7 @@ class AppState extends ChangeNotifier {
     await prefs.setBool('biometricEnabled', on);
     await prefs.setBool('biometricAsked', true);
     notifyListeners();
-    _done(on ? 'تم تفعيل الدخول بالبصمة أو الوجه' : 'تم إيقاف الدخول بالبصمة أو الوجه');
+    _done(on ? 'تم تفعيل الدخول بالبصمة' : 'تم إيقاف الدخول بالبصمة');
   }
 
   bool get biometricAsked => prefs.getBool('biometricAsked') ?? false;
@@ -387,7 +459,9 @@ class AppState extends ChangeNotifier {
 
   /// اكتمل رفع مرفق كان ينتظر: نسجّل معرّفه على الخادم في سجل المرفق.
   Future<void> _onUploaded(String path, String remoteId) async {
-    final mem = members.where((x) => x.photoPath == path && x.photoRemoteId.isEmpty).firstOrNull;
+    final mem = members
+        .where((x) => x.photoPath == path && x.photoRemoteId.isEmpty)
+        .firstOrNull;
     if (mem != null) {
       mem.photoRemoteId = remoteId;
       await repo.upsert(Col.members, mem.toMap());
@@ -409,14 +483,25 @@ class AppState extends ChangeNotifier {
   }
 
   /// ينشئ حساب المالك الأول ويدخل به. كلمة المرور تُحفظ مجزّأة على الجهاز فقط.
-  Future<String?> createOwner({required String name, required String phone, required String password}) async {
+  Future<String?> createOwner({
+    required String name,
+    required String phone,
+    required String password,
+  }) async {
     if (members.isNotEmpty) return 'تم إعداد المالك من قبل';
     final n = name.trim();
     final ph = normalizePhone(phone);
     if (n.isEmpty) return 'اكتب اسم المالك';
     if (ph.length != 11) return 'رقم التليفون 11 رقماً بالضبط';
     if (password.length < 6) return 'كلمة المرور 6 خانات على الأقل';
-    final m = Member(id: 'm1', name: n, phone: ph, passwordHash: hashPassword(password), role: Role.owner, job: 'المالك');
+    final m = Member(
+      id: 'm1',
+      name: n,
+      phone: ph,
+      passwordHash: hashPassword(password),
+      role: Role.owner,
+      job: 'المالك',
+    );
     members.add(m);
     await repo.upsert(Col.members, m.toMap());
     log('إعداد حساب المالك');
@@ -436,9 +521,17 @@ class AppState extends ChangeNotifier {
   Future<(String?, Member?)> checkLogin(String phone, String password) async {
     var r = _findLogin(phone, password);
     if (r.$1 == null || !repo.isRemote) return r;
-    final a = await repo.authenticate(normalizePhone(phone), hashPassword(password));
-    if (a == 'offline') return ('لا يوجد اتصال بالإنترنت. الدخول من جهاز جديد يحتاج اتصالاً مرة واحدة', null);
-    if (a == 'locked') return ('الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة', null);
+    final a = await repo.authenticate(
+      normalizePhone(phone),
+      hashPassword(password),
+    );
+    if (a == 'offline')
+      return (
+        'لا يوجد اتصال بالإنترنت. الدخول من جهاز جديد يحتاج اتصالاً مرة واحدة',
+        null,
+      );
+    if (a == 'locked')
+      return ('الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة', null);
     if (a != null) return r;
     await _reload();
     return _findLogin(phone, password);
@@ -452,7 +545,8 @@ class AppState extends ChangeNotifier {
     final m = members.where((x) => normalizePhone(x.phone) == ph).firstOrNull;
     if (m == null) return ('رقم التليفون غير مسجل في المكتب', null);
     if (!m.active) return ('هذا الحساب موقوف، تواصل مع مالك المكتب', null);
-    if (m.passwordHash != hashPassword(password)) return ('كلمة المرور غير صحيحة', null);
+    if (m.passwordHash != hashPassword(password))
+      return ('كلمة المرور غير صحيحة', null);
     return (null, m);
   }
 
@@ -463,7 +557,8 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  Member? get lastUser => members.where((m) => m.id == lastUserId && m.active).firstOrNull;
+  Member? get lastUser =>
+      members.where((m) => m.id == lastUserId && m.active).firstOrNull;
 
   void loginAs(Member m) => _startSession(m);
 
@@ -491,7 +586,8 @@ class AppState extends ChangeNotifier {
 
   Future<String?> changePassword(String oldPw, String newPw) async {
     final m = me!;
-    if (m.passwordHash != hashPassword(oldPw)) return 'كلمة المرور الحالية غير صحيحة';
+    if (m.passwordHash != hashPassword(oldPw))
+      return 'كلمة المرور الحالية غير صحيحة';
     if (newPw.length < 6) return 'كلمة المرور الجديدة 6 أحرف على الأقل';
     m.passwordHash = hashPassword(newPw);
     m.mustChangePassword = false;
@@ -511,7 +607,8 @@ class AppState extends ChangeNotifier {
     if (me == null) return;
     final e = LogEntry(id: newId(), userId: me!.id, action: action);
     logEntries.insert(0, e);
-    if (logEntries.length > 1500) logEntries.removeRange(1500, logEntries.length);
+    if (logEntries.length > 1500)
+      logEntries.removeRange(1500, logEntries.length);
     repo.upsert(Col.log, e.toMap());
   }
 
@@ -520,17 +617,31 @@ class AppState extends ChangeNotifier {
   Client? client(String? id) => clients.where((c) => c.id == id).firstOrNull;
   OfficeFile? file(String? id) => files.where((f) => f.id == id).firstOrNull;
   List<Member> get activeMembers => members.where((m) => m.active).toList();
-  List<Member> get managers => members.where((m) => m.active && m.canManage).toList();
+  List<Member> get managers =>
+      members.where((m) => m.active && m.canManage).toList();
 
   /// الملفات السرية تظهر للمالك ومدير المكتب ومن عنده مهمة عليها.
-  bool canSeeFile(OfficeFile f) => !f.confidential || canManage || tasks.any((t) => t.fileId == f.id && t.assigneeId == me?.id);
-  List<OfficeFile> get visibleFiles => files.where(canSeeFile).toList()..sort((a, b) => b.code.compareTo(a.code));
+  bool canSeeFile(OfficeFile f) =>
+      !f.confidential ||
+      canManage ||
+      tasks.any((t) => t.fileId == f.id && t.assigneeId == me?.id);
+  List<OfficeFile> get visibleFiles =>
+      files.where(canSeeFile).toList()
+        ..sort((a, b) => b.code.compareTo(a.code));
 
-  List<OfficeFile> filesOfClient(String clientId) => visibleFiles.where((f) => f.clientIds.contains(clientId)).toList();
-  String clientNames(OfficeFile f) => f.clientIds.map((id) => client(id)?.name).whereType<String>().join('، ');
+  List<OfficeFile> filesOfClient(String clientId) =>
+      visibleFiles.where((f) => f.clientIds.contains(clientId)).toList();
+  String clientNames(OfficeFile f) =>
+      f.clientIds.map((id) => client(id)?.name).whereType<String>().join('، ');
+
   /// أكبر رقم ملف استُخدم في المكتب، حتى لو حُذف ملفه، فلا يتكرر رقم ولا يدخل ملف مكان آخر.
   int lastFileCode = 0;
-  int get nextFileCode => [lastFileCode, ...files.map((f) => f.code)].reduce((a, b) => a > b ? a : b) + 1;
+  int get nextFileCode =>
+      [
+        lastFileCode,
+        ...files.map((f) => f.code),
+      ].reduce((a, b) => a > b ? a : b) +
+      1;
 
   Future<void> _bumpFileCode(int code) async {
     if (code <= lastFileCode) return;
@@ -542,21 +653,68 @@ class AppState extends ChangeNotifier {
   List<ArchiveBlocker> archiveBlockers(OfficeFile f) {
     final t = today();
     final out = <ArchiveBlocker>[];
-    for (final x in tasks.where((x) => x.fileId == f.id && x.status != TaskStatus.done)) {
-      out.add(ArchiveBlocker(ArchiveBlockKind.task, 'مهمة مفتوحة: ${x.title}', '${member(x.assigneeId)?.name ?? ''} · ${x.status == TaskStatus.doing ? 'جاري التنفيذ' : 'جديدة'}', x.id));
+    for (final x in tasks.where(
+      (x) => x.fileId == f.id && x.status != TaskStatus.done,
+    )) {
+      out.add(
+        ArchiveBlocker(
+          ArchiveBlockKind.task,
+          'مهمة مفتوحة: ${x.title}',
+          '${member(x.assigneeId)?.name ?? ''} · ${x.status == TaskStatus.doing ? 'جاري التنفيذ' : 'جديدة'}',
+          x.id,
+        ),
+      );
     }
-    for (final x in forms.where((x) => x.fileId == f.id && !x.done && x.appealable)) {
+    for (final x in forms.where(
+      (x) => x.fileId == f.id && !x.done && x.appealable,
+    )) {
       final d = formDue(x).effective;
       if (d.isBefore(t)) continue;
-      out.add(ArchiveBlocker(ArchiveBlockKind.form, '${x.name}${x.taxType.isNotEmpty ? ' · ${x.taxType}' : ''}', '${x.isExam ? 'المهلة جارية' : 'ميعاد الطعن جارٍ'} حتى ${d.day}/${d.month}/${d.year}', x.id));
+      out.add(
+        ArchiveBlocker(
+          ArchiveBlockKind.form,
+          '${x.name}${x.taxType.isNotEmpty ? ' · ${x.taxType}' : ''}',
+          '${x.isExam ? 'المهلة جارية' : 'ميعاد الطعن جارٍ'} حتى ${d.day}/${d.month}/${d.year}',
+          x.id,
+        ),
+      );
     }
     for (final x in upcomingExams.where((x) => x.fileId == f.id)) {
       final d = x.examDate!;
-      out.add(ArchiveBlocker(ArchiveBlockKind.form, '${x.name}${x.taxType.isNotEmpty ? ' · ${x.taxType}' : ''}', 'موعد الفحص ${d.day}/${d.month}/${d.year}', x.id));
+      out.add(
+        ArchiveBlocker(
+          ArchiveBlockKind.form,
+          '${x.name}${x.taxType.isNotEmpty ? ' · ${x.taxType}' : ''}',
+          'موعد الفحص ${d.day}/${d.month}/${d.year}',
+          x.id,
+        ),
+      );
+    }
+    for (final x in upcomingHearings.where((x) => x.fileId == f.id)) {
+      final d = x.suitHearing!;
+      out.add(
+        ArchiveBlocker(
+          ArchiveBlockKind.form,
+          hearingTitle(x),
+          'الجلسة ${d.day}/${d.month}/${d.year}',
+          x.id,
+        ),
+      );
     }
     if (f.isTax) {
-      for (final r in returnsOf(f, t.subtract(const Duration(days: lateWindowDays + 5)), t.subtract(const Duration(days: 1))).where(isLateReturn)) {
-        out.add(ArchiveBlocker(ArchiveBlockKind.ret, 'إقرار لم يُقدَّم: ${r.title}', 'كان آخر ميعاده ${r.effectiveDue.day}/${r.effectiveDue.month}/${r.effectiveDue.year}', r.key));
+      for (final r in returnsOf(
+        f,
+        t.subtract(const Duration(days: lateWindowDays + 5)),
+        t.subtract(const Duration(days: 1)),
+      ).where(isLateReturn)) {
+        out.add(
+          ArchiveBlocker(
+            ArchiveBlockKind.ret,
+            'إقرار لم يُقدَّم: ${r.title}',
+            'كان آخر ميعاده ${r.effectiveDue.day}/${r.effectiveDue.month}/${r.effectiveDue.year}',
+            r.key,
+          ),
+        );
       }
     }
     return out;
@@ -566,7 +724,9 @@ class AppState extends ChangeNotifier {
     f.closed = on;
     f.archivedAt = on ? DateTime.now() : null;
     f.archivedBy = on ? (me?.id ?? '') : '';
-    log('${on ? 'نقل إلى الأرشيف' : 'إرجاع من الأرشيف'}: ملف ${f.codeLabel} ${f.title}');
+    log(
+      '${on ? 'نقل إلى الأرشيف' : 'إرجاع من الأرشيف'}: ملف ${f.codeLabel} ${f.title}',
+    );
     notifyListeners();
     await repo.upsert(Col.files, f.toMap());
   }
@@ -575,25 +735,69 @@ class AppState extends ChangeNotifier {
 
   Due formDue(TaxForm f) {
     final base = calendar.fromNotice(f.noticeDate, f.days);
-    if (f.manualDue != null) return Due(original: base.original, effective: dayOnly(f.manualDue!), alert: base.alert);
+    if (f.manualDue != null)
+      return Due(
+        original: base.original,
+        effective: dayOnly(f.manualDue!),
+        alert: base.alert,
+      );
     return base;
   }
 
   List<TaxForm> get openForms {
     final ids = visibleFiles.where((f) => !f.archived).map((f) => f.id).toSet();
-    return forms.where((f) => !f.done && f.appealable && ids.contains(f.fileId)).toList()..sort((a, b) => formDue(a).effective.compareTo(formDue(b).effective));
+    return forms
+        .where((f) => !f.done && f.appealable && ids.contains(f.fileId))
+        .toList()
+      ..sort((a, b) => formDue(a).effective.compareTo(formDue(b).effective));
   }
 
   /// نماذج 4 فحص التي لم يمر موعد فحصها ولم يُسجَّل أنه تم.
   List<TaxForm> get upcomingExams {
     final ids = visibleFiles.where((f) => !f.archived).map((f) => f.id).toSet();
-    return forms.where((f) => f.isExam && f.examNotice && !f.done && f.examDate != null && !dayOnly(f.examDate!).isBefore(today()) && ids.contains(f.fileId)).toList()..sort((a, b) => a.examDate!.compareTo(b.examDate!));
+    return forms
+        .where(
+          (f) =>
+              f.isExam &&
+              f.examNotice &&
+              !f.done &&
+              f.examDate != null &&
+              !dayOnly(f.examDate!).isBefore(today()) &&
+              ids.contains(f.fileId),
+        )
+        .toList()
+      ..sort((a, b) => a.examDate!.compareTo(b.examDate!));
   }
+
+  /// جلسات الدعاوى المقامة طعناً على قرارات لجان الطعن، التي لم يمر موعدها.
+  List<TaxForm> get upcomingHearings {
+    final ids = visibleFiles.where((f) => !f.archived).map((f) => f.id).toSet();
+    return forms
+        .where(
+          (f) =>
+              f.suitOnAppeal &&
+              f.done &&
+              f.suitHearing != null &&
+              !dayOnly(f.suitHearing!).isBefore(today()) &&
+              ids.contains(f.fileId),
+        )
+        .toList()
+      ..sort((a, b) => a.suitHearing!.compareTo(b.suitHearing!));
+  }
+
+  /// عنوان جلسة الدعوى: رقمها وسنتها والمحكمة والدائرة إن وُجدت.
+  String hearingTitle(TaxForm f) => [
+    'جلسة الدعوى${f.suitNo.isNotEmpty ? ' ${f.suitNo}' : ''}${f.suitYear.isNotEmpty ? ' لسنة ${f.suitYear} ق' : ''}',
+    if (f.suitCourt.isNotEmpty) f.suitCourt,
+    if (f.suitCircuit.isNotEmpty) 'الدائرة ${f.suitCircuit}',
+  ].join(' · ');
 
   List<ReturnDue> returnsOf(OfficeFile f, DateTime from, DateTime to) {
     final list = generateReturns(f, calendar, from, to);
     for (final r in list) {
-      r.record = returnRecords.where((x) => x.fileId == f.id && x.key == r.key).firstOrNull;
+      r.record = returnRecords
+          .where((x) => x.fileId == f.id && x.key == r.key)
+          .firstOrNull;
     }
     return list;
   }
@@ -610,29 +814,72 @@ class AppState extends ChangeNotifier {
   /// إقرارات آخر ميعادها في الشهر الحالي.
   List<ReturnDue> get returnsThisMonth {
     final t = today();
-    return allReturns(DateTime(t.year, t.month, 1), lastDayOfMonth(t.year, t.month));
+    return allReturns(
+      DateTime(t.year, t.month, 1),
+      lastDayOfMonth(t.year, t.month),
+    );
   }
 
   /// نافذة المتأخرات: إقرارات فات ميعادها خلال آخر 75 يوماً ولم تُقدَّم، وبعد فتح الملف.
   static const lateWindowDays = 75;
   bool isLateReturn(ReturnDue r) {
     final t = today();
-    return !r.submitted && r.effectiveDue.isBefore(t) && !r.effectiveDue.isBefore(t.subtract(const Duration(days: lateWindowDays))) && !r.effectiveDue.isBefore(dayOnly(r.file.createdAt).subtract(const Duration(days: lateWindowDays)));
+    return !r.submitted &&
+        r.effectiveDue.isBefore(t) &&
+        !r.effectiveDue.isBefore(
+          t.subtract(const Duration(days: lateWindowDays)),
+        ) &&
+        !r.effectiveDue.isBefore(
+          dayOnly(r.file.createdAt)
+              .subtract(const Duration(days: lateWindowDays)),
+        );
   }
 
   List<ReturnDue> get lateReturns {
     final t = today();
-    return allReturns(t.subtract(const Duration(days: lateWindowDays + 5)), t.subtract(const Duration(days: 1))).where(isLateReturn).toList();
+    return allReturns(
+      t.subtract(const Duration(days: lateWindowDays + 5)),
+      t.subtract(const Duration(days: 1)),
+    ).where(isLateReturn).toList();
   }
 
-  List<TaskItem> get myTasks => tasks.where((t) => t.assigneeId == me?.id).toList()..sort((a, b) => a.due.compareTo(b.due));
-  List<TaskItem> get assignedTasks => tasks.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-  List<AppNotice> get myNotices => notices.where((n) => n.userId == me?.id).toList()..sort((a, b) => b.at.compareTo(a.at));
+  List<TaskItem> get myTasks =>
+      tasks.where((t) => t.assigneeId == me?.id).toList()
+        ..sort((a, b) => a.due.compareTo(b.due));
+  List<TaskItem> get assignedTasks =>
+      tasks.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  List<AppNotice> get myNotices =>
+      notices.where((n) => n.userId == me?.id).toList()
+        ..sort((a, b) => b.at.compareTo(a.at));
   int get unreadCount => myNotices.where((n) => !n.read).length;
 
   /// المواعيد القريبة للرئيسية: النماذج والقرارات والجلسات القانونية.
-  List<({String title, String sub, DateTime due, int total, String fileId, String? formId, bool alert, DateTime original})> upcoming() {
-    final out = <({String title, String sub, DateTime due, int total, String fileId, String? formId, bool alert, DateTime original})>[];
+  List<
+    ({
+      String title,
+      String sub,
+      DateTime due,
+      int total,
+      String fileId,
+      String? formId,
+      bool alert,
+      DateTime original,
+    })
+  >
+  upcoming() {
+    final out =
+        <
+          ({
+            String title,
+            String sub,
+            DateTime due,
+            int total,
+            String fileId,
+            String? formId,
+            bool alert,
+            DateTime original,
+          })
+        >[];
     for (final f in openForms) {
       final d = formDue(f);
       final file = this.file(f.fileId);
@@ -656,11 +903,50 @@ class AppState extends ChangeNotifier {
     // موعد الفحص نفسه (نموذج 4) يظهر في المواعيد إلى أن يمر أو يُسجَّل «تم الفحص».
     for (final f in upcomingExams) {
       final file = this.file(f.fileId);
-      out.add((title: 'موعد الفحص ${f.examMode} · ${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}', sub: 'ملف ${file?.codeLabel} · ${file?.title}', due: dayOnly(f.examDate!), total: 30, fileId: f.fileId, formId: f.id, alert: false, original: dayOnly(f.examDate!)));
+      out.add((
+        title:
+            'موعد الفحص ${f.examMode} · ${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
+        sub: 'ملف ${file?.codeLabel} · ${file?.title}',
+        due: dayOnly(f.examDate!),
+        total: 30,
+        fileId: f.fileId,
+        formId: f.id,
+        alert: false,
+        original: dayOnly(f.examDate!),
+      ));
+    }
+    for (final f in upcomingHearings) {
+      final file = this.file(f.fileId);
+      final h = dayOnly(f.suitHearing!);
+      out.add((
+        title: '${hearingTitle(f)} (طعن على ${f.name})',
+        sub: 'ملف ${file?.codeLabel} · ${file?.title}',
+        due: h,
+        total: 30,
+        fileId: f.fileId,
+        formId: f.id,
+        alert: false,
+        original: h,
+      ));
     }
     for (final f in visibleFiles.where((f) => !f.isTax && !f.closed)) {
-      final s = f.legalFields.entries.where((e) => e.key == 'الجلسة القادمة' || e.key == 'الميعاد القادم').map((e) => DateTime.tryParse(e.value)).whereType<DateTime>().firstOrNull;
-      if (s != null && !s.isBefore(today())) out.add((title: '${f.legalFields.containsKey('الجلسة القادمة') ? 'جلسة' : 'ميعاد'} ${f.legalType}', sub: 'ملف ${f.codeLabel} · ${f.title}', due: s, total: 30, fileId: f.id, formId: null, alert: false, original: s));
+      final s = f.legalFields.entries
+          .where((e) => e.key == 'الجلسة القادمة' || e.key == 'الميعاد القادم')
+          .map((e) => DateTime.tryParse(e.value))
+          .whereType<DateTime>()
+          .firstOrNull;
+      if (s != null && !s.isBefore(today()))
+        out.add((
+          title:
+              '${f.legalFields.containsKey('الجلسة القادمة') ? 'جلسة' : 'ميعاد'} ${f.legalType}',
+          sub: 'ملف ${f.codeLabel} · ${f.title}',
+          due: s,
+          total: 30,
+          fileId: f.id,
+          formId: null,
+          alert: false,
+          original: s,
+        ));
     }
     out.sort((a, b) => a.due.compareTo(b.due));
     return out;
@@ -683,7 +969,18 @@ class AppState extends ChangeNotifier {
   Future<void> deleteClient(Client c) async {
     final fl = files.where((f) => f.clientIds.contains(c.id)).toList();
     final refs = clients.where((o) => o.referrerId == c.id).toList();
-    final item = TrashItem(id: newId(), kind: 'client', title: c.name, deletedAt: DateTime.now(), deletedBy: me?.id ?? '', data: {'client': c.toMap(), 'fileIds': fl.map((f) => f.id).toList(), 'referredIds': refs.map((o) => o.id).toList()});
+    final item = TrashItem(
+      id: newId(),
+      kind: 'client',
+      title: c.name,
+      deletedAt: DateTime.now(),
+      deletedBy: me?.id ?? '',
+      data: {
+        'client': c.toMap(),
+        'fileIds': fl.map((f) => f.id).toList(),
+        'referredIds': refs.map((o) => o.id).toList(),
+      },
+    );
     clients.removeWhere((x) => x.id == c.id);
     for (final f in fl) {
       f.clientIds.remove(c.id);
@@ -718,7 +1015,13 @@ class AppState extends ChangeNotifier {
       code: f.code,
       deletedAt: DateTime.now(),
       deletedBy: me?.id ?? '',
-      data: {'file': f.toMap(), 'forms': fm.map((x) => x.toMap()).toList(), 'attachments': at.map((x) => x.toMap()).toList(), 'returns': rr.map((x) => x.toMap()).toList(), 'taskIds': tk.map((x) => x.id).toList()},
+      data: {
+        'file': f.toMap(),
+        'forms': fm.map((x) => x.toMap()).toList(),
+        'attachments': at.map((x) => x.toMap()).toList(),
+        'returns': rr.map((x) => x.toMap()).toList(),
+        'taskIds': tk.map((x) => x.id).toList(),
+      },
     );
     files.removeWhere((x) => x.id == f.id);
     forms.removeWhere(fm.contains);
@@ -731,12 +1034,18 @@ class AppState extends ChangeNotifier {
     log('حذف ملف ${f.codeLabel} إلى سلة المهملات: ${f.title}');
     notifyListeners();
     await repo.upsert(Col.trash, item.toMap());
-    await repo.upsert(Col.settings, {'id': 'lastFileCode', 'value': lastFileCode});
+    await repo.upsert(Col.settings, {
+      'id': 'lastFileCode',
+      'value': lastFileCode,
+    });
     for (final x in fm) {
       await repo.remove(Col.forms, x.id);
     }
     for (final a in at) {
-      await repo.remove(Col.attachments, a.id); // الصور والمستندات نفسها تبقى على الجهاز حتى الحذف النهائي
+      await repo.remove(
+        Col.attachments,
+        a.id,
+      ); // الصور والمستندات نفسها تبقى على الجهاز حتى الحذف النهائي
     }
     for (final r in rr) {
       await repo.remove(Col.returns, r.id);
@@ -773,7 +1082,9 @@ class AppState extends ChangeNotifier {
         ups.add((Col.returns, x.toMap()));
       }
       for (final id in (d['taskIds'] as List? ?? [])) {
-        final t = tasks.where((t) => t.id == id && t.fileId == null).firstOrNull;
+        final t = tasks
+            .where((t) => t.id == id && t.fileId == null)
+            .firstOrNull;
         if (t == null) continue;
         t.fileId = f.id;
         ups.add((Col.tasks, t.toMap()));
@@ -781,7 +1092,8 @@ class AppState extends ChangeNotifier {
       log('استرجاع ملف ${f.codeLabel} من سلة المهملات: ${f.title}');
     } else {
       final c = Client.fromMap(Map<String, dynamic>.from(d['client']));
-      if (c.referrerId != null && client(c.referrerId) == null) c.referrerId = null;
+      if (c.referrerId != null && client(c.referrerId) == null)
+        c.referrerId = null;
       clients.add(c);
       ups.add((Col.clients, c.toMap()));
       for (final id in (d['fileIds'] as List? ?? [])) {
@@ -808,13 +1120,17 @@ class AppState extends ChangeNotifier {
   /// حذف نهائي لبند من السلة (مع صور ومستندات الملف على الجهاز).
   Future<void> purgeTrash(TrashItem item, {bool auto = false}) async {
     trash.removeWhere((x) => x.id == item.id);
-    if (!auto) log('حذف نهائي من سلة المهملات: ${item.isFile ? 'ملف ${codeStr(item.code)} ' : 'عميل '}${item.title}');
+    if (!auto)
+      log(
+        'حذف نهائي من سلة المهملات: ${item.isFile ? 'ملف ${codeStr(item.code)} ' : 'عميل '}${item.title}',
+      );
     notifyListeners();
     if (item.isFile) {
       for (final m in (item.data['attachments'] as List? ?? [])) {
         final p = (m as Map)['localPath'];
         final rid = m['remoteId'];
-        if (p is String && p.isNotEmpty) await repo.deleteFile(p, remoteId: rid is String ? rid : null);
+        if (p is String && p.isNotEmpty)
+          await repo.deleteFile(p, remoteId: rid is String ? rid : null);
       }
     }
     await repo.remove(Col.trash, item.id);
@@ -850,9 +1166,31 @@ class AppState extends ChangeNotifier {
     final isNew = !forms.any((x) => x.id == f.id);
     if (isNew) forms.add(f);
     await repo.upsert(Col.forms, f.toMap());
-    log('${isNew ? 'تسجيل' : 'تعديل'} ${f.name} · ملف ${file(f.fileId)?.codeLabel}');
+    log(
+      '${isNew ? 'تسجيل' : 'تعديل'} ${f.name} · ملف ${file(f.fileId)?.codeLabel}',
+    );
+    final added = await _addMissingTaxTypes(f);
     notifyListeners();
-    _done(isNew ? 'تم الحفظ' : 'تم حفظ التعديل');
+    final msg = isNew ? 'تم الحفظ' : 'تم حفظ التعديل';
+    _done(added.isEmpty ? msg : '$msg، وأُضيف للملف: ${added.join('، ')}');
+  }
+
+  /// نوع ضريبة في نموذج أو قرار أو حكم غير مسجل على الملف يُضاف للملف تلقائياً (قراره 2026-12-21).
+  Future<List<String>> _addMissingTaxTypes(TaxForm form) async {
+    final f = file(form.fileId);
+    if (f == null || !f.isTax) return const [];
+    final missing = form.taxList
+        .where((t) => !f.typeNames.contains(t))
+        .toList();
+    if (missing.isEmpty) return const [];
+    for (final t in missing) {
+      f.taxTypes.add(TaxTypeEntry(name: t, sap: f.combined));
+    }
+    await repo.upsert(Col.files, f.toMap());
+    log(
+      'إضافة نوع ضريبة للملف ${f.codeLabel} من ${form.name}: ${missing.join('، ')}',
+    );
+    return missing;
   }
 
   Future<void> deleteForm(TaxForm f) async {
@@ -865,23 +1203,29 @@ class AppState extends ChangeNotifier {
     }
     log('حذف ${f.name} · ملف ${file(f.fileId)?.codeLabel}');
     notifyListeners();
-    _done('تم حذف ${f.isRuling ? 'الحكم' : (f.isDecision ? 'القرار' : 'النموذج')}');
+    _done(
+      'تم حذف ${f.isRuling ? 'الحكم' : (f.isDecision ? 'القرار' : 'النموذج')}',
+    );
   }
 
   Future<void> setReturnSubmitted(ReturnDue r, bool submitted) async {
-    final rec = r.record ?? ReturnRecord(id: newId(), fileId: r.file.id, key: r.key);
+    final rec =
+        r.record ?? ReturnRecord(id: newId(), fileId: r.file.id, key: r.key);
     rec.submittedAt = submitted ? DateTime.now() : null;
     rec.submittedBy = submitted ? me?.id : null;
     if (!returnRecords.contains(rec)) returnRecords.add(rec);
     r.record = rec;
     await repo.upsert(Col.returns, rec.toMap());
-    log('${submitted ? 'تقديم' : 'إلغاء تقديم'} ${r.title} · ملف ${r.file.codeLabel}');
+    log(
+      '${submitted ? 'تقديم' : 'إلغاء تقديم'} ${r.title} · ملف ${r.file.codeLabel}',
+    );
     notifyListeners();
     _done(submitted ? 'تم تسجيل تقديم الإقرار' : 'تم إلغاء تقديم الإقرار');
   }
 
   Future<void> extendReturn(ReturnDue r, DateTime to) async {
-    final rec = r.record ?? ReturnRecord(id: newId(), fileId: r.file.id, key: r.key);
+    final rec =
+        r.record ?? ReturnRecord(id: newId(), fileId: r.file.id, key: r.key);
     rec.extendedTo = dayOnly(to);
     rec.extendedBy = me?.id;
     if (!returnRecords.contains(rec)) returnRecords.add(rec);
@@ -896,9 +1240,28 @@ class AppState extends ChangeNotifier {
   bool get uploading => uploads.any((u) => u.state != UploadState.done);
 
   /// ملف مختار من الكاميرا أو المعرض أو الـPDF، قبل حفظه كمرفق.
-  Future<void> addAttachment({OfficeFile? f, String? fileIdOverride, required String name, required Uint8List bytes, required String mime, bool isPoa = false, String poaNo = '', String notary = '', String formId = '', String taskId = '', String ext = '', bool quiet = false}) async {
+  Future<void> addAttachment({
+    OfficeFile? f,
+    String? fileIdOverride,
+    required String name,
+    required Uint8List bytes,
+    required String mime,
+    bool isPoa = false,
+    String poaNo = '',
+    String notary = '',
+    String formId = '',
+    String taskId = '',
+    String ext = '',
+    bool quiet = false,
+  }) async {
     final fid = f?.id ?? fileIdOverride ?? kNoFileId;
-    final job = UploadJob(id: newId(), kind: mime == 'image' ? 'image' : 'doc', name: name, sub: '${f != null ? 'ملف ${f.codeLabel}' : 'مرفق مهمة'} · ${(bytes.length / 1048576).toStringAsFixed(1)} ميجا');
+    final job = UploadJob(
+      id: newId(),
+      kind: mime == 'image' ? 'image' : 'doc',
+      name: name,
+      sub:
+          '${f != null ? 'ملف ${f.codeLabel}' : 'مرفق مهمة'} · ${(bytes.length / 1048576).toStringAsFixed(1)} ميجا',
+    );
     uploads.insert(0, job);
     notifyListeners();
     try {
@@ -910,7 +1273,21 @@ class AppState extends ChangeNotifier {
           notifyListeners();
         },
       );
-      final a = Attachment(id: newId(), fileId: fid, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', isPoa: isPoa, poaNo: poaNo, notary: notary, formId: formId, taskId: taskId, ext: mime == 'word' ? ext : '');
+      final a = Attachment(
+        id: newId(),
+        fileId: fid,
+        name: name,
+        mime: mime,
+        localPath: path,
+        size: bytes.length,
+        addedBy: me?.id ?? '',
+        isPoa: isPoa,
+        poaNo: poaNo,
+        notary: notary,
+        formId: formId,
+        taskId: taskId,
+        ext: mime == 'word' ? ext : '',
+      );
       a.remoteId = repo.remoteIdOf(path) ?? '';
       a.uploaded = a.remoteId.isNotEmpty;
       if (isPoa) {
@@ -923,7 +1300,11 @@ class AppState extends ChangeNotifier {
       await repo.upsert(Col.attachments, a.toMap());
       job.state = UploadState.done;
       job.progress = 1;
-      job.sub = !repo.isRemote ? 'حُفظ على الجهاز فقط' : (a.uploaded ? 'تم الرفع ${relative(DateTime.now())}' : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت');
+      job.sub = !repo.isRemote
+          ? 'حُفظ على الجهاز فقط'
+          : (a.uploaded
+                ? 'تم الرفع ${relative(DateTime.now())}'
+                : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت');
       log('إضافة مرفق «$name»${f != null ? ' · ملف ${f.codeLabel}' : ''}');
       if (!quiet) _done(isPoa ? 'تم حفظ التوكيل' : 'تم حفظ المرفق');
     } catch (e) {
@@ -941,18 +1322,40 @@ class AppState extends ChangeNotifier {
     attachments.removeWhere((x) => x.id == a.id);
     await repo.remove(Col.attachments, a.id);
     await repo.deleteFile(a.localPath, remoteId: a.remoteId);
-    log(a.isLibrary ? 'حذف من المكتبة «${a.name}»' : 'حذف مرفق «${a.name}»${file(a.fileId) != null ? ' · ملف ${file(a.fileId)!.codeLabel}' : ''}');
+    log(
+      a.isLibrary
+          ? 'حذف من المكتبة «${a.name}»'
+          : 'حذف مرفق «${a.name}»${file(a.fileId) != null ? ' · ملف ${file(a.fileId)!.codeLabel}' : ''}',
+    );
     notifyListeners();
     _done(a.isLibrary ? 'تم الحذف من المكتبة' : 'تم حذف المرفق');
   }
 
   // ---------------- المكتبة الضريبية والقانونية ----------------
-  List<Attachment> get libraryItems => attachments.where((a) => a.isLibrary).toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+  List<Attachment> get libraryItems =>
+      attachments.where((a) => a.isLibrary).toList()
+        ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
 
   /// يحفظ مادة في المكتبة باسمها (المعدّل، أو الحقيقي لو لم يُعدَّل، أو التلقائي لصورة الكاميرا).
-  Future<void> addLibraryItem({required String name, required String category, required Uint8List bytes, required String mime, String ext = ''}) async {
+  Future<void> addLibraryItem({
+    required String name,
+    required String category,
+    required Uint8List bytes,
+    required String mime,
+    String ext = '',
+  }) async {
     final path = await repo.storeFile(storageName(name, mime, ext), bytes);
-    final a = Attachment(id: newId(), fileId: kLibraryId, name: name, mime: mime, localPath: path, size: bytes.length, addedBy: me?.id ?? '', category: category, ext: mime == 'word' ? ext : '');
+    final a = Attachment(
+      id: newId(),
+      fileId: kLibraryId,
+      name: name,
+      mime: mime,
+      localPath: path,
+      size: bytes.length,
+      addedBy: me?.id ?? '',
+      category: category,
+      ext: mime == 'word' ? ext : '',
+    );
     a.remoteId = repo.remoteIdOf(path) ?? '';
     a.uploaded = a.remoteId.isNotEmpty;
     attachments.add(a);
@@ -961,7 +1364,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> renameLibraryItem(Attachment a, String name, String category) async {
+  Future<void> renameLibraryItem(
+    Attachment a,
+    String name,
+    String category,
+  ) async {
     a.name = name;
     a.category = category;
     await repo.upsert(Col.attachments, a.toMap());
@@ -970,7 +1377,9 @@ class AppState extends ChangeNotifier {
     _done('تم حفظ التعديل');
   }
 
-  List<Attachment> attachmentsOfForm(String formId) => attachments.where((a) => a.formId == formId).toList()..sort((a, b) => a.addedAt.compareTo(b.addedAt));
+  List<Attachment> attachmentsOfForm(String formId) =>
+      attachments.where((a) => a.formId == formId).toList()
+        ..sort((a, b) => a.addedAt.compareTo(b.addedAt));
 
   /// يحفظ مرفقات نموذج أو قرار أو حكم: الاسم تلقائي (اسم السجل + السنوات، وبرقم تسلسلي لو أكثر من مرفق)،
   /// والمرفق مرتبط بالسجل ويظهر أيضاً في مستندات الملف.
@@ -982,17 +1391,30 @@ class AppState extends ChangeNotifier {
     final base = f.docBaseName;
     for (var i = 0; i < docs.length; i++) {
       final c = docs[i].customName?.trim() ?? '';
-      final name = c.isNotEmpty ? c : (total == 1 ? base : '$base (${existing + i + 1})');
-      await addAttachment(f: file, name: name, bytes: docs[i].bytes, mime: docs[i].mime, ext: docs[i].ext, formId: f.id, quiet: true);
+      final name = c.isNotEmpty
+          ? c
+          : (total == 1 ? base : '$base (${existing + i + 1})');
+      await addAttachment(
+        f: file,
+        name: name,
+        bytes: docs[i].bytes,
+        mime: docs[i].mime,
+        ext: docs[i].ext,
+        formId: f.id,
+        quiet: true,
+      );
     }
     _done(docs.length == 1 ? 'تم حفظ المرفق' : 'تم حفظ ${docs.length} مرفقات');
   }
 
-  List<Attachment> attachmentsOf(String fileId) => attachments.where((a) => a.fileId == fileId).toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+  List<Attachment> attachmentsOf(String fileId) =>
+      attachments.where((a) => a.fileId == fileId).toList()
+        ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
 
   /// اسم التخزين على الجهاز وعلى درايف: ملفات Word تحتفظ بامتدادها لتُفتح بتطبيق مناسب.
   static String storageName(String name, String mime, String ext) {
-    if (mime == 'pdf') return name.toLowerCase().endsWith('.pdf') ? name : '$name.pdf';
+    if (mime == 'pdf')
+      return name.toLowerCase().endsWith('.pdf') ? name : '$name.pdf';
     if (mime == 'word') {
       final e = ext.isEmpty ? 'docx' : ext;
       return name.toLowerCase().endsWith('.$e') ? name : '$name.$e';
@@ -1000,7 +1422,9 @@ class AppState extends ChangeNotifier {
     return name;
   }
 
-  List<Attachment> attachmentsOfTask(String taskId) => attachments.where((a) => a.taskId == taskId).toList()..sort((a, b) => a.addedAt.compareTo(b.addedAt));
+  List<Attachment> attachmentsOfTask(String taskId) =>
+      attachments.where((a) => a.taskId == taskId).toList()
+        ..sort((a, b) => a.addedAt.compareTo(b.addedAt));
 
   /// مرفقات المهمة المسندة (تُرفق من شاشة الإسناد). مرفق مهمة على ملف يظهر أيضاً في مستندات الملف.
   Future<void> addTaskAttachments(TaskItem t, List<PickedDoc> docs) async {
@@ -1009,28 +1433,72 @@ class AppState extends ChangeNotifier {
     for (var i = 0; i < docs.length; i++) {
       final c = docs[i].customName?.trim() ?? '';
       final name = c.isNotEmpty ? c : 'مرفق المهمة ${existing + i + 1}';
-      await addAttachment(f: f, fileIdOverride: f == null ? kNoFileId : null, name: name, bytes: docs[i].bytes, mime: docs[i].mime, ext: docs[i].ext, taskId: t.id, quiet: true);
+      await addAttachment(
+        f: f,
+        fileIdOverride: f == null ? kNoFileId : null,
+        name: name,
+        bytes: docs[i].bytes,
+        mime: docs[i].mime,
+        ext: docs[i].ext,
+        taskId: t.id,
+        quiet: true,
+      );
     }
   }
 
   /// المهام المسندة المفتوحة على ملف (أو على نموذج/قرار/حكم بعينه).
-  List<TaskItem> openTasksOf({String? fileId, String? formId}) => tasks.where((t) => t.status != TaskStatus.done && (formId != null ? t.formId == formId : t.fileId == fileId)).toList()..sort((a, b) => a.due.compareTo(b.due));
+  List<TaskItem> openTasksOf({String? fileId, String? formId}) =>
+      tasks
+          .where(
+            (t) =>
+                t.status != TaskStatus.done &&
+                (formId != null ? t.formId == formId : t.fileId == fileId),
+          )
+          .toList()
+        ..sort((a, b) => a.due.compareTo(b.due));
 
   /// تعديل المهلة أو زيادتها (للمالك ومدير المكتب)، ويصل العضو إشعار.
-  Future<void> setTaskDue(TaskItem t, DateTime due, {required bool extend}) async {
+  Future<void> setTaskDue(
+    TaskItem t,
+    DateTime due, {
+    required bool extend,
+  }) async {
     t.due = due;
     t.updatedAt = DateTime.now();
     t.lastUpdate = extend ? 'زيدت المهلة' : 'عُدّلت المهلة';
     await repo.upsert(Col.tasks, t.toMap());
-    await _notify(t.assigneeId, 'cal', extend ? 'تم زيادة المهلة' : 'تم تعديل المهلة', '${t.title} · المهلة حتى ${wdm(due)}', 'task:${t.id}');
+    await _notify(
+      t.assigneeId,
+      'cal',
+      extend ? 'تم زيادة المهلة' : 'تم تعديل المهلة',
+      '${t.title} · المهلة حتى ${wdm(due)}',
+      'task:${t.id}',
+    );
     log('${t.lastUpdate} «${t.title}» حتى ${dmy(due)}');
     notifyListeners();
-    _done(extend ? 'تم زيادة المهلة حتى ${dmy(due)}' : 'تم تعديل المهلة إلى ${dmy(due)}');
+    _done(
+      extend
+          ? 'تم زيادة المهلة حتى ${dmy(due)}'
+          : 'تم تعديل المهلة إلى ${dmy(due)}',
+    );
   }
 
   // ---------------- المهام ----------------
-  Future<void> _notify(String userId, String kind, String title, String body, String ref) async {
-    final n = AppNotice(id: newId(), userId: userId, kind: kind, title: title, body: body, ref: ref);
+  Future<void> _notify(
+    String userId,
+    String kind,
+    String title,
+    String body,
+    String ref,
+  ) async {
+    final n = AppNotice(
+      id: newId(),
+      userId: userId,
+      kind: kind,
+      title: title,
+      body: body,
+      ref: ref,
+    );
     notices.add(n);
     await repo.upsert(Col.notices, n.toMap());
   }
@@ -1043,26 +1511,52 @@ class AppState extends ChangeNotifier {
     if (reassign) t.status = TaskStatus.newTask;
     await repo.upsert(Col.tasks, t.toMap());
     final f = file(t.fileId);
-    await _notify(t.assigneeId, 'assign', 'تم إسناد مهمة إليك', '${t.title}${f != null ? ' · ملف ${f.codeLabel}' : ''}', 'task:${t.id}');
-    log('${reassign ? 'إعادة إسناد' : 'إسناد'} مهمة «${t.title}» إلى ${member(t.assigneeId)?.name}');
+    await _notify(
+      t.assigneeId,
+      'assign',
+      'تم إسناد مهمة إليك',
+      '${t.title}${f != null ? ' · ملف ${f.codeLabel}' : ''}',
+      'task:${t.id}',
+    );
+    log(
+      '${reassign ? 'إعادة إسناد' : 'إسناد'} مهمة «${t.title}» إلى ${member(t.assigneeId)?.name}',
+    );
     notifyListeners();
     _done('تم إسناد المهمة إلى ${member(t.assigneeId)?.name ?? ''}');
   }
 
-  Future<void> setTaskStatus(TaskItem t, TaskStatus s, {String note = ''}) async {
+  Future<void> setTaskStatus(
+    TaskItem t,
+    TaskStatus s, {
+    String note = '',
+  }) async {
     t.status = s;
     t.updatedAt = DateTime.now();
-    t.lastUpdate = s == TaskStatus.doing ? 'بدأ التنفيذ' : (s == TaskStatus.done ? 'تم التنفيذ' : 'جديدة');
+    t.lastUpdate = s == TaskStatus.doing
+        ? 'بدأ التنفيذ'
+        : (s == TaskStatus.done ? 'تم التنفيذ' : 'جديدة');
     if (note.isNotEmpty) t.doneNote = note;
     await repo.upsert(Col.tasks, t.toMap());
     if (s == TaskStatus.done) {
       for (final m in managers.where((m) => m.id != me?.id)) {
-        await _notify(m.id, 'done', 'تم تنفيذ مهمة', '${t.title} · ${me?.name}${note.isNotEmpty ? ' · $note' : ''}', 'task:${t.id}');
+        await _notify(
+          m.id,
+          'done',
+          'تم تنفيذ مهمة',
+          '${t.title} · ${me?.name}${note.isNotEmpty ? ' · $note' : ''}',
+          'task:${t.id}',
+        );
       }
     }
     log('${t.lastUpdate}: «${t.title}»');
     notifyListeners();
-    _done(s == TaskStatus.done ? 'تم تنفيذ المهمة' : (s == TaskStatus.doing ? 'تم بدء التنفيذ' : 'تم إرجاع المهمة إلى جديدة'));
+    _done(
+      s == TaskStatus.done
+          ? 'تم تنفيذ المهمة'
+          : (s == TaskStatus.doing
+                ? 'تم بدء التنفيذ'
+                : 'تم إرجاع المهمة إلى جديدة'),
+    );
   }
 
   /// «تنفيذ بنفسه»: المالك أو مدير المكتب يأخذ المهمة وينهيها.
@@ -1074,7 +1568,13 @@ class AppState extends ChangeNotifier {
   Future<void> urgeByNotice(TaskItem t) async {
     t.urgedAt = DateTime.now();
     await repo.upsert(Col.tasks, t.toMap());
-    await _notify(t.assigneeId, 'urgent', 'استعجال من ${me?.name}', '${t.title} · الميعاد ${wdm(t.due)}', 'task:${t.id}');
+    await _notify(
+      t.assigneeId,
+      'urgent',
+      'استعجال من ${me?.name}',
+      '${t.title} · الميعاد ${wdm(t.due)}',
+      'task:${t.id}',
+    );
     log('استعجال مهمة «${t.title}»');
     notifyListeners();
     _done('تم إرسال الاستعجال');
@@ -1113,22 +1613,37 @@ class AppState extends ChangeNotifier {
   Future<void> _deleteNotices(List<AppNotice> list) async {
     if (!canManage || list.isEmpty) return;
     final keys = list.map((n) => '${n.ref}|${n.title}|${n.body}').toSet();
-    final gone = notices.where((n) => keys.contains('${n.ref}|${n.title}|${n.body}')).toList();
+    final gone = notices
+        .where((n) => keys.contains('${n.ref}|${n.title}|${n.body}'))
+        .toList();
     notices.removeWhere(gone.contains);
     notifyListeners();
     for (final n in gone) {
       await repo.remove(Col.notices, n.id);
     }
-    deletedNoticeRefs.addAll(list.where((n) => n.ref.isNotEmpty && !n.ref.startsWith('task:')).map((n) => n.ref));
-    await repo.upsert(Col.settings, {'id': 'deletedNotices', 'value': deletedNoticeRefs.toList()});
-    log('حذف ${gone.length == 1 ? 'إشعار' : '${gone.length} إشعارات'} عند كل الأعضاء');
+    deletedNoticeRefs.addAll(
+      list
+          .where((n) => n.ref.isNotEmpty && !n.ref.startsWith('task:'))
+          .map((n) => n.ref),
+    );
+    await repo.upsert(Col.settings, {
+      'id': 'deletedNotices',
+      'value': deletedNoticeRefs.toList(),
+    });
+    log(
+      'حذف ${gone.length == 1 ? 'إشعار' : '${gone.length} إشعارات'} عند كل الأعضاء',
+    );
     notifyListeners();
     _done(gone.length == 1 ? 'تم حذف الإشعار' : 'تم حذف الإشعارات');
   }
 
   /// النهاري والليلي من أعلى الرئيسية، مع بقاء لون الثيم كما هو.
   bool get isNight => themeId.endsWith('_night');
-  Future<void> toggleDayNight() => setTheme(isNight ? themeId.replaceFirst('_night', '_day') : themeId.replaceFirst('_day', '_night'));
+  Future<void> toggleDayNight() => setTheme(
+    isNight
+        ? themeId.replaceFirst('_night', '_day')
+        : themeId.replaceFirst('_day', '_night'),
+  );
 
   Future<void> markRead(AppNotice n) async {
     n.read = true;
@@ -1145,8 +1660,15 @@ class AppState extends ChangeNotifier {
     if (prefs.getString(key) == stamp) return;
     await prefs.setString(key, stamp);
     final t = today();
-    Future<void> once(String ref, String kind, String title, String body) async {
-      if (deletedNoticeRefs.contains(ref) || notices.any((n) => n.userId == m.id && n.ref == ref)) return;
+    Future<void> once(
+      String ref,
+      String kind,
+      String title,
+      String body,
+    ) async {
+      if (deletedNoticeRefs.contains(ref) ||
+          notices.any((n) => n.userId == m.id && n.ref == ref))
+        return;
       await _notify(m.id, kind, title, body, ref);
     }
 
@@ -1154,30 +1676,93 @@ class AppState extends ChangeNotifier {
       final d = formDue(f);
       final left = daysLeft(d.effective);
       final fl = file(f.fileId);
-      if (d.alert && left <= 10) await once('holiday:${f.id}', 'cal', 'آخر يوم يوافق عطلة', '${f.name} · ملف ${fl?.codeLabel}: ${wdm(d.original)}${d.extended ? '، والميعاد اتمد لـ${wdm(d.effective)}' : ''}');
+      if (d.alert && left <= 10)
+        await once(
+          'holiday:${f.id}',
+          'cal',
+          'آخر يوم يوافق عطلة',
+          '${f.name} · ملف ${fl?.codeLabel}: ${wdm(d.original)}${d.extended ? '، والميعاد اتمد لـ${wdm(d.effective)}' : ''}',
+        );
       for (final k in [7, 3, 0]) {
-        if (left == k) await once('form:${f.id}:$k', 'cal', k == 0 ? 'اليوم آخر ميعاد' : 'باقٍ ${daysWord(k)} على الميعاد', '${f.name} · ملف ${fl?.codeLabel} · ${fl?.title}');
+        if (left == k)
+          await once(
+            'form:${f.id}:$k',
+            'cal',
+            k == 0 ? 'اليوم آخر ميعاد' : 'باقٍ ${daysWord(k)} على الميعاد',
+            '${f.name} · ملف ${fl?.codeLabel} · ${fl?.title}',
+          );
       }
     }
     for (final f in upcomingExams) {
       final left = daysLeft(f.examDate!);
       final fl = file(f.fileId);
-      if (left == 1 || left == 0) await once('exam:${f.id}:$left', 'cal', left == 0 ? 'اليوم موعد الفحص' : 'غداً موعد الفحص', '${f.examMode} · ${f.name} · ملف ${fl?.codeLabel} · ${fl?.title}');
+      if (left == 1 || left == 0)
+        await once(
+          'exam:${f.id}:$left',
+          'cal',
+          left == 0 ? 'اليوم موعد الفحص' : 'غداً موعد الفحص',
+          '${f.examMode} · ${f.name} · ملف ${fl?.codeLabel} · ${fl?.title}',
+        );
+    }
+    for (final f in upcomingHearings) {
+      final left = daysLeft(f.suitHearing!);
+      final fl = file(f.fileId);
+      if (left == 7 || left == 1 || left == 0)
+        await once(
+          'hearing:${f.id}:${dmy(f.suitHearing!)}:$left',
+          'cal',
+          left == 0
+              ? 'اليوم جلسة الدعوى'
+              : (left == 1 ? 'غداً جلسة الدعوى' : 'بعد أسبوع جلسة الدعوى'),
+          '${hearingTitle(f)} · ملف ${fl?.codeLabel} · ${fl?.title}',
+        );
     }
     if (t.day == 1 || returnsThisMonth.isNotEmpty) {
       final open = returnsThisMonth.where((r) => !r.submitted).toList();
-      if (open.isNotEmpty) await once('returns:${t.year}-${t.month}', 'doc', 'إقرارات هذا الشهر', 'متبقي ${returnsCount(open.length)} · أقربها ${open.first.file.title}');
+      if (open.isNotEmpty)
+        await once(
+          'returns:${t.year}-${t.month}',
+          'doc',
+          'إقرارات هذا الشهر',
+          'متبقي ${returnsCount(open.length)} · أقربها ${open.first.file.title}',
+        );
       for (final r in open) {
         final left = daysLeft(r.effectiveDue);
-        if (left == 7 || left == 3) await once('ret:${r.file.id}:${r.key}:$left', 'doc', 'تذكير بإقرار', '${r.title} · ${r.file.title} · آخر ميعاد ${dm(r.effectiveDue)}');
+        if (left == 7 || left == 3)
+          await once(
+            'ret:${r.file.id}:${r.key}:$left',
+            'doc',
+            'تذكير بإقرار',
+            '${r.title} · ${r.file.title} · آخر ميعاد ${dm(r.effectiveDue)}',
+          );
       }
     }
     for (final task in myTasks.where((x) => x.status != TaskStatus.done)) {
       final left = daysLeft(task.due);
       final total = task.due.difference(dayOnly(task.createdAt)).inDays;
-      if (left == 1 && task.reminders.contains('قبل الميعاد بيوم')) await once('task:${task.id}:1', 'assign', 'تذكير بمهمة', '${task.title} · الميعاد غداً');
-      if (left == 0 && task.reminders.contains('يوم الميعاد')) await once('task:${task.id}:0', 'assign', 'اليوم ميعاد مهمة', task.title);
-      if (total > 2 && left == total ~/ 2 && task.reminders.contains('منتصف المدة')) await once('task:${task.id}:mid', 'assign', 'منتصف مدة مهمة', '${task.title} · الميعاد ${wdm(task.due)}');
+      if (left == 1 && task.reminders.contains('قبل الميعاد بيوم'))
+        await once(
+          'task:${task.id}:1',
+          'assign',
+          'تذكير بمهمة',
+          '${task.title} · الميعاد غداً',
+        );
+      if (left == 0 && task.reminders.contains('يوم الميعاد'))
+        await once(
+          'task:${task.id}:0',
+          'assign',
+          'اليوم ميعاد مهمة',
+          task.title,
+        );
+      if (total > 2 &&
+          left == total ~/ 2 &&
+          task.reminders.contains('منتصف المدة'))
+        await once(
+          'task:${task.id}:mid',
+          'assign',
+          'منتصف مدة مهمة',
+          '${task.title} · الميعاد ${wdm(task.due)}',
+        );
     }
     notifyListeners();
   }
@@ -1200,27 +1785,38 @@ class AppState extends ChangeNotifier {
       if (m.photoRemoteId.isEmpty) continue;
       final p = m.photoPath;
       if (p != null && p.isNotEmpty && File(p).existsSync()) continue;
-      repo.ensureLocal(p ?? '', m.photoRemoteId, 'photo_${m.id}.jpg').then((path) {
-        if (path != null && File(path).existsSync()) {
-          m.photoPath = path;
-          notifyListeners();
-        }
-      }).catchError((_) {});
+      repo
+          .ensureLocal(p ?? '', m.photoRemoteId, 'photo_${m.id}.jpg')
+          .then((path) {
+            if (path != null && File(path).existsSync()) {
+              m.photoPath = path;
+              notifyListeners();
+            }
+          })
+          .catchError((_) {});
     }
   }
 
   /// صفحتي الشخصية: الاسم والبريد والصورة (الهاتف لا يتغير من هنا).
-  Future<String?> updateMyProfile({required String name, required String email, Uint8List? photoBytes}) async {
+  Future<String?> updateMyProfile({
+    required String name,
+    required String email,
+    Uint8List? photoBytes,
+  }) async {
     final m = me;
     if (m == null) return 'لا يوجد حساب مفتوح';
     final n = name.trim();
     if (n.isEmpty) return 'الاسم إلزامي';
     final e = email.trim();
-    if (e.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e)) return 'البريد الإلكتروني غير صحيح، مثل name@example.com';
+    if (e.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e))
+      return 'البريد الإلكتروني غير صحيح، مثل name@example.com';
     m.name = n;
     m.email = e;
     if (photoBytes != null) {
-      final path = await repo.storeFile('photo_${m.id}_${DateTime.now().millisecondsSinceEpoch}.jpg', photoBytes);
+      final path = await repo.storeFile(
+        'photo_${m.id}_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        photoBytes,
+      );
       m.photoPath = path;
       m.photoRemoteId = repo.remoteIdOf(path) ?? '';
     }
@@ -1258,7 +1854,8 @@ class AppState extends ChangeNotifier {
 
   // ---------------- بريد الضرائب ----------------
   /// المالك ومدير المكتب ومن يحددانه.
-  bool get canSeeMail => canManage || (me != null && mailViewers.contains(me!.id));
+  bool get canSeeMail =>
+      canManage || (me != null && mailViewers.contains(me!.id));
 
   /// حالة قراءة البريد: unknown (لم يُقرأ بعد)، off (السكريبت القديم: لم يُفعَّل بعد)، local (نسخة بلا خادم)، offline، ok.
   String mailStatus = 'unknown';
@@ -1274,8 +1871,12 @@ class AppState extends ChangeNotifier {
       final raw = prefs.getString('mailCache');
       if (raw == null) return;
       final j = jsonDecode(raw) as Map<String, dynamic>;
-      mailMsgs = (j['msgs'] as List? ?? []).map((e) => MailMsg.fromMap(Map<String, dynamic>.from(e))).toList();
-      mailCodes = (j['codes'] as List? ?? []).map((e) => MailFwdCode.fromMap(Map<String, dynamic>.from(e))).toList();
+      mailMsgs = (j['msgs'] as List? ?? [])
+          .map((e) => MailMsg.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
+      mailCodes = (j['codes'] as List? ?? [])
+          .map((e) => MailFwdCode.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
       officeEmail = '${j['office'] ?? ''}';
       mailCheckedAt = DateTime.tryParse('${j['at'] ?? ''}');
       _mailFetchedSender = j['sender'] as String?;
@@ -1283,7 +1884,16 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _saveMailCache() => prefs.setString('mailCache', jsonEncode({'msgs': mailMsgs.map((m) => m.toMap()).toList(), 'codes': mailCodes.map((c) => c.toMap()).toList(), 'office': officeEmail, 'at': mailCheckedAt?.toIso8601String(), 'sender': _mailFetchedSender}));
+  Future<void> _saveMailCache() => prefs.setString(
+    'mailCache',
+    jsonEncode({
+      'msgs': mailMsgs.map((m) => m.toMap()).toList(),
+      'codes': mailCodes.map((c) => c.toMap()).toList(),
+      'office': officeEmail,
+      'at': mailCheckedAt?.toIso8601String(),
+      'sender': _mailFetchedSender,
+    }),
+  );
 
   /// يقرأ رسائل المنظومة وأكواد التحويل من بريد المكتب عبر السكريبت. السكريبت القديم يرد «unknown action» = لم يُفعَّل بعد.
   Future<void> fetchMail({bool quiet = false}) async {
@@ -1297,26 +1907,48 @@ class AppState extends ChangeNotifier {
     mailBusy = true;
     notifyListeners();
     try {
-      final r = await repo.serverCall({'action': 'mail', 'sender': mailSender, 'days': 120});
+      final r = await repo.serverCall({
+        'action': 'mail',
+        'sender': mailSender,
+        'days': 120,
+      });
       final known = mailMsgs.map((m) => m.id).toSet();
       // أول قراءة أو تغيّر عنوان المرسل: الرسائل القديمة لا تُعتبر جديدة ولا يصل عنها إشعار.
-      final firstLoad = mailCheckedAt == null || _mailFetchedSender != mailSender;
+      final firstLoad =
+          mailCheckedAt == null || _mailFetchedSender != mailSender;
       _mailFetchedSender = mailSender;
-      mailMsgs = (r['msgs'] as List? ?? []).map((e) => MailMsg.fromMap(Map<String, dynamic>.from(e))).toList()..sort((a, b) => b.at.compareTo(a.at));
-      mailCodes = (r['codes'] as List? ?? []).map((e) => MailFwdCode.fromMap(Map<String, dynamic>.from(e))).toList()..sort((a, b) => b.at.compareTo(a.at));
+      mailMsgs =
+          (r['msgs'] as List? ?? [])
+              .map((e) => MailMsg.fromMap(Map<String, dynamic>.from(e)))
+              .toList()
+            ..sort((a, b) => b.at.compareTo(a.at));
+      mailCodes =
+          (r['codes'] as List? ?? [])
+              .map((e) => MailFwdCode.fromMap(Map<String, dynamic>.from(e)))
+              .toList()
+            ..sort((a, b) => b.at.compareTo(a.at));
       officeEmail = '${r['office'] ?? ''}';
       mailCheckedAt = DateTime.now();
       mailStatus = 'ok';
       await _saveMailCache();
       if (!firstLoad && me != null) {
         for (final m in mailMsgs.where((m) => !known.contains(m.id))) {
-          if (notices.any((n) => n.ref == 'mail:${m.id}' && n.userId == me!.id)) continue;
+          if (notices.any((n) => n.ref == 'mail:${m.id}' && n.userId == me!.id))
+            continue;
           final c = mailClientOf(m);
-          await _notify(me!.id, 'doc', 'رسالة جديدة من منظومة الضرائب', '${c?.name ?? m.to}${m.subject.isNotEmpty ? ' · ${m.subject}' : ''}', 'mail:${m.id}');
+          await _notify(
+            me!.id,
+            'doc',
+            'رسالة جديدة من منظومة الضرائب',
+            '${c?.name ?? m.to}${m.subject.isNotEmpty ? ' · ${m.subject}' : ''}',
+            'mail:${m.id}',
+          );
         }
       }
     } on SyncException catch (e) {
-      mailStatus = e.message.contains('unknown action') ? 'off' : (e.code == 'offline' ? 'offline' : 'error');
+      mailStatus = e.message.contains('unknown action')
+          ? 'off'
+          : (e.code == 'offline' ? 'offline' : 'error');
       if (mailMsgs.isEmpty) _loadMailCache();
       if (e.message.contains('unknown action')) mailStatus = 'off';
     } catch (_) {
@@ -1341,7 +1973,9 @@ class AppState extends ChangeNotifier {
   /// الملف المرتبط بالرسالة: رقم التسجيل الضريبي (9 أرقام) في العنوان أو النص، وإلا أول ملف ضريبي للعميل.
   OfficeFile? mailFileOf(MailMsg m) {
     final text = normSearch('${m.subject} ${m.body}');
-    final regs = RegExp(r'(?<![0-9])([0-9]{3})[- ]?([0-9]{3})[- ]?([0-9]{3})(?![0-9])').allMatches(text).map((x) => '${x[1]}${x[2]}${x[3]}').toSet();
+    final regs = RegExp(
+      r'(?<![0-9])([0-9]{3})[- ]?([0-9]{3})[- ]?([0-9]{3})(?![0-9])',
+    ).allMatches(text).map((x) => '${x[1]}${x[2]}${x[3]}').toSet();
     for (final f in files) {
       final r = f.regNo.replaceAll(RegExp(r'[^0-9]'), '');
       if (r.length == 9 && regs.contains(r)) return f;
@@ -1349,7 +1983,10 @@ class AppState extends ChangeNotifier {
     final to = m.to.toLowerCase();
     for (final c in clients) {
       final e = c.email.trim().toLowerCase();
-      if (e.isNotEmpty && to.contains(e)) return files.where((f) => f.clientIds.contains(c.id) && f.isTax).firstOrNull;
+      if (e.isNotEmpty && to.contains(e))
+        return files
+            .where((f) => f.clientIds.contains(c.id) && f.isTax)
+            .firstOrNull;
     }
     return null;
   }
@@ -1369,7 +2006,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// مربوط = وصل كود تحويل من بريده أو وصلت منه رسالة.
-  bool isMailLinked(Client c) => fwdCodeOf(c.email) != null || lastMailOf(c) != null;
+  bool isMailLinked(Client c) =>
+      fwdCodeOf(c.email) != null || lastMailOf(c) != null;
 
   Future<void> setMailSender(String v) async {
     mailSender = v.trim();
@@ -1382,14 +2020,19 @@ class AppState extends ChangeNotifier {
 
   Future<void> setMailViewer(String memberId, bool on) async {
     on ? mailViewers.add(memberId) : mailViewers.remove(memberId);
-    await repo.upsert(Col.settings, {'id': 'mailViewers', 'value': mailViewers.toList()});
+    await repo.upsert(Col.settings, {
+      'id': 'mailViewers',
+      'value': mailViewers.toList(),
+    });
     notifyListeners();
     _done(on ? 'تم السماح برؤية بريد الضرائب' : 'تم إلغاء رؤية بريد الضرائب');
   }
 
   // ---------------- النسخ الاحتياطي ----------------
   Future<Directory> _backupDir() async {
-    final root = repo is LocalRepository ? (repo as LocalRepository).root : Directory.systemTemp;
+    final root = repo is LocalRepository
+        ? (repo as LocalRepository).root
+        : Directory.systemTemp;
     final d = Directory(p.join(root.path, 'backups'));
     await d.create(recursive: true);
     return d;
@@ -1399,7 +2042,8 @@ class AppState extends ChangeNotifier {
     final d = await _backupDir();
     final out = <BackupInfo>[];
     await for (final e in d.list()) {
-      if (e is File && e.path.endsWith('.json')) out.add(BackupInfo(e, (await e.stat()).modified));
+      if (e is File && e.path.endsWith('.json'))
+        out.add(BackupInfo(e, (await e.stat()).modified));
     }
     out.sort((a, b) => b.at.compareTo(a.at));
     return out;
@@ -1413,8 +2057,19 @@ class AppState extends ChangeNotifier {
     final d = await _backupDir();
     final n = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
-    final f = File(p.join(d.path, 'alsayeh_backup_${n.year}${two(n.month)}${two(n.day)}_${two(n.hour)}${two(n.minute)}${two(n.second)}${auto ? '_auto' : ''}.json'));
-    await f.writeAsString(jsonEncode({'app': 'alsayeh-office', 'at': n.toIso8601String(), 'data': await repo.loadAll()}));
+    final f = File(
+      p.join(
+        d.path,
+        'alsayeh_backup_${n.year}${two(n.month)}${two(n.day)}_${two(n.hour)}${two(n.minute)}${two(n.second)}${auto ? '_auto' : ''}.json',
+      ),
+    );
+    await f.writeAsString(
+      jsonEncode({
+        'app': 'alsayeh-office',
+        'at': n.toIso8601String(),
+        'data': await repo.loadAll(),
+      }),
+    );
     final all = await listBackups();
     for (final old in all.skip(backupKeep)) {
       await old.file.delete();
@@ -1425,19 +2080,24 @@ class AppState extends ChangeNotifier {
     return f;
   }
 
-  DateTime? get lastBackupAt => DateTime.tryParse(prefs.getString('lastBackupAt') ?? '');
+  DateTime? get lastBackupAt =>
+      DateTime.tryParse(prefs.getString('lastBackupAt') ?? '');
 
   /// آخر موعد مجدول للنسخة التلقائية (11 مساءً اليوم إن حلّ، وإلا 11 مساءً أمس).
   static DateTime lastBackupSlot(DateTime now) {
     final todaySlot = DateTime(now.year, now.month, now.day, backupHour);
-    return now.isBefore(todaySlot) ? todaySlot.subtract(const Duration(days: 1)) : todaySlot;
+    return now.isBefore(todaySlot)
+        ? todaySlot.subtract(const Duration(days: 1))
+        : todaySlot;
   }
 
   /// موعد النسخة التلقائية القادمة.
-  static DateTime nextBackupSlot(DateTime now) => lastBackupSlot(now).add(const Duration(days: 1));
+  static DateTime nextBackupSlot(DateTime now) =>
+      lastBackupSlot(now).add(const Duration(days: 1));
 
   /// نسخة تلقائية كل يوم 11 مساءً؛ لو التطبيق كان مقفولاً وقتها تُعمل عند أول فتح بعده.
-  static bool backupDue(DateTime? last, DateTime now) => last == null || last.isBefore(lastBackupSlot(now));
+  static bool backupDue(DateTime? last, DateTime now) =>
+      last == null || last.isBefore(lastBackupSlot(now));
 
   bool _backingUp = false;
   Future<void> autoBackupIfDue() async {
@@ -1454,8 +2114,14 @@ class AppState extends ChangeNotifier {
   Future<String?> restoreBackup(File f) async {
     try {
       final raw = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
-      if (raw['app'] != 'alsayeh-office') return 'الملف ليس نسخة احتياطية لتطبيق السايح';
-      final data = (raw['data'] as Map<String, dynamic>).map((k, v) => MapEntry(k, (v as List).map((e) => Map<String, dynamic>.from(e)).toList()));
+      if (raw['app'] != 'alsayeh-office')
+        return 'الملف ليس نسخة احتياطية لتطبيق السايح';
+      final data = (raw['data'] as Map<String, dynamic>).map(
+        (k, v) => MapEntry(
+          k,
+          (v as List).map((e) => Map<String, dynamic>.from(e)).toList(),
+        ),
+      );
       await backupNow(auto: true);
       await repo.replaceAll(data);
       await reload();

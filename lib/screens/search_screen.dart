@@ -25,7 +25,9 @@ class SearchHit {
   final void Function(BuildContext) open;
 }
 
-String regText(OfficeFile f) => f.regNo.length == 9 ? '${f.regNo.substring(0, 3)}-${f.regNo.substring(3, 6)}-${f.regNo.substring(6)}' : f.regNo;
+String regText(OfficeFile f) => f.regNo.length == 9
+    ? '${f.regNo.substring(0, 3)}-${f.regNo.substring(3, 6)}-${f.regNo.substring(6)}'
+    : f.regNo;
 
 /// بحث شامل: عملاء، ملفات، نماذج وقرارات وأحكام، إقرارات، مهام. يبحث أثناء الكتابة.
 List<SearchHit> runGlobalSearch(AppState s, String q) {
@@ -40,52 +42,148 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
     final regHit = files.where((f) => d(f.regNo)).firstOrNull;
     final phoneHit = c.phones.where((x) => d(x) || t(x)).firstOrNull;
     if (t(c.name) || phoneHit != null || t(c.email) || regHit != null) {
-      final sub = regHit != null ? 'رقم التسجيل ${regText(regHit)}' : (phoneHit ?? filesCountText(files.length));
-      out.add(SearchHit('العملاء', 'users', c.name, sub, (ctx) => push(ctx, ClientDetailScreen(clientId: c.id))));
+      final sub = regHit != null
+          ? 'رقم التسجيل ${regText(regHit)}'
+          : (phoneHit ?? filesCountText(files.length));
+      out.add(
+        SearchHit(
+          'العملاء',
+          'users',
+          c.name,
+          sub,
+          (ctx) => push(ctx, ClientDetailScreen(clientId: c.id)),
+        ),
+      );
     }
   }
   for (final f in s.visibleFiles) {
     final cn = s.clientNames(f);
     final fileNo = f.fileNoJoined;
-    final hit = t(f.title) || t(cn) || d(f.regNo) || d(f.codeLabel) || t(f.codeLabel) || d(fileNo) || t(fileNo);
+    final hit =
+        t(f.title) ||
+        t(cn) ||
+        d(f.regNo) ||
+        d(f.codeLabel) ||
+        t(f.codeLabel) ||
+        d(fileNo) ||
+        t(fileNo);
     if (!hit) continue;
-    final parts = <String>['ملف ${f.codeLabel}', if (cn.isNotEmpty && cn != f.title) cn, if (f.regNo.isNotEmpty) 'تسجيل ${regText(f)}', if (fileNo.isNotEmpty) 'رقم الملف $fileNo', if (f.archived) 'مؤرشف'];
-    out.add(SearchHit('الملفات', 'folder', f.title, parts.join(' · '), (ctx) => push(ctx, FileScreen(fileId: f.id))));
+    final parts = <String>[
+      'ملف ${f.codeLabel}',
+      if (cn.isNotEmpty && cn != f.title) cn,
+      if (f.regNo.isNotEmpty) 'تسجيل ${regText(f)}',
+      if (fileNo.isNotEmpty) 'رقم الملف $fileNo',
+      if (f.archived) 'مؤرشف',
+    ];
+    out.add(
+      SearchHit(
+        'الملفات',
+        'folder',
+        f.title,
+        parts.join(' · '),
+        (ctx) => push(ctx, FileScreen(fileId: f.id)),
+      ),
+    );
   }
   final vis = {for (final f in s.visibleFiles) f.id: f};
   for (final x in s.forms) {
     final f = vis[x.fileId];
     if (f == null) continue;
-    final hay = [x.name, x.decisionNo, x.outgoingNo, x.caseNo, x.court, x.taxType, x.verdict, x.notes];
-    final hit = hay.any(t) || t(f.title) || d(f.regNo) || d(x.decisionNo) || d(x.caseNo) || d(x.outgoingNo);
+    final hay = [
+      x.name,
+      x.decisionNo,
+      x.outgoingNo,
+      x.caseNo,
+      x.court,
+      x.taxType,
+      x.verdict,
+      x.notes,
+    ];
+    final hit =
+        hay.any(t) ||
+        t(f.title) ||
+        d(f.regNo) ||
+        d(x.decisionNo) ||
+        d(x.caseNo) ||
+        d(x.outgoingNo);
     if (!hit) continue;
-    final extra = [if (x.decisionNo.isNotEmpty) 'رقم ${x.decisionNo}', if (x.caseNo.isNotEmpty) 'دعوى ${x.caseNo}', if (x.court.isNotEmpty) x.court];
-    out.add(SearchHit(x.category, x.isExam ? 'search' : (x.isDecision || x.isRuling ? 'scale' : 'doc'), x.name, [f.title, ...extra].join(' · '), (ctx) => showFormDetail(ctx, x)));
+    final extra = [
+      if (x.decisionNo.isNotEmpty) 'رقم ${x.decisionNo}',
+      if (x.caseNo.isNotEmpty) 'دعوى ${x.caseNo}',
+      if (x.court.isNotEmpty) x.court,
+    ];
+    out.add(
+      SearchHit(
+        x.category,
+        x.isExam ? 'search' : (x.isDecision || x.isRuling ? 'scale' : 'doc'),
+        x.name,
+        [f.title, ...extra].join(' · '),
+        (ctx) => showFormDetail(ctx, x),
+      ),
+    );
   }
   for (final r in s.returnRecords) {
     final f = vis[r.fileId];
     if (f == null) continue;
     if (t(r.key) || t(f.title) || d(f.regNo)) {
-      out.add(SearchHit('الإقرارات', 'cal', r.key, f.title, (ctx) => push(ctx, FileScreen(fileId: f.id))));
+      out.add(
+        SearchHit(
+          'الإقرارات',
+          'cal',
+          r.key,
+          f.title,
+          (ctx) => push(ctx, FileScreen(fileId: f.id)),
+        ),
+      );
     }
   }
   for (final a in s.attachments) {
     if (a.isLibrary) {
       // البحث بالاسم المحفوظ فقط (الحقيقي لو لم يُعدَّل، أو المعدّل)
-      if (t(a.name)) out.add(SearchHit('المكتبة', a.isImage ? 'image' : 'doc', a.name, a.category.isEmpty ? 'المكتبة الضريبية والقانونية' : a.category, (ctx) => openAttachment(ctx, a)));
+      if (t(a.name))
+        out.add(
+          SearchHit(
+            'المكتبة',
+            a.isImage ? 'image' : 'doc',
+            a.name,
+            a.category.isEmpty ? 'المكتبة الضريبية والقانونية' : a.category,
+            (ctx) => openAttachment(ctx, a),
+          ),
+        );
       continue;
     }
     final f = vis[a.fileId];
     if (f == null) continue;
     if (t(a.name) || (a.isPoa && t('توكيل'))) {
-      out.add(SearchHit('المرفقات', a.isImage ? 'image' : 'doc', a.name, f.title, (ctx) => openAttachment(ctx, a)));
+      out.add(
+        SearchHit(
+          'المرفقات',
+          a.isImage ? 'image' : 'doc',
+          a.name,
+          f.title,
+          (ctx) => openAttachment(ctx, a),
+        ),
+      );
     }
   }
   for (final k in s.tasks) {
     final who = s.member(k.assigneeId)?.name ?? '';
     final f = s.file(k.fileId);
     if (t(k.title) || t(k.details) || t(who) || (f != null && t(f.title))) {
-      out.add(SearchHit('المهام', 'brief', k.title, [who, if (f != null) f.title].where((e) => e.isNotEmpty).join(' · '), (ctx) => push(ctx, k.assigneeId == s.me?.id ? const MyTasksScreen() : const AssignedTasksScreen())));
+      out.add(
+        SearchHit(
+          'المهام',
+          'brief',
+          k.title,
+          [who, if (f != null) f.title].where((e) => e.isNotEmpty).join(' · '),
+          (ctx) => push(
+            ctx,
+            k.assigneeId == s.me?.id
+                ? const MyTasksScreen()
+                : const AssignedTasksScreen(),
+          ),
+        ),
+      );
     }
   }
   return out;
@@ -137,41 +235,103 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [
-        TopHeader(
-          title: 'بحث شامل',
-          sub: q.isEmpty ? 'عميل أو ممول أو رقم تسجيل أو نموذج أو مهمة' : '${hits.length} نتيجة',
-          extra: HeaderSearch(controller: _q, autofocus: true, hint: 'اكتب الاسم أو رقم التسجيل', active: _q.text.isNotEmpty, onChanged: _changed),
-        ),
-        Expanded(
-          child: q.isEmpty
-              ? Center(child: Padding(padding: const EdgeInsets.all(28), child: Text('ابدأ بالكتابة وستظهر النتائج فوراً من كل أقسام التطبيق، ويُبرز الجزء المطابق باللون الأصفر', textAlign: TextAlign.center, style: txt(FS.meta, p.mut, height: 1.8))))
-              : hits.isEmpty
-                  ? const EmptyState(text: 'لا توجد نتائج مطابقة', icon: 'search')
-                  : ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, children: [
+      body: Column(
+        children: [
+          TopHeader(
+            title: 'بحث شامل',
+            sub: q.isEmpty
+                ? 'عميل أو ممول أو رقم تسجيل أو نموذج أو مهمة'
+                : '${hits.length} نتيجة',
+            extra: HeaderSearch(
+              controller: _q,
+              autofocus: true,
+              hint: 'اكتب الاسم أو رقم التسجيل',
+              active: _q.text.isNotEmpty,
+              onChanged: _changed,
+            ),
+          ),
+          Expanded(
+            child: q.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Text(
+                        'ابدأ بالكتابة وستظهر النتائج فوراً من كل أقسام التطبيق، ويُبرز الجزء المطابق باللون الأصفر',
+                        textAlign: TextAlign.center,
+                        style: txt(FS.meta, p.mut, height: 1.8),
+                      ),
+                    ),
+                  )
+                : hits.isEmpty
+                ? const EmptyState(text: 'لا توجد نتائج مطابقة', icon: 'search')
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    children: [
                       for (final g in groups) ...[
-                        SectionTitle('$g · ${hits.where((h) => h.group == g).length}', size: FS.sub),
+                        SectionTitle(
+                          '$g · ${hits.where((h) => h.group == g).length}',
+                          size: FS.sub,
+                        ),
                         const Gap(6),
-                        for (final h in hits.where((h) => h.group == g).take(40)) ...[
+                        for (final h
+                            in hits.where((h) => h.group == g).take(40)) ...[
                           AppCard(
                             onTap: () => h.open(context),
-                            child: Row(children: [
-                              Container(width: 36, height: 36, decoration: BoxDecoration(color: p.chip, borderRadius: BorderRadius.circular(11)), alignment: Alignment.center, child: AppIcon(h.icon, color: p.goldt, size: 18)),
-                              const Gap(10),
-                              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                HText(h.title, q, style: txt(FS.body, p.ink, w: FontWeight.w600)),
-                                if (h.sub.isNotEmpty) HText(h.sub, q, style: txt(FS.cap, p.mut)),
-                              ])),
-                              AppIcon('chev', color: p.mut, size: 16),
-                            ]),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: p.chip,
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: AppIcon(
+                                    h.icon,
+                                    color: p.goldt,
+                                    size: 18,
+                                  ),
+                                ),
+                                const Gap(10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      HText(
+                                        h.title,
+                                        q,
+                                        style: txt(
+                                          FS.body,
+                                          p.ink,
+                                          w: FontWeight.w600,
+                                        ),
+                                      ),
+                                      if (h.sub.isNotEmpty)
+                                        HText(
+                                          h.sub,
+                                          q,
+                                          style: txt(FS.cap, p.mut),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                AppIcon('chev', color: p.mut, size: 16),
+                              ],
+                            ),
                           ),
                           const Gap(8),
                         ],
                         const Gap(8),
                       ],
-                    ]),
-        ),
-      ]),
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

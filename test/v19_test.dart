@@ -22,25 +22,61 @@ void main() {
   });
 
   test('نماذج: الحقول الجديدة تُحفظ وتُقرأ، والبيانات القديمة بدونها', () {
-    final m = Member(id: 'x', name: 'أ', phone: '01', passwordHash: 'h', role: Role.staff, job: 'محاسب', email: 'a@b.com', photoRemoteId: 'r1');
+    final m = Member(
+      id: 'x',
+      name: 'أ',
+      phone: '01',
+      passwordHash: 'h',
+      role: Role.staff,
+      job: 'محاسب',
+      email: 'a@b.com',
+      photoRemoteId: 'r1',
+    );
     final r = Member.fromMap(m.toMap());
     expect(r.email, 'a@b.com');
     expect(r.photoRemoteId, 'r1');
-    final old = Member.fromMap({'id': 'y', 'name': 'ب', 'phone': '02', 'passwordHash': 'h', 'role': 'staff', 'job': ''});
+    final old = Member.fromMap({
+      'id': 'y',
+      'name': 'ب',
+      'phone': '02',
+      'passwordHash': 'h',
+      'role': 'staff',
+      'job': '',
+    });
     expect(old.email, '');
     expect(old.photoRemoteId, '');
-    final t = TaxTypeEntry.fromMap({...TaxTypeEntry(name: 'دمغة', tax: '500').toMap()});
+    final t = TaxTypeEntry.fromMap({
+      ...TaxTypeEntry(name: 'دمغة', tax: '500').toMap(),
+    });
     expect(t.tax, '500');
     expect(TaxTypeEntry.fromMap({'name': 'دمغة'}).tax, '');
     final a = Attachment.fromMap({'id': '1', 'fileId': 'f', 'name': 'n'});
     expect(a.formId, '');
     expect(a.category, '');
-    expect(Attachment.fromMap({...a.toMap(), 'fileId': kLibraryId, 'category': 'قوانين ولوائح'}).isLibrary, isTrue);
-    final fm = TaxForm(id: 'f', fileId: 'x', name: 'n', days: 1, noticeDate: DateTime(2026, 1, 1), notes: 'ملاحظة');
+    expect(
+      Attachment.fromMap({
+        ...a.toMap(),
+        'fileId': kLibraryId,
+        'category': 'قوانين ولوائح',
+      }).isLibrary,
+      isTrue,
+    );
+    final fm = TaxForm(
+      id: 'f',
+      fileId: 'x',
+      name: 'n',
+      days: 1,
+      noticeDate: DateTime(2026, 1, 1),
+      notes: 'ملاحظة',
+    );
     expect(TaxForm.fromMap(fm.toMap()).notes, 'ملاحظة');
   });
 
   test('ترتيب أنواع العملاء', () {
-    expect(kClientTypeOrder, [ClientType.company, ClientType.individual, ClientType.accountingOffice]);
+    expect(kClientTypeOrder, [
+      ClientType.company,
+      ClientType.individual,
+      ClientType.accountingOffice,
+    ]);
   });
 }

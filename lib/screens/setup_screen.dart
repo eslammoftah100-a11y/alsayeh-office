@@ -33,7 +33,11 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
       _error = null;
       _busy = true;
     });
-    final err = await context.read<AppState>().createOwner(name: _name.text, phone: kOwnerPhone, password: _pw.text);
+    final err = await context.read<AppState>().createOwner(
+      name: _name.text,
+      phone: kOwnerPhone,
+      password: _pw.text,
+    );
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -41,37 +45,96 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
     });
   }
 
-  Widget _field(BuildContext context, String label, TextEditingController c, {bool obscure = false, bool ltr = false}) {
+  Widget _field(
+    BuildContext context,
+    String label,
+    TextEditingController c, {
+    bool obscure = false,
+    bool ltr = false,
+  }) {
     final p = AppPalette.of(context);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(label, style: txt(FS.meta, p.onch2, w: FontWeight.w600)),
-      const Gap(6),
-      Container(
-        height: 50,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(14), border: Border.all(color: p.chl)),
-        alignment: Alignment.center,
-        child: Row(children: [
-          Expanded(child: TextField(
-          controller: c,
-          obscureText: obscure && !_show,
-          obscuringCharacter: '*',
-          onChanged: obscure ? (_) => setState(() {}) : null,
-          textDirection: ltr ? TextDirection.ltr : null,
-          textAlign: ltr ? TextAlign.right : TextAlign.start,
-          style: txt(FS.sub, p.onch),
-          cursorColor: p.gold,
-          decoration: const InputDecoration(isCollapsed: true, border: InputBorder.none, counterText: ''),
-        )),
-          if (obscure) GestureDetector(onTap: () => setState(() => _show = !_show), behavior: HitTestBehavior.opaque, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8), child: AppIcon(_show ? 'eye' : 'eyeoff', color: p.onch2, size: 18))),
-        ]),
-      ),
-      if (obscure && c == _pw2 && _pw2.text.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [AppIcon(_pw.text == _pw2.text ? 'check' : 'info', color: _pw.text == _pw2.text ? p.grn : p.red, size: 15, weight: 2.4), const Gap(6), Text(_pw.text == _pw2.text ? 'متطابقتان' : 'غير متطابقتين بعد', style: txt(FS.cap, _pw.text == _pw2.text ? p.grn : p.red, w: FontWeight.w600))])),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label, style: txt(FS.meta, p.onch2, w: FontWeight.w600)),
+        const Gap(6),
+        Container(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: p.ch,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: p.chl),
+          ),
+          alignment: Alignment.center,
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: c,
+                  obscureText: obscure && !_show,
+                  obscuringCharacter: '*',
+                  onChanged: obscure ? (_) => setState(() {}) : null,
+                  textDirection: ltr ? TextDirection.ltr : null,
+                  textAlign: ltr ? TextAlign.right : TextAlign.start,
+                  style: txt(FS.sub, p.onch),
+                  cursorColor: p.gold,
+                  decoration: const InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    counterText: '',
+                  ),
+                ),
+              ),
+              if (obscure)
+                GestureDetector(
+                  onTap: () => setState(() => _show = !_show),
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 8,
+                    ),
+                    child: AppIcon(
+                      _show ? 'eye' : 'eyeoff',
+                      color: p.onch2,
+                      size: 18,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (obscure && c == _pw2 && _pw2.text.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                AppIcon(
+                  _pw.text == _pw2.text ? 'check' : 'info',
+                  color: _pw.text == _pw2.text ? p.grn : p.red,
+                  size: 15,
+                  weight: 2.4,
+                ),
+                const Gap(6),
+                Text(
+                  _pw.text == _pw2.text ? 'متطابقتان' : 'غير متطابقتين بعد',
+                  style: txt(
+                    FS.cap,
+                    _pw.text == _pw2.text ? p.grn : p.red,
+                    w: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 
   @override
-  Widget build(BuildContext context) => DayLight(child: Builder(builder: _build));
+  Widget build(BuildContext context) =>
+      DayLight(child: Builder(builder: _build));
 
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -81,35 +144,84 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 32),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Center(child: LogoPanel(width: 176)),
-              const Gap(18),
-              Center(child: Text('إعداد حساب المالك', style: head(FS.title + 2, p.onch))),
-              Center(child: Text('خطوة واحدة عند أول تشغيل', style: txt(FS.body, p.onch2))),
-              const Gap(24),
-              _field(context, 'الاسم', _name),
-              const Gap(14),
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('رقم الدخول (رقم التليفون)', style: txt(FS.meta, p.onch2, w: FontWeight.w600)),
-                const Gap(6),
-                Container(
-                  height: 50,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(color: p.ch.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(14), border: Border.all(color: p.chl)),
-                  alignment: Alignment.centerRight,
-                  child: Text(kOwnerPhone, textDirection: TextDirection.ltr, style: txt(FS.sub, p.onch2)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Center(child: LogoPanel(width: 176)),
+                const Gap(18),
+                Center(
+                  child: Text(
+                    'إعداد حساب المالك',
+                    style: head(FS.title + 2, p.onch),
+                  ),
                 ),
-              ]),
-              const Gap(14),
-              _field(context, 'كلمة المرور (6 خانات على الأقل)', _pw, obscure: true),
-              const Gap(14),
-              _field(context, 'أعد كتابة كلمة المرور', _pw2, obscure: true),
-              if (_error != null) ...[const Gap(10), Text(_error!, textAlign: TextAlign.center, style: txt(FS.meta, const Color(0xFFF08A7E), w: FontWeight.w600))],
-              const Gap(18),
-              GoldBtn('حفظ والدخول', onTap: _save),
-              const Gap(16),
-              Center(child: Text('كلمة المرور تُحفظ مشفّرة على هذا الجهاز، ولا يعرفها أحد غيرك', textAlign: TextAlign.center, style: txt(FS.cap, const Color(0xFF8F949C)))),
-            ]),
+                Center(
+                  child: Text(
+                    'خطوة واحدة عند أول تشغيل',
+                    style: txt(FS.body, p.onch2),
+                  ),
+                ),
+                const Gap(24),
+                _field(context, 'الاسم', _name),
+                const Gap(14),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'رقم الدخول (رقم التليفون)',
+                      style: txt(FS.meta, p.onch2, w: FontWeight.w600),
+                    ),
+                    const Gap(6),
+                    Container(
+                      height: 50,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: p.ch.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: p.chl),
+                      ),
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        kOwnerPhone,
+                        textDirection: TextDirection.ltr,
+                        style: txt(FS.sub, p.onch2),
+                      ),
+                    ),
+                  ],
+                ),
+                const Gap(14),
+                _field(
+                  context,
+                  'كلمة المرور (6 خانات على الأقل)',
+                  _pw,
+                  obscure: true,
+                ),
+                const Gap(14),
+                _field(context, 'أعد كتابة كلمة المرور', _pw2, obscure: true),
+                if (_error != null) ...[
+                  const Gap(10),
+                  Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: txt(
+                      FS.meta,
+                      const Color(0xFFF08A7E),
+                      w: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const Gap(18),
+                GoldBtn('حفظ والدخول', onTap: _save),
+                const Gap(16),
+                Center(
+                  child: Text(
+                    'كلمة المرور تُحفظ مشفّرة على هذا الجهاز، ولا يعرفها أحد غيرك',
+                    textAlign: TextAlign.center,
+                    style: txt(FS.cap, const Color(0xFF8F949C)),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

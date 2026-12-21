@@ -22,7 +22,11 @@ Widget statusChip(AppPalette p, TaskItem t) {
     case TaskStatus.newTask:
       return Pill('جديدة', bg: p.golds, fg: p.goldt);
     case TaskStatus.doing:
-      return Pill('جارية', bg: p.dark ? p.chip : const Color(0xFFE4ECF7), fg: p.dark ? const Color(0xFF8FB4F0) : const Color(0xFF1F4E9C));
+      return Pill(
+        'جارية',
+        bg: p.dark ? p.chip : const Color(0xFFE4ECF7),
+        fg: p.dark ? const Color(0xFF8FB4F0) : const Color(0xFF1F4E9C),
+      );
     case TaskStatus.done:
       return Pill('تمت', bg: p.wab, fg: p.grn);
   }
@@ -33,7 +37,12 @@ Widget taskRing(AppPalette p, TaskItem t, double size) {
   final left = daysLeft(t.due);
   if (left < 0) return LateDot(days: -left, size: size);
   final total = t.due.difference(dayOnly(t.createdAt)).inDays.clamp(1, 999);
-  return Ring(days: left, total: total, color: urgencyColor(p, left), size: size);
+  return Ring(
+    days: left,
+    total: total,
+    color: urgencyColor(p, left),
+    size: size,
+  );
 }
 
 class TaskMiniTile extends StatelessWidget {
@@ -44,7 +53,12 @@ class TaskMiniTile extends StatelessWidget {
     final p = AppPalette.of(context);
     final s = context.read<AppState>();
     return AppCard(
-      onTap: () => push(context, task.assigneeId == s.me?.id ? const MyTasksScreen() : const AssignedTasksScreen()),
+      onTap: () => push(
+        context,
+        task.assigneeId == s.me?.id
+            ? const MyTasksScreen()
+            : const AssignedTasksScreen(),
+      ),
       child: Row(
         children: [
           taskRing(p, task, 44),
@@ -53,8 +67,14 @@ class TaskMiniTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(task.title, style: txt(FS.body, p.ink, w: FontWeight.w600)),
-                Text('${s.member(task.assigneeId)?.name} · ${wdm(task.due)}', style: txt(FS.cap, p.mut)),
+                Text(
+                  task.title,
+                  style: txt(FS.body, p.ink, w: FontWeight.w600),
+                ),
+                Text(
+                  '${s.member(task.assigneeId)?.name} · ${wdm(task.due)}',
+                  style: txt(FS.cap, p.mut),
+                ),
               ],
             ),
           ),
@@ -67,25 +87,64 @@ class TaskMiniTile extends StatelessWidget {
 
 /// خيارات الإسناد في زر «خيارات» بالملف أو النموذج أو القرار أو الحكم (للمالك ومدير المكتب).
 /// كلمة «المهلة» تُستخدم هنا فقط: مهلة تنفيذ المهمة المسندة.
-List<MenuAction> assignMenu(BuildContext context, {OfficeFile? file, TaxForm? form}) {
+List<MenuAction> assignMenu(
+  BuildContext context, {
+  OfficeFile? file,
+  TaxForm? form,
+}) {
   final s = context.read<AppState>();
   if (!s.canManage) return const [];
   final fileId = form?.fileId ?? file?.id;
   final f = s.file(fileId);
   if (f != null && f.archived) return const [];
-  final open = form != null ? s.openTasksOf(formId: form.id) : s.openTasksOf(fileId: fileId);
+  final open = form != null
+      ? s.openTasksOf(formId: form.id)
+      : s.openTasksOf(fileId: fileId);
   return [
-    MenuAction('assign', 'إسناد', form != null ? 'مهمة تحمل بيانات ${form.name}، مع تحديد المهلة' : 'مهمة على الملف بعنوان حر، مع تحديد المهلة', () => pushFull(context, AssignTaskScreen(fileId: fileId, formId: form?.id))),
+    MenuAction(
+      'assign',
+      'إسناد',
+      form != null
+          ? 'مهمة تحمل بيانات ${form.name}، مع تحديد المهلة'
+          : 'مهمة على الملف بعنوان حر، مع تحديد المهلة',
+      () =>
+          pushFull(context, AssignTaskScreen(fileId: fileId, formId: form?.id)),
+    ),
     if (open.isNotEmpty) ...[
-      MenuAction('refresh', 'إعادة الإسناد', open.length == 1 ? '«${open.first.title}» · ${s.member(open.first.assigneeId)?.name ?? ''}' : '${open.length} مهام مفتوحة', () => pickOpenTask(context, open, (t) => pushFull(context, AssignTaskScreen(taskId: t.id)))),
-      MenuAction('clock', 'زيادة المهلة', 'أيام إضافية على مهلة التنفيذ', () => pickOpenTask(context, open, (t) => extendTaskDue(context, t))),
-      MenuAction('cal', 'تعديل المهلة', 'اختيار تاريخ جديد لآخر يوم في المهلة', () => pickOpenTask(context, open, (t) => editTaskDue(context, t))),
+      MenuAction(
+        'refresh',
+        'إعادة الإسناد',
+        open.length == 1
+            ? '«${open.first.title}» · ${s.member(open.first.assigneeId)?.name ?? ''}'
+            : '${open.length} مهام مفتوحة',
+        () => pickOpenTask(
+          context,
+          open,
+          (t) => pushFull(context, AssignTaskScreen(taskId: t.id)),
+        ),
+      ),
+      MenuAction(
+        'clock',
+        'زيادة المهلة',
+        'أيام إضافية على مهلة التنفيذ',
+        () => pickOpenTask(context, open, (t) => extendTaskDue(context, t)),
+      ),
+      MenuAction(
+        'cal',
+        'تعديل المهلة',
+        'اختيار تاريخ جديد لآخر يوم في المهلة',
+        () => pickOpenTask(context, open, (t) => editTaskDue(context, t)),
+      ),
     ],
   ];
 }
 
 /// مهمة واحدة = تُفتح مباشرة، وأكثر = اختيار من قائمة.
-Future<void> pickOpenTask(BuildContext context, List<TaskItem> open, void Function(TaskItem t) then) async {
+Future<void> pickOpenTask(
+  BuildContext context,
+  List<TaskItem> open,
+  void Function(TaskItem t) then,
+) async {
   if (open.length == 1) return then(open.first);
   final s = context.read<AppState>();
   final t = await showAppSheet<TaskItem>(
@@ -95,7 +154,16 @@ Future<void> pickOpenTask(BuildContext context, List<TaskItem> open, void Functi
     children: (c) {
       final p = AppPalette.of(c);
       return [
-        for (final t in open) OptRow(icon: 'assign', title: t.title, sub: '${s.member(t.assigneeId)?.name ?? ''} · المهلة حتى ${wdm(t.due)}', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, t)),
+        for (final t in open)
+          OptRow(
+            icon: 'assign',
+            title: t.title,
+            sub:
+                '${s.member(t.assigneeId)?.name ?? ''} · المهلة حتى ${wdm(t.due)}',
+            tint: p.ch,
+            iconColor: p.gold,
+            onTap: () => popSelf(c, t),
+          ),
         OBtn('إلغاء', onTap: () => popSelf(c)),
       ];
     },
@@ -109,22 +177,37 @@ Future<void> extendTaskDue(BuildContext context, TaskItem t) async {
   final r = await showAppSheet<int>(
     context,
     title: 'زيادة المهلة',
-    sub: '«${t.title}» · ${s.member(t.assigneeId)?.name ?? ''} · المهلة الحالية حتى ${wdmy(t.due)}',
+    sub:
+        '«${t.title}» · ${s.member(t.assigneeId)?.name ?? ''} · المهلة الحالية حتى ${wdmy(t.due)}',
     children: (c) {
       final p = AppPalette.of(c);
       return [
-        for (final d in const [1, 2, 3, 7, 15]) OptRow(icon: 'clock', title: d == 1 ? 'يوم واحد' : (d == 2 ? 'يومان' : daysCount(d)), sub: 'المهلة الجديدة حتى ${wdmy(t.due.add(Duration(days: d)))}', tint: p.ch, iconColor: p.gold, onTap: () => popSelf(c, d)),
+        for (final d in const [1, 2, 3, 7, 15])
+          OptRow(
+            icon: 'clock',
+            title: d == 1 ? 'يوم واحد' : (d == 2 ? 'يومان' : daysCount(d)),
+            sub: 'المهلة الجديدة حتى ${wdmy(t.due.add(Duration(days: d)))}',
+            tint: p.ch,
+            iconColor: p.gold,
+            onTap: () => popSelf(c, d),
+          ),
         OBtn('إلغاء', onTap: () => popSelf(c)),
       ];
     },
   );
-  if (r != null) await s.setTaskDue(t, t.due.add(Duration(days: r)), extend: true);
+  if (r != null)
+    await s.setTaskDue(t, t.due.add(Duration(days: r)), extend: true);
 }
 
 /// تعديل المهلة بتاريخ جديد.
 Future<void> editTaskDue(BuildContext context, TaskItem t) async {
   final s = context.read<AppState>();
-  final r = await pickDate(context, initial: t.due.isBefore(today()) ? today() : t.due, first: today(), help: 'آخر يوم في المهلة');
+  final r = await pickDate(
+    context,
+    initial: t.due.isBefore(today()) ? today() : t.due,
+    first: today(),
+    help: 'آخر يوم في المهلة',
+  );
   if (r != null) await s.setTaskDue(t, r, extend: r.isAfter(t.due));
 }
 
@@ -138,8 +221,22 @@ class AssignTaskScreen extends StatefulWidget {
   State<AssignTaskScreen> createState() => _AssignTaskScreenState();
 }
 
-const kTaskTitleChips = ['اتخاذ اللازم نحو الطعن', 'تقديم المستندات', 'إعداد مذكرة', 'حضور جلسة', 'متابعة لدى المأمورية', 'السداد', 'التواصل مع العميل'];
-const kTaskNoteChips = ['عاجل', 'يرجى الإفادة بما تم', 'المستندات مرفقة', 'التنسيق مع العميل', 'مراجعة الملف أولاً'];
+const kTaskTitleChips = [
+  'اتخاذ اللازم نحو الطعن',
+  'تقديم المستندات',
+  'إعداد مذكرة',
+  'حضور جلسة',
+  'متابعة لدى المأمورية',
+  'السداد',
+  'التواصل مع العميل',
+];
+const kTaskNoteChips = [
+  'عاجل',
+  'يرجى الإفادة بما تم',
+  'المستندات مرفقة',
+  'التنسيق مع العميل',
+  'مراجعة الملف أولاً',
+];
 
 class _AssignTaskScreenState extends State<AssignTaskScreen> {
   String? assignee;
@@ -162,7 +259,9 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
     final form = s.forms.where((x) => x.id == formId).firstOrNull;
     fileId = existing?.fileId ?? form?.fileId ?? widget.fileId;
     assignee = existing?.assigneeId;
-    title = TextEditingController(text: existing?.title ?? (form == null ? '' : defaultTaskTitle(form)));
+    title = TextEditingController(
+      text: existing?.title ?? (form == null ? '' : defaultTaskTitle(form)),
+    );
     details = TextEditingController(text: existing?.details ?? '');
     due = existing?.due;
     if (existing != null) {
@@ -174,9 +273,18 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
 
   Future<void> _save() async {
     fc.clear();
-    if (assignee == null) fc.add('assignee', 'اختر العضو الذي تُسند إليه المهمة');
-    if (title.text.trim().isEmpty) fc.add('title', 'عنوان المهمة إلزامي: اكتب المطلوب في سطر واحد، أو اختر من الاختيارات تحته');
-    if (due == null) fc.add('due', 'المهلة إلزامية: اختر المدة أو التاريخ، ومنها تُحسب التذكيرات');
+    if (assignee == null)
+      fc.add('assignee', 'اختر العضو الذي تُسند إليه المهمة');
+    if (title.text.trim().isEmpty)
+      fc.add(
+        'title',
+        'عنوان المهمة إلزامي: اكتب المطلوب في سطر واحد، أو اختر من الاختيارات تحته',
+      );
+    if (due == null)
+      fc.add(
+        'due',
+        'المهلة إلزامية: اختر المدة أو التاريخ، ومنها تُحسب التذكيرات',
+      );
     setState(() => err = null);
     if (!fc.report(context)) return;
     final s = context.read<AppState>();
@@ -192,7 +300,17 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
         ..assignedById = s.me!.id;
       await s.assignTask(t, reassign: true);
     } else {
-      t = TaskItem(id: newId(), fileId: fileId, formId: formId, title: title.text.trim(), details: details.text.trim(), assigneeId: assignee!, assignedById: s.me!.id, due: due!, reminders: reminders.toList());
+      t = TaskItem(
+        id: newId(),
+        fileId: fileId,
+        formId: formId,
+        title: title.text.trim(),
+        details: details.text.trim(),
+        assigneeId: assignee!,
+        assignedById: s.me!.id,
+        due: due!,
+        reminders: reminders.toList(),
+      );
       await s.assignTask(t);
     }
     if (pending.isNotEmpty) await s.addTaskAttachments(t, pending);
@@ -207,25 +325,44 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
       ('15 يوماً', now.add(const Duration(days: 15))),
       ('30 يوماً', now.add(const Duration(days: 30))),
     ];
-    final fd = form != null && form.appealable ? s.formDue(form).effective : null;
-    if (fd != null && fd.isAfter(now.add(const Duration(days: 2)))) opts.add(('قبل آخر ميعاد بيومين', fd.subtract(const Duration(days: 2))));
+    final fd = form != null && form.appealable
+        ? s.formDue(form).effective
+        : null;
+    if (fd != null && fd.isAfter(now.add(const Duration(days: 2))))
+      opts.add(('قبل آخر ميعاد بيومين', fd.subtract(const Duration(days: 2))));
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        for (final o in opts)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 6),
-            child: Material(
-              color: due != null && dayOnly(due!) == dayOnly(o.$2) ? p.golds : p.chip,
-              shape: StadiumBorder(side: BorderSide(color: due != null && dayOnly(due!) == dayOnly(o.$2) ? p.gold : Colors.transparent)),
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: () => setState(() => due = o.$2),
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), child: Text(o.$1, style: txt(FS.meta, p.ink))),
+      child: Row(
+        children: [
+          for (final o in opts)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: Material(
+                color: due != null && dayOnly(due!) == dayOnly(o.$2)
+                    ? p.golds
+                    : p.chip,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: due != null && dayOnly(due!) == dayOnly(o.$2)
+                        ? p.gold
+                        : Colors.transparent,
+                  ),
+                ),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: () => setState(() => due = o.$2),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    child: Text(o.$1, style: txt(FS.meta, p.ink)),
+                  ),
+                ),
               ),
             ),
-          ),
-      ]),
+        ],
+      ),
     );
   }
 
@@ -237,37 +374,70 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
     final form = s.forms.where((x) => x.id == formId).firstOrNull;
     final people = s.activeMembers.where((m) => m.id != s.me?.id).toList();
     final a = s.member(assignee);
-    final saved = existing == null ? const <Attachment>[] : s.attachmentsOfTask(existing!.id);
+    final saved = existing == null
+        ? const <Attachment>[]
+        : s.attachmentsOfTask(existing!.id);
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
-          TopHeader(title: existing != null ? 'إعادة الإسناد' : 'إسناد مهمة', sub: form != null ? '${form.name} · ملف ${f?.codeLabel ?? ''}' : (f != null ? 'ملف ${f.codeLabel} · ${f.title}' : 'مهمة عامة'), titleLines: 1),
+          TopHeader(
+            title: existing != null ? 'إعادة الإسناد' : 'إسناد مهمة',
+            sub: form != null
+                ? '${form.name} · ملف ${f?.codeLabel ?? ''}'
+                : (f != null ? 'ملف ${f.codeLabel} · ${f.title}' : 'مهمة عامة'),
+            titleLines: 1,
+          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 if (form != null) ...[
-                  SectionTitle('بيانات ${form.name}', size: FS.sub, trailing: Text('تنتقل للمهمة كما هي', style: txt(FS.cap, p.mut))),
+                  SectionTitle(
+                    'بيانات ${form.name}',
+                    size: FS.sub,
+                    trailing: Text(
+                      'تنتقل للمهمة كما هي',
+                      style: txt(FS.cap, p.mut),
+                    ),
+                  ),
                   const Gap(6),
                   FormFactsCard(form: form),
                   const Gap(4),
-                  Text('يراها العضو للاطلاع فقط، ولا يعدّل بيانات السجل', style: txt(FS.cap, p.mut)),
+                  Text(
+                    'يراها العضو للاطلاع فقط، ولا يعدّل بيانات السجل',
+                    style: txt(FS.cap, p.mut),
+                  ),
                   const Gap(14),
                 ],
-                fc.wrap('assignee', AppField(
-                  label: 'إسناد إلى',
-                  required: true,
-                  error: fc.err('assignee'),
-                  icon: 'users',
-                  dropdown: true,
-                  value: a == null ? '' : '${a.name} · ${a.job}',
-                  placeholder: 'اختر العضو',
-                  onTap: () async {
-                    final r = await pickFromList(context, title: 'إسناد إلى', options: people.map((m) => '${m.name} · ${m.job}').toList(), selected: a == null ? null : '${a.name} · ${a.job}');
-                    if (r != null) setState(() => assignee = people.firstWhere((m) => '${m.name} · ${m.job}' == r).id);
-                  },
-                )),
+                fc.wrap(
+                  'assignee',
+                  AppField(
+                    label: 'إسناد إلى',
+                    required: true,
+                    error: fc.err('assignee'),
+                    icon: 'users',
+                    dropdown: true,
+                    value: a == null ? '' : '${a.name} · ${a.job}',
+                    placeholder: 'اختر العضو',
+                    onTap: () async {
+                      final r = await pickFromList(
+                        context,
+                        title: 'إسناد إلى',
+                        options: people
+                            .map((m) => '${m.name} · ${m.job}')
+                            .toList(),
+                        selected: a == null ? null : '${a.name} · ${a.job}',
+                      );
+                      if (r != null)
+                        setState(
+                          () => assignee = people
+                              .firstWhere((m) => '${m.name} · ${m.job}' == r)
+                              .id,
+                        );
+                    },
+                  ),
+                ),
                 const Gap(12),
                 if (form == null) ...[
                   AppField(
@@ -277,58 +447,124 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                     value: f == null ? '' : 'ملف ${f.codeLabel} · ${f.title}',
                     placeholder: 'بدون ملف (مهمة عامة)',
                     onTap: () async {
-                      final r = await chooseFile(context, title: 'المهمة على أي ملف؟');
+                      final r = await chooseFile(
+                        context,
+                        title: 'المهمة على أي ملف؟',
+                      );
                       if (r != null) setState(() => fileId = r.id);
                     },
                   ),
                   const Gap(12),
                 ],
-                fc.wrap('title', AppField(label: 'المطلوب (عنوان المهمة)', controller: title, required: true, error: fc.err('title'))),
+                fc.wrap(
+                  'title',
+                  AppField(
+                    label: 'المطلوب (عنوان المهمة)',
+                    controller: title,
+                    required: true,
+                    error: fc.err('title'),
+                  ),
+                ),
                 const Gap(6),
-                QuickChips(controller: title, options: kTaskTitleChips, onChanged: () => setState(() {})),
+                QuickChips(
+                  controller: title,
+                  options: kTaskTitleChips,
+                  onChanged: () => setState(() {}),
+                ),
                 const Gap(12),
-                AppField(label: 'ملاحظات للعضو', controller: details, multiline: true),
+                AppField(
+                  label: 'ملاحظات للعضو',
+                  controller: details,
+                  multiline: true,
+                ),
                 const Gap(6),
-                QuickChips(controller: details, options: kTaskNoteChips, append: true, onChanged: () => setState(() {})),
+                QuickChips(
+                  controller: details,
+                  options: kTaskNoteChips,
+                  append: true,
+                  onChanged: () => setState(() {}),
+                ),
                 const Gap(12),
-                fc.wrap('due', AppField(
-                  label: 'المهلة (آخر يوم للتنفيذ)',
-                  required: true,
-                  error: fc.err('due'),
-                  icon: 'clock',
-                  dropdown: true,
-                  value: due == null ? '' : '${wdmy(due!)} · ${daysCount(due!.difference(today()).inDays.clamp(0, 9999))}',
-                  placeholder: 'اختر المهلة',
-                  onTap: () async {
-                    final r = await pickDate(context, initial: due ?? today().add(const Duration(days: 3)), first: today(), help: 'آخر يوم في المهلة');
-                    if (r != null) setState(() => due = r);
-                  },
-                )),
+                fc.wrap(
+                  'due',
+                  AppField(
+                    label: 'المهلة (آخر يوم للتنفيذ)',
+                    required: true,
+                    error: fc.err('due'),
+                    icon: 'clock',
+                    dropdown: true,
+                    value: due == null
+                        ? ''
+                        : '${wdmy(due!)} · ${daysCount(due!.difference(today()).inDays.clamp(0, 9999))}',
+                    placeholder: 'اختر المهلة',
+                    onTap: () async {
+                      final r = await pickDate(
+                        context,
+                        initial: due ?? today().add(const Duration(days: 3)),
+                        first: today(),
+                        help: 'آخر يوم في المهلة',
+                      );
+                      if (r != null) setState(() => due = r);
+                    },
+                  ),
+                ),
                 const Gap(6),
                 _dueChips(p, form, s),
                 const Gap(12),
-                Text('تذكيرات خلال المهلة', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+                Text(
+                  'تذكيرات خلال المهلة',
+                  style: txt(FS.meta, p.ink, w: FontWeight.w600),
+                ),
                 const Gap(6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    for (final r in const ['يوم الإسناد', 'منتصف المدة', 'قبل الميعاد بيوم', 'يوم الميعاد'])
+                    for (final r in const [
+                      'يوم الإسناد',
+                      'منتصف المدة',
+                      'قبل الميعاد بيوم',
+                      'يوم الميعاد',
+                    ])
                       GestureDetector(
-                        onTap: () => setState(() => reminders.contains(r) ? reminders.remove(r) : reminders.add(r)),
+                        onTap: () => setState(
+                          () => reminders.contains(r)
+                              ? reminders.remove(r)
+                              : reminders.add(r),
+                        ),
                         child: Container(
                           height: 36,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           decoration: BoxDecoration(
                             color: reminders.contains(r) ? p.golds : p.surf,
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: reminders.contains(r) ? p.gold : p.line, width: reminders.contains(r) ? 1.5 : 1),
+                            border: Border.all(
+                              color: reminders.contains(r) ? p.gold : p.line,
+                              width: reminders.contains(r) ? 1.5 : 1,
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (reminders.contains(r)) ...[AppIcon('check', color: p.goldt, size: 14, weight: 2.4), const Gap(5)],
-                              Text(r.replaceAll('الميعاد', 'نهاية المهلة'), style: txt(FS.meta, reminders.contains(r) ? p.goldt : p.mut, w: reminders.contains(r) ? FontWeight.w600 : FontWeight.w400)),
+                              if (reminders.contains(r)) ...[
+                                AppIcon(
+                                  'check',
+                                  color: p.goldt,
+                                  size: 14,
+                                  weight: 2.4,
+                                ),
+                                const Gap(5),
+                              ],
+                              Text(
+                                r.replaceAll('الميعاد', 'نهاية المهلة'),
+                                style: txt(
+                                  FS.meta,
+                                  reminders.contains(r) ? p.goldt : p.mut,
+                                  w: reminders.contains(r)
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -336,23 +572,63 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                   ],
                 ),
                 const Gap(14),
-                SectionTitle('مرفقات للعضو', size: FS.sub, trailing: Text(docsCount(saved.length + pending.length), style: txt(FS.meta, p.mut))),
+                SectionTitle(
+                  'مرفقات للعضو',
+                  size: FS.sub,
+                  trailing: Text(
+                    docsCount(saved.length + pending.length),
+                    style: txt(FS.meta, p.mut),
+                  ),
+                ),
                 const Gap(6),
-                for (final x in saved) Padding(padding: const EdgeInsets.only(bottom: 8), child: AttachmentTile(a: x, onDelete: () => deleteAttachmentFlow(context, x))),
-                for (final d in pending) Padding(padding: const EdgeInsets.only(bottom: 8), child: PendingDocTile(doc: d, onRemove: () => setState(() => pending.remove(d)))),
-                OBtn('إضافة مرفق', icon: 'plus', onTap: () async {
-                  final docs = await chooseDocs(context, sub: 'تُحفظ مع المهمة ويراها العضو', nameHint: 'مرفق المهمة');
-                  if (docs.isNotEmpty && mounted) setState(() => pending.addAll(docs));
-                }),
+                for (final x in saved)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: AttachmentTile(
+                      a: x,
+                      onDelete: () => deleteAttachmentFlow(context, x),
+                    ),
+                  ),
+                for (final d in pending)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: PendingDocTile(
+                      doc: d,
+                      onRemove: () => setState(() => pending.remove(d)),
+                    ),
+                  ),
+                OBtn(
+                  'إضافة مرفق',
+                  icon: 'plus',
+                  onTap: () async {
+                    final docs = await chooseDocs(
+                      context,
+                      sub: 'تُحفظ مع المهمة ويراها العضو',
+                      nameHint: 'مرفق المهمة',
+                    );
+                    if (docs.isNotEmpty && mounted)
+                      setState(() => pending.addAll(docs));
+                  },
+                ),
                 const Gap(10),
-                Text('تظهر المهمة في «مهامي» عند ${a?.name ?? 'العضو'}، ويصله إشعار وتذكيرات', style: txt(FS.meta, p.mut)),
-                if (err != null) ...[const Gap(8), Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600))],
+                Text(
+                  'تظهر المهمة في «مهامي» عند ${a?.name ?? 'العضو'}، ويصله إشعار وتذكيرات',
+                  style: txt(FS.meta, p.mut),
+                ),
+                if (err != null) ...[
+                  const Gap(8),
+                  Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600)),
+                ],
               ],
             ),
           ),
           BottomActions(
             children: [
-              PBtn(existing != null ? 'إعادة الإسناد' : 'إسناد المهمة', icon: 'assign', onTap: _save),
+              PBtn(
+                existing != null ? 'إعادة الإسناد' : 'إسناد المهمة',
+                icon: 'assign',
+                onTap: _save,
+              ),
               OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),
@@ -363,23 +639,38 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
 }
 
 /// النص الافتراضي للمهمة المسندة من سجل: نماذج الفحص = تقديم المستندات، وغيرها = اتخاذ اللازم نحو الطعن.
-String defaultTaskTitle(TaxForm f) => f.isExam ? 'تقديم المستندات' : 'اتخاذ اللازم نحو الطعن';
+String defaultTaskTitle(TaxForm f) =>
+    f.isExam ? 'تقديم المستندات' : 'اتخاذ اللازم نحو الطعن';
 
 /// ما يُعرض في بطاقة المهمة: بيانات السجل الذي أُسندت منه (للقراءة) ومرفقات المهمة.
 List<Widget> taskExtras(BuildContext context, AppState s, TaskItem t) {
   final p = AppPalette.of(context);
-  final form = t.formId.isEmpty ? null : s.forms.where((x) => x.id == t.formId).firstOrNull;
+  final form = t.formId.isEmpty
+      ? null
+      : s.forms.where((x) => x.id == t.formId).firstOrNull;
   final atts = s.attachmentsOfTask(t.id);
   return [
     if (form != null) ...[
       const Gap(8),
-      OBtn('بيانات ${form.name}${form.taxType.isNotEmpty ? ' · ${form.taxType}' : ''}', icon: 'eye', onTap: () => showFormDetail(context, form, readOnly: t.assigneeId == s.me?.id && !s.canManage)),
+      OBtn(
+        'بيانات ${form.name}${form.taxType.isNotEmpty ? ' · ${form.taxType}' : ''}',
+        icon: 'eye',
+        onTap: () => showFormDetail(
+          context,
+          form,
+          readOnly: t.assigneeId == s.me?.id && !s.canManage,
+        ),
+      ),
     ],
     if (atts.isNotEmpty) ...[
       const Gap(8),
       Text('مرفقات المهمة', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
       const Gap(4),
-      for (final a in atts) Padding(padding: const EdgeInsets.only(bottom: 6), child: AttachmentTile(a: a)),
+      for (final a in atts)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: AttachmentTile(a: a),
+        ),
     ],
   ];
 }
@@ -401,12 +692,28 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     var list = s.myTasks;
-    if (filter == 'جديدة') list = list.where((t) => t.status == TaskStatus.newTask).toList();
-    if (filter == 'جارية') list = list.where((t) => t.status == TaskStatus.doing).toList();
-    if (filter == 'تمت') list = list.where((t) => t.status == TaskStatus.done).toList();
-    if (filter == 'الكل') list = [...list.where((t) => t.status != TaskStatus.done), ...list.where((t) => t.status == TaskStatus.done)];
+    if (filter == 'جديدة')
+      list = list.where((t) => t.status == TaskStatus.newTask).toList();
+    if (filter == 'جارية')
+      list = list.where((t) => t.status == TaskStatus.doing).toList();
+    if (filter == 'تمت')
+      list = list.where((t) => t.status == TaskStatus.done).toList();
+    if (filter == 'الكل')
+      list = [
+        ...list.where((t) => t.status != TaskStatus.done),
+        ...list.where((t) => t.status == TaskStatus.done),
+      ];
     final q = _q.text.trim();
-    if (q.isNotEmpty) list = list.where((t) => textMatches(t.title, q) || textMatches(t.details, q) || textMatches(s.member(t.assigneeId)?.name ?? '', q) || textMatches(s.file(t.fileId)?.title ?? '', q)).toList();
+    if (q.isNotEmpty)
+      list = list
+          .where(
+            (t) =>
+                textMatches(t.title, q) ||
+                textMatches(t.details, q) ||
+                textMatches(s.member(t.assigneeId)?.name ?? '', q) ||
+                textMatches(s.file(t.fileId)?.title ?? '', q),
+          )
+          .toList();
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -414,15 +721,24 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
           TopHeader(
             title: 'مهامي',
             sub: '${s.me?.name} · ${s.me?.job}',
-            extra: FilterChips(options: const ['الكل', 'جديدة', 'جارية', 'تمت'], selected: filter, onChanged: (v) => setState(() => filter = v)),
+            extra: FilterChips(
+              options: const ['الكل', 'جديدة', 'جارية', 'تمت'],
+              selected: filter,
+              onChanged: (v) => setState(() => filter = v),
+            ),
           ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                BodySearch(controller: _q, hint: 'بحث في المهام: عنوان، موظف، ملف', onChanged: (_) => setState(() {})),
+                BodySearch(
+                  controller: _q,
+                  hint: 'بحث في المهام: عنوان، موظف، ملف',
+                  onChanged: (_) => setState(() {}),
+                ),
                 const Gap(12),
-                if (list.isEmpty) const EmptyState(text: 'لا توجد مهام هنا', icon: 'assign'),
+                if (list.isEmpty)
+                  const EmptyState(text: 'لا توجد مهام هنا', icon: 'assign'),
                 for (final t in list) ...[_card(context, s, t), const Gap(10)],
               ],
             ),
@@ -456,46 +772,87 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
                       spacing: 5,
                       runSpacing: 4,
                       children: [
-                        if (urged) Pill('استعجال', bg: p.redSoft, fg: p.red, icon: 'urgent'),
+                        if (urged)
+                          Pill(
+                            'استعجال',
+                            bg: p.redSoft,
+                            fg: p.red,
+                            icon: 'urgent',
+                          ),
                         statusChip(p, t),
                       ],
                     ),
                     const Gap(3),
-                    Text(t.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                    Text('${f != null ? 'ملف ${f.codeLabel} · ${f.title} · ' : ''}المهلة حتى ${wdm(t.due)}', style: txt(FS.meta, p.mut)),
+                    Text(
+                      t.title,
+                      style: txt(FS.data, p.ink, w: FontWeight.w600),
+                    ),
+                    Text(
+                      '${f != null ? 'ملف ${f.codeLabel} · ${f.title} · ' : ''}المهلة حتى ${wdm(t.due)}',
+                      style: txt(FS.meta, p.mut),
+                    ),
                   ],
                 ),
               ),
             ],
           ),
-          if (t.details.isNotEmpty) ...[const Gap(8), Text(t.details, style: txt(FS.body, p.ink, height: 1.6))],
+          if (t.details.isNotEmpty) ...[
+            const Gap(8),
+            Text(t.details, style: txt(FS.body, p.ink, height: 1.6)),
+          ],
           ...taskExtras(context, s, t),
           const Gap(6),
-          Text('أسندها ${s.member(t.assignedById)?.name ?? ''}${urged ? ' · استعجال ${relative(t.urgedAt!)}' : ''}', style: txt(FS.meta, p.mut)),
-          if (t.status == TaskStatus.done && t.doneNote.isNotEmpty) ...[const Gap(6), NoteBox(icon: 'check', text: t.doneNote, bg: p.wab, fg: p.wai)],
+          Text(
+            'أسندها ${s.member(t.assignedById)?.name ?? ''}${urged ? ' · استعجال ${relative(t.urgedAt!)}' : ''}',
+            style: txt(FS.meta, p.mut),
+          ),
+          if (t.status == TaskStatus.done && t.doneNote.isNotEmpty) ...[
+            const Gap(6),
+            NoteBox(icon: 'check', text: t.doneNote, bg: p.wab, fg: p.wai),
+          ],
           if (t.status == TaskStatus.newTask) ...[
             const Gap(10),
             Row(
               children: [
-                Expanded(child: PBtn('بدء التنفيذ', onTap: () => s.setTaskStatus(t, TaskStatus.doing))),
+                Expanded(
+                  child: PBtn(
+                    'بدء التنفيذ',
+                    onTap: () => s.setTaskStatus(t, TaskStatus.doing),
+                  ),
+                ),
                 const Gap(8),
                 Expanded(
-                  child: OBtn('تم التنفيذ', icon: 'check', onTap: () => s.setTaskStatus(t, TaskStatus.done)),
+                  child: OBtn(
+                    'تم التنفيذ',
+                    icon: 'check',
+                    onTap: () => s.setTaskStatus(t, TaskStatus.done),
+                  ),
                 ),
               ],
             ),
           ],
           if (t.status == TaskStatus.doing) ...[
             const Gap(10),
-            AppField(label: 'ما تم (اختياري)', controller: note, multiline: true, minLines: 2, placeholder: 'اكتب أو اضغط الميكروفون واحكِ ما تم'),
+            AppField(
+              label: 'ما تم (اختياري)',
+              controller: note,
+              multiline: true,
+              minLines: 2,
+              placeholder: 'اكتب أو اضغط الميكروفون واحكِ ما تم',
+            ),
             const Gap(10),
             PBtn(
               'تأكيد تم التنفيذ',
               icon: 'check',
-              onTap: () => s.setTaskStatus(t, TaskStatus.done, note: note.text.trim()),
+              onTap: () =>
+                  s.setTaskStatus(t, TaskStatus.done, note: note.text.trim()),
             ),
             const Gap(6),
-            Text('يصل إشعار للمالك ومدير المكتب بأنه تم التنفيذ', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
+            Text(
+              'يصل إشعار للمالك ومدير المكتب بأنه تم التنفيذ',
+              textAlign: TextAlign.center,
+              style: txt(FS.cap, p.mut),
+            ),
           ],
         ],
       ),
@@ -520,11 +877,27 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
     final s = context.watch<AppState>();
     var list = s.assignedTasks;
     final t0 = today();
-    if (filter == 'جارية') list = list.where((t) => t.status != TaskStatus.done && !t.due.isBefore(t0)).toList();
-    if (filter == 'متأخرة') list = list.where((t) => t.status != TaskStatus.done && t.due.isBefore(t0)).toList();
-    if (filter == 'تمت') list = list.where((t) => t.status == TaskStatus.done).toList();
+    if (filter == 'جارية')
+      list = list
+          .where((t) => t.status != TaskStatus.done && !t.due.isBefore(t0))
+          .toList();
+    if (filter == 'متأخرة')
+      list = list
+          .where((t) => t.status != TaskStatus.done && t.due.isBefore(t0))
+          .toList();
+    if (filter == 'تمت')
+      list = list.where((t) => t.status == TaskStatus.done).toList();
     final q = _q.text.trim();
-    if (q.isNotEmpty) list = list.where((t) => textMatches(t.title, q) || textMatches(t.details, q) || textMatches(s.member(t.assigneeId)?.name ?? '', q) || textMatches(s.file(t.fileId)?.title ?? '', q)).toList();
+    if (q.isNotEmpty)
+      list = list
+          .where(
+            (t) =>
+                textMatches(t.title, q) ||
+                textMatches(t.details, q) ||
+                textMatches(s.member(t.assigneeId)?.name ?? '', q) ||
+                textMatches(s.file(t.fileId)?.title ?? '', q),
+          )
+          .toList();
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -532,22 +905,43 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
           TopHeader(
             title: 'المهام المسندة',
             sub: 'تتابعها أنت ومدير المكتب',
-            right: [HBtn(icon: 'export', label: 'تصدير المهام المسندة', onTap: () => showExportSheet(context, tasksReport(s, list)))],
-            extra: FilterChips(options: const ['الكل', 'جارية', 'متأخرة', 'تمت'], selected: filter, onChanged: (v) => setState(() => filter = v)),
+            right: [
+              HBtn(
+                icon: 'export',
+                label: 'تصدير المهام المسندة',
+                onTap: () => showExportSheet(context, tasksReport(s, list)),
+              ),
+            ],
+            extra: FilterChips(
+              options: const ['الكل', 'جارية', 'متأخرة', 'تمت'],
+              selected: filter,
+              onChanged: (v) => setState(() => filter = v),
+            ),
           ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                BodySearch(controller: _q, hint: 'بحث في المهام: عنوان، موظف، ملف', onChanged: (_) => setState(() {})),
+                BodySearch(
+                  controller: _q,
+                  hint: 'بحث في المهام: عنوان، موظف، ملف',
+                  onChanged: (_) => setState(() {}),
+                ),
                 const Gap(12),
-                if (list.isEmpty) const EmptyState(text: 'لا توجد مهام هنا', icon: 'assign'),
+                if (list.isEmpty)
+                  const EmptyState(text: 'لا توجد مهام هنا', icon: 'assign'),
                 for (final t in list) ...[_card(context, s, t), const Gap(10)],
               ],
             ),
           ),
           BottomActions(
-            children: [PBtn('إسناد مهمة جديدة', icon: 'assign', onTap: () => pushFull(context, const AssignTaskScreen()))],
+            children: [
+              PBtn(
+                'إسناد مهمة جديدة',
+                icon: 'assign',
+                onTap: () => pushFull(context, const AssignTaskScreen()),
+              ),
+            ],
           ),
         ],
       ),
@@ -573,7 +967,10 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(m?.name ?? '', style: txt(FS.body, p.ink, w: FontWeight.w600)),
+                        Text(
+                          m?.name ?? '',
+                          style: txt(FS.body, p.ink, w: FontWeight.w600),
+                        ),
                         const Gap(6),
                         Text(m?.job ?? '', style: txt(FS.cap, p.mut)),
                         const Spacer(),
@@ -581,8 +978,14 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                       ],
                     ),
                     Text(t.title, style: txt(13.5, p.ink, w: FontWeight.w600)),
-                    Text('${f != null ? 'ملف ${f.codeLabel} · ' : ''}المهلة حتى ${wdm(t.due)}', style: txt(FS.meta, p.mut)),
-                    Text('آخر تحديث: ${t.lastUpdate} ${relative(t.updatedAt)}', style: txt(FS.cap, p.mut)),
+                    Text(
+                      '${f != null ? 'ملف ${f.codeLabel} · ' : ''}المهلة حتى ${wdm(t.due)}',
+                      style: txt(FS.meta, p.mut),
+                    ),
+                    Text(
+                      'آخر تحديث: ${t.lastUpdate} ${relative(t.updatedAt)}',
+                      style: txt(FS.cap, p.mut),
+                    ),
                   ],
                 ),
               ),
@@ -590,22 +993,57 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                 const Gap(8),
                 CardOptionsBtn(
                   title: t.title,
-                  sub: '${m?.name ?? ''}${f != null ? ' · ملف ${f.codeLabel}' : ''}',
+                  sub:
+                      '${m?.name ?? ''}${f != null ? ' · ملف ${f.codeLabel}' : ''}',
                   actions: () => [
-                    MenuAction('clock', 'زيادة المهلة', 'أيام إضافية على المهلة الحالية', () => extendTaskDue(context, t)),
-                    MenuAction('cal', 'تعديل المهلة', 'تاريخ جديد لآخر يوم في المهلة', () => editTaskDue(context, t)),
-                    MenuAction('urgent', 'استعجال', 'إشعار أو رسالة واتساب جاهزة لـ ${m?.name ?? 'المسؤول'}', () => push(context, UrgeTaskScreen(taskId: t.id))),
-                    MenuAction('assign', 'إعادة الإسناد', 'لعضو آخر أو بتعديل البيانات', () => pushFull(context, AssignTaskScreen(taskId: t.id))),
-                    MenuAction('check', 'تنفيذ بنفسه', 'تتسجل المهمة باسمك وتتعلم «تمت»', () async {
-                      if (await confirm(context, 'تنفيذ المهمة بنفسك؟', 'المهمة هتتسجل باسمك وتتعلم «تمت».', yes: 'تم')) await s.doMyself(t);
-                    }),
+                    MenuAction(
+                      'clock',
+                      'زيادة المهلة',
+                      'أيام إضافية على المهلة الحالية',
+                      () => extendTaskDue(context, t),
+                    ),
+                    MenuAction(
+                      'cal',
+                      'تعديل المهلة',
+                      'تاريخ جديد لآخر يوم في المهلة',
+                      () => editTaskDue(context, t),
+                    ),
+                    MenuAction(
+                      'urgent',
+                      'استعجال',
+                      'إشعار أو رسالة واتساب جاهزة لـ ${m?.name ?? 'المسؤول'}',
+                      () => push(context, UrgeTaskScreen(taskId: t.id)),
+                    ),
+                    MenuAction(
+                      'assign',
+                      'إعادة الإسناد',
+                      'لعضو آخر أو بتعديل البيانات',
+                      () => pushFull(context, AssignTaskScreen(taskId: t.id)),
+                    ),
+                    MenuAction(
+                      'check',
+                      'تنفيذ بنفسه',
+                      'تتسجل المهمة باسمك وتتعلم «تمت»',
+                      () async {
+                        if (await confirm(
+                          context,
+                          'تنفيذ المهمة بنفسك؟',
+                          'المهمة هتتسجل باسمك وتتعلم «تمت».',
+                          yes: 'تم',
+                        ))
+                          await s.doMyself(t);
+                      },
+                    ),
                   ],
                 ),
               ],
             ],
           ),
           ...taskExtras(context, s, t),
-          if (t.doneNote.isNotEmpty) ...[const Gap(6), NoteBox(icon: 'check', text: t.doneNote, bg: p.wab, fg: p.wai)],
+          if (t.doneNote.isNotEmpty) ...[
+            const Gap(6),
+            NoteBox(icon: 'check', text: t.doneNote, bg: p.wab, fg: p.wai),
+          ],
         ],
       ),
     );
@@ -630,7 +1068,8 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
     final t = s.tasks.firstWhere((x) => x.id == widget.taskId);
     final m = s.member(t.assigneeId)!;
     final f = s.file(t.fileId);
-    final msg = 'الأستاذ ${m.firstTwo}،\nبخصوص ${f != null ? 'ملف رقم ${f.codeLabel} (${f.title}): ' : ''}${t.title}.\nيرجى سرعة الإنجاز في الميعاد المحدد ${wdmy(t.due)}، أو سرعة اتخاذ اللازم.';
+    final msg =
+        'الأستاذ ${m.firstTwo}،\nبخصوص ${f != null ? 'ملف رقم ${f.codeLabel} (${f.title}): ' : ''}${t.title}.\nيرجى سرعة الإنجاز في الميعاد المحدد ${wdmy(t.due)}، أو سرعة اتخاذ اللازم.';
     Widget opt(bool isWa, String icon, String title, String sub, Color ic) {
       final sel = wa == isWa;
       return Expanded(
@@ -638,7 +1077,10 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
           color: sel ? p.ch : p.surf,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: sel ? p.gold : p.line, width: sel ? 1.5 : 1),
+            side: BorderSide(
+              color: sel ? p.gold : p.line,
+              width: sel ? 1.5 : 1,
+            ),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
@@ -651,12 +1093,18 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
                   Container(
                     width: 36,
                     height: 36,
-                    decoration: BoxDecoration(color: sel ? p.ch2 : p.chip, borderRadius: BorderRadius.circular(10)),
+                    decoration: BoxDecoration(
+                      color: sel ? p.ch2 : p.chip,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                     alignment: Alignment.center,
                     child: AppIcon(icon, color: ic, size: 18),
                   ),
                   const Gap(6),
-                  Text(title, style: txt(13.5, sel ? p.onch : p.ink, w: FontWeight.w600)),
+                  Text(
+                    title,
+                    style: txt(13.5, sel ? p.onch : p.ink, w: FontWeight.w600),
+                  ),
                   Text(sub, style: txt(FS.cap, sel ? p.onch2 : p.mut)),
                 ],
               ),
@@ -670,7 +1118,10 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
       backgroundColor: p.bg,
       body: Column(
         children: [
-          TopHeader(title: 'استعجال المهمة', sub: f != null ? 'ملف ${f.codeLabel} · ${f.title}' : null),
+          TopHeader(
+            title: 'استعجال المهمة',
+            sub: f != null ? 'ملف ${f.codeLabel} · ${f.title}' : null,
+          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -684,8 +1135,14 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(t.title, style: txt(13.5, p.ink, w: FontWeight.w600)),
-                            Text('مسندة إلى ${m.name} · ميعاد ${wdm(t.due)}', style: txt(FS.meta, p.mut)),
+                            Text(
+                              t.title,
+                              style: txt(13.5, p.ink, w: FontWeight.w600),
+                            ),
+                            Text(
+                              'مسندة إلى ${m.name} · ميعاد ${wdm(t.due)}',
+                              style: txt(FS.meta, p.mut),
+                            ),
                           ],
                         ),
                       ),
@@ -693,25 +1150,72 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
                   ),
                 ),
                 const Gap(12),
-                Text('طريقة الاستعجال', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+                Text(
+                  'طريقة الاستعجال',
+                  style: txt(FS.meta, p.ink, w: FontWeight.w600),
+                ),
                 const Gap(6),
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [opt(false, 'bell', 'إشعار على الموبايل', 'يظهر عنده فوراً', wa ? p.ink : p.gold), const Gap(8), opt(true, 'wa', 'واتساب', 'يفتح المحادثة برسالة جاهزة', const Color(0xFF6FD39B))]),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    opt(
+                      false,
+                      'bell',
+                      'إشعار على الموبايل',
+                      'يظهر عنده فوراً',
+                      wa ? p.ink : p.gold,
+                    ),
+                    const Gap(8),
+                    opt(
+                      true,
+                      'wa',
+                      'واتساب',
+                      'يفتح المحادثة برسالة جاهزة',
+                      const Color(0xFF6FD39B),
+                    ),
+                  ],
+                ),
                 const Gap(12),
                 if (wa) ...[
-                  Text('معاينة الرسالة', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
-                  const Gap(6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: p.wab,
-                      borderRadius: const BorderRadius.only(topLeft: Radius.circular(18), topRight: Radius.circular(18), bottomLeft: Radius.circular(18), bottomRight: Radius.circular(4)),
-                    ),
-                    child: Text(msg, style: txt(FS.body, p.dark ? p.ink : const Color(0xFF173B28), height: 1.85)),
+                  Text(
+                    'معاينة الرسالة',
+                    style: txt(FS.meta, p.ink, w: FontWeight.w600),
                   ),
                   const Gap(6),
-                  Text('إلى ${m.name} · ${m.phone} · تقدر تعدّل الرسالة في واتساب قبل الإرسال', style: txt(FS.cap, p.mut)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.wab,
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(18),
+                        topRight: Radius.circular(18),
+                        bottomLeft: Radius.circular(18),
+                        bottomRight: Radius.circular(4),
+                      ),
+                    ),
+                    child: Text(
+                      msg,
+                      style: txt(
+                        FS.body,
+                        p.dark ? p.ink : const Color(0xFF173B28),
+                        height: 1.85,
+                      ),
+                    ),
+                  ),
+                  const Gap(6),
+                  Text(
+                    'إلى ${m.name} · ${m.phone} · تقدر تعدّل الرسالة في واتساب قبل الإرسال',
+                    style: txt(FS.cap, p.mut),
+                  ),
                 ] else
-                  NoteBox(icon: 'bell', text: 'يصل ${m.name} إشعار «استعجال من ${s.me?.name}» على التطبيق فوراً.${s.repo.isRemote ? '' : ' (في النسخة التجريبية يظهر على هذا الجهاز عند دخوله، وبعد ربط الخادم يصل على موبايله)'}'),
+                  NoteBox(
+                    icon: 'bell',
+                    text:
+                        'يصل ${m.name} إشعار «استعجال من ${s.me?.name}» على التطبيق فوراً.${s.repo.isRemote ? '' : ' (في النسخة التجريبية يظهر على هذا الجهاز عند دخوله، وبعد ربط الخادم يصل على موبايله)'}',
+                  ),
               ],
             ),
           ),
@@ -732,7 +1236,10 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
                   } else {
                     await s.urgeByNotice(t);
                     if (context.mounted) {
-                      doneToast('تم إرسال الاستعجال إلى ${m.name}', context: context);
+                      doneToast(
+                        'تم إرسال الاستعجال إلى ${m.name}',
+                        context: context,
+                      );
                       popSelf(context);
                     }
                   }
@@ -742,9 +1249,16 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      AppIcon(wa ? 'wa' : 'bell', color: wa ? const Color(0xFF6FD39B) : p.gold, size: 19),
+                      AppIcon(
+                        wa ? 'wa' : 'bell',
+                        color: wa ? const Color(0xFF6FD39B) : p.gold,
+                        size: 19,
+                      ),
                       const Gap(8),
-                      Text(wa ? 'فتح واتساب بالرسالة' : 'إرسال الإشعار', style: txt(14.5, p.onch, w: FontWeight.w600)),
+                      Text(
+                        wa ? 'فتح واتساب بالرسالة' : 'إرسال الإشعار',
+                        style: txt(14.5, p.onch, w: FontWeight.w600),
+                      ),
                     ],
                   ),
                 ),

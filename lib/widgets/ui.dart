@@ -12,11 +12,31 @@ import '../services/contact.dart';
 import '../services/speech.dart';
 import 'nav.dart';
 
-const _shadow = [BoxShadow(color: Color(0x1214161A), blurRadius: 10, offset: Offset(0, 2))];
+const _shadow = [
+  BoxShadow(color: Color(0x1214161A), blurRadius: 10, offset: Offset(0, 2)),
+];
 List<BoxShadow> cardShadow(AppPalette p) => p.dark ? const [] : _shadow;
 
-TextStyle head(double size, Color color, {FontWeight w = FontWeight.w600}) => TextStyle(fontFamily: kHeadFont, fontSize: size, color: color, fontWeight: w, height: 1.35);
-TextStyle txt(double size, Color color, {FontWeight w = FontWeight.w400, double? height}) => TextStyle(fontFamily: kBodyFont, fontSize: size, color: color, fontWeight: w, height: height);
+TextStyle head(double size, Color color, {FontWeight w = FontWeight.w600}) =>
+    TextStyle(
+      fontFamily: kHeadFont,
+      fontSize: size,
+      color: color,
+      fontWeight: w,
+      height: 1.35,
+    );
+TextStyle txt(
+  double size,
+  Color color, {
+  FontWeight w = FontWeight.w400,
+  double? height,
+}) => TextStyle(
+  fontFamily: kBodyFont,
+  fontSize: size,
+  color: color,
+  fontWeight: w,
+  height: height,
+);
 
 class Gap extends StatelessWidget {
   const Gap(this.size, {super.key});
@@ -27,8 +47,18 @@ class Gap extends StatelessWidget {
 
 /// هيدر الشاشات الداخلية (فحمي، حواف سفلية 22).
 class TopHeader extends StatelessWidget {
-  const TopHeader({super.key, required this.title, this.sub, this.onBack, this.right = const [], this.extra, this.showBack = true, this.titleLines = 1});
+  const TopHeader({
+    super.key,
+    required this.title,
+    this.sub,
+    this.onBack,
+    this.right = const [],
+    this.extra,
+    this.showBack = true,
+    this.titleLines = 1,
+  });
   final String title;
+
   /// عدد أسطر العنوان: 1 للعادي، وأكثر لأسماء الملفات حتى تظهر كاملة.
   final int titleLines;
   final String? sub;
@@ -45,21 +75,42 @@ class TopHeader extends StatelessWidget {
         color: p.ch,
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22)),
       ),
-      padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 12, 16, 14),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        MediaQuery.paddingOf(context).top + 12,
+        16,
+        14,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              if (showBack) HBtn(icon: 'back', label: 'رجوع', onTap: onBack ?? () => backSelf(context)),
+              if (showBack)
+                HBtn(
+                  icon: 'back',
+                  label: 'رجوع',
+                  onTap: onBack ?? () => backSelf(context),
+                ),
               if (showBack) const Gap(10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(title, style: head(FS.title, p.onch), maxLines: titleLines, overflow: TextOverflow.ellipsis),
-                    if (sub != null && sub!.isNotEmpty) Text(sub!, style: txt(FS.meta, p.onch2), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      title,
+                      style: head(FS.title, p.onch),
+                      maxLines: titleLines,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (sub != null && sub!.isNotEmpty)
+                      Text(
+                        sub!,
+                        style: txt(FS.meta, p.onch2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                   ],
                 ),
               ),
@@ -75,7 +126,15 @@ class TopHeader extends StatelessWidget {
 
 /// زر دائري 44 فوق الهيدر.
 class HBtn extends StatelessWidget {
-  const HBtn({super.key, required this.icon, required this.label, this.onTap, this.badge, this.bg, this.fg});
+  const HBtn({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.badge,
+    this.bg,
+    this.fg,
+  });
   final String icon;
   final String label;
   final VoidCallback? onTap;
@@ -113,9 +172,15 @@ class HBtn extends StatelessWidget {
                         constraints: const BoxConstraints(minWidth: 18),
                         height: 18,
                         padding: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: BoxDecoration(color: const Color(0xFFE5675A), borderRadius: BorderRadius.circular(9)),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE5675A),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
                         alignment: Alignment.center,
-                        child: Text(badge!, style: txt(10.5, Colors.white, w: FontWeight.w700)),
+                        child: Text(
+                          badge!,
+                          style: txt(10.5, Colors.white, w: FontWeight.w700),
+                        ),
                       ),
                     ),
                 ],
@@ -130,7 +195,16 @@ class HBtn extends StatelessWidget {
 
 /// عداد الأيام الدائري.
 class Ring extends StatelessWidget {
-  const Ring({super.key, required this.days, required this.total, required this.color, this.size = 56, this.track, this.textColor, this.label = ''});
+  const Ring({
+    super.key,
+    required this.days,
+    required this.total,
+    required this.color,
+    this.size = 56,
+    this.track,
+    this.textColor,
+    this.label = '',
+  });
   final int days;
   final int total;
   final Color color;
@@ -151,12 +225,34 @@ class Ring extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            CustomPaint(size: Size(size, size), painter: _RingPainter(frac, color, track ?? p.line)),
+            CustomPaint(
+              size: Size(size, size),
+              painter: _RingPainter(frac, color, track ?? p.line),
+            ),
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('$days', style: txt((size * 0.3).floorToDouble(), color, w: FontWeight.w700, height: 1.05)),
-                Text(label.isNotEmpty ? label : (days.abs() == 1 ? 'يوم' : days.abs() == 2 ? 'يومان' : (days.abs() % 100 >= 3 && days.abs() % 100 <= 10) ? 'أيام' : 'يوماً'), style: txt(9, textColor ?? p.mut, height: 1.05)),
+                Text(
+                  '$days',
+                  style: txt(
+                    (size * 0.3).floorToDouble(),
+                    color,
+                    w: FontWeight.w700,
+                    height: 1.05,
+                  ),
+                ),
+                Text(
+                  label.isNotEmpty
+                      ? label
+                      : (days.abs() == 1
+                            ? 'يوم'
+                            : days.abs() == 2
+                            ? 'يومان'
+                            : (days.abs() % 100 >= 3 && days.abs() % 100 <= 10)
+                            ? 'أيام'
+                            : 'يوماً'),
+                  style: txt(9, textColor ?? p.mut, height: 1.05),
+                ),
               ],
             ),
           ],
@@ -197,11 +293,13 @@ class _RingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RingPainter o) => o.frac != frac || o.color != color || o.track != track;
+  bool shouldRepaint(_RingPainter o) =>
+      o.frac != frac || o.color != color || o.track != track;
 }
 
 /// لون العداد حسب قرب الميعاد.
-Color urgencyColor(AppPalette p, int days) => days <= 5 ? p.red : (days <= 13 ? p.org : p.grn);
+Color urgencyColor(AppPalette p, int days) =>
+    days <= 5 ? p.red : (days <= 13 ? p.org : p.grn);
 
 /// دائرة «متأخر».
 class LateDot extends StatelessWidget {
@@ -223,7 +321,10 @@ class LateDot extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('$days', style: txt(15, p.red, w: FontWeight.w700, height: 1.05)),
+          Text(
+            '$days',
+            style: txt(15, p.red, w: FontWeight.w700, height: 1.05),
+          ),
           Text('تأخير', style: txt(8.5, p.red, height: 1.05)),
         ],
       ),
@@ -248,7 +349,16 @@ class DoneDot extends StatelessWidget {
 }
 
 class AppCard extends StatelessWidget {
-  const AppCard({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(12, 10, 12, 10), this.onTap, this.border, this.radius = 18, this.color, this.opacity = 1});
+  const AppCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(12, 10, 12, 10),
+    this.onTap,
+    this.border,
+    this.radius = 18,
+    this.color,
+    this.opacity = 1,
+  });
   final Widget child;
   final EdgeInsets padding;
   final VoidCallback? onTap;
@@ -263,7 +373,12 @@ class AppCard extends StatelessWidget {
     return Opacity(
       opacity: opacity,
       child: Container(
-        decoration: BoxDecoration(color: color ?? p.surf, borderRadius: BorderRadius.circular(radius), boxShadow: cardShadow(p), border: border),
+        decoration: BoxDecoration(
+          color: color ?? p.surf,
+          borderRadius: BorderRadius.circular(radius),
+          boxShadow: cardShadow(p),
+          border: border,
+        ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
@@ -278,7 +393,15 @@ class AppCard extends StatelessWidget {
 }
 
 class Pill extends StatelessWidget {
-  const Pill(this.text, {super.key, this.bg, this.fg, this.icon, this.size = FS.cap, this.border});
+  const Pill(
+    this.text, {
+    super.key,
+    this.bg,
+    this.fg,
+    this.icon,
+    this.size = FS.cap,
+    this.border,
+  });
   final String text;
   final Color? bg;
   final Color? fg;
@@ -299,7 +422,10 @@ class Pill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[AppIcon(icon!, color: c, size: 12, weight: 2), const Gap(3)],
+          if (icon != null) ...[
+            AppIcon(icon!, color: c, size: 12, weight: 2),
+            const Gap(3),
+          ],
           Text(text, style: txt(size, c, w: FontWeight.w600)),
         ],
       ),
@@ -360,7 +486,10 @@ class _DashPainter extends CustomPainter {
   final double width;
   @override
   void paint(Canvas canvas, Size size) {
-    final r = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(math.min(radius, size.height / 2)));
+    final r = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(math.min(radius, size.height / 2)),
+    );
     final path = Path()..addRRect(r.deflate(width / 2));
     final paint = Paint()
       ..color = color
@@ -381,7 +510,13 @@ class _DashPainter extends CustomPainter {
 
 /// زر بحدود متقطعة ذهبية (إضافة نوع آخر / نموذج باسم حر).
 class DashedButton extends StatelessWidget {
-  const DashedButton({super.key, required this.text, this.onTap, this.height = 46, this.icon = 'plus'});
+  const DashedButton({
+    super.key,
+    required this.text,
+    this.onTap,
+    this.height = 46,
+    this.icon = 'plus',
+  });
   final String text;
   final VoidCallback? onTap;
   final double height;
@@ -422,7 +557,12 @@ class Kv extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(k, style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(
+          k,
+          style: txt(FS.cap, p.mut),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         const Gap(2),
         Text(
           v.isEmpty ? '—' : v,
@@ -458,12 +598,21 @@ class _TapGuardState extends State<TapGuard> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(widget.onTap == null ? null : _run);
+  Widget build(BuildContext context) =>
+      widget.builder(widget.onTap == null ? null : _run);
 }
 
 /// زر أساسي فحمي.
 class PBtn extends StatelessWidget {
-  const PBtn(this.text, {super.key, this.icon, this.onTap, this.flex = 1, this.height = 44, this.goldBorder = false});
+  const PBtn(
+    this.text, {
+    super.key,
+    this.icon,
+    this.onTap,
+    this.flex = 1,
+    this.height = 44,
+    this.goldBorder = false,
+  });
   final String text;
   final String? icon;
   final VoidCallback? onTap;
@@ -477,31 +626,41 @@ class PBtn extends StatelessWidget {
       color: p.ch,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: goldBorder ? BorderSide(color: p.gold, width: 1.5) : BorderSide.none,
+        side: goldBorder
+            ? BorderSide(color: p.gold, width: 1.5)
+            : BorderSide.none,
       ),
       child: TapGuard(
         onTap: onTap,
         builder: (tap) => InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: tap,
-        child: SizedBox(
-          height: height,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[AppIcon(icon!, color: p.gold, size: 18, weight: icon == 'check' ? 2.4 : 1.8), const Gap(8)],
-              Flexible(
-                child: Text(
-                  text,
-                  style: txt(FS.data, p.onch, w: FontWeight.w600),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          borderRadius: BorderRadius.circular(14),
+          onTap: tap,
+          child: SizedBox(
+            height: height,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  AppIcon(
+                    icon!,
+                    color: p.gold,
+                    size: 18,
+                    weight: icon == 'check' ? 2.4 : 1.8,
+                  ),
+                  const Gap(8),
+                ],
+                Flexible(
+                  child: Text(
+                    text,
+                    style: txt(FS.data, p.onch, w: FontWeight.w600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -509,7 +668,14 @@ class PBtn extends StatelessWidget {
 
 /// زر بحدود ذهبية.
 class OBtn extends StatelessWidget {
-  const OBtn(this.text, {super.key, this.icon, this.onTap, this.height = 44, this.color});
+  const OBtn(
+    this.text, {
+    super.key,
+    this.icon,
+    this.onTap,
+    this.height = 44,
+    this.color,
+  });
   final String text;
   final String? icon;
   final VoidCallback? onTap;
@@ -528,26 +694,29 @@ class OBtn extends StatelessWidget {
       child: TapGuard(
         onTap: onTap,
         builder: (tap) => InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: tap,
-        child: SizedBox(
-          height: height,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[AppIcon(icon!, color: c, size: 18), const Gap(8)],
-              Flexible(
-                child: Text(
-                  text,
-                  style: txt(FS.data, c, w: FontWeight.w600),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          borderRadius: BorderRadius.circular(14),
+          onTap: tap,
+          child: SizedBox(
+            height: height,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  AppIcon(icon!, color: c, size: 18),
+                  const Gap(8),
+                ],
+                Flexible(
+                  child: Text(
+                    text,
+                    style: txt(FS.data, c, w: FontWeight.w600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -556,7 +725,13 @@ class OBtn extends StatelessWidget {
 /// زر قسم واضح (إطار + أيقونة + ظل خفيف). لا يكون محدداً افتراضياً،
 /// ويتحدد بالذهبي فقط عند الضغط عليه وطوال فتح الشاشة التابعة له.
 class TileBtn extends StatefulWidget {
-  const TileBtn(this.text, {super.key, required this.icon, required this.onTap, this.count = 0});
+  const TileBtn(
+    this.text, {
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.count = 0,
+  });
   final String text;
   final String icon;
   final int count;
@@ -587,7 +762,13 @@ class _TileBtnState extends State<TileBtn> {
         color: on ? p.golds : p.surf,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: on ? p.gold : p.line, width: on ? 1.6 : 1.2),
-        boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, 3))],
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
       ),
       child: Material(
         color: Colors.transparent,
@@ -608,9 +789,22 @@ class _TileBtnState extends State<TileBtn> {
                     if (widget.count > 0) ...[
                       const Gap(5),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(color: on ? p.gold : p.ch, borderRadius: BorderRadius.circular(999)),
-                        child: Text('${widget.count}', style: txt(10.5, on ? p.ch : p.gold, w: FontWeight.w700)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: on ? p.gold : p.ch,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${widget.count}',
+                          style: txt(
+                            10.5,
+                            on ? p.ch : p.gold,
+                            w: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ],
                   ],
@@ -633,7 +827,13 @@ class _TileBtnState extends State<TileBtn> {
 
 /// زر ذهبي ممتلئ (الشاشات الفاخرة).
 class GoldBtn extends StatelessWidget {
-  const GoldBtn(this.text, {super.key, this.onTap, this.height = 52, this.busy = false});
+  const GoldBtn(
+    this.text, {
+    super.key,
+    this.onTap,
+    this.height = 52,
+    this.busy = false,
+  });
   final String text;
   final VoidCallback? onTap;
   final double height;
@@ -650,7 +850,23 @@ class GoldBtn extends StatelessWidget {
         child: SizedBox(
           height: height,
           child: Center(
-            child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Color(0xFF17191C))) : Text(text, style: txt(FS.h2, const Color(0xFF17191C), w: FontWeight.w700)),
+            child: busy
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Color(0xFF17191C),
+                    ),
+                  )
+                : Text(
+                    text,
+                    style: txt(
+                      FS.h2,
+                      const Color(0xFF17191C),
+                      w: FontWeight.w700,
+                    ),
+                  ),
           ),
         ),
       ),
@@ -660,7 +876,15 @@ class GoldBtn extends StatelessWidget {
 
 /// زر دائري صغير داخل الكروت (اتصال، واتساب، تنزيل، حذف).
 class IBtn extends StatelessWidget {
-  const IBtn({super.key, required this.icon, required this.label, this.onTap, this.bg, this.fg, this.size = 44});
+  const IBtn({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.bg,
+    this.fg,
+    this.size = 44,
+  });
   final String icon;
   final String label;
   final VoidCallback? onTap;
@@ -704,16 +928,36 @@ class CallWa extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IBtn(icon: 'phone', label: 'اتصال', bg: dark ? p.ch2 : null, fg: dark ? p.onch : null, onTap: enabled ? () => callPhone(phone) : null),
+        IBtn(
+          icon: 'phone',
+          label: 'اتصال',
+          bg: dark ? p.ch2 : null,
+          fg: dark ? p.onch : null,
+          onTap: enabled ? () => callPhone(phone) : null,
+        ),
         const Gap(6),
-        IBtn(icon: 'wa', label: 'واتساب', bg: dark ? p.ch2 : p.wab, fg: dark ? const Color(0xFF6FD39B) : p.wai, onTap: enabled ? () => openWhatsApp(phone) : null),
+        IBtn(
+          icon: 'wa',
+          label: 'واتساب',
+          bg: dark ? p.ch2 : p.wab,
+          fg: dark ? const Color(0xFF6FD39B) : p.wai,
+          onTap: enabled ? () => openWhatsApp(phone) : null,
+        ),
       ],
     );
   }
 }
 
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.text, this.photo, this.size = 44, this.bg, this.fg, this.borderColor});
+  const Avatar({
+    super.key,
+    required this.text,
+    this.photo,
+    this.size = 44,
+    this.bg,
+    this.fg,
+    this.borderColor,
+  });
   final String text;
   final String? photo;
   final double size;
@@ -723,18 +967,32 @@ class Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final hasPhoto = photo != null && photo!.isNotEmpty && File(photo!).existsSync();
+    final hasPhoto =
+        photo != null && photo!.isNotEmpty && File(photo!).existsSync();
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: bg ?? p.ch2,
         shape: BoxShape.circle,
-        border: borderColor != null ? Border.all(color: borderColor!, width: 1.5) : null,
-        image: hasPhoto ? DecorationImage(image: FileImage(File(photo!)), fit: BoxFit.cover) : null,
+        border: borderColor != null
+            ? Border.all(color: borderColor!, width: 1.5)
+            : null,
+        image: hasPhoto
+            ? DecorationImage(image: FileImage(File(photo!)), fit: BoxFit.cover)
+            : null,
       ),
       alignment: Alignment.center,
-      child: hasPhoto ? null : Text(text, style: txt((size / 3 + 2).floorToDouble(), fg ?? p.onch, w: FontWeight.w700)),
+      child: hasPhoto
+          ? null
+          : Text(
+              text,
+              style: txt(
+                (size / 3 + 2).floorToDouble(),
+                fg ?? p.onch,
+                w: FontWeight.w700,
+              ),
+            ),
     );
   }
 }
@@ -767,7 +1025,11 @@ class FileBox extends StatelessWidget {
                 alignment: Alignment.center,
                 child: Text(
                   parts[i].isEmpty ? '—' : parts[i],
-                  style: txt(small ? FS.meta : FS.h2, p.ink, w: FontWeight.w600).copyWith(letterSpacing: 1, fontFeatures: const [FontFeature.tabularFigures()]),
+                  style: txt(small ? FS.meta : FS.h2, p.ink, w: FontWeight.w600)
+                      .copyWith(
+                        letterSpacing: 1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                 ),
               ),
             ),
@@ -787,7 +1049,10 @@ class ExtBadge extends StatelessWidget {
     final p = AppPalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(color: p.extb, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(
+        color: p.extb,
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -806,6 +1071,7 @@ class ExtBadge extends StatelessWidget {
 class FooterCredit extends StatelessWidget {
   const FooterCredit({super.key, this.dark = true, this.showNumber = true});
   final bool dark;
+
   /// شاشة الدخول تُخفي الرقم وتُبقي أيقونتي الاتصال والواتساب فقط.
   final bool showNumber;
   static const support = '01200533683';
@@ -814,40 +1080,58 @@ class FooterCredit extends StatelessWidget {
     final p = AppPalette.of(context);
     final c = dark ? const Color(0xFF8F949C) : p.mut;
     final bt = dark ? p.ch2 : p.chip;
-    Widget small(String icon, String label, Color ic, VoidCallback onTap) => Semantics(
-      button: true,
-      label: label,
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Center(
-            child: Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(color: bt, shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: AppIcon(icon, color: ic, size: 14),
+    Widget small(String icon, String label, Color ic, VoidCallback onTap) =>
+        Semantics(
+          button: true,
+          label: label,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(color: bt, shape: BoxShape.circle),
+                  alignment: Alignment.center,
+                  child: AppIcon(icon, color: ic, size: 14),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-    );
+        );
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('Designed by Eslam Moftah', textDirection: TextDirection.ltr, style: txt(10, c).copyWith(letterSpacing: 0.4)),
+          Text(
+            'Designed by Eslam Moftah',
+            textDirection: TextDirection.ltr,
+            style: txt(10, c).copyWith(letterSpacing: 0.4),
+          ),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(showNumber ? 'الدعم الفني ' : 'الدعم الفني', style: txt(10, c)),
-              if (showNumber) Text(support, textDirection: TextDirection.ltr, style: txt(10, c)),
+              Text(
+                showNumber ? 'الدعم الفني ' : 'الدعم الفني',
+                style: txt(10, c),
+              ),
+              if (showNumber)
+                Text(
+                  support,
+                  textDirection: TextDirection.ltr,
+                  style: txt(10, c),
+                ),
               small('phone', 'اتصال بالدعم الفني', c, () => callPhone(support)),
-              small('wa', 'واتساب الدعم الفني', dark ? const Color(0xFF6FD39B) : p.wai, () => openWhatsApp(support)),
+              small(
+                'wa',
+                'واتساب الدعم الفني',
+                dark ? const Color(0xFF6FD39B) : p.wai,
+                () => openWhatsApp(support),
+              ),
             ],
           ),
         ],
@@ -857,7 +1141,13 @@ class FooterCredit extends StatelessWidget {
 }
 
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.trailing, this.size = FS.h2, this.color});
+  const SectionTitle(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.size = FS.h2,
+    this.color,
+  });
   final String text;
   final Widget? trailing;
   final double size;
@@ -889,7 +1179,10 @@ class LinkText extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[AppIcon(icon!, color: p.goldt, size: 16, weight: 2.2), const Gap(4)],
+            if (icon != null) ...[
+              AppIcon(icon!, color: p.goldt, size: 16, weight: 2.2),
+              const Gap(4),
+            ],
             Text(text, style: txt(FS.meta, p.goldt, w: FontWeight.w600)),
           ],
         ),
@@ -900,7 +1193,14 @@ class LinkText extends StatelessWidget {
 
 /// صندوق ملاحظة بأيقونة.
 class NoteBox extends StatelessWidget {
-  const NoteBox({super.key, required this.text, this.icon = 'bell', this.bg, this.fg, this.border});
+  const NoteBox({
+    super.key,
+    required this.text,
+    this.icon = 'bell',
+    this.bg,
+    this.fg,
+    this.border,
+  });
   final String text;
   final String icon;
   final Color? bg;
@@ -931,7 +1231,12 @@ class NoteBox extends StatelessWidget {
 
 /// مجموعة اختيار مجزأة.
 class Seg extends StatelessWidget {
-  const Seg({super.key, required this.options, required this.selected, required this.onChanged});
+  const Seg({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
   final List<String> options;
   final String selected;
   final ValueChanged<String> onChanged;
@@ -940,7 +1245,10 @@ class Seg extends StatelessWidget {
     final p = AppPalette.of(context);
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: p.chip, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+        color: p.chip,
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Row(
         children: [
           for (var i = 0; i < options.length; i++) ...[
@@ -957,19 +1265,38 @@ class Seg extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: options[i] == selected ? p.ch : Colors.transparent,
                       borderRadius: BorderRadius.circular(11),
-                      border: Border.all(color: options[i] == selected ? p.gold : Colors.transparent, width: 1.5),
+                      border: Border.all(
+                        color: options[i] == selected
+                            ? p.gold
+                            : Colors.transparent,
+                        width: 1.5,
+                      ),
                     ),
                     alignment: Alignment.center,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        if (options[i] == selected) ...[AppIcon('check', color: p.gold, size: 15, weight: 2.4), const Gap(6)],
+                        if (options[i] == selected) ...[
+                          AppIcon(
+                            'check',
+                            color: p.gold,
+                            size: 15,
+                            weight: 2.4,
+                          ),
+                          const Gap(6),
+                        ],
                         Flexible(
                           child: Text(
                             options[i],
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: txt(FS.body, options[i] == selected ? p.onch : p.mut, w: options[i] == selected ? FontWeight.w600 : FontWeight.w400),
+                            style: txt(
+                              FS.body,
+                              options[i] == selected ? p.onch : p.mut,
+                              w: options[i] == selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
                           ),
                         ),
                       ],
@@ -987,7 +1314,13 @@ class Seg extends StatelessWidget {
 
 /// شرائح الفلترة (فوق الهيدر أو فوق الخلفية).
 class FilterChips extends StatelessWidget {
-  const FilterChips({super.key, required this.options, required this.selected, required this.onChanged, this.onHeader = true});
+  const FilterChips({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+    this.onHeader = true,
+  });
   final List<String> options;
   final String selected;
   final ValueChanged<String> onChanged;
@@ -1001,18 +1334,39 @@ class FilterChips extends StatelessWidget {
         children: [
           for (var i = 0; i < options.length; i++) ...[
             if (i > 0) const Gap(6),
-            GestureDetector(
-              onTap: () => onChanged(options[i]),
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: onHeader ? p.ch2 : (options[i] == selected ? p.ch : p.surf),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: options[i] == selected ? p.gold : (onHeader ? Colors.transparent : p.line), width: options[i] == selected ? 1.5 : 1),
+            _KeepVisible(
+              active: options[i] == selected,
+              child: GestureDetector(
+                onTap: () => onChanged(options[i]),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: onHeader
+                        ? p.ch2
+                        : (options[i] == selected ? p.ch : p.surf),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: options[i] == selected
+                          ? p.gold
+                          : (onHeader ? Colors.transparent : p.line),
+                      width: options[i] == selected ? 1.5 : 1,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    options[i],
+                    style: txt(
+                      FS.meta,
+                      options[i] == selected
+                          ? (onHeader ? p.gold : p.onch)
+                          : (onHeader ? p.onch2 : p.mut),
+                      w: options[i] == selected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: Text(options[i], style: txt(FS.meta, options[i] == selected ? (onHeader ? p.gold : p.onch) : (onHeader ? p.onch2 : p.mut), w: options[i] == selected ? FontWeight.w600 : FontWeight.w400)),
               ),
             ),
           ],
@@ -1022,9 +1376,48 @@ class FilterChips extends StatelessWidget {
   }
 }
 
+/// يُظهر الشريحة المختارة داخل الصف الأفقي لو تغيّرت بالسحب أو من خارجها.
+class _KeepVisible extends StatefulWidget {
+  const _KeepVisible({required this.active, required this.child});
+  final bool active;
+  final Widget child;
+  @override
+  State<_KeepVisible> createState() => _KeepVisibleState();
+}
+
+class _KeepVisibleState extends State<_KeepVisible> {
+  void _show() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted)
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 220),
+      );
+  });
+  @override
+  void didUpdateWidget(_KeepVisible old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _show();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// حقل بحث فوق الهيدر.
 class HeaderSearch extends StatelessWidget {
-  const HeaderSearch({super.key, required this.controller, this.hint = 'بحث', this.onChanged, this.onSubmitted, this.active = false, this.autofocus = false, this.readOnly = false, this.onTap, this.focusNode});
+  const HeaderSearch({
+    super.key,
+    required this.controller,
+    this.hint = 'بحث',
+    this.onChanged,
+    this.onSubmitted,
+    this.active = false,
+    this.autofocus = false,
+    this.readOnly = false,
+    this.onTap,
+    this.focusNode,
+  });
   final bool autofocus;
   final bool readOnly; // شريط يفتح شاشة البحث عند الضغط
   final VoidCallback? onTap;
@@ -1061,7 +1454,12 @@ class HeaderSearch extends StatelessWidget {
               textInputAction: TextInputAction.search,
               style: txt(FS.body, p.onch),
               cursorColor: p.gold,
-              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: txt(FS.body, p.onch2)),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: hint,
+                hintStyle: txt(FS.body, p.onch2),
+              ),
             ),
           ),
           if (controller.text.isNotEmpty)
@@ -1097,9 +1495,14 @@ class MicButton extends StatelessWidget {
             onTap: () async {
               final base = controller.text;
               final err = await Speech.instance.toggle(owner, (t, fin) {
-                final sep = base.isEmpty || base.endsWith(' ') || base.endsWith('\n') ? '' : ' ';
+                final sep =
+                    base.isEmpty || base.endsWith(' ') || base.endsWith('\n')
+                    ? ''
+                    : ' ';
                 controller.text = '$base$sep$t';
-                controller.selection = TextSelection.collapsed(offset: controller.text.length);
+                controller.selection = TextSelection.collapsed(
+                  offset: controller.text.length,
+                );
               });
               if (err != null && context.mounted) toast(context, err);
             },
@@ -1125,7 +1528,10 @@ class MicDot extends StatefulWidget {
 }
 
 class MicDotState extends State<MicDot> with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+  late final AnimationController _a = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
 
   @override
   void initState() {
@@ -1154,9 +1560,17 @@ class MicDotState extends State<MicDot> with SingleTickerProviderStateMixin {
       duration: const Duration(milliseconds: 180),
       width: live ? 34 : 32,
       height: live ? 34 : 32,
-      decoration: BoxDecoration(color: live ? p.red : p.chip, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: live ? p.red : p.chip,
+        shape: BoxShape.circle,
+      ),
       alignment: Alignment.center,
-      child: AppIcon('mic', color: live ? Colors.white : p.ink, size: live ? 17 : 16, weight: live ? 2 : 1.8),
+      child: AppIcon(
+        'mic',
+        color: live ? Colors.white : p.ink,
+        size: live ? 17 : 16,
+        weight: live ? 2 : 1.8,
+      ),
     );
     if (!live) return dot;
     return ValueListenableBuilder<double>(
@@ -1171,15 +1585,20 @@ class MicDotState extends State<MicDot> with SingleTickerProviderStateMixin {
             alignment: Alignment.center,
             children: [
               for (final off in const [0.0, 0.5])
-                Builder(builder: (_) {
-                  final t = (_a.value + off) % 1.0;
-                  final d = 34 + 22 * t + 8 * lv;
-                  return Container(
-                    width: d,
-                    height: d,
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: p.red.withValues(alpha: 0.28 * (1 - t))),
-                  );
-                }),
+                Builder(
+                  builder: (_) {
+                    final t = (_a.value + off) % 1.0;
+                    final d = 34 + 22 * t + 8 * lv;
+                    return Container(
+                      width: d,
+                      height: d,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: p.red.withValues(alpha: 0.28 * (1 - t)),
+                      ),
+                    );
+                  },
+                ),
               Transform.scale(scale: 1 + 0.08 * lv, child: child),
             ],
           ),
@@ -1192,7 +1611,32 @@ class MicDotState extends State<MicDot> with SingleTickerProviderStateMixin {
 
 /// خانة إدخال بالتصميم المعتمد: عنوان + خانة 44 + أيقونة + ميكروفون.
 class AppField extends StatefulWidget {
-  const AppField({super.key, required this.label, this.controller, this.icon, this.hint, this.placeholder, this.mic = true, this.keyboard, this.obscure = false, this.maxLength, this.digitsOnly = false, this.ltr = false, this.onTap, this.value, this.dropdown = false, this.lock = false, this.compact = false, this.multiline = false, this.minLines = 3, this.error, this.onChanged, this.labelColor, this.required = false, this.matchOk = false});
+  const AppField({
+    super.key,
+    required this.label,
+    this.controller,
+    this.icon,
+    this.hint,
+    this.placeholder,
+    this.mic = true,
+    this.keyboard,
+    this.obscure = false,
+    this.maxLength,
+    this.digitsOnly = false,
+    this.ltr = false,
+    this.onTap,
+    this.value,
+    this.dropdown = false,
+    this.lock = false,
+    this.compact = false,
+    this.multiline = false,
+    this.minLines = 3,
+    this.error,
+    this.onChanged,
+    this.labelColor,
+    this.required = false,
+    this.matchOk = false,
+  });
   final String label;
   final bool matchOk; // علامة ✓ خضراء (مطابقة كلمة المرور)
   final bool required; // خانة إلزامية: تظهر بجانبها علامة *
@@ -1243,17 +1687,30 @@ class _AppFieldState extends State<AppField> {
     final isPicker = widget.onTap != null || widget.controller == null;
     final c = widget.compact;
     final err = widget.error;
-    final border = err != null ? Border.all(color: p.red, width: 1.5) : (active ? Border.all(color: p.gold, width: 1.5) : Border.all(color: p.line));
+    final border = err != null
+        ? Border.all(color: p.red, width: 1.5)
+        : (active
+              ? Border.all(color: p.gold, width: 1.5)
+              : Border.all(color: p.line));
     final iconColor = active ? p.goldt : p.mut;
     Widget inner;
     if (isPicker) {
       final empty = (widget.value ?? '').isEmpty;
-      inner = Text(empty ? (widget.placeholder ?? 'اختر') : widget.value!, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: widget.ltr ? TextDirection.ltr : null, textAlign: widget.ltr ? TextAlign.right : TextAlign.start, style: txt(c ? 13.5 : FS.data, empty ? p.mut : p.ink));
+      inner = Text(
+        empty ? (widget.placeholder ?? 'اختر') : widget.value!,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textDirection: widget.ltr ? TextDirection.ltr : null,
+        textAlign: widget.ltr ? TextAlign.right : TextAlign.start,
+        style: txt(c ? 13.5 : FS.data, empty ? p.mut : p.ink),
+      );
     } else {
       inner = TextField(
         controller: widget.controller,
         focusNode: _focus,
-        keyboardType: widget.multiline ? TextInputType.multiline : widget.keyboard,
+        keyboardType: widget.multiline
+            ? TextInputType.multiline
+            : widget.keyboard,
         obscureText: widget.obscure && !_show,
         obscuringCharacter: '*',
         maxLines: widget.multiline ? null : 1,
@@ -1262,41 +1719,93 @@ class _AppFieldState extends State<AppField> {
         onChanged: widget.onChanged,
         textDirection: widget.ltr ? TextDirection.ltr : null,
         textAlign: widget.ltr ? TextAlign.right : TextAlign.start,
-        inputFormatters: widget.digitsOnly ? [FilteringTextInputFormatter.digitsOnly] : null,
-        style: txt(c ? 13.5 : FS.data, p.ink, height: widget.multiline ? 1.7 : null),
+        inputFormatters: widget.digitsOnly
+            ? [FilteringTextInputFormatter.digitsOnly]
+            : null,
+        style: txt(
+          c ? 13.5 : FS.data,
+          p.ink,
+          height: widget.multiline ? 1.7 : null,
+        ),
         cursorColor: p.goldt,
-        decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, counterText: '', hintText: widget.placeholder, hintStyle: txt(c ? 13.5 : FS.data, p.mut)),
+        decoration: InputDecoration(
+          isCollapsed: true,
+          border: InputBorder.none,
+          counterText: '',
+          hintText: widget.placeholder,
+          hintStyle: txt(c ? 13.5 : FS.data, p.mut),
+        ),
       );
     }
     final box = Container(
       constraints: BoxConstraints(minHeight: 44),
-      padding: EdgeInsetsDirectional.only(start: c ? 12 : 14, end: widget.mic && !isPicker && !widget.obscure ? 4 : (c ? 12 : 14), top: widget.multiline ? 10 : 0, bottom: widget.multiline ? 10 : 0),
+      padding: EdgeInsetsDirectional.only(
+        start: c ? 12 : 14,
+        end: widget.mic && !isPicker && !widget.obscure ? 4 : (c ? 12 : 14),
+        top: widget.multiline ? 10 : 0,
+        bottom: widget.multiline ? 10 : 0,
+      ),
       decoration: BoxDecoration(
         color: widget.lock ? p.chip : p.surf,
         borderRadius: BorderRadius.circular(c ? 12 : 14),
         border: border,
-        boxShadow: active ? [BoxShadow(color: p.gold.withValues(alpha: 0.18), spreadRadius: 3)] : null,
+        boxShadow: active
+            ? [
+                BoxShadow(
+                  color: p.gold.withValues(alpha: 0.18),
+                  spreadRadius: 3,
+                ),
+              ]
+            : null,
       ),
       child: Row(
-        crossAxisAlignment: widget.multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        crossAxisAlignment: widget.multiline
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
-          if (widget.icon != null) ...[AppIcon(widget.icon!, color: iconColor, size: c ? 16 : 18), Gap(c ? 6 : 8)],
+          if (widget.icon != null) ...[
+            AppIcon(widget.icon!, color: iconColor, size: c ? 16 : 18),
+            Gap(c ? 6 : 8),
+          ],
           Expanded(
             child: SizedBox(
               height: widget.multiline ? null : 44,
-              child: widget.multiline ? inner : Align(alignment: AlignmentDirectional.centerStart, child: inner),
+              child: widget.multiline
+                  ? inner
+                  : Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: inner,
+                    ),
             ),
           ),
-          if (widget.matchOk) ...[Gap(6), AppIcon('check', color: p.grn, size: 18, weight: 2.6)],
+          if (widget.matchOk) ...[
+            Gap(6),
+            AppIcon('check', color: p.grn, size: 18, weight: 2.6),
+          ],
           if (widget.obscure && !isPicker)
             InkResponse(
               onTap: () => setState(() => _show = !_show),
               radius: 20,
-              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: AppIcon(_show ? 'eye' : 'eyeoff', color: p.mut, size: 18)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: AppIcon(
+                  _show ? 'eye' : 'eyeoff',
+                  color: p.mut,
+                  size: 18,
+                ),
+              ),
             ),
           if (widget.lock) AppIcon('lock', color: p.mut, size: 14),
-          if (widget.dropdown) AppIcon('down', color: iconColor, size: c ? 16 : 18),
-          if (widget.mic && !isPicker && !widget.obscure && widget.controller != null) MicButton(owner: widget.controller!, controller: widget.controller!),
+          if (widget.dropdown)
+            AppIcon('down', color: iconColor, size: c ? 16 : 18),
+          if (widget.mic &&
+              !isPicker &&
+              !widget.obscure &&
+              widget.controller != null)
+            MicButton(
+              owner: widget.controller!,
+              controller: widget.controller!,
+            ),
         ],
       ),
     );
@@ -1305,18 +1814,53 @@ class _AppFieldState extends State<AppField> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text.rich(
-          TextSpan(children: [
-            TextSpan(text: widget.label),
-            if (widget.required) TextSpan(text: ' *', style: txt(c ? FS.cap : FS.meta, p.red, w: FontWeight.w700)),
-          ]),
-          style: txt(c ? FS.cap : FS.meta, widget.labelColor ?? (err != null ? p.red : (active ? p.goldt : p.ink)), w: FontWeight.w600),
+          TextSpan(
+            children: [
+              TextSpan(text: widget.label),
+              if (widget.required)
+                TextSpan(
+                  text: ' *',
+                  style: txt(c ? FS.cap : FS.meta, p.red, w: FontWeight.w700),
+                ),
+            ],
+          ),
+          style: txt(
+            c ? FS.cap : FS.meta,
+            widget.labelColor ??
+                (err != null ? p.red : (active ? p.goldt : p.ink)),
+            w: FontWeight.w600,
+          ),
         ),
         Gap(c ? 4 : 6),
-        isPicker ? InkWell(borderRadius: BorderRadius.circular(14), onTap: widget.lock ? null : widget.onTap, child: box) : box,
+        isPicker
+            ? InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: widget.lock ? null : widget.onTap,
+                child: box,
+              )
+            : box,
         if (err != null) ...[
           const Gap(4),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Padding(padding: const EdgeInsets.only(top: 1), child: AppIcon('info', color: p.red, size: 13, weight: 2.2)), const Gap(4), Expanded(child: Text(err, style: txt(FS.cap, p.red, w: FontWeight.w600, height: 1.5)))]),
-        ] else if (widget.hint != null) ...[const Gap(4), Text(widget.hint!, style: txt(FS.cap, p.mut))],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: AppIcon('info', color: p.red, size: 13, weight: 2.2),
+              ),
+              const Gap(4),
+              Expanded(
+                child: Text(
+                  err,
+                  style: txt(FS.cap, p.red, w: FontWeight.w600, height: 1.5),
+                ),
+              ),
+            ],
+          ),
+        ] else if (widget.hint != null) ...[
+          const Gap(4),
+          Text(widget.hint!, style: txt(FS.cap, p.mut)),
+        ],
       ],
     );
   }
@@ -1331,10 +1875,21 @@ class BottomActions extends StatelessWidget {
     final p = AppPalette.of(context);
     return Container(
       color: p.bg,
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 10 + MediaQuery.viewPaddingOf(context).bottom * 0),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        10 + MediaQuery.viewPaddingOf(context).bottom * 0,
+      ),
       child: Row(
         children: [
-          for (var i = 0; i < children.length; i++) ...[if (i > 0) const Gap(8), Expanded(flex: children[i] is PBtn ? (children[i] as PBtn).flex : 1, child: children[i])],
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const Gap(8),
+            Expanded(
+              flex: children[i] is PBtn ? (children[i] as PBtn).flex : 1,
+              child: children[i],
+            ),
+          ],
         ],
       ),
     );
@@ -1355,29 +1910,46 @@ class FormCheck {
   void clearField(String field) => _errors.remove(field);
 
   /// يغلّف الخانة بمفتاح حتى ينتقل إليها عند الخطأ.
-  Widget wrap(String field, Widget child) => KeyedSubtree(key: key(field), child: child);
+  Widget wrap(String field, Widget child) =>
+      KeyedSubtree(key: key(field), child: child);
 
   /// يرجع true لو لا أخطاء، وإلا يُظهر التنبيه وينتقل لأول خانة فيها خطأ.
   bool report(BuildContext context) {
     if (_errors.isEmpty) return true;
     final first = _errors.keys.first;
     final ctx = _keys[first]?.currentContext;
-    if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 300), alignment: 0.15);
+    if (ctx != null)
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 300),
+        alignment: 0.15,
+      );
     final n = _errors.length;
-    toast(context, n == 1 ? _errors[first]! : '${n == 2 ? 'يوجد خطآن' : 'يوجد $n ${n <= 10 ? 'أخطاء' : 'خطأً'}'}، أولهما: ${_errors[first]}'.replaceFirst('أولهما', n == 2 ? 'أولهما' : 'أولها'));
+    toast(
+      context,
+      n == 1
+          ? _errors[first]!
+          : '${n == 2 ? 'يوجد خطآن' : 'يوجد $n ${n <= 10 ? 'أخطاء' : 'خطأً'}'}، أولهما: ${_errors[first]}'
+                .replaceFirst('أولهما', n == 2 ? 'أولهما' : 'أولها'),
+    );
     return false;
   }
 }
 
 /// رقم تليفون مقبول: أرقام فقط بعد حذف المسافات، 8 إلى 15 رقماً، وقد يبدأ بعلامة +.
-bool validPhone(String v) => RegExp(r'^\+?[0-9]{8,15}$').hasMatch(v.replaceAll(RegExp(r'[\s-]'), ''));
+bool validPhone(String v) =>
+    RegExp(r'^\+?[0-9]{8,15}$').hasMatch(v.replaceAll(RegExp(r'[\s-]'), ''));
 
-bool validEmail(String v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$').hasMatch(v.trim());
+bool validEmail(String v) =>
+    RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$').hasMatch(v.trim());
 
 /// سنة من 4 أرقام في مدى معقول.
 bool validYear(String v) {
   final y = int.tryParse(v.trim());
-  return y != null && v.trim().length == 4 && y >= 1950 && y <= DateTime.now().year + 1;
+  return y != null &&
+      v.trim().length == 4 &&
+      y >= 1950 &&
+      y <= DateTime.now().year + 1;
 }
 
 void toast(BuildContext context, String msg) {
@@ -1391,29 +1963,43 @@ final appMessenger = GlobalKey<ScaffoldMessengerState>();
 
 /// رسالة تمام الإجراء: علامة صح + نص، فوق كل الشاشات.
 void doneToast(String msg, {BuildContext? context}) {
-  final m = appMessenger.currentState ?? (context != null && context.mounted ? ScaffoldMessenger.maybeOf(context) : null);
+  final m =
+      appMessenger.currentState ??
+      (context != null && context.mounted
+          ? ScaffoldMessenger.maybeOf(context)
+          : null);
   if (m == null) return;
   final ctx = appMessenger.currentContext ?? context!;
   final p = AppPalette.of(ctx);
   m
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      duration: const Duration(milliseconds: 2600),
-      content: Row(children: [
-        Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(color: p.gold, shape: BoxShape.circle),
-          alignment: Alignment.center,
-          child: AppIcon('check', color: p.ch, size: 16, weight: 2.6),
+    ..showSnackBar(
+      SnackBar(
+        duration: const Duration(milliseconds: 2600),
+        content: Row(
+          children: [
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(color: p.gold, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: AppIcon('check', color: p.ch, size: 16, weight: 2.6),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(msg)),
+          ],
         ),
-        const SizedBox(width: 10),
-        Expanded(child: Text(msg)),
-      ]),
-    ));
+      ),
+    );
 }
 
-Future<bool> confirm(BuildContext context, String title, String body, {String yes = 'تأكيد', bool danger = false}) async {
+Future<bool> confirm(
+  BuildContext context,
+  String title,
+  String body, {
+  String yes = 'تأكيد',
+  bool danger = false,
+}) async {
   final p = AppPalette.of(context);
   final r = await showDialog<bool>(
     context: context,
@@ -1427,7 +2013,10 @@ Future<bool> confirm(BuildContext context, String title, String body, {String ye
         ),
         TextButton(
           onPressed: () => popSelf(c, true),
-          child: Text(yes, style: txt(FS.body, danger ? p.red : p.goldt, w: FontWeight.w700)),
+          child: Text(
+            yes,
+            style: txt(FS.body, danger ? p.red : p.goldt, w: FontWeight.w700),
+          ),
         ),
       ],
     ),
@@ -1436,7 +2025,12 @@ Future<bool> confirm(BuildContext context, String title, String body, {String ye
 }
 
 /// ورقة سفلية بالتصميم المعتمد.
-Future<T?> showAppSheet<T>(BuildContext context, {required String title, String? sub, required List<Widget> Function(BuildContext) children}) {
+Future<T?> showAppSheet<T>(
+  BuildContext context, {
+  required String title,
+  String? sub,
+  required List<Widget> Function(BuildContext) children,
+}) {
   final p = AppPalette.of(context);
   return showModalBottomSheet<T>(
     context: context,
@@ -1444,9 +2038,16 @@ Future<T?> showAppSheet<T>(BuildContext context, {required String title, String?
     useSafeArea: true,
     backgroundColor: p.bg,
     barrierColor: const Color(0x8C0A0B0D),
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    ),
     builder: (c) => Padding(
-      padding: EdgeInsets.fromLTRB(18, 10, 18, 24 + MediaQuery.viewInsetsOf(c).bottom),
+      padding: EdgeInsets.fromLTRB(
+        18,
+        10,
+        18,
+        24 + MediaQuery.viewInsetsOf(c).bottom,
+      ),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1456,7 +2057,10 @@ Future<T?> showAppSheet<T>(BuildContext context, {required String title, String?
               child: Container(
                 width: 40,
                 height: 4,
-                decoration: BoxDecoration(color: const Color(0xFFC9C9C4), borderRadius: BorderRadius.circular(2)),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFC9C9C4),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
             const Gap(12),
@@ -1473,7 +2077,16 @@ Future<T?> showAppSheet<T>(BuildContext context, {required String title, String?
 
 /// صف اختيار في الأوراق السفلية.
 class OptRow extends StatelessWidget {
-  const OptRow({super.key, required this.icon, required this.title, required this.sub, this.selected = false, this.onTap, this.tint, this.iconColor});
+  const OptRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.sub,
+    this.selected = false,
+    this.onTap,
+    this.tint,
+    this.iconColor,
+  });
   final String icon;
   final String title;
   final String sub;
@@ -1488,7 +2101,10 @@ class OptRow extends StatelessWidget {
       color: p.surf,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: selected ? p.gold : p.line, width: selected ? 1.5 : 1),
+        side: BorderSide(
+          color: selected ? p.gold : p.line,
+          width: selected ? 1.5 : 1,
+        ),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -1500,7 +2116,10 @@ class OptRow extends StatelessWidget {
               Container(
                 width: 44,
                 height: 44,
-                decoration: BoxDecoration(color: tint ?? p.chip, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(
+                  color: tint ?? p.chip,
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 alignment: Alignment.center,
                 child: AppIcon(icon, color: iconColor ?? p.ink, size: 21),
               ),
@@ -1514,7 +2133,9 @@ class OptRow extends StatelessWidget {
                   ],
                 ),
               ),
-              selected ? AppIcon('check', color: p.goldt, size: 18, weight: 2.4) : AppIcon('chev', color: p.mut, size: 16),
+              selected
+                  ? AppIcon('check', color: p.goldt, size: 18, weight: 2.4)
+                  : AppIcon('chev', color: p.mut, size: 16),
             ],
           ),
         ),
@@ -1524,16 +2145,27 @@ class OptRow extends StatelessWidget {
 }
 
 /// قائمة اختيار بسيطة في ورقة سفلية.
-Future<String?> pickFromList(BuildContext context, {required String title, required List<String> options, String? selected, List<String>? groups, String? addLabel}) {
+Future<String?> pickFromList(
+  BuildContext context, {
+  required String title,
+  required List<String> options,
+  String? selected,
+  List<String>? groups,
+  String? addLabel,
+}) {
   final p = AppPalette.of(context);
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: p.surf,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    ),
     builder: (c) => ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.75),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(c).height * 0.75,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1543,7 +2175,10 @@ Future<String?> pickFromList(BuildContext context, {required String title, requi
             child: Container(
               width: 40,
               height: 4,
-              decoration: BoxDecoration(color: const Color(0xFFC9C9C4), borderRadius: BorderRadius.circular(2)),
+              decoration: BoxDecoration(
+                color: const Color(0xFFC9C9C4),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
           Padding(
@@ -1559,7 +2194,10 @@ Future<String?> pickFromList(BuildContext context, {required String title, requi
                   if (o.startsWith('§'))
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 10, 18, 2),
-                      child: Text(o.substring(1), style: txt(FS.cap, p.mut, w: FontWeight.w700)),
+                      child: Text(
+                        o.substring(1),
+                        style: txt(FS.cap, p.mut, w: FontWeight.w700),
+                      ),
                     )
                   else
                     InkWell(
@@ -1571,9 +2209,24 @@ Future<String?> pickFromList(BuildContext context, {required String title, requi
                         child: Row(
                           children: [
                             Expanded(
-                              child: Text(o, style: txt(13.5, p.ink, w: o == selected ? FontWeight.w600 : FontWeight.w400)),
+                              child: Text(
+                                o,
+                                style: txt(
+                                  13.5,
+                                  p.ink,
+                                  w: o == selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
                             ),
-                            if (o == selected) AppIcon('check', color: p.goldt, size: 16, weight: 2.4),
+                            if (o == selected)
+                              AppIcon(
+                                'check',
+                                color: p.goldt,
+                                size: 16,
+                                weight: 2.4,
+                              ),
                           ],
                         ),
                       ),
@@ -1588,9 +2241,17 @@ Future<String?> pickFromList(BuildContext context, {required String title, requi
                         padding: const EdgeInsets.symmetric(horizontal: 18),
                         child: Row(
                           children: [
-                            AppIcon('plus', color: p.goldt, size: 18, weight: 2.2),
+                            AppIcon(
+                              'plus',
+                              color: p.goldt,
+                              size: 18,
+                              weight: 2.2,
+                            ),
                             const Gap(8),
-                            Text(addLabel, style: txt(FS.data, p.goldt, w: FontWeight.w600)),
+                            Text(
+                              addLabel,
+                              style: txt(FS.data, p.goldt, w: FontWeight.w600),
+                            ),
                           ],
                         ),
                       ),
@@ -1606,33 +2267,67 @@ Future<String?> pickFromList(BuildContext context, {required String title, requi
   );
 }
 
-Future<String?> askText(BuildContext context, {required String title, String label = 'الاسم', String initial = ''}) async {
+Future<String?> askText(
+  BuildContext context, {
+  required String title,
+  String label = 'الاسم',
+  String initial = '',
+}) async {
   final ctl = TextEditingController(text: initial);
   String? err;
-  final r = await showAppSheet<String>(context, title: title, children: (c) => [
-        StatefulBuilder(
-          builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  final r = await showAppSheet<String>(
+    context,
+    title: title,
+    children: (c) => [
+      StatefulBuilder(
+        builder: (c, set) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             AppField(label: label, controller: ctl, required: true, error: err),
             const Gap(10),
-            Row(children: [
-              Expanded(
-                child: PBtn('حفظ', icon: 'check', onTap: () {
-                  if (ctl.text.trim().isEmpty) return set(() => err = 'اكتب $label أولاً، ثم اضغط حفظ');
-                  popSelf(c, ctl.text.trim());
-                }),
-              ),
-              const Gap(8),
-              Expanded(child: OBtn('إلغاء', onTap: () => popSelf(c))),
-            ]),
-          ]),
+            Row(
+              children: [
+                Expanded(
+                  child: PBtn(
+                    'حفظ',
+                    icon: 'check',
+                    onTap: () {
+                      if (ctl.text.trim().isEmpty)
+                        return set(
+                          () => err = 'اكتب $label أولاً، ثم اضغط حفظ',
+                        );
+                      popSelf(c, ctl.text.trim());
+                    },
+                  ),
+                ),
+                const Gap(8),
+                Expanded(child: OBtn('إلغاء', onTap: () => popSelf(c))),
+              ],
+            ),
+          ],
         ),
-      ]);
+      ),
+    ],
+  );
   return (r == null || r.isEmpty) ? null : r;
 }
 
-Future<DateTime?> pickDate(BuildContext context, {DateTime? initial, DateTime? first, DateTime? last, String? help}) {
+Future<DateTime?> pickDate(
+  BuildContext context, {
+  DateTime? initial,
+  DateTime? first,
+  DateTime? last,
+  String? help,
+}) {
   final now = DateTime.now();
-  return showDatePicker(context: context, initialDate: initial ?? now, firstDate: first ?? DateTime(now.year - 15), lastDate: last ?? DateTime(now.year + 10), helpText: help, locale: const Locale('ar', 'EG'));
+  return showDatePicker(
+    context: context,
+    initialDate: initial ?? now,
+    firstDate: first ?? DateTime(now.year - 15),
+    lastDate: last ?? DateTime(now.year + 10),
+    helpText: help,
+    locale: const Locale('ar', 'EG'),
+  );
 }
 
 /// حالة فارغة.
@@ -1656,10 +2351,16 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-
 /// نص يبرز الجزء المطابق للبحث بخلفية صفراء.
 class HText extends StatelessWidget {
-  const HText(this.text, this.query, {super.key, required this.style, this.maxLines = 1, this.textDirection});
+  const HText(
+    this.text,
+    this.query, {
+    super.key,
+    required this.style,
+    this.maxLines = 1,
+    this.textDirection,
+  });
   final String text;
   final String query;
   final TextStyle style;
@@ -1668,22 +2369,49 @@ class HText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = highlightRanges(text, query);
-    if (r.isEmpty) return Text(text, style: style, maxLines: maxLines, overflow: TextOverflow.ellipsis, textDirection: textDirection);
+    if (r.isEmpty)
+      return Text(
+        text,
+        style: style,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        textDirection: textDirection,
+      );
     final spans = <InlineSpan>[];
     var at = 0;
     for (final (a, b) in r) {
       if (a > at) spans.add(TextSpan(text: text.substring(at, a)));
-      spans.add(TextSpan(text: text.substring(a, b), style: const TextStyle(backgroundColor: Color(0xFFFFE259), color: Color(0xFF1E2023), fontWeight: FontWeight.w700)));
+      spans.add(
+        TextSpan(
+          text: text.substring(a, b),
+          style: const TextStyle(
+            backgroundColor: Color(0xFFFFE259),
+            color: Color(0xFF1E2023),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
       at = b;
     }
     if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
-    return Text.rich(TextSpan(children: spans), style: style, maxLines: maxLines, overflow: TextOverflow.ellipsis, textDirection: textDirection);
+    return Text.rich(
+      TextSpan(children: spans),
+      style: style,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      textDirection: textDirection,
+    );
   }
 }
 
 /// خانة بحث داخل جسم الشاشة (لأقسام لا يتسع هيدرها)، تبحث في القسم نفسه فقط.
 class BodySearch extends StatelessWidget {
-  const BodySearch({super.key, required this.controller, required this.hint, required this.onChanged});
+  const BodySearch({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+  });
   final TextEditingController controller;
   final String hint;
   final ValueChanged<String> onChanged;
@@ -1694,21 +2422,55 @@ class BodySearch extends StatelessWidget {
     return Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(color: p.surf, borderRadius: BorderRadius.circular(14), border: Border.all(color: active ? p.gold : p.line, width: active ? 1.5 : 1)),
-      child: Row(children: [
-        AppIcon('search', color: active ? p.gold : p.mut, size: 18),
-        const Gap(8),
-        Expanded(child: TextField(controller: controller, onChanged: onChanged, textInputAction: TextInputAction.search, style: txt(FS.body, p.ink), cursorColor: p.gold, decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: txt(FS.body, p.mut)))),
-        if (active) GestureDetector(onTap: () { controller.clear(); onChanged(''); }, child: AppIcon('x', color: p.mut, size: 16)),
-      ]),
+      decoration: BoxDecoration(
+        color: p.surf,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: active ? p.gold : p.line,
+          width: active ? 1.5 : 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          AppIcon('search', color: active ? p.gold : p.mut, size: 18),
+          const Gap(8),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              onChanged: onChanged,
+              textInputAction: TextInputAction.search,
+              style: txt(FS.body, p.ink),
+              cursorColor: p.gold,
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: hint,
+                hintStyle: txt(FS.body, p.mut),
+              ),
+            ),
+          ),
+          if (active)
+            GestureDetector(
+              onTap: () {
+                controller.clear();
+                onChanged('');
+              },
+              child: AppIcon('x', color: p.mut, size: 16),
+            ),
+        ],
+      ),
     );
   }
 }
 
-
 /// حالة رفع المرفق في منتصف الصفحة: دائرة خضراء تدور «جاري رفع المرفق»، ثم علامة ✓ «تم تحميل المرفق».
 class UploadStatus extends StatelessWidget {
-  const UploadStatus({super.key, required this.done, this.count = 1, this.names = const []});
+  const UploadStatus({
+    super.key,
+    required this.done,
+    this.count = 1,
+    this.names = const [],
+  });
   final bool done;
   final int count;
   final List<String> names; // أسماء ما تم رفعه، تظهر بعد النجاح
@@ -1719,23 +2481,74 @@ class UploadStatus extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 10),
       padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-      decoration: BoxDecoration(color: p.wab, borderRadius: BorderRadius.circular(18), border: Border.all(color: p.grn.withValues(alpha: 0.5))),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        done
-            ? Container(width: 46, height: 46, decoration: BoxDecoration(color: p.grn, shape: BoxShape.circle), child: const Center(child: AppIcon('check', color: Colors.white, size: 26, weight: 2.8)))
-            : SizedBox(width: 46, height: 46, child: CircularProgressIndicator(strokeWidth: 4, color: p.grn)),
-        const Gap(10),
-        Text(done ? (many ? 'تم تحميل المرفقات' : 'تم تحميل المرفق') : (many ? 'جاري رفع المرفقات…' : 'جاري رفع المرفق…'), style: txt(FS.body, p.grn, w: FontWeight.w700)),
-        if (done && names.isNotEmpty) ...[const Gap(6), for (final n in names.take(4)) Text('• $n', textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.ink)), if (names.length > 4) Text('و${names.length - 4} أخرى', style: txt(FS.cap, p.mut))],
-      ]),
+      decoration: BoxDecoration(
+        color: p.wab,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.grn.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          done
+              ? Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: p.grn,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Center(
+                    child: AppIcon(
+                      'check',
+                      color: Colors.white,
+                      size: 26,
+                      weight: 2.8,
+                    ),
+                  ),
+                )
+              : SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 4,
+                    color: p.grn,
+                  ),
+                ),
+          const Gap(10),
+          Text(
+            done
+                ? (many ? 'تم تحميل المرفقات' : 'تم تحميل المرفق')
+                : (many ? 'جاري رفع المرفقات…' : 'جاري رفع المرفق…'),
+            style: txt(FS.body, p.grn, w: FontWeight.w700),
+          ),
+          if (done && names.isNotEmpty) ...[
+            const Gap(6),
+            for (final n in names.take(4))
+              Text(
+                '• $n',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: txt(FS.cap, p.ink),
+              ),
+            if (names.length > 4)
+              Text('و${names.length - 4} أخرى', style: txt(FS.cap, p.mut)),
+          ],
+        ],
+      ),
     );
   }
 }
 
-
 /// بند في قائمة «خيارات».
 class MenuAction {
-  const MenuAction(this.icon, this.title, this.sub, this.onTap, {this.danger = false});
+  const MenuAction(
+    this.icon,
+    this.title,
+    this.sub,
+    this.onTap, {
+    this.danger = false,
+  });
   final String icon;
   final String title;
   final String sub;
@@ -1745,16 +2558,31 @@ class MenuAction {
 
 /// زر «خيارات» (⋮) أعلى يسار الصفحة: يجمع الإسناد والمهلة والتصدير والأرشيف والحذف في قائمة واحدة.
 class OptionsBtn extends StatelessWidget {
-  const OptionsBtn({super.key, required this.title, this.sub, required this.actions});
+  const OptionsBtn({
+    super.key,
+    required this.title,
+    this.sub,
+    required this.actions,
+  });
   final String title;
   final String? sub;
   final List<MenuAction> Function() actions;
   @override
-  Widget build(BuildContext context) => HBtn(icon: 'more', label: 'خيارات', onTap: () => showMenuActions(context, title: title, sub: sub, actions: actions()));
+  Widget build(BuildContext context) => HBtn(
+    icon: 'more',
+    label: 'خيارات',
+    onTap: () =>
+        showMenuActions(context, title: title, sub: sub, actions: actions()),
+  );
 }
 
 /// قائمة خيارات مكتوبة بأسمائها، تُفتح من زر «خيارات».
-Future<void> showMenuActions(BuildContext context, {required String title, String? sub, required List<MenuAction> actions}) async {
+Future<void> showMenuActions(
+  BuildContext context, {
+  required String title,
+  String? sub,
+  required List<MenuAction> actions,
+}) async {
   if (actions.isEmpty) return;
   final picked = await showAppSheet<MenuAction>(
     context,
@@ -1763,7 +2591,15 @@ Future<void> showMenuActions(BuildContext context, {required String title, Strin
     children: (c) {
       final p = AppPalette.of(c);
       return [
-        for (final a in actions) OptRow(icon: a.icon, title: a.title, sub: a.sub, tint: a.danger ? p.redSoft : p.ch, iconColor: a.danger ? p.red : p.gold, onTap: () => popSelf(c, a)),
+        for (final a in actions)
+          OptRow(
+            icon: a.icon,
+            title: a.title,
+            sub: a.sub,
+            tint: a.danger ? p.redSoft : p.ch,
+            iconColor: a.danger ? p.red : p.gold,
+            onTap: () => popSelf(c, a),
+          ),
         OBtn('إغلاق', onTap: () => popSelf(c)),
       ];
     },
@@ -1773,7 +2609,12 @@ Future<void> showMenuActions(BuildContext context, {required String title, Strin
 
 /// زر «خيارات» صغير داخل الكارت (على الخلفية الفاتحة)، يوفّر مساحة صف الأزرار.
 class CardOptionsBtn extends StatelessWidget {
-  const CardOptionsBtn({super.key, required this.title, this.sub, required this.actions});
+  const CardOptionsBtn({
+    super.key,
+    required this.title,
+    this.sub,
+    required this.actions,
+  });
   final String title;
   final String? sub;
   final List<MenuAction> Function() actions;
@@ -1785,17 +2626,28 @@ class CardOptionsBtn extends StatelessWidget {
       label: 'خيارات',
       child: Material(
         color: p.surf,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: p.line)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: p.line),
+        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => showMenuActions(context, title: title, sub: sub, actions: actions()),
+          onTap: () => showMenuActions(
+            context,
+            title: title,
+            sub: sub,
+            actions: actions(),
+          ),
           child: SizedBox(
             width: 48,
             height: 48,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              AppIcon('more', color: p.ink, size: 18),
-              Text('خيارات', style: txt(FS.cap, p.ink, w: FontWeight.w600)),
-            ]),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AppIcon('more', color: p.ink, size: 18),
+                Text('خيارات', style: txt(FS.cap, p.ink, w: FontWeight.w600)),
+              ],
+            ),
           ),
         ),
       ),
@@ -1805,7 +2657,13 @@ class CardOptionsBtn extends StatelessWidget {
 
 /// اختيارات سريعة تظهر عند خانة نص لتسهيل الكتابة: الضغط يكتب العبارة في الخانة (أو يضيفها لنهايتها).
 class QuickChips extends StatelessWidget {
-  const QuickChips({super.key, required this.controller, required this.options, this.append = false, this.onChanged});
+  const QuickChips({
+    super.key,
+    required this.controller,
+    required this.options,
+    this.append = false,
+    this.onChanged,
+  });
   final TextEditingController controller;
   final List<String> options;
   final bool append;
@@ -1815,26 +2673,38 @@ class QuickChips extends StatelessWidget {
     final p = AppPalette.of(context);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        for (final o in options)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 6),
-            child: Material(
-              color: p.chip,
-              shape: const StadiumBorder(),
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: () {
-                  final cur = controller.text.trim();
-                  controller.text = append && cur.isNotEmpty ? (cur.contains(o) ? cur : '$cur، $o') : o;
-                  controller.selection = TextSelection.collapsed(offset: controller.text.length);
-                  onChanged?.call();
-                },
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), child: Text(o, style: txt(FS.meta, p.ink))),
+      child: Row(
+        children: [
+          for (final o in options)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: Material(
+                color: p.chip,
+                shape: const StadiumBorder(),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: () {
+                    final cur = controller.text.trim();
+                    controller.text = append && cur.isNotEmpty
+                        ? (cur.contains(o) ? cur : '$cur، $o')
+                        : o;
+                    controller.selection = TextSelection.collapsed(
+                      offset: controller.text.length,
+                    );
+                    onChanged?.call();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    child: Text(o, style: txt(FS.meta, p.ink)),
+                  ),
+                ),
               ),
             ),
-          ),
-      ]),
+        ],
+      ),
     );
   }
 }

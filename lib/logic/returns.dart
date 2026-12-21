@@ -3,7 +3,14 @@ import 'dates.dart';
 
 /// إقرار مستحق مولَّد من أنواع الضريبة في الملف (قرارات 19:00–19:04).
 class ReturnDue {
-  ReturnDue({required this.file, required this.taxType, required this.key, required this.title, required this.periodLabel, required this.due});
+  ReturnDue({
+    required this.file,
+    required this.taxType,
+    required this.key,
+    required this.title,
+    required this.periodLabel,
+    required this.due,
+  });
   final OfficeFile file;
   final String taxType;
   final String key;
@@ -18,19 +25,38 @@ class ReturnDue {
 }
 
 /// يولّد الإقرارات التي آخر ميعادها بين [from] و[to].
-List<ReturnDue> generateReturns(OfficeFile f, HolidayCalendar cal, DateTime from, DateTime to) {
+List<ReturnDue> generateReturns(
+  OfficeFile f,
+  HolidayCalendar cal,
+  DateTime from,
+  DateTime to,
+) {
   final out = <ReturnDue>[];
   if (!f.isTax || f.closed) return out;
-  bool inRange(DateTime d) => !d.isBefore(dayOnly(from)) && !d.isAfter(dayOnly(to));
+  bool inRange(DateTime d) =>
+      !d.isBefore(dayOnly(from)) && !d.isAfter(dayOnly(to));
   final names = f.typeNames;
 
   // القيمة المضافة: شهري، آخر يوم في الشهر التالي (ق 206/2020).
   if (names.contains('قيمة مضافة')) {
-    for (var m = DateTime(from.year, from.month - 2); !m.isAfter(DateTime(to.year, to.month + 1)); m = DateTime(m.year, m.month + 1)) {
+    for (
+      var m = DateTime(from.year, from.month - 2);
+      !m.isAfter(DateTime(to.year, to.month + 1));
+      m = DateTime(m.year, m.month + 1)
+    ) {
       final last = lastDayOfMonth(m.year, m.month + 1);
       final d = cal.adjust(last);
       if (inRange(d.effective) || inRange(last)) {
-        out.add(ReturnDue(file: f, taxType: 'قيمة مضافة', key: 'vat-${m.year}-${m.month}', title: 'قيمة مضافة · إقرار ${monthYear(m)}', periodLabel: monthYear(m), due: d));
+        out.add(
+          ReturnDue(
+            file: f,
+            taxType: 'قيمة مضافة',
+            key: 'vat-${m.year}-${m.month}',
+            title: 'قيمة مضافة · إقرار ${monthYear(m)}',
+            periodLabel: monthYear(m),
+            due: d,
+          ),
+        );
       }
     }
   }
@@ -44,13 +70,31 @@ List<ReturnDue> generateReturns(OfficeFile f, HolidayCalendar cal, DateTime from
         final last = lastDayOfMonth(dueMonth.year, dueMonth.month);
         final d = cal.adjust(last);
         if (inRange(d.effective) || inRange(last)) {
-          out.add(ReturnDue(file: f, taxType: 'كسب عمل', key: 'pay-$y-q$q', title: 'كسب عمل · الربع ${qNames[q - 1]} $y', periodLabel: 'الربع ${qNames[q - 1]} $y', due: d));
+          out.add(
+            ReturnDue(
+              file: f,
+              taxType: 'كسب عمل',
+              key: 'pay-$y-q$q',
+              title: 'كسب عمل · الربع ${qNames[q - 1]} $y',
+              periodLabel: 'الربع ${qNames[q - 1]} $y',
+              due: d,
+            ),
+          );
         }
       }
       final last = lastDayOfMonth(y + 1, 1);
       final d = cal.adjust(last);
       if (inRange(d.effective) || inRange(last)) {
-        out.add(ReturnDue(file: f, taxType: 'كسب عمل', key: 'pay-$y-annual', title: 'كسب عمل · التسوية السنوية $y', periodLabel: 'تسوية $y', due: d));
+        out.add(
+          ReturnDue(
+            file: f,
+            taxType: 'كسب عمل',
+            key: 'pay-$y-annual',
+            title: 'كسب عمل · التسوية السنوية $y',
+            periodLabel: 'تسوية $y',
+            due: d,
+          ),
+        );
       }
     }
   }
@@ -63,13 +107,27 @@ List<ReturnDue> generateReturns(OfficeFile f, HolidayCalendar cal, DateTime from
         last = DateTime(y + 1, 3, 31);
       } else {
         final fyStart = DateTime(y, f.fyStartMonth, f.fyStartDay);
-        final fyEnd = DateTime(fyStart.year + 1, fyStart.month, fyStart.day).subtract(const Duration(days: 1));
+        final fyEnd = DateTime(
+          fyStart.year + 1,
+          fyStart.month,
+          fyStart.day,
+        ).subtract(const Duration(days: 1));
         last = DateTime(fyEnd.year, fyEnd.month + 4, fyEnd.day);
-        if (fyEnd.day == lastDayOfMonth(fyEnd.year, fyEnd.month).day) last = lastDayOfMonth(fyEnd.year, fyEnd.month + 4);
+        if (fyEnd.day == lastDayOfMonth(fyEnd.year, fyEnd.month).day)
+          last = lastDayOfMonth(fyEnd.year, fyEnd.month + 4);
       }
       final d = cal.adjust(last);
       if (inRange(d.effective) || inRange(last)) {
-        out.add(ReturnDue(file: f, taxType: 'أرباح تجارية', key: 'cit-$y', title: 'أرباح تجارية · إقرار $y', periodLabel: 'سنة $y', due: d));
+        out.add(
+          ReturnDue(
+            file: f,
+            taxType: 'أرباح تجارية',
+            key: 'cit-$y',
+            title: 'أرباح تجارية · إقرار $y',
+            periodLabel: 'سنة $y',
+            due: d,
+          ),
+        );
       }
     }
   }
@@ -80,7 +138,15 @@ List<ReturnDue> generateReturns(OfficeFile f, HolidayCalendar cal, DateTime from
 /// أنواع النماذج والقرارات والأحكام. مدة الطعن غير ثابتة: يعدّلها المالك ومدير المكتب،
 /// وعند إضافة نوع جديد يكتب المُدخل مدته، أو صفر (غير قابل للطعن)، أو يتركها فارغة (-1).
 class FormKind {
-  FormKind(this.name, this.days, {this.category = kCatForm, this.taxType = '', this.court = '', this.custom = false, this.examNotice = false});
+  FormKind(
+    this.name,
+    this.days, {
+    this.category = kCatForm,
+    this.taxType = '',
+    this.court = '',
+    this.custom = false,
+    this.examNotice = false,
+  });
   String name;
   int days;
   String category;
@@ -94,15 +160,39 @@ class FormKind {
   bool get ruling => category == kCatRuling;
 
   String get subtitle {
-    if (exam) return examNotice ? 'إخطار بموعد الفحص المكتبي أو الميداني، ومهلة طلب موعد آخر' : 'إخطار بتجهيز البيانات والمستندات في مهلة تحددها المأمورية';
+    if (exam)
+      return examNotice
+          ? 'إخطار بموعد الفحص المكتبي أو الميداني، ومهلة طلب موعد آخر'
+          : 'إخطار بتجهيز البيانات والمستندات في مهلة تحددها المأمورية';
     if (days <= 0) return daysText(days);
     if (ruling) return 'الطعن خلال ${daysCount(days)} من تاريخ جلسة الحكم';
-    if (decision) return days == 60 ? 'الطعن أمام محكمة القضاء الإداري خلال 60 يوماً' : 'ميعاد ${daysCount(days)} من تاريخ الإعلان';
-    return name.contains('1/8') ? 'الإعلان بقرار لجنة الطعن · أمام محكمة القضاء الإداري' : 'الطعن خلال ${daysCount(days)} من تاريخ العلم';
+    if (decision)
+      return days == 60
+          ? 'الطعن أمام محكمة القضاء الإداري خلال 60 يوماً'
+          : 'ميعاد ${daysCount(days)} من تاريخ الإعلان';
+    return name.contains('1/8')
+        ? 'الإعلان بقرار لجنة الطعن · أمام محكمة القضاء الإداري'
+        : 'الطعن خلال ${daysCount(days)} من تاريخ العلم';
   }
 
-  Map<String, dynamic> toMap() => {'name': name, 'days': days, 'category': category, 'taxType': taxType, 'court': court, 'custom': custom, 'examNotice': examNotice};
-  factory FormKind.fromMap(Map<String, dynamic> m) => FormKind(m['name'] ?? '', (m['days'] as num?)?.toInt() ?? -1, category: m['category'] ?? kCatForm, taxType: m['taxType'] ?? '', court: m['court'] ?? '', custom: m['custom'] ?? false, examNotice: m['examNotice'] ?? false);
+  Map<String, dynamic> toMap() => {
+    'name': name,
+    'days': days,
+    'category': category,
+    'taxType': taxType,
+    'court': court,
+    'custom': custom,
+    'examNotice': examNotice,
+  };
+  factory FormKind.fromMap(Map<String, dynamic> m) => FormKind(
+    m['name'] ?? '',
+    (m['days'] as num?)?.toInt() ?? -1,
+    category: m['category'] ?? kCatForm,
+    taxType: m['taxType'] ?? '',
+    court: m['court'] ?? '',
+    custom: m['custom'] ?? false,
+    examNotice: m['examNotice'] ?? false,
+  );
 }
 
 const String kCourtAdmin = 'محكمة القضاء الإداري';

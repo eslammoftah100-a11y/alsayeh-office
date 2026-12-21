@@ -24,14 +24,24 @@ class LocalRepository implements OfficeRepository {
 
   @override
   Future<void> init() async {
-    root = rootOverride ?? Directory(p.join((await getApplicationDocumentsDirectory()).path, 'alsayeh'));
+    root =
+        rootOverride ??
+        Directory(
+          p.join((await getApplicationDocumentsDirectory()).path, 'alsayeh'),
+        );
     await root.create(recursive: true);
     await Directory(p.join(root.path, 'attachments')).create(recursive: true);
     _db = File(p.join(root.path, 'data.json'));
     if (await _db.exists()) {
       try {
-        final raw = jsonDecode(await _db.readAsString()) as Map<String, dynamic>;
-        _data = raw.map((k, v) => MapEntry(k, (v as List).map((e) => Map<String, dynamic>.from(e)).toList()));
+        final raw =
+            jsonDecode(await _db.readAsString()) as Map<String, dynamic>;
+        _data = raw.map(
+          (k, v) => MapEntry(
+            k,
+            (v as List).map((e) => Map<String, dynamic>.from(e)).toList(),
+          ),
+        );
       } catch (_) {
         _data = {};
       }
@@ -52,7 +62,9 @@ class LocalRepository implements OfficeRepository {
   }
 
   @override
-  Future<Map<String, List<Map<String, dynamic>>>> loadAll() async => {for (final c in Col.all) c: List.of(_data[c] ?? [])};
+  Future<Map<String, List<Map<String, dynamic>>>> loadAll() async => {
+    for (final c in Col.all) c: List.of(_data[c] ?? []),
+  };
 
   @override
   Future<void> upsert(String collection, Map<String, dynamic> item) async {
@@ -79,9 +91,17 @@ class LocalRepository implements OfficeRepository {
   }
 
   @override
-  Future<String> storeFile(String name, Uint8List bytes, {void Function(double progress)? onProgress}) async {
+  Future<String> storeFile(
+    String name,
+    Uint8List bytes, {
+    void Function(double progress)? onProgress,
+  }) async {
     final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    final path = p.join(root.path, 'attachments', '${DateTime.now().millisecondsSinceEpoch}_$safe');
+    final path = p.join(
+      root.path,
+      'attachments',
+      '${DateTime.now().millisecondsSinceEpoch}_$safe',
+    );
     final f = File(path).openWrite();
     const chunk = 256 * 1024;
     for (var i = 0; i < bytes.length; i += chunk) {
@@ -101,11 +121,16 @@ class LocalRepository implements OfficeRepository {
   @override
   String? remoteIdOf(String path) => null;
   @override
-  Future<String?> ensureLocal(String path, String remoteId, String name) async => File(path).existsSync() ? path : null;
+  Future<String?> ensureLocal(
+    String path,
+    String remoteId,
+    String name,
+  ) async => File(path).existsSync() ? path : null;
   @override
   Future<bool?> probeEmpty() async => true;
   @override
-  Future<String?> authenticate(String phone, String passwordHash) async => 'offline';
+  Future<String?> authenticate(String phone, String passwordHash) async =>
+      'offline';
   @override
   void setCredentials(String? phone, String? passwordHash) {}
   @override
@@ -123,5 +148,6 @@ class LocalRepository implements OfficeRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> serverCall(Map<String, dynamic> body) async => throw SyncException('offline', 'no server');
+  Future<Map<String, dynamic>> serverCall(Map<String, dynamic> body) async =>
+      throw SyncException('offline', 'no server');
 }

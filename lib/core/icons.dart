@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// الأيقونات الخطية نفسها المستخدمة في التصور المعتمد.
 const Map<String, String> kIcons = {
-  'home': '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  'home':
+      '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   'users': '<circle cx="9" cy="8" r="4"/><path d="M1 21c0-4 4-6 8-6s8 2 8 6M17 4a4 4 0 0 1 0 8M23 21c0-3-2-5-4-5.5"/>',
   'folder': '<path d="M3 6a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
   'cal': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -30,7 +31,8 @@ const Map<String, String> kIcons = {
   'palette': '<path d="M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/>',
   'useradd': '<circle cx="9" cy="8" r="4"/><path d="M1 21c0-4 4-6 8-6s8 2 8 6M19 8v6M16 11h6"/>',
   'brief': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
-  'map': '<path d="M9 4l-6 2v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  'map':
+      '<path d="M9 4l-6 2v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   'finger': '<path d="M7 11a5 5 0 0 1 10 0v2M12 11v6M9 14c0 3 1 5 3 7M15 14c0 3-1 5-3 7"/>',
   'shield': '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
   'scale': '<path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0zM8 21h8"/>',
@@ -67,7 +69,13 @@ String _hex(Color c) {
 }
 
 class AppIcon extends StatelessWidget {
-  const AppIcon(this.name, {super.key, this.color, this.size = 22, this.weight = 1.8});
+  const AppIcon(
+    this.name, {
+    super.key,
+    this.color,
+    this.size = 22,
+    this.weight = 1.8,
+  });
   final String name;
   final Color? color;
   final double size;
@@ -77,7 +85,17 @@ class AppIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = color ?? IconTheme.of(context).color ?? const Color(0xFF5A606B);
     final op = c.a;
-    final svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${_hex(c)}" stroke-opacity="${op.toStringAsFixed(2)}" stroke-width="$weight" stroke-linecap="round" stroke-linejoin="round">${kIcons[name] ?? kIcons['info']}</svg>';
-    return SizedBox(width: size, height: size, child: SvgPicture.string(svg, width: size, height: size, excludeFromSemantics: true));
+    final svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${_hex(c)}" stroke-opacity="${op.toStringAsFixed(2)}" stroke-width="$weight" stroke-linecap="round" stroke-linejoin="round">${kIcons[name] ?? kIcons['info']}</svg>';
+    return SizedBox(
+      width: size,
+      height: size,
+      child: SvgPicture.string(
+        svg,
+        width: size,
+        height: size,
+        excludeFromSemantics: true,
+      ),
+    );
   }
 }

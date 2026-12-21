@@ -27,21 +27,42 @@ class FileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final f = s.file(fileId);
-    if (f == null) return const Scaffold(body: EmptyState(text: 'الملف غير موجود'));
+    if (f == null)
+      return const Scaffold(body: EmptyState(text: 'الملف غير موجود'));
     return f.isTax ? _TaxFileView(f: f) : _LegalFileView(f: f);
   }
 }
 
-/// زر «خيارات» الواحد أعلى يسار الملف: الإسناد والمهلة، التصدير، الأرشيف، الحذف. يترك مساحة الاسم كاملة.
+/// زر «تصدير» ظاهر، وبجواره زر «خيارات» أعلى يسار الملف: الإسناد والمهلة، الأرشيف، الحذف. يترك مساحة الاسم كاملة.
 List<Widget> _fileActions(BuildContext context, AppState s, OfficeFile f) => [
+  // التصدير ظاهر دائماً بجوار «خيارات» (1.13)، لا داخل القائمة.
+  HBtn(
+    icon: 'export',
+    label: 'تصدير الملف',
+    onTap: () => showExportSheet(context, fileReport(s, f)),
+  ),
   OptionsBtn(
     title: 'خيارات الملف',
     sub: 'ملف ${f.codeLabel} · ${f.title}',
     actions: () => [
       ...assignMenu(context, file: f),
-      MenuAction('export', 'تصدير الملف', 'PDF أو Excel ببيانات الملف كاملة', () => showExportSheet(context, fileReport(s, f))),
-      if (s.canManage) MenuAction('archive', f.archived ? 'إرجاع من الأرشيف' : 'نقل إلى الأرشيف', f.archived ? 'يعود للملفات النشطة برقمه' : 'بعد انتهاء كل إجراءاته، ويحتفظ برقمه', () => archiveFileFlow(context, f.id)),
-      if (s.canManage) MenuAction('trash', 'حذف الملف', 'إلى سلة المهملات 30 يوماً، بعد البصمة أو الوجه أو كلمة المرور', () => deleteFileFlow(context, f.id, popAfter: true), danger: true),
+      if (s.canManage)
+        MenuAction(
+          'archive',
+          f.archived ? 'إرجاع من الأرشيف' : 'نقل إلى الأرشيف',
+          f.archived
+              ? 'يعود للملفات النشطة برقمه'
+              : 'بعد انتهاء كل إجراءاته، ويحتفظ برقمه',
+          () => archiveFileFlow(context, f.id),
+        ),
+      if (s.canManage)
+        MenuAction(
+          'trash',
+          'حذف الملف',
+          'إلى سلة المهملات 30 يوماً، بعد البصمة أو كلمة المرور',
+          () => deleteFileFlow(context, f.id, popAfter: true),
+          danger: true,
+        ),
     ],
   ),
 ];
@@ -61,9 +82,15 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
   final f = s.file(fileId);
   if (f == null || !s.canManage) return;
   if (f.archived) {
-    if (await confirm(context, 'إرجاع الملف من الأرشيف؟', 'يعود الملف ${f.codeLabel} «${f.title}» إلى الملفات النشطة برقمه نفسه، وتعود مواعيده وتنبيهاته.', yes: 'إرجاع')) {
+    if (await confirm(
+      context,
+      'إرجاع الملف من الأرشيف؟',
+      'يعود الملف ${f.codeLabel} «${f.title}» إلى الملفات النشطة برقمه نفسه، وتعود مواعيده وتنبيهاته.',
+      yes: 'إرجاع',
+    )) {
       await s.archiveFile(f, false);
-      if (context.mounted) doneToast('تم إرجاع الملف ${f.codeLabel} من الأرشيف', context: context);
+      if (context.mounted)
+        doneToast('تم إرجاع الملف ${f.codeLabel} من الأرشيف', context: context);
     }
     return;
   }
@@ -72,7 +99,8 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
     await showAppSheet<void>(
       context,
       title: 'يوجد إجراءات غير منتهية',
-      sub: 'لا يمكن نقل الملف ${f.codeLabel} إلى الأرشيف قبل استكمالها (${blockers.length})',
+      sub:
+          'لا يمكن نقل الملف ${f.codeLabel} إلى الأرشيف قبل استكمالها (${blockers.length})',
       children: (c) {
         final p = AppPalette.of(c);
         return [
@@ -93,13 +121,22 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
               },
               child: Row(
                 children: [
-                  AppIcon(b.kind == ArchiveBlockKind.task ? 'assign' : (b.kind == ArchiveBlockKind.form ? 'cal' : 'list'), color: p.red, size: 18),
+                  AppIcon(
+                    b.kind == ArchiveBlockKind.task
+                        ? 'assign'
+                        : (b.kind == ArchiveBlockKind.form ? 'cal' : 'list'),
+                    color: p.red,
+                    size: 18,
+                  ),
                   const Gap(10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(b.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                        Text(
+                          b.title,
+                          style: txt(FS.data, p.ink, w: FontWeight.w600),
+                        ),
                         Text(b.sub, style: txt(FS.cap, p.mut)),
                       ],
                     ),
@@ -117,14 +154,24 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
     return;
   }
   if (!context.mounted) return;
-  if (await confirm(context, 'نقل الملف إلى الأرشيف؟', 'انتهت كل إجراءات الملف ${f.codeLabel} «${f.title}». سيُنقل إلى الأرشيف برقمه نفسه، ولا يُعطى رقمه لأي ملف آخر. يبقى للعرض فقط، وتتوقف مواعيده وتنبيهاته، ويمكن إرجاعه في أي وقت.', yes: 'نقل إلى الأرشيف')) {
+  if (await confirm(
+    context,
+    'نقل الملف إلى الأرشيف؟',
+    'انتهت كل إجراءات الملف ${f.codeLabel} «${f.title}». سيُنقل إلى الأرشيف برقمه نفسه، ولا يُعطى رقمه لأي ملف آخر. يبقى للعرض فقط، وتتوقف مواعيده وتنبيهاته، ويمكن إرجاعه في أي وقت.',
+    yes: 'نقل إلى الأرشيف',
+  )) {
     await s.archiveFile(f, true);
-    if (context.mounted) doneToast('تم نقل الملف ${f.codeLabel} إلى الأرشيف', context: context);
+    if (context.mounted)
+      doneToast('تم نقل الملف ${f.codeLabel} إلى الأرشيف', context: context);
   }
 }
 
 /// حذف ملف (للمالك ومدير المكتب): تحذير بما سيُحذف، ثم البصمة أو كلمة المرور.
-Future<bool> deleteFileFlow(BuildContext context, String fileId, {bool popAfter = false}) async {
+Future<bool> deleteFileFlow(
+  BuildContext context,
+  String fileId, {
+  bool popAfter = false,
+}) async {
   final s = context.read<AppState>();
   final f = s.file(fileId);
   if (f == null || !s.canManage) return false;
@@ -137,16 +184,23 @@ Future<bool> deleteFileFlow(BuildContext context, String fileId, {bool popAfter 
   ];
   final body = [
     'سيُنقل الملف ${f.codeLabel} «${f.title}» إلى سلة المهملات، ويُحذف نهائياً تلقائياً بعد 30 يوماً. يمكن للمالك أو مدير المكتب استرجاعه قبل ذلك برقمه وكل محتواه.',
-    parts.isEmpty ? 'لا توجد عليه نماذج أو مستندات.' : 'ويُنقل معه: ${parts.join('، و')}، وسجل إقراراته.',
+    parts.isEmpty
+        ? 'لا توجد عليه نماذج أو مستندات.'
+        : 'ويُنقل معه: ${parts.join('، و')}، وسجل إقراراته.',
     if (tk > 0) 'المهام المرتبطة به ($tk) تبقى عند أصحابها بلا ملف.',
-    'العميل لا يُحذف. وبعد التأكيد سيُطلب منك البصمة أو الوجه، أو كلمة المرور.',
+    'العميل لا يُحذف. وبعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
   ].join('\n\n');
-  if (!await confirmSecureDelete(context, title: 'حذف الملف؟', body: body)) return false;
+  if (!await confirmSecureDelete(context, title: 'حذف الملف؟', body: body))
+    return false;
   if (!context.mounted) return false;
   final nav = Navigator.of(context);
   if (popAfter && nav.canPop()) nav.pop();
   await s.deleteOfficeFile(f);
-  if (nav.mounted) doneToast('تم نقل الملف ${f.codeLabel} إلى سلة المهملات', context: nav.context);
+  if (nav.mounted)
+    doneToast(
+      'تم نقل الملف ${f.codeLabel} إلى سلة المهملات',
+      context: nav.context,
+    );
   return true;
 }
 
@@ -168,16 +222,28 @@ class _TaxFileView extends StatelessWidget {
         children: [
           TopHeader(
             title: f.title,
-            sub: 'كود ${f.codeLabel} · ${f.isLegalEntity ? 'اعتباري' : 'فردي'}${f.activity.isNotEmpty ? ' · ${f.activity}' : ''}',
+            sub:
+                'كود ${f.codeLabel} · ${f.isLegalEntity ? 'اعتباري' : 'فردي'}${f.activity.isNotEmpty ? ' · ${f.activity}' : ''}',
             titleLines: 3,
             right: _fileActions(context, s, f),
             extra: _tagsRow(
               tags: [
                 for (final t in f.typeNames) TaxTag(t),
                 if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
-                if (!f.archived) DashTag('+ إضافة نوع', onTap: () => pushFull(context, TaxTagsScreen(fileId: f.id))),
+                if (!f.archived)
+                  DashTag(
+                    '+ إضافة نوع',
+                    onTap: () => pushFull(context, TaxTagsScreen(fileId: f.id)),
+                  ),
               ],
-              edit: f.archived ? null : DashTag('تعديل', solid: true, onTap: () => pushFull(context, TaxFileEditScreen(fileId: f.id))),
+              edit: f.archived
+                  ? null
+                  : DashTag(
+                      'تعديل',
+                      solid: true,
+                      onTap: () =>
+                          pushFull(context, TaxFileEditScreen(fileId: f.id)),
+                    ),
             ),
           ),
           Expanded(
@@ -191,14 +257,24 @@ class _TaxFileView extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Expanded(child: Text('رقم الملف الضريبي', style: txt(FS.cap, p.mut))),
+                          Expanded(
+                            child: Text(
+                              'رقم الملف الضريبي',
+                              style: txt(FS.cap, p.mut),
+                            ),
+                          ),
                           FileBox(f.fileNo, small: true),
                         ],
                       ),
                       const Gap(10),
                       Row(
                         children: [
-                          Expanded(child: Text('رقم التسجيل الضريبي', style: txt(FS.cap, p.mut))),
+                          Expanded(
+                            child: Text(
+                              'رقم التسجيل الضريبي',
+                              style: txt(FS.cap, p.mut),
+                            ),
+                          ),
                           FileBox(f.regParts, small: true),
                         ],
                       ),
@@ -217,9 +293,16 @@ class _TaxFileView extends StatelessWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: Kv('السجل التجاري', f.commercialRegister)),
+                          Expanded(
+                            child: Kv('السجل التجاري', f.commercialRegister),
+                          ),
                           const Gap(8),
-                          Expanded(child: Kv(f.combined ? 'المأمورية' : 'المأموريات', mam)),
+                          Expanded(
+                            child: Kv(
+                              f.combined ? 'المأمورية' : 'المأموريات',
+                              mam,
+                            ),
+                          ),
                           const Gap(8),
                           Expanded(child: Kv('بداية السنة المالية', fy)),
                         ],
@@ -233,7 +316,9 @@ class _TaxFileView extends StatelessWidget {
                             const Gap(6),
                             Expanded(
                               child: Text(
-                                s.clientNames(f).isEmpty ? 'بدون عميل مرتبط' : s.clientNames(f),
+                                s.clientNames(f).isEmpty
+                                    ? 'بدون عميل مرتبط'
+                                    : s.clientNames(f),
                                 style: txt(FS.meta, p.ink, w: FontWeight.w600),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -243,7 +328,13 @@ class _TaxFileView extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (f.summary.isNotEmpty) ...[const Gap(8), Text(f.summary, style: txt(FS.meta, p.mut, height: 1.6))],
+                      if (f.summary.isNotEmpty) ...[
+                        const Gap(8),
+                        Text(
+                          f.summary,
+                          style: txt(FS.meta, p.mut, height: 1.6),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -257,8 +348,15 @@ class _TaxFileView extends StatelessWidget {
                     onTap: () => pushFull(context, TaxTagsScreen(fileId: f.id)),
                   ),
                 ),
-                if (f.taxTypes.isEmpty) const EmptyState(text: 'أضف نوع ضريبة واحد على الأقل', icon: 'doc'),
-                for (final t in f.taxTypes) ...[_TaxTypeCard(f: f, t: t), const Gap(8)],
+                if (f.taxTypes.isEmpty)
+                  const EmptyState(
+                    text: 'أضف نوع ضريبة واحد على الأقل',
+                    icon: 'doc',
+                  ),
+                for (final t in f.taxTypes) ...[
+                  _TaxTypeCard(f: f, t: t),
+                  const Gap(8),
+                ],
               ],
             ),
           ),
@@ -273,7 +371,8 @@ class _TaxFileView extends StatelessWidget {
                 'النماذج',
                 icon: 'cal',
                 count: forms,
-                onTap: () => push(context, FormsScreen(fileId: f.id, standalone: true)),
+                onTap: () =>
+                    push(context, FormsScreen(fileId: f.id, standalone: true)),
               ),
               TileBtn(
                 'المستندات',
@@ -289,7 +388,11 @@ class _TaxFileView extends StatelessWidget {
   }
 }
 
-Future<void> _clientsSheet(BuildContext context, AppState s, OfficeFile f) async {
+Future<void> _clientsSheet(
+  BuildContext context,
+  AppState s,
+  OfficeFile f,
+) async {
   await showAppSheet(
     context,
     title: 'عملاء الملف',
@@ -307,7 +410,14 @@ Future<void> _clientsSheet(BuildContext context, AppState s, OfficeFile f) async
                 Avatar(text: s.client(id)!.initial, size: 36),
                 const Gap(10),
                 Expanded(
-                  child: Text(s.client(id)!.name, style: txt(FS.data, AppPalette.of(c).ink, w: FontWeight.w600)),
+                  child: Text(
+                    s.client(id)!.name,
+                    style: txt(
+                      FS.data,
+                      AppPalette.of(c).ink,
+                      w: FontWeight.w600,
+                    ),
+                  ),
                 ),
                 CallWa(phone: s.client(id)!.phone),
               ],
@@ -317,12 +427,22 @@ Future<void> _clientsSheet(BuildContext context, AppState s, OfficeFile f) async
         'إضافة عميل أو شريك للملف',
         icon: 'plus',
         onTap: () async {
-          final others = s.clients.where((x) => !f.clientIds.contains(x.id)).toList();
-          final r = await pickFromList(c, title: 'إضافة عميل للملف', options: others.map((o) => o.name).toList(), addLabel: 'عميل جديد');
+          final others = s.clients
+              .where((x) => !f.clientIds.contains(x.id))
+              .toList();
+          final r = await pickFromList(
+            c,
+            title: 'إضافة عميل للملف',
+            options: others.map((o) => o.name).toList(),
+            addLabel: 'عميل جديد',
+          );
           if (r == null) return;
           if (r == '__add__') {
             if (!c.mounted) return;
-            final nc = await pushFull<Client?>(c, const ClientFormScreen(pickMode: true));
+            final nc = await pushFull<Client?>(
+              c,
+              const ClientFormScreen(pickMode: true),
+            );
             if (nc != null) f.clientIds.add(nc.id);
           } else {
             f.clientIds.add(others.firstWhere((o) => o.name == r).id);
@@ -356,22 +476,44 @@ class _TaxTypeCard extends StatelessWidget {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(t.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                      child: Text(
+                        t.name,
+                        style: txt(FS.data, p.ink, w: FontWeight.w600),
+                      ),
                     ),
                     const Gap(6),
-                    Pill(t.sap ? 'ساب' : 'ورقي', bg: t.sap ? p.ch : p.chip, fg: t.sap ? p.onch : p.ink),
+                    Pill(
+                      t.sap ? 'ساب' : 'ورقي',
+                      bg: t.sap ? p.ch : p.chip,
+                      fg: t.sap ? p.onch : p.ink,
+                    ),
                   ],
                 ),
                 const Gap(4),
                 Row(
                   children: [
                     Expanded(child: Kv('الوعاء', t.base)),
-                    if (commercial) Expanded(child: Kv('رقم الأعمال', t.turnover.isEmpty ? 'اختياري' : t.turnover)),
+                    if (commercial)
+                      Expanded(
+                        child: Kv(
+                          'رقم الأعمال',
+                          t.turnover.isEmpty ? 'اختياري' : t.turnover,
+                        ),
+                      ),
                     Expanded(child: Kv('آخر ربط', t.lastAccountingYear)),
                   ],
                 ),
-                if (t.tax.trim().isNotEmpty) ...[const Gap(2), Kv('الضريبة', '${t.tax}${RegExp(r'^[0-9,.]+$').hasMatch(t.tax.trim()) ? ' ج' : ''}')],
-                if (t.bindingBasis.trim().isNotEmpty) ...[const Gap(2), Kv('أساس الربط', t.bindingBasis)],
+                if (t.tax.trim().isNotEmpty) ...[
+                  const Gap(2),
+                  Kv(
+                    'الضريبة',
+                    '${t.tax}${RegExp(r'^[0-9,.]+$').hasMatch(t.tax.trim()) ? ' ج' : ''}',
+                  ),
+                ],
+                if (t.bindingBasis.trim().isNotEmpty) ...[
+                  const Gap(2),
+                  Kv('أساس الربط', t.bindingBasis),
+                ],
               ],
             ),
           ),
@@ -379,12 +521,18 @@ class _TaxTypeCard extends StatelessWidget {
           Container(
             width: 64,
             height: 54,
-            decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(
+              color: p.ch,
+              borderRadius: BorderRadius.circular(14),
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text('آخر فحص', style: txt(10, p.onch2)),
-                Text(t.lastExamYear.isEmpty ? '—' : t.lastExamYear, style: txt(FS.num, p.onch, w: FontWeight.w700, height: 1.1)),
+                Text(
+                  t.lastExamYear.isEmpty ? '—' : t.lastExamYear,
+                  style: txt(FS.num, p.onch, w: FontWeight.w700, height: 1.1),
+                ),
               ],
             ),
           ),
@@ -395,7 +543,11 @@ class _TaxTypeCard extends StatelessWidget {
 }
 
 /// خانة «أساس الربط» (اختيارية): قائمة ثابتة + «إضافة جديد» تُحفظ ويشترك فيها كل أنواع الضريبة.
-Widget bindingBasisField(BuildContext context, TextEditingController ctl, VoidCallback refresh) {
+Widget bindingBasisField(
+  BuildContext context,
+  TextEditingController ctl,
+  VoidCallback refresh,
+) {
   final s = context.read<AppState>();
   const none = 'بدون';
   return AppField(
@@ -407,10 +559,20 @@ Widget bindingBasisField(BuildContext context, TextEditingController ctl, VoidCa
     onTap: () async {
       final names = [...kBindingBases, ...s.bindingBases];
       if (ctl.text.isNotEmpty && !names.contains(ctl.text)) names.add(ctl.text);
-      final r = await pickFromList(context, title: 'أساس الربط', options: [none, ...names], selected: ctl.text.isEmpty ? none : ctl.text, addLabel: 'إضافة جديد');
+      final r = await pickFromList(
+        context,
+        title: 'أساس الربط',
+        options: [none, ...names],
+        selected: ctl.text.isEmpty ? none : ctl.text,
+        addLabel: 'إضافة جديد',
+      );
       if (r == null || !context.mounted) return;
       if (r == '__add__') {
-        final n = await askText(context, title: 'أساس ربط جديد', label: 'اسم أساس الربط');
+        final n = await askText(
+          context,
+          title: 'أساس ربط جديد',
+          label: 'اسم أساس الربط',
+        );
         if (n == null || n.trim().isEmpty) return;
         await s.addBindingBasis(n);
         ctl.text = n.trim();
@@ -423,7 +585,11 @@ Widget bindingBasisField(BuildContext context, TextEditingController ctl, VoidCa
 }
 
 /// تعديل بيانات نوع الضريبة: آخر فحص، آخر ربط، أساس الربط، ساب أو ورقي، الوعاء، رقم الأعمال، ملاحظات.
-Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) async {
+Future<void> editTaxType(
+  BuildContext context,
+  OfficeFile f,
+  TaxTypeEntry t,
+) async {
   final s = context.read<AppState>();
   final exam = TextEditingController(text: t.lastExamYear);
   final acc = TextEditingController(text: t.lastAccountingYear);
@@ -447,28 +613,73 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
               Row(
                 children: [
                   Expanded(
-                    child: AppField(label: 'آخر فحص', controller: exam, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true),
+                    child: AppField(
+                      label: 'آخر فحص',
+                      controller: exam,
+                      keyboard: TextInputType.number,
+                      digitsOnly: true,
+                      maxLength: 4,
+                      ltr: true,
+                      mic: false,
+                      compact: true,
+                    ),
                   ),
                   const Gap(8),
                   Expanded(
-                    child: AppField(label: 'آخر ربط', controller: acc, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true),
+                    child: AppField(
+                      label: 'آخر ربط',
+                      controller: acc,
+                      keyboard: TextInputType.number,
+                      digitsOnly: true,
+                      maxLength: 4,
+                      ltr: true,
+                      mic: false,
+                      compact: true,
+                    ),
                   ),
                 ],
               ),
               const Gap(10),
               bindingBasisField(c, basis, () => set(() {})),
               const Gap(10),
-              Text('طريقة الفحص', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+              Text(
+                'طريقة الفحص',
+                style: txt(FS.meta, p.ink, w: FontWeight.w600),
+              ),
               const Gap(6),
-              Seg(options: f.combined ? const ['ساب', 'ورقي'] : const ['ورقي'], selected: (sap && f.combined) ? 'ساب' : 'ورقي', onChanged: (v) => set(() => sap = v == 'ساب')),
-              if (!f.combined) Text('غير المدمجة: الفحص ورقي فقط', style: txt(FS.cap, p.mut)),
+              Seg(
+                options: f.combined ? const ['ساب', 'ورقي'] : const ['ورقي'],
+                selected: (sap && f.combined) ? 'ساب' : 'ورقي',
+                onChanged: (v) => set(() => sap = v == 'ساب'),
+              ),
+              if (!f.combined)
+                Text('غير المدمجة: الفحص ورقي فقط', style: txt(FS.cap, p.mut)),
               const Gap(10),
               AppField(label: 'الوعاء', controller: base, compact: true),
-              if (t.name == 'أرباح تجارية') ...[const Gap(10), AppField(label: 'رقم الأعمال (اختياري)', controller: turnover, compact: true)],
+              if (t.name == 'أرباح تجارية') ...[
+                const Gap(10),
+                AppField(
+                  label: 'رقم الأعمال (اختياري)',
+                  controller: turnover,
+                  compact: true,
+                ),
+              ],
               const Gap(10),
-              AppField(label: 'الضريبة (بالجنيه)', controller: taxAmt, compact: true, keyboard: TextInputType.number, ltr: true),
+              AppField(
+                label: 'الضريبة (بالجنيه)',
+                controller: taxAmt,
+                compact: true,
+                keyboard: TextInputType.number,
+                ltr: true,
+              ),
               const Gap(10),
-              AppField(label: 'ملاحظات', controller: notes, multiline: true, minLines: 2, compact: true),
+              AppField(
+                label: 'ملاحظات',
+                controller: notes,
+                multiline: true,
+                minLines: 2,
+                compact: true,
+              ),
             ],
           );
         },
@@ -480,8 +691,10 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
               'حفظ',
               icon: 'check',
               onTap: () async {
-                if (exam.text.trim().isNotEmpty && !validYear(exam.text)) return toast(c, 'آخر فحص: اكتب سنة من 4 أرقام، مثل 2021');
-                if (acc.text.trim().isNotEmpty && !validYear(acc.text)) return toast(c, 'آخر ربط: اكتب سنة من 4 أرقام، مثل 2023');
+                if (exam.text.trim().isNotEmpty && !validYear(exam.text))
+                  return toast(c, 'آخر فحص: اكتب سنة من 4 أرقام، مثل 2021');
+                if (acc.text.trim().isNotEmpty && !validYear(acc.text))
+                  return toast(c, 'آخر ربط: اكتب سنة من 4 أرقام، مثل 2023');
                 t
                   ..lastExamYear = exam.text.trim()
                   ..lastAccountingYear = acc.text.trim()
@@ -502,7 +715,13 @@ Future<void> editTaxType(BuildContext context, OfficeFile f, TaxTypeEntry t) asy
               'حذف النوع',
               color: AppPalette.of(c).red,
               onTap: () async {
-                if (await confirm(c, 'حذف ${t.name} من الملف؟', 'تختفي إقراراته من المواعيد.', yes: 'حذف', danger: true)) {
+                if (await confirm(
+                  c,
+                  'حذف ${t.name} من الملف؟',
+                  'تختفي إقراراته من المواعيد.',
+                  yes: 'حذف',
+                  danger: true,
+                )) {
                   f.taxTypes.remove(t);
                   await s.saveFile(f);
                   if (c.mounted) popSelf(c);
@@ -567,25 +786,50 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
                     decoration: BoxDecoration(
                       color: sel ? p.gold : null,
                       borderRadius: BorderRadius.circular(6),
-                      border: sel ? null : Border.all(color: const Color(0xFFB8B8B2), width: 1.5),
+                      border: sel
+                          ? null
+                          : Border.all(
+                              color: const Color(0xFFB8B8B2),
+                              width: 1.5,
+                            ),
                     ),
                     alignment: Alignment.center,
-                    child: sel ? const AppIcon('check', color: Colors.white, size: 14, weight: 2.6) : null,
+                    child: sel
+                        ? const AppIcon(
+                            'check',
+                            color: Colors.white,
+                            size: 14,
+                            weight: 2.6,
+                          )
+                        : null,
                   ),
                   const Gap(8),
                   Expanded(
                     child: Text(
                       t,
-                      style: txt(FS.body, sel ? p.goldt : p.ink, w: sel ? FontWeight.w600 : FontWeight.w400),
+                      style: txt(
+                        FS.body,
+                        sel ? p.goldt : p.ink,
+                        w: sel ? FontWeight.w600 : FontWeight.w400,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   if (isNew)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(999)),
-                      child: Text('جديد', style: txt(10, p.gold, w: FontWeight.w700)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.ch,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'جديد',
+                        style: txt(10, p.gold, w: FontWeight.w700),
+                      ),
                     ),
                 ],
               ),
@@ -600,40 +844,73 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
       backgroundColor: p.bg,
       body: Column(
         children: [
-          const TopHeader(title: 'أنواع الضريبة في الملف', sub: 'تُضاف لكل ملف حسب نشاطه'),
+          const TopHeader(
+            title: 'أنواع الضريبة في الملف',
+            sub: 'تُضاف لكل ملف حسب نشاطه',
+          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 Container(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                  decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(16)),
+                  decoration: BoxDecoration(
+                    color: p.ch,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
                         children: [
                           Expanded(
-                            child: Text(f.title, style: txt(13.5, p.onch, w: FontWeight.w600)),
+                            child: Text(
+                              f.title,
+                              style: txt(13.5, p.onch, w: FontWeight.w600),
+                            ),
                           ),
-                          Text('ملف ${f.codeLabel} · ${on.length} ${on.length == 1 ? 'نوع' : 'أنواع'}', style: txt(FS.cap, p.onch2)),
+                          Text(
+                            'ملف ${f.codeLabel} · ${on.length} ${on.length == 1 ? 'نوع' : 'أنواع'}',
+                            style: txt(FS.cap, p.onch2),
+                          ),
                         ],
                       ),
                       const Gap(8),
-                      Wrap(spacing: 6, runSpacing: 6, children: [for (final t in all.where(on.contains)) TaxTag(t)]),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final t in all.where(on.contains)) TaxTag(t),
+                        ],
+                      ),
                     ],
                   ),
                 ),
                 const Gap(14),
-                SectionTitle('إضافة نوع ضريبة · ملف ${f.codeLabel}', size: FS.sub),
+                SectionTitle(
+                  'إضافة نوع ضريبة · ملف ${f.codeLabel}',
+                  size: FS.sub,
+                ),
                 const Gap(10),
-                GridView.count(crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 3.4, children: [for (final t in all) box(t)]),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 3.4,
+                  children: [for (final t in all) box(t)],
+                ),
                 const Gap(8),
                 DashedButton(
                   text: 'نوع آخر باسم حر',
                   height: 44,
                   onTap: () async {
-                    final n = await askText(context, title: 'نوع ضريبة باسم حر', label: 'اسم النوع');
+                    final n = await askText(
+                      context,
+                      title: 'نوع ضريبة باسم حر',
+                      label: 'اسم النوع',
+                    );
                     if (n != null && !all.contains(n))
                       setState(() {
                         extra.add(n);
@@ -642,7 +919,13 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
                   },
                 ),
                 const Gap(12),
-                NoteBox(icon: 'doc', bg: p.surf, fg: p.mut, border: p.line, text: 'كل نوع له نفس الخانات: آخر فحص، آخر ربط، أساس الربط، ساب أو ورقي، الوعاء، ملاحظات. التصرفات العقارية والضريبة العقارية بدون مواعيد إقرارات حالياً.'),
+                NoteBox(
+                  icon: 'doc',
+                  bg: p.surf,
+                  fg: p.mut,
+                  border: p.line,
+                  text: 'كل نوع له نفس الخانات: آخر فحص، آخر ربط، أساس الربط، ساب أو ورقي، الوعاء، ملاحظات. التصرفات العقارية والضريبة العقارية بدون مواعيد إقرارات حالياً.',
+                ),
               ],
             ),
           ),
@@ -652,9 +935,12 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
                 'حفظ الأنواع',
                 icon: 'check',
                 onTap: () async {
-                  final kept = f.taxTypes.where((t) => on.contains(t.name)).toList();
+                  final kept = f.taxTypes
+                      .where((t) => on.contains(t.name))
+                      .toList();
                   for (final n in all.where(on.contains)) {
-                    if (!kept.any((t) => t.name == n)) kept.add(TaxTypeEntry(name: n, sap: f.combined));
+                    if (!kept.any((t) => t.name == n))
+                      kept.add(TaxTypeEntry(name: n, sap: f.combined));
                   }
                   f.taxTypes = kept;
                   await s.saveFile(f);
@@ -672,7 +958,15 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
 
 /// خانة المأمورية: قائمة من دليل المأموريات بالإسكندرية + «إضافة جديد» باسم حر،
 /// ولخانتي الدخل والقيمة المضافة خيار «لا يوجد» (قرار 2026-12-19 00:38).
-Widget _officeField(BuildContext context, TextEditingController ctl, TaxOfficeKind kind, String label, String? hint, VoidCallback refresh, {String? error}) {
+Widget _officeField(
+  BuildContext context,
+  TextEditingController ctl,
+  TaxOfficeKind kind,
+  String label,
+  String? hint,
+  VoidCallback refresh, {
+  String? error,
+}) {
   final s = context.read<AppState>();
   return AppField(
     label: label,
@@ -684,12 +978,25 @@ Widget _officeField(BuildContext context, TextEditingController ctl, TaxOfficeKi
     placeholder: 'اختر المأمورية',
     onTap: () async {
       final names = s.officesOf(kind).map((o) => o.name).toList();
-      if (ctl.text.isNotEmpty && ctl.text != kNoOffice && !names.contains(ctl.text)) names.add(ctl.text);
+      if (ctl.text.isNotEmpty &&
+          ctl.text != kNoOffice &&
+          !names.contains(ctl.text))
+        names.add(ctl.text);
       final opts = [if (kind != TaxOfficeKind.combined) kNoOffice, ...names];
-      final r = await pickFromList(context, title: label, options: opts, selected: ctl.text, addLabel: 'إضافة جديد');
+      final r = await pickFromList(
+        context,
+        title: label,
+        options: opts,
+        selected: ctl.text,
+        addLabel: 'إضافة جديد',
+      );
       if (r == null || !context.mounted) return;
       if (r == '__add__') {
-        final n = await askText(context, title: 'مأمورية جديدة', label: 'اسم المأمورية');
+        final n = await askText(
+          context,
+          title: 'مأمورية جديدة',
+          label: 'اسم المأمورية',
+        );
         if (n == null || n.trim().isEmpty) return;
         await s.addOfficeName(n, kind);
         ctl.text = n.trim();
@@ -720,11 +1027,34 @@ class TaxFileDraft {
     }
   }
   final OfficeFile f;
-  late final TextEditingController title, cr, reg, mam, mamIn, mamVat, summary, notes, activity, address;
+  late final TextEditingController title,
+      cr,
+      reg,
+      mam,
+      mamIn,
+      mamVat,
+      summary,
+      notes,
+      activity,
+      address;
   late final List<TextEditingController> fileNo;
-  final typeCtl = <String, List<TextEditingController>>{}; // فحص، ربط، وعاء، رقم أعمال، أساس الربط، الضريبة
+  final typeCtl =
+      <
+        String,
+        List<TextEditingController>
+      >{}; // فحص، ربط، وعاء، رقم أعمال، أساس الربط، الضريبة
 
-  List<TextEditingController> _typeCtl(TaxTypeEntry t) => typeCtl.putIfAbsent(t.name, () => [TextEditingController(text: t.lastExamYear), TextEditingController(text: t.lastAccountingYear), TextEditingController(text: t.base), TextEditingController(text: t.turnover), TextEditingController(text: t.bindingBasis), TextEditingController(text: t.tax)]);
+  List<TextEditingController> _typeCtl(TaxTypeEntry t) => typeCtl.putIfAbsent(
+    t.name,
+    () => [
+      TextEditingController(text: t.lastExamYear),
+      TextEditingController(text: t.lastAccountingYear),
+      TextEditingController(text: t.base),
+      TextEditingController(text: t.turnover),
+      TextEditingController(text: t.bindingBasis),
+      TextEditingController(text: t.tax),
+    ],
+  );
 
   void toggleType(String name) {
     final i = f.taxTypes.indexWhere((t) => t.name == name);
@@ -738,19 +1068,45 @@ class TaxFileDraft {
   }
 
   /// يتحقق من الخانات بترتيب ظهورها، ويكتب سبب كل خطأ والمطلوب.
-  void validate(FormCheck fc, {bool requireTitle = true, bool requireTypes = false}) {
-    if (requireTitle && title.text.trim().isEmpty) fc.add('title', 'اسم الممول إلزامي: اكتب الاسم كما في البطاقة الضريبية');
+  void validate(
+    FormCheck fc, {
+    bool requireTitle = true,
+    bool requireTypes = false,
+  }) {
+    if (requireTitle && title.text.trim().isEmpty)
+      fc.add('title', 'اسم الممول إلزامي: اكتب الاسم كما في البطاقة الضريبية');
     final parts = fileNo.map((c) => c.text.trim()).toList();
-    if (parts.any((x) => x.isNotEmpty) && parts.any((x) => x.isEmpty)) fc.add('fileNo', 'رقم الملف الضريبي ناقص: املأ المربعات الخمسة كلها، أو اتركها كلها فارغة');
+    if (parts.any((x) => x.isNotEmpty) && parts.any((x) => x.isEmpty))
+      fc.add(
+        'fileNo',
+        'رقم الملف الضريبي ناقص: املأ المربعات الخمسة كلها، أو اتركها كلها فارغة',
+      );
     final r = reg.text.trim();
-    if (r.isNotEmpty && r.length != 9) fc.add('reg', 'رقم التسجيل الضريبي 9 أرقام بالضبط، والمكتوب ${r.length} ${r.length <= 10 && r.length > 2 ? 'أرقام' : 'رقماً'}');
-    if (!f.combined && mamIn.text == kNoOffice && mamVat.text == kNoOffice) fc.add('mam', 'المأمورية: اختر مأمورية الدخل أو مأمورية القيمة المضافة أو كلتيهما، ولا يصح «لا يوجد» في الاثنتين');
-    if (requireTypes && f.taxTypes.isEmpty) fc.add('types', 'اختر نوع ضريبة واحداً على الأقل (مثل أرباح تجارية)');
+    if (r.isNotEmpty && r.length != 9)
+      fc.add(
+        'reg',
+        'رقم التسجيل الضريبي 9 أرقام بالضبط، والمكتوب ${r.length} ${r.length <= 10 && r.length > 2 ? 'أرقام' : 'رقماً'}',
+      );
+    if (!f.combined && mamIn.text == kNoOffice && mamVat.text == kNoOffice)
+      fc.add(
+        'mam',
+        'المأمورية: اختر مأمورية الدخل أو مأمورية القيمة المضافة أو كلتيهما، ولا يصح «لا يوجد» في الاثنتين',
+      );
+    if (requireTypes && f.taxTypes.isEmpty)
+      fc.add('types', 'اختر نوع ضريبة واحداً على الأقل (مثل أرباح تجارية)');
     for (final t in f.taxTypes) {
       final c = typeCtl[t.name];
       if (c == null) continue;
-      if (c[0].text.trim().isNotEmpty && !validYear(c[0].text)) fc.add('exam-${t.name}', 'آخر فحص لـ${t.name}: اكتب سنة من 4 أرقام، مثل 2021');
-      if (c[1].text.trim().isNotEmpty && !validYear(c[1].text)) fc.add('acc-${t.name}', 'آخر ربط لـ${t.name}: اكتب سنة من 4 أرقام، مثل 2023');
+      if (c[0].text.trim().isNotEmpty && !validYear(c[0].text))
+        fc.add(
+          'exam-${t.name}',
+          'آخر فحص لـ${t.name}: اكتب سنة من 4 أرقام، مثل 2021',
+        );
+      if (c[1].text.trim().isNotEmpty && !validYear(c[1].text))
+        fc.add(
+          'acc-${t.name}',
+          'آخر ربط لـ${t.name}: اكتب سنة من 4 أرقام، مثل 2023',
+        );
     }
   }
 
@@ -788,7 +1144,14 @@ class TaxFileDraft {
 /// خانات الملف الضريبي كلها (حسب ما اتفق عليه): الكيان، رقم الملف الضريبي (5 مربعات)، التسجيل (9 أرقام)،
 /// النشاط، العنوان، السجل التجاري، بداية السنة المالية، المأمورية، أنواع الضريبة، النبذة.
 class TaxFileFields extends StatelessWidget {
-  const TaxFileFields({super.key, required this.d, required this.refresh, required this.fc, this.showTitle = true, this.showTypes = false});
+  const TaxFileFields({
+    super.key,
+    required this.d,
+    required this.refresh,
+    required this.fc,
+    this.showTitle = true,
+    this.showTypes = false,
+  });
   final TaxFileDraft d;
   final FormCheck fc;
   final VoidCallback refresh;
@@ -811,11 +1174,26 @@ class TaxFileFields extends StatelessWidget {
         ],
       ),
     );
-    final allTypes = [...kTaxTypes, ...f.typeNames.where((t) => !kTaxTypes.contains(t))];
+    final allTypes = [
+      ...kTaxTypes,
+      ...f.typeNames.where((t) => !kTaxTypes.contains(t)),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showTitle) ...[fc.wrap('title', AppField(label: 'اسم الممول', controller: d.title, icon: 'users', required: true, error: fc.err('title'))), const Gap(12)],
+        if (showTitle) ...[
+          fc.wrap(
+            'title',
+            AppField(
+              label: 'اسم الممول',
+              controller: d.title,
+              icon: 'users',
+              required: true,
+              error: fc.err('title'),
+            ),
+          ),
+          const Gap(12),
+        ],
         label('الكيان'),
         Seg(
           options: const ['شخص طبيعي (فردي)', 'شخص اعتباري'],
@@ -838,7 +1216,9 @@ class TaxFileFields extends StatelessWidget {
                     controller: d.fileNo[i],
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
-                    textInputAction: i < 4 ? TextInputAction.next : TextInputAction.done,
+                    textInputAction: i < 4
+                        ? TextInputAction.next
+                        : TextInputAction.done,
                     style: txt(FS.h2, p.ink, w: FontWeight.w600),
                     cursorColor: p.goldt,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -849,7 +1229,18 @@ class TaxFileFields extends StatelessWidget {
                       contentPadding: const EdgeInsets.symmetric(vertical: 13),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: fc.err('fileNo') != null && d.fileNo[i].text.trim().isEmpty ? p.red : p.line, width: fc.err('fileNo') != null && d.fileNo[i].text.trim().isEmpty ? 1.5 : 1),
+                        borderSide: BorderSide(
+                          color:
+                              fc.err('fileNo') != null &&
+                                  d.fileNo[i].text.trim().isEmpty
+                              ? p.red
+                              : p.line,
+                          width:
+                              fc.err('fileNo') != null &&
+                                  d.fileNo[i].text.trim().isEmpty
+                              ? 1.5
+                              : 1,
+                        ),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -862,15 +1253,36 @@ class TaxFileFields extends StatelessWidget {
             ],
           ),
         ),
-        if (fc.err('fileNo') != null) ...[const Gap(4), Text(fc.err('fileNo')!, style: txt(FS.cap, p.red, w: FontWeight.w600))],
+        if (fc.err('fileNo') != null) ...[
+          const Gap(4),
+          Text(
+            fc.err('fileNo')!,
+            style: txt(FS.cap, p.red, w: FontWeight.w600),
+          ),
+        ],
         const Gap(4),
-        Text('5 خانات أرقام فقط، تُملأ من اليسار إلى اليمين', style: txt(FS.cap, p.mut)),
+        Text(
+          '5 خانات أرقام فقط، تُملأ من اليسار إلى اليمين',
+          style: txt(FS.cap, p.mut),
+        ),
         const Gap(12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: fc.wrap('reg', AppField(label: 'رقم التسجيل الضريبي', controller: d.reg, keyboard: TextInputType.number, digitsOnly: true, maxLength: 9, ltr: true, mic: false, error: fc.err('reg'))),
+              child: fc.wrap(
+                'reg',
+                AppField(
+                  label: 'رقم التسجيل الضريبي',
+                  controller: d.reg,
+                  keyboard: TextInputType.number,
+                  digitsOnly: true,
+                  maxLength: 9,
+                  ltr: true,
+                  mic: false,
+                  error: fc.err('reg'),
+                ),
+              ),
             ),
             const Gap(8),
             Expanded(
@@ -880,7 +1292,15 @@ class TaxFileFields extends StatelessWidget {
                 dropdown: true,
                 value: '${f.fyStartDay} ${kMonths[f.fyStartMonth - 1]}',
                 onTap: () async {
-                  final r = await pickDate(context, initial: DateTime(today().year, f.fyStartMonth, f.fyStartDay), help: 'بداية السنة المالية (اليوم والشهر)');
+                  final r = await pickDate(
+                    context,
+                    initial: DateTime(
+                      today().year,
+                      f.fyStartMonth,
+                      f.fyStartDay,
+                    ),
+                    help: 'بداية السنة المالية (اليوم والشهر)',
+                  );
                   if (r != null) {
                     f.fyStartDay = r.day;
                     f.fyStartMonth = r.month;
@@ -892,15 +1312,26 @@ class TaxFileFields extends StatelessWidget {
           ],
         ),
         const Gap(4),
-        Text('التسجيل 9 أرقام فقط، ويظهر في العرض 3 مربعات', style: txt(FS.cap, p.mut)),
+        Text(
+          'التسجيل 9 أرقام فقط، ويظهر في العرض 3 مربعات',
+          style: txt(FS.cap, p.mut),
+        ),
         const Gap(12),
         AppField(label: 'النشاط', controller: d.activity, icon: 'brief'),
         const Gap(12),
         AppField(label: 'العنوان', controller: d.address, icon: 'pin'),
         const Gap(12),
-        AppField(label: 'السجل التجاري', controller: d.cr, icon: 'doc', ltr: true),
+        AppField(
+          label: 'السجل التجاري',
+          controller: d.cr,
+          icon: 'doc',
+          ltr: true,
+        ),
         const Gap(12),
-        label('نوع المأمورية', f.combined ? 'المدمجة: ساب أو ورقي' : 'غير المدمجة: الفحص ورقي فقط'),
+        label(
+          'نوع المأمورية',
+          f.combined ? 'المدمجة: ساب أو ورقي' : 'غير المدمجة: الفحص ورقي فقط',
+        ),
         Seg(
           options: const ['مدمجة', 'غير مدمجة'],
           selected: f.combined ? 'مدمجة' : 'غير مدمجة',
@@ -911,17 +1342,49 @@ class TaxFileFields extends StatelessWidget {
         ),
         const Gap(12),
         if (f.combined)
-          _officeField(context, d.mam, TaxOfficeKind.combined, 'المأمورية', 'تحاسب الدخل والقيمة المضافة وكل أنواع الضريبة', refresh)
+          _officeField(
+            context,
+            d.mam,
+            TaxOfficeKind.combined,
+            'المأمورية',
+            'تحاسب الدخل والقيمة المضافة وكل أنواع الضريبة',
+            refresh,
+          )
         else ...[
-          fc.wrap('mam', _officeField(context, d.mamIn, TaxOfficeKind.income, 'مأمورية ضرائب الدخل', null, refresh, error: fc.err('mam'))),
+          fc.wrap(
+            'mam',
+            _officeField(
+              context,
+              d.mamIn,
+              TaxOfficeKind.income,
+              'مأمورية ضرائب الدخل',
+              null,
+              refresh,
+              error: fc.err('mam'),
+            ),
+          ),
           const Gap(12),
-          _officeField(context, d.mamVat, TaxOfficeKind.vat, 'مأمورية ضرائب القيمة المضافة', 'اختر الاثنتين أو إحداهما، و«لا يوجد» للنوع غير المسجل', refresh),
+          _officeField(
+            context,
+            d.mamVat,
+            TaxOfficeKind.vat,
+            'مأمورية ضرائب القيمة المضافة',
+            'اختر الاثنتين أو إحداهما، و«لا يوجد» للنوع غير المسجل',
+            refresh,
+          ),
         ],
         const Gap(12),
         if (showTypes) ...[
           const Gap(16),
           fc.wrap('types', label('أنواع الضريبة', 'اختر نوعاً أو أكثر')),
-          if (fc.err('types') != null) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(fc.err('types')!, style: txt(FS.cap, p.red, w: FontWeight.w600))),
+          if (fc.err('types') != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                fc.err('types')!,
+                style: txt(FS.cap, p.red, w: FontWeight.w600),
+              ),
+            ),
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -938,7 +1401,11 @@ class TaxFileFields extends StatelessWidget {
               DashTag(
                 '+ نوع آخر',
                 onTap: () async {
-                  final n = await askText(context, title: 'نوع ضريبة باسم حر', label: 'اسم النوع');
+                  final n = await askText(
+                    context,
+                    title: 'نوع ضريبة باسم حر',
+                    label: 'اسم النوع',
+                  );
                   if (n != null && !f.typeNames.contains(n)) {
                     d.toggleType(n);
                     refresh();
@@ -964,11 +1431,37 @@ class TaxFileFields extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: fc.wrap('exam-${t.name}', AppField(label: 'آخر فحص', controller: d.typeCtl[t.name]![0], keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true, error: fc.err('exam-${t.name}'))),
+                        child: fc.wrap(
+                          'exam-${t.name}',
+                          AppField(
+                            label: 'آخر فحص',
+                            controller: d.typeCtl[t.name]![0],
+                            keyboard: TextInputType.number,
+                            digitsOnly: true,
+                            maxLength: 4,
+                            ltr: true,
+                            mic: false,
+                            compact: true,
+                            error: fc.err('exam-${t.name}'),
+                          ),
+                        ),
                       ),
                       const Gap(8),
                       Expanded(
-                        child: fc.wrap('acc-${t.name}', AppField(label: 'آخر ربط', controller: d.typeCtl[t.name]![1], keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, ltr: true, mic: false, compact: true, error: fc.err('acc-${t.name}'))),
+                        child: fc.wrap(
+                          'acc-${t.name}',
+                          AppField(
+                            label: 'آخر ربط',
+                            controller: d.typeCtl[t.name]![1],
+                            keyboard: TextInputType.number,
+                            digitsOnly: true,
+                            maxLength: 4,
+                            ltr: true,
+                            mic: false,
+                            compact: true,
+                            error: fc.err('acc-${t.name}'),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -976,7 +1469,9 @@ class TaxFileFields extends StatelessWidget {
                   bindingBasisField(context, d.typeCtl[t.name]![4], refresh),
                   const Gap(8),
                   Seg(
-                    options: f.combined ? const ['ساب', 'ورقي'] : const ['ورقي'],
+                    options: f.combined
+                        ? const ['ساب', 'ورقي']
+                        : const ['ورقي'],
                     selected: (t.sap && f.combined) ? 'ساب' : 'ورقي',
                     onChanged: (v) {
                       t.sap = v == 'ساب';
@@ -984,25 +1479,58 @@ class TaxFileFields extends StatelessWidget {
                     },
                   ),
                   const Gap(8),
-                  AppField(label: 'الوعاء', controller: d.typeCtl[t.name]![2], compact: true),
-                  if (t.name == 'أرباح تجارية') ...[const Gap(8), AppField(label: 'رقم الأعمال (اختياري)', controller: d.typeCtl[t.name]![3], compact: true)],
+                  AppField(
+                    label: 'الوعاء',
+                    controller: d.typeCtl[t.name]![2],
+                    compact: true,
+                  ),
+                  if (t.name == 'أرباح تجارية') ...[
+                    const Gap(8),
+                    AppField(
+                      label: 'رقم الأعمال (اختياري)',
+                      controller: d.typeCtl[t.name]![3],
+                      compact: true,
+                    ),
+                  ],
                   const Gap(8),
-                  AppField(label: 'الضريبة (بالجنيه)', controller: d.typeCtl[t.name]![5], compact: true, keyboard: TextInputType.number, ltr: true),
+                  AppField(
+                    label: 'الضريبة (بالجنيه)',
+                    controller: d.typeCtl[t.name]![5],
+                    compact: true,
+                    keyboard: TextInputType.number,
+                    ltr: true,
+                  ),
                 ],
               ),
             ),
           ],
         ],
         const Gap(12),
-        AppField(label: 'نبذة', controller: d.summary, multiline: true, minLines: 2),
+        AppField(
+          label: 'نبذة',
+          controller: d.summary,
+          multiline: true,
+          minLines: 2,
+        ),
         const Gap(12),
-        AppField(label: 'ملاحظات (اختياري)', controller: d.notes, multiline: true, minLines: 2),
+        AppField(
+          label: 'ملاحظات (اختياري)',
+          controller: d.notes,
+          multiline: true,
+          minLines: 2,
+        ),
         if (s.canManage) ...[
           const Gap(12),
-          _switch(context, 'ملف سري', 'يظهر للمالك ومدير المكتب ومن تُسند له مهمة عليه فقط', f.confidential, (v) {
-            f.confidential = v;
-            refresh();
-          }),
+          _switch(
+            context,
+            'ملف سري',
+            'يظهر للمالك ومدير المكتب ومن تُسند له مهمة عليه فقط',
+            f.confidential,
+            (v) {
+              f.confidential = v;
+              refresh();
+            },
+          ),
         ],
       ],
     );
@@ -1030,8 +1558,18 @@ class _TypeChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (on) ...[AppIcon('check', color: p.goldt, size: 14, weight: 2.4), const Gap(4)],
-              Text(text, style: txt(FS.body, on ? p.goldt : p.ink, w: on ? FontWeight.w600 : FontWeight.w400)),
+              if (on) ...[
+                AppIcon('check', color: p.goldt, size: 14, weight: 2.4),
+                const Gap(4),
+              ],
+              Text(
+                text,
+                style: txt(
+                  FS.body,
+                  on ? p.goldt : p.ink,
+                  w: on ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
             ],
           ),
         ),
@@ -1055,7 +1593,9 @@ class _TaxFileEditScreenState extends State<TaxFileEditScreen> {
   @override
   void initState() {
     super.initState();
-    d = TaxFileDraft(OfficeFile.fromMap(context.read<AppState>().file(widget.fileId)!.toMap()));
+    d = TaxFileDraft(
+      OfficeFile.fromMap(context.read<AppState>().file(widget.fileId)!.toMap()),
+    );
   }
 
   Future<void> _save() async {
@@ -1080,7 +1620,10 @@ class _TaxFileEditScreenState extends State<TaxFileEditScreen> {
       backgroundColor: p.bg,
       body: Column(
         children: [
-          TopHeader(title: 'بيانات الملف الضريبي', sub: '${f.title} · كود ${f.codeLabel}'),
+          TopHeader(
+            title: 'بيانات الملف الضريبي',
+            sub: '${f.title} · كود ${f.codeLabel}',
+          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -1101,7 +1644,13 @@ class _TaxFileEditScreenState extends State<TaxFileEditScreen> {
   }
 }
 
-Widget _switch(BuildContext context, String t, String sub, bool v, ValueChanged<bool> on) {
+Widget _switch(
+  BuildContext context,
+  String t,
+  String sub,
+  bool v,
+  ValueChanged<bool> on,
+) {
   final p = AppPalette.of(context);
   return AppCard(
     padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
@@ -1146,7 +1695,8 @@ class _LegalFileView extends StatelessWidget {
         children: [
           TopHeader(
             title: f.title,
-            sub: 'كود ${f.codeLabel} · ${legalGroupOf(f.legalType)} · ${f.legalType}',
+            sub:
+                'كود ${f.codeLabel} · ${legalGroupOf(f.legalType)} · ${f.legalType}',
             titleLines: 3,
             right: _fileActions(context, s, f),
             extra: _tagsRow(
@@ -1155,7 +1705,14 @@ class _LegalFileView extends StatelessWidget {
                 if (f.confidential) const TaxTag('سري'),
                 if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
               ],
-              edit: f.archived ? null : DashTag('تعديل', solid: true, onTap: () => pushFull(context, NewFileScreen(editFileId: f.id))),
+              edit: f.archived
+                  ? null
+                  : DashTag(
+                      'تعديل',
+                      solid: true,
+                      onTap: () =>
+                          pushFull(context, NewFileScreen(editFileId: f.id)),
+                    ),
             ),
           ),
           Expanded(
@@ -1169,7 +1726,14 @@ class _LegalFileView extends StatelessWidget {
                     children: [
                       Wrap(
                         runSpacing: 10,
-                        children: [for (final d in defs) SizedBox(width: (MediaQuery.sizeOf(context).width - 56) / 2, child: Kv(d.name, show(d)))],
+                        children: [
+                          for (final d in defs)
+                            SizedBox(
+                              width:
+                                  (MediaQuery.sizeOf(context).width - 56) / 2,
+                              child: Kv(d.name, show(d)),
+                            ),
+                        ],
                       ),
                       const Gap(10),
                       Divider(color: p.line, height: 1),
@@ -1181,7 +1745,12 @@ class _LegalFileView extends StatelessWidget {
                             AppIcon('users', color: p.mut, size: 16),
                             const Gap(6),
                             Expanded(
-                              child: Text(s.clientNames(f).isEmpty ? 'بدون عميل مرتبط' : s.clientNames(f), style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+                              child: Text(
+                                s.clientNames(f).isEmpty
+                                    ? 'بدون عميل مرتبط'
+                                    : s.clientNames(f),
+                                style: txt(FS.meta, p.ink, w: FontWeight.w600),
+                              ),
                             ),
                             AppIcon('chev', color: p.mut, size: 16),
                           ],
@@ -1209,7 +1778,11 @@ class _LegalFileView extends StatelessWidget {
                       child: TaskMiniTile(task: t),
                     ),
                 ],
-                if (!s.tasks.any((t) => t.fileId == f.id)) const EmptyState(text: 'لا توجد مهام على هذا الملف', icon: 'assign'),
+                if (!s.tasks.any((t) => t.fileId == f.id))
+                  const EmptyState(
+                    text: 'لا توجد مهام على هذا الملف',
+                    icon: 'assign',
+                  ),
               ],
             ),
           ),

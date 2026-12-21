@@ -68,7 +68,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// عند فتح التطبيق: يتحقق مرة واحدة من وجود تحديث، ويُظهر رسالة «يوجد تحديث» للتنزيل والتثبيت من داخل التطبيق.
   Future<void> _autoUpdateCheck() async {
-    if (UpdateService.autoChecked || Platform.environment.containsKey('FLUTTER_TEST')) return;
+    if (UpdateService.autoChecked ||
+        Platform.environment.containsKey('FLUTTER_TEST'))
+      return;
     UpdateService.autoChecked = true;
     try {
       final info = await UpdateService.check();
@@ -88,13 +90,21 @@ class _HomeScreenState extends State<HomeScreen> {
     final greet = now.hour < 12 ? 'صباح الخير' : 'مساء الخير';
     final up = s.upcoming();
     final weekEnd = today().add(const Duration(days: 7));
-    final thisWeek = up.where((u) => !u.due.isAfter(weekEnd)).length + s.myTasks.where((t) => t.status != TaskStatus.done && !t.due.isAfter(weekEnd)).length;
+    final thisWeek =
+        up.where((u) => !u.due.isAfter(weekEnd)).length +
+        s.myTasks
+            .where(
+              (t) => t.status != TaskStatus.done && !t.due.isAfter(weekEnd),
+            )
+            .length;
     final newDecisions = s.openForms.where((f) => f.isDecision).length;
     final activeFiles = s.visibleFiles.where((f) => !f.closed).length;
     final rets = s.returnsThisMonth;
     final remaining = rets.where((r) => !r.submitted).toList();
     final alert = up.where((u) => u.alert && daysLeft(u.due) <= 10).firstOrNull;
-    final openMine = s.myTasks.where((t) => t.status != TaskStatus.done).toList();
+    final openMine = s.myTasks
+        .where((t) => t.status != TaskStatus.done)
+        .toList();
 
     Widget stat(String n, String t, VoidCallback onTap) => Expanded(
       child: InkWell(
@@ -102,12 +112,20 @@ class _HomeScreenState extends State<HomeScreen> {
         borderRadius: BorderRadius.circular(14),
         child: Container(
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(
+            color: p.ch2,
+            borderRadius: BorderRadius.circular(14),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(n, style: txt(FS.num + 2, p.onch, w: FontWeight.w700)),
-              Text(t, style: txt(FS.cap, p.onch2), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(
+                t,
+                style: txt(FS.cap, p.onch2),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ],
           ),
         ),
@@ -115,7 +133,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     final actions = <(String, String, VoidCallback)>[
-      ('useradd', 'عميل جديد', () => pushFull(context, const ClientFormScreen())),
+      (
+        'useradd',
+        'عميل جديد',
+        () => pushFull(context, const ClientFormScreen()),
+      ),
       ('folder', 'ملف جديد', () => pushFull(context, const NewFileScreen())),
       (
         'cam',
@@ -129,68 +151,91 @@ class _HomeScreenState extends State<HomeScreen> {
         'cal',
         'تسجيل نموذج',
         () async {
-          final f = await chooseFile(context, taxOnly: true, title: 'تسجيل نموذج لأي ملف؟');
-          if (f != null && context.mounted) pushFull(context, AddFormTypeScreen(fileId: f.id));
+          final f = await chooseFile(
+            context,
+            taxOnly: true,
+            title: 'تسجيل نموذج لأي ملف؟',
+          );
+          if (f != null && context.mounted)
+            pushFull(context, AddFormTypeScreen(fileId: f.id));
         },
       ),
     ];
 
     // الإجراءات السريعة: نفس الأزرار تصغر وترتفع بالتدريج مع النزول حتى تلتصق تحت القائمة العليا
     // بنفس شكلها (أيقونة فقط)، وتعود كاملة عند الصعود. الضغط المطوّل يُظهر الاسم.
-    Widget tile(String icon, String label, VoidCallback onTap, double t) => Expanded(
-      child: Tooltip(
-        message: label,
-        triggerMode: TooltipTriggerMode.longPress,
-        child: Container(
-          decoration: BoxDecoration(
-            color: Color.lerp(p.surf, p.bg, t),
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.06 * (1 - t)), blurRadius: 10, offset: const Offset(0, 3))],
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: onTap,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8 * (1 - t)),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(12 + 8 * t)),
-                      alignment: Alignment.center,
-                      child: AppIcon(icon, color: p.gold, size: 19 - t),
+    Widget tile(String icon, String label, VoidCallback onTap, double t) =>
+        Expanded(
+          child: Tooltip(
+            message: label,
+            triggerMode: TooltipTriggerMode.longPress,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Color.lerp(p.surf, p.bg, t),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Color.fromRGBO(0, 0, 0, 0.06 * (1 - t)),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: onTap,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 8 * (1 - t),
                     ),
-                    SizedBox(height: 6 * (1 - t)),
-                    SizedBox(
-                      height: 18 * (1 - t),
-                      child: ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topCenter,
-                          maxHeight: 18,
-                          child: Opacity(
-                            opacity: (1 - 2 * t).clamp(0.0, 1.0),
-                            child: Text(
-                              label,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: txt(FS.meta, p.ink, w: FontWeight.w600, height: 1.3),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: p.ch,
+                            borderRadius: BorderRadius.circular(12 + 8 * t),
+                          ),
+                          alignment: Alignment.center,
+                          child: AppIcon(icon, color: p.gold, size: 19 - t),
+                        ),
+                        SizedBox(height: 6 * (1 - t)),
+                        SizedBox(
+                          height: 18 * (1 - t),
+                          child: ClipRect(
+                            child: OverflowBox(
+                              alignment: Alignment.topCenter,
+                              maxHeight: 18,
+                              child: Opacity(
+                                opacity: (1 - 2 * t).clamp(0.0, 1.0),
+                                child: Text(
+                                  label,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: txt(
+                                    FS.meta,
+                                    p.ink,
+                                    w: FontWeight.w600,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
-    );
+        );
 
     return Scaffold(
       backgroundColor: p.bg,
@@ -203,26 +248,45 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(
                   child: ListView(
                     controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(16, _kQuickFull + 16, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(
+                      16,
+                      _kQuickFull + 16,
+                      16,
+                      16,
+                    ),
                     children: [
-                      SectionTitle('مواعيد تقترب', trailing: LinkText('عرض الكل', onTap: () => MainShell.of(context)?.select(3))),
+                      SectionTitle(
+                        'مواعيد تقترب',
+                        trailing: LinkText(
+                          'عرض الكل',
+                          onTap: () => MainShell.of(context)?.select(3),
+                        ),
+                      ),
                       const Gap(4),
                       if (alert != null) ...[
                         NoteBox(
-                          text: alert.original != alert.due ? 'آخر يوم لـ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) يوافق ${wdm(alert.original)}، والميعاد اتمد لـ${wdm(alert.due)}' : 'اليوم السابق لآخر ميعاد ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) عطلة، والميعاد ${wdm(alert.due)}',
+                          text: alert.original != alert.due
+                              ? 'آخر يوم لـ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) يوافق ${wdm(alert.original)}، والميعاد اتمد لـ${wdm(alert.due)}'
+                              : 'اليوم السابق لآخر ميعاد ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) عطلة، والميعاد ${wdm(alert.due)}',
                           bg: p.extb,
                           fg: p.extt,
                         ),
                         const Gap(10),
                       ],
-                      if (up.isEmpty) const EmptyState(text: 'لا توجد مواعيد مفتوحة', icon: 'cal'),
+                      if (up.isEmpty)
+                        const EmptyState(
+                          text: 'لا توجد مواعيد مفتوحة',
+                          icon: 'cal',
+                        ),
                       for (final u in up.take(3)) ...[
                         AppCard(
                           padding: const EdgeInsets.all(12),
                           onTap: () {
                             final f = s.file(u.fileId);
                             if (u.formId != null) {
-                              final form = s.forms.firstWhere((x) => x.id == u.formId);
+                              final form = s.forms.firstWhere(
+                                (x) => x.id == u.formId,
+                              );
                               showFormDetail(context, form);
                             } else if (f != null) {
                               push(context, FileScreen(fileId: f.id));
@@ -230,14 +294,28 @@ class _HomeScreenState extends State<HomeScreen> {
                           },
                           child: Row(
                             children: [
-                              Ring(days: daysLeft(u.due).clamp(0, 999), total: u.total, color: urgencyColor(p, daysLeft(u.due))),
+                              Ring(
+                                days: daysLeft(u.due).clamp(0, 999),
+                                total: u.total,
+                                color: urgencyColor(p, daysLeft(u.due)),
+                              ),
                               const Gap(12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(u.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                                    Text('${u.sub} · ${wdm(u.due)}', style: txt(FS.meta, p.mut)),
+                                    Text(
+                                      u.title,
+                                      style: txt(
+                                        FS.data,
+                                        p.ink,
+                                        w: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${u.sub} · ${wdm(u.due)}',
+                                      style: txt(FS.meta, p.mut),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -249,74 +327,174 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                       if (openMine.isNotEmpty) ...[
                         const Gap(4),
-                        SectionTitle('مهامي', trailing: LinkText('عرض الكل', onTap: () => push(context, const MyTasksScreen()))),
+                        SectionTitle(
+                          'مهامي',
+                          trailing: LinkText(
+                            'عرض الكل',
+                            onTap: () => push(context, const MyTasksScreen()),
+                          ),
+                        ),
                         const Gap(4),
                         AppCard(
                           onTap: () => push(context, const MyTasksScreen()),
                           child: Row(
                             children: [
-                              Ring(days: daysLeft(openMine.first.due).clamp(0, 999), total: openMine.first.due.difference(dayOnly(openMine.first.createdAt)).inDays.clamp(1, 999), color: urgencyColor(p, daysLeft(openMine.first.due))),
+                              Ring(
+                                days: daysLeft(openMine.first.due)
+                                    .clamp(0, 999),
+                                total: openMine.first.due
+                                    .difference(
+                                      dayOnly(openMine.first.createdAt),
+                                    )
+                                    .inDays
+                                    .clamp(1, 999),
+                                color: urgencyColor(
+                                  p,
+                                  daysLeft(openMine.first.due),
+                                ),
+                              ),
                               const Gap(12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(openMine.first.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                                    Text('${openMine.length == 1 ? 'مهمة واحدة مفتوحة' : openMine.length == 2 ? 'مهمتان مفتوحتان' : '${tasksCount(openMine.length)} مفتوحة'} · ميعاد الأقرب ${wdm(openMine.first.due)}', style: txt(FS.meta, p.mut)),
+                                    Text(
+                                      openMine.first.title,
+                                      style: txt(
+                                        FS.data,
+                                        p.ink,
+                                        w: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${openMine.length == 1
+                                          ? 'مهمة واحدة مفتوحة'
+                                          : openMine.length == 2
+                                          ? 'مهمتان مفتوحتان'
+                                          : '${tasksCount(openMine.length)} مفتوحة'} · ميعاد الأقرب ${wdm(openMine.first.due)}',
+                                      style: txt(FS.meta, p.mut),
+                                    ),
                                   ],
                                 ),
                               ),
-                              if (openMine.first.urgedAt != null) Pill('استعجال', bg: p.redSoft, fg: p.red, icon: 'urgent'),
+                              if (openMine.first.urgedAt != null)
+                                Pill(
+                                  'استعجال',
+                                  bg: p.redSoft,
+                                  fg: p.red,
+                                  icon: 'urgent',
+                                ),
                             ],
                           ),
                         ),
                         const Gap(14),
                       ],
                       const Gap(4),
-                      SectionTitle('إقرارات هذا الشهر', trailing: Text('متبقي ${remaining.length} من ${rets.length}', style: txt(FS.meta, p.mut))),
+                      SectionTitle(
+                        'إقرارات هذا الشهر',
+                        trailing: Text(
+                          'متبقي ${remaining.length} من ${rets.length}',
+                          style: txt(FS.meta, p.mut),
+                        ),
+                      ),
                       const Gap(8),
                       AppCard(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
                         child: remaining.isEmpty
                             ? Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                child: Text(rets.isEmpty ? 'لا توجد إقرارات مستحقة هذا الشهر' : 'كل إقرارات الشهر اتقدمت', style: txt(FS.body, p.mut)),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                child: Text(
+                                  rets.isEmpty
+                                      ? 'لا توجد إقرارات مستحقة هذا الشهر'
+                                      : 'كل إقرارات الشهر اتقدمت',
+                                  style: txt(FS.body, p.mut),
+                                ),
                               )
                             : Column(
                                 children: [
-                                  for (var i = 0; i < remaining.take(3).length; i++)
+                                  for (
+                                    var i = 0;
+                                    i < remaining.take(3).length;
+                                    i++
+                                  )
                                     InkWell(
-                                      onTap: () => push(context, const ObligationsScreen()),
+                                      onTap: () => push(
+                                        context,
+                                        const ObligationsScreen(),
+                                      ),
                                       child: Container(
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 8,
+                                        ),
                                         decoration: BoxDecoration(
-                                          border: i > 0 ? Border(top: BorderSide(color: p.line)) : null,
+                                          border: i > 0
+                                              ? Border(
+                                                  top: BorderSide(
+                                                    color: p.line,
+                                                  ),
+                                                )
+                                              : null,
                                         ),
                                         child: Row(
                                           children: [
                                             Container(
                                               width: 34,
                                               height: 34,
-                                              decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(10)),
+                                              decoration: BoxDecoration(
+                                                color: p.ch,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
                                               alignment: Alignment.center,
-                                              child: AppIcon('doc', color: p.gold, size: 17),
+                                              child: AppIcon(
+                                                'doc',
+                                                color: p.gold,
+                                                size: 17,
+                                              ),
                                             ),
                                             const Gap(10),
                                             Expanded(
                                               child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
                                                 children: [
-                                                  Text(remaining[i].file.title, style: txt(FS.body, p.ink, w: FontWeight.w600)),
-                                                  Text(remaining[i].title, style: txt(FS.cap, p.mut)),
+                                                  Text(
+                                                    remaining[i].file.title,
+                                                    style: txt(
+                                                      FS.body,
+                                                      p.ink,
+                                                      w: FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    remaining[i].title,
+                                                    style: txt(FS.cap, p.mut),
+                                                  ),
                                                 ],
                                               ),
                                             ),
-                                            Pill('متبقي ${daysLeft(remaining[i].effectiveDue).clamp(0, 999)}', bg: p.golds, fg: p.goldt),
+                                            Pill(
+                                              'متبقي ${daysLeft(remaining[i].effectiveDue).clamp(0, 999)}',
+                                              bg: p.golds,
+                                              fg: p.goldt,
+                                            ),
                                           ],
                                         ),
                                       ),
                                     ),
-                                  if (remaining.length > 3) LinkText('عرض الكل (${remaining.length})', onTap: () => push(context, const ObligationsScreen())),
+                                  if (remaining.length > 3)
+                                    LinkText(
+                                      'عرض الكل (${remaining.length})',
+                                      onTap: () => push(
+                                        context,
+                                        const ObligationsScreen(),
+                                      ),
+                                    ),
                                 ],
                               ),
                       ),
@@ -335,16 +513,27 @@ class _HomeScreenState extends State<HomeScreen> {
               listenable: _scroll,
               builder: (context, _) {
                 final off = _scroll.hasClients ? _scroll.offset : 0.0;
-                final t = Curves.easeOut.transform((off / (_kQuickFull - _kQuickMin)).clamp(0.0, 1.0));
+                final t = Curves.easeOut.transform(
+                  (off / (_kQuickFull - _kQuickMin)).clamp(0.0, 1.0),
+                );
                 return Container(
                   padding: EdgeInsets.fromLTRB(16, 26 + 14 - 7 * t, 16, 7 * t),
                   decoration: BoxDecoration(
                     color: p.bg,
-                    boxShadow: [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.12 * t), blurRadius: 10, offset: const Offset(0, 3))],
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color.fromRGBO(0, 0, 0, 0.12 * t),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
                   child: Row(
                     children: [
-                      for (var i = 0; i < actions.length; i++) ...[if (i > 0) const Gap(8), tile(actions[i].$1, actions[i].$2, actions[i].$3, t)],
+                      for (var i = 0; i < actions.length; i++) ...[
+                        if (i > 0) const Gap(8),
+                        tile(actions[i].$1, actions[i].$2, actions[i].$3, t),
+                      ],
                     ],
                   ),
                 );
@@ -360,9 +549,16 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Container(
                 decoration: BoxDecoration(
                   color: p.ch,
-                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(26),
+                  ),
                 ),
-                padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 16, 18, 18),
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  MediaQuery.paddingOf(context).top + 16,
+                  18,
+                  18,
+                ),
                 child: Column(
                   children: [
                     Row(
@@ -373,14 +569,32 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('${weekday(now)}، ${dm(now)}', style: txt(FS.meta, p.onch2)),
-                              Text('$greet، ${me.name.startsWith('أ.') ? me.name.split(' ').take(2).join(' ') : me.name.split(' ').first}', style: head(FS.title, p.onch), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              Text(
+                                '${weekday(now)}، ${dm(now)}',
+                                style: txt(FS.meta, p.onch2),
+                              ),
+                              Text(
+                                '$greet، ${me.name.startsWith('أ.') ? me.name.split(' ').take(2).join(' ') : me.name.split(' ').first}',
+                                style: head(FS.title, p.onch),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ],
                           ),
                         ),
-                        HBtn(icon: s.isNight ? 'sun' : 'moon', label: s.isNight ? 'الوضع النهاري' : 'الوضع الليلي', onTap: s.toggleDayNight),
+                        HBtn(
+                          icon: s.isNight ? 'sun' : 'moon',
+                          label: s.isNight ? 'الوضع النهاري' : 'الوضع الليلي',
+                          onTap: s.toggleDayNight,
+                        ),
                         const Gap(8),
-                        HBtn(icon: 'bell', label: 'الإشعارات${s.unreadCount > 0 ? '، ${s.unreadCount} جديدة' : ''}', badge: s.unreadCount > 0 ? '${s.unreadCount}' : null, onTap: () => showNotifications(context)),
+                        HBtn(
+                          icon: 'bell',
+                          label:
+                              'الإشعارات${s.unreadCount > 0 ? '، ${s.unreadCount} جديدة' : ''}',
+                          badge: s.unreadCount > 0 ? '${s.unreadCount}' : null,
+                          onTap: () => showNotifications(context),
+                        ),
                       ],
                     ),
                     const Gap(14),
@@ -393,11 +607,29 @@ class _HomeScreenState extends State<HomeScreen> {
                     const Gap(14),
                     Row(
                       children: [
-                        stat('$activeFiles', 'ملف نشط', () => MainShell.of(context)?.select(2)),
+                        stat(
+                          '$activeFiles',
+                          'ملف نشط',
+                          () => MainShell.of(context)?.select(2),
+                        ),
                         const Gap(8),
-                        stat('$thisWeek', 'مواعيد هذا الأسبوع', () => MainShell.of(context)?.select(3)),
+                        stat(
+                          '$thisWeek',
+                          'مواعيد هذا الأسبوع',
+                          () => MainShell.of(context)?.select(3),
+                        ),
                         const Gap(8),
-                        stat('$newDecisions', 'قرارات لجان مفتوحة', () => push(context, const FormsScreen(initialFilter: 'قرارات اللجان', standalone: true))),
+                        stat(
+                          '$newDecisions',
+                          'قرارات لجان مفتوحة',
+                          () => push(
+                            context,
+                            const FormsScreen(
+                              initialFilter: 'قرارات اللجان',
+                              standalone: true,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -428,14 +660,21 @@ Future<void> showNotifications(BuildContext context) {
           return Align(
             alignment: Alignment.topCenter,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(c).top + 70, 12, 24),
+              padding: EdgeInsets.fromLTRB(
+                12,
+                MediaQuery.paddingOf(c).top + 70,
+                12,
+                24,
+              ),
               child: Material(
                 color: p.surf,
                 borderRadius: BorderRadius.circular(22),
                 clipBehavior: Clip.antiAlias,
                 elevation: 12,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(c).height * 0.7,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -443,51 +682,99 @@ Future<void> showNotifications(BuildContext context) {
                         padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
                         child: Row(
                           children: [
-                            Expanded(child: Text('الإشعارات', style: head(FS.sub, p.ink))),
-                            LinkText('تعليم الكل كمقروء', onTap: s.unreadCount > 0 ? s.markAllRead : null),
+                            Expanded(
+                              child: Text(
+                                'الإشعارات',
+                                style: head(FS.sub, p.ink),
+                              ),
+                            ),
+                            LinkText(
+                              'تعليم الكل كمقروء',
+                              onTap: s.unreadCount > 0 ? s.markAllRead : null,
+                            ),
                             if (s.canManage && list.isNotEmpty) ...[
                               const Gap(12),
                               InkWell(
                                 onTap: () async {
-                                  if (await confirm(c, 'حذف كل الإشعارات؟', 'تُحذف هذه الإشعارات عند كل أعضاء المكتب، ولا يمكن استرجاعها.', yes: 'حذف الكل', danger: true)) await s.deleteAllNoticesForAll();
+                                  if (await confirm(
+                                    c,
+                                    'حذف كل الإشعارات؟',
+                                    'تُحذف هذه الإشعارات عند كل أعضاء المكتب، ولا يمكن استرجاعها.',
+                                    yes: 'حذف الكل',
+                                    danger: true,
+                                  ))
+                                    await s.deleteAllNoticesForAll();
                                 },
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 6),
-                                  child: Text('حذف الكل', style: txt(FS.meta, p.red, w: FontWeight.w600)),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
+                                  ),
+                                  child: Text(
+                                    'حذف الكل',
+                                    style: txt(
+                                      FS.meta,
+                                      p.red,
+                                      w: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
                           ],
                         ),
                       ),
-                      if (list.isEmpty) const EmptyState(text: 'لا توجد إشعارات', icon: 'bell'),
+                      if (list.isEmpty)
+                        const EmptyState(text: 'لا توجد إشعارات', icon: 'bell'),
                       Flexible(
                         child: ListView.builder(
                           shrinkWrap: true,
                           itemCount: list.length,
                           itemBuilder: (_, i) {
                             final n = list[i];
-                            Future<bool> askDelete() => confirm(c, 'حذف الإشعار؟', 'يُحذف عند كل أعضاء المكتب، ولا يمكن استرجاعه.', yes: 'حذف', danger: true);
+                            Future<bool> askDelete() => confirm(
+                              c,
+                              'حذف الإشعار؟',
+                              'يُحذف عند كل أعضاء المكتب، ولا يمكن استرجاعه.',
+                              yes: 'حذف',
+                              danger: true,
+                            );
                             final item = InkWell(
                               onTap: () {
                                 s.markRead(n);
                                 popSelf(c);
                                 if (n.ref.startsWith('task:')) {
-                                  final t = s.tasks.where((x) => 'task:${x.id}' == n.ref).firstOrNull;
-                                  if (t != null) push(context, t.assigneeId == s.me?.id ? const MyTasksScreen() : const AssignedTasksScreen());
-                                } else if (n.ref.startsWith('form:') || n.ref.startsWith('holiday:')) {
+                                  final t = s.tasks
+                                      .where((x) => 'task:${x.id}' == n.ref)
+                                      .firstOrNull;
+                                  if (t != null)
+                                    push(
+                                      context,
+                                      t.assigneeId == s.me?.id
+                                          ? const MyTasksScreen()
+                                          : const AssignedTasksScreen(),
+                                    );
+                                } else if (n.ref.startsWith('form:') ||
+                                    n.ref.startsWith('holiday:')) {
                                   final id = n.ref.split(':')[1];
-                                  final f = s.forms.where((x) => x.id == id).firstOrNull;
+                                  final f = s.forms
+                                      .where((x) => x.id == id)
+                                      .firstOrNull;
                                   if (f != null) showFormDetail(context, f);
-                                } else if (n.ref.startsWith('ret') || n.ref.startsWith('returns')) {
+                                } else if (n.ref.startsWith('ret') ||
+                                    n.ref.startsWith('returns')) {
                                   push(context, const ObligationsScreen());
                                 }
                               },
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
                                 decoration: BoxDecoration(
                                   color: n.read ? null : p.golds,
-                                  border: Border(top: BorderSide(color: p.line)),
+                                  border: Border(
+                                    top: BorderSide(color: p.line),
+                                  ),
                                 ),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -495,18 +782,39 @@ Future<void> showNotifications(BuildContext context) {
                                     Container(
                                       width: 36,
                                       height: 36,
-                                      decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(10)),
+                                      decoration: BoxDecoration(
+                                        color: p.ch,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
                                       alignment: Alignment.center,
-                                      child: AppIcon(n.kind == 'done' ? 'check' : n.kind, color: p.gold, size: 17),
+                                      child: AppIcon(
+                                        n.kind == 'done' ? 'check' : n.kind,
+                                        color: p.gold,
+                                        size: 17,
+                                      ),
                                     ),
                                     const Gap(10),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
-                                          Text(n.title, style: txt(FS.body, p.ink, w: FontWeight.w600)),
-                                          Text(n.body, style: txt(FS.meta, p.mut)),
-                                          Text(relative(n.at), style: txt(10.5, p.mut)),
+                                          Text(
+                                            n.title,
+                                            style: txt(
+                                              FS.body,
+                                              p.ink,
+                                              w: FontWeight.w600,
+                                            ),
+                                          ),
+                                          Text(
+                                            n.body,
+                                            style: txt(FS.meta, p.mut),
+                                          ),
+                                          Text(
+                                            relative(n.at),
+                                            style: txt(10.5, p.mut),
+                                          ),
                                         ],
                                       ),
                                     ),
@@ -515,17 +823,27 @@ Future<void> showNotifications(BuildContext context) {
                                         margin: const EdgeInsets.only(top: 6),
                                         width: 8,
                                         height: 8,
-                                        decoration: BoxDecoration(color: p.red, shape: BoxShape.circle),
+                                        decoration: BoxDecoration(
+                                          color: p.red,
+                                          shape: BoxShape.circle,
+                                        ),
                                       ),
                                     if (s.canManage)
                                       InkWell(
-                                        borderRadius: BorderRadius.circular(999),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
                                         onTap: () async {
-                                          if (await askDelete()) await s.deleteNoticeForAll(n);
+                                          if (await askDelete())
+                                            await s.deleteNoticeForAll(n);
                                         },
                                         child: Padding(
                                           padding: const EdgeInsets.all(6),
-                                          child: AppIcon('trash', color: p.mut, size: 16),
+                                          child: AppIcon(
+                                            'trash',
+                                            color: p.mut,
+                                            size: 16,
+                                          ),
                                         ),
                                       ),
                                   ],
@@ -540,13 +858,17 @@ Future<void> showNotifications(BuildContext context) {
                               background: Container(
                                 color: p.redSoft,
                                 alignment: AlignmentDirectional.centerStart,
-                                padding: const EdgeInsets.symmetric(horizontal: 18),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
                                 child: AppIcon('trash', color: p.red, size: 18),
                               ),
                               secondaryBackground: Container(
                                 color: p.redSoft,
                                 alignment: AlignmentDirectional.centerEnd,
-                                padding: const EdgeInsets.symmetric(horizontal: 18),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
                                 child: AppIcon('trash', color: p.red, size: 18),
                               ),
                               confirmDismiss: (_) => askDelete(),

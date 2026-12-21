@@ -33,21 +33,36 @@ class _ClientsScreenState extends State<ClientsScreen> {
     final q = _q.text.trim();
     return s.clients.where((c) {
       if (_filter == 'شركات' && c.type != ClientType.company) return false;
-      if (_filter == 'مكاتب محاسبة' && c.type != ClientType.accountingOffice) return false;
+      if (_filter == 'مكاتب محاسبة' && c.type != ClientType.accountingOffice)
+        return false;
       if (_filter == 'أفراد' && c.type != ClientType.individual) return false;
       if (q.isEmpty) return true;
-      return textMatches(c.name, q) || c.phones.any((x) => textMatches(x, q) || digitsMatch(x, q)) || textMatches(c.email, q) || s.filesOfClient(c.id).any((f) => textMatches(f.title, q) || f.code == int.tryParse(q) || digitsMatch(f.regNo, q));
+      return textMatches(c.name, q) ||
+          c.phones.any((x) => textMatches(x, q) || digitsMatch(x, q)) ||
+          textMatches(c.email, q) ||
+          s
+              .filesOfClient(c.id)
+              .any(
+                (f) =>
+                    textMatches(f.title, q) ||
+                    f.code == int.tryParse(q) ||
+                    digitsMatch(f.regNo, q),
+              );
     }).toList()..sort((a, b) {
-      final t = kClientTypeOrder.indexOf(a.type).compareTo(kClientTypeOrder.indexOf(b.type));
+      final t = kClientTypeOrder
+          .indexOf(a.type)
+          .compareTo(kClientTypeOrder.indexOf(b.type));
       return t != 0 ? t : a.name.compareTo(b.name);
     });
   }
 
   /// تحت الاسم: عدد ملفات العميل فقط.
-  String _subtitle(AppState s, Client c) => filesCountText(s.filesOfClient(c.id).length);
+  String _subtitle(AppState s, Client c) =>
+      filesCountText(s.filesOfClient(c.id).length);
 
   /// الضغط على العميل يفتح بياناته الشخصية وقائمة ملفاته، والضغط على الملف يفتح صفحة الملف.
-  Future<void> _open(BuildContext context, Client c) async => push(context, ClientDetailScreen(clientId: c.id));
+  Future<void> _open(BuildContext context, Client c) async =>
+      push(context, ClientDetailScreen(clientId: c.id));
 
   @override
   Widget build(BuildContext context) {
@@ -62,16 +77,37 @@ class _ClientsScreenState extends State<ClientsScreen> {
             title: 'سجل العملاء',
             sub: clientsCount(s.clients.length),
             showBack: false,
-            right: [HBtn(icon: 'export', label: 'تصدير سجل العملاء', onTap: () => showExportSheet(context, clientsReport(s, list, _filter)))],
-            extra: HeaderSearch(controller: _q, hint: 'بحث بالاسم أو التليفون أو رقم الملف', active: _q.text.isNotEmpty, onChanged: (_) => setState(() {})),
+            right: [
+              HBtn(
+                icon: 'export',
+                label: 'تصدير سجل العملاء',
+                onTap: () =>
+                    showExportSheet(context, clientsReport(s, list, _filter)),
+              ),
+            ],
+            extra: HeaderSearch(
+              controller: _q,
+              hint: 'بحث بالاسم أو التليفون أو رقم الملف',
+              active: _q.text.isNotEmpty,
+              onChanged: (_) => setState(() {}),
+            ),
           ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               children: [
-                FilterChips(options: _filters, selected: _filter, onHeader: false, onChanged: (v) => setState(() => _filter = v)),
+                FilterChips(
+                  options: _filters,
+                  selected: _filter,
+                  onHeader: false,
+                  onChanged: (v) => setState(() => _filter = v),
+                ),
                 const Gap(10),
-                if (list.isEmpty) const EmptyState(text: 'لا يوجد عملاء مطابقون', icon: 'users'),
+                if (list.isEmpty)
+                  const EmptyState(
+                    text: 'لا يوجد عملاء مطابقون',
+                    icon: 'users',
+                  ),
                 for (final c in list) ...[
                   AppCard(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -84,8 +120,16 @@ class _ClientsScreenState extends State<ClientsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(c.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                              Text(_subtitle(s, c), style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              Text(
+                                c.name,
+                                style: txt(FS.data, p.ink, w: FontWeight.w600),
+                              ),
+                              Text(
+                                _subtitle(s, c),
+                                style: txt(FS.cap, p.mut),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ],
                           ),
                         ),
@@ -100,8 +144,16 @@ class _ClientsScreenState extends State<ClientsScreen> {
           ),
           BottomActions(
             children: [
-              PBtn('عميل جديد', icon: 'plus', onTap: () => pushFull(context, const ClientFormScreen())),
-              PBtn('من جهات الاتصال', icon: 'contact', onTap: () => importFromContacts(context)),
+              PBtn(
+                'عميل جديد',
+                icon: 'plus',
+                onTap: () => pushFull(context, const ClientFormScreen()),
+              ),
+              PBtn(
+                'من جهات الاتصال',
+                icon: 'contact',
+                onTap: () => importFromContacts(context),
+              ),
             ],
           ),
         ],
@@ -118,13 +170,19 @@ Future<void> importFromContacts(BuildContext context) async {
     }
     final st = await FlutterContacts.permissions.request(PermissionType.read);
     if (st != PermissionStatus.granted && st != PermissionStatus.limited) {
-      if (context.mounted) toast(context, 'لازم تسمح للتطبيق بقراءة جهات الاتصال');
+      if (context.mounted)
+        toast(context, 'لازم تسمح للتطبيق بقراءة جهات الاتصال');
       return;
     }
-    final c = await FlutterContacts.native.showPicker(properties: {ContactProperty.name, ContactProperty.phone});
+    final c = await FlutterContacts.native.showPicker(
+      properties: {ContactProperty.name, ContactProperty.phone},
+    );
     if (c == null || !context.mounted) return;
     final phone = c.phones.isNotEmpty ? c.phones.first.number : '';
-    pushFull(context, ClientFormScreen(initialName: c.displayName ?? '', initialPhone: phone));
+    pushFull(
+      context,
+      ClientFormScreen(initialName: c.displayName ?? '', initialPhone: phone),
+    );
   } catch (_) {
     if (context.mounted) toast(context, 'تعذّر فتح جهات الاتصال');
   }
@@ -162,7 +220,8 @@ class ClientDetailScreen extends StatelessWidget {
               HBtn(
                 icon: 'edit',
                 label: 'تعديل بيانات العميل',
-                onTap: () => pushFull(context, ClientFormScreen(clientId: c.id)),
+                onTap: () =>
+                    pushFull(context, ClientFormScreen(clientId: c.id)),
               ),
             ],
           ),
@@ -180,7 +239,16 @@ class ClientDetailScreen extends StatelessWidget {
                         if (i > 0) const Gap(8),
                         Row(
                           children: [
-                            Expanded(child: Kv(c.phones.length == 1 ? 'التليفون' : (i == 0 ? 'التليفون الأساسي' : 'تليفون ${i + 1}'), c.phones[i])),
+                            Expanded(
+                              child: Kv(
+                                c.phones.length == 1
+                                    ? 'التليفون'
+                                    : (i == 0
+                                          ? 'التليفون الأساسي'
+                                          : 'تليفون ${i + 1}'),
+                                c.phones[i],
+                              ),
+                            ),
                             CallWa(phone: c.phones[i]),
                           ],
                         ),
@@ -190,14 +258,23 @@ class ClientDetailScreen extends StatelessWidget {
                         Row(
                           children: [
                             Expanded(child: Kv('البريد الإلكتروني', c.email)),
-                            IBtn(icon: 'mail', label: 'إرسال بريد', size: 40, onTap: () => launchUrl(Uri(scheme: 'mailto', path: c.email))),
+                            IBtn(
+                              icon: 'mail',
+                              label: 'إرسال بريد',
+                              size: 40,
+                              onTap: () => launchUrl(
+                                Uri(scheme: 'mailto', path: c.email),
+                              ),
+                            ),
                           ],
                         ),
                       ],
                       const Gap(8),
                       Row(
                         children: [
-                          Expanded(child: Kv('نوع العميل', clientTypeLabel[c.type]!)),
+                          Expanded(
+                            child: Kv('نوع العميل', clientTypeLabel[c.type]!),
+                          ),
                           Expanded(child: Kv('محال من', ref?.name ?? '')),
                         ],
                       ),
@@ -210,7 +287,10 @@ class ClientDetailScreen extends StatelessWidget {
                           ],
                         ),
                       ],
-                      if (c.notes.isNotEmpty) ...[const Gap(8), Kv('ملاحظات', c.notes)],
+                      if (c.notes.isNotEmpty) ...[
+                        const Gap(8),
+                        Kv('ملاحظات', c.notes),
+                      ],
                     ],
                   ),
                 ),
@@ -221,25 +301,37 @@ class ClientDetailScreen extends StatelessWidget {
                   trailing: LinkText(
                     'ملف جديد',
                     icon: 'plus',
-                    onTap: () => pushFull(context, NewFileScreen(clientId: c.id)),
+                    onTap: () =>
+                        pushFull(context, NewFileScreen(clientId: c.id)),
                   ),
                 ),
                 const Gap(6),
-                if (fl.isEmpty) const EmptyState(text: 'لا يوجد ملفات خاصة بالعميل بعد', icon: 'folder'),
+                if (fl.isEmpty)
+                  const EmptyState(
+                    text: 'لا يوجد ملفات خاصة بالعميل بعد',
+                    icon: 'folder',
+                  ),
                 for (final f in fl) ...[FileTile(file: f), const Gap(8)],
                 if (referred.isNotEmpty) ...[
                   const Gap(8),
-                  const SectionTitle('عملاء محالون من هذا المكتب', size: FS.sub),
+                  const SectionTitle(
+                    'عملاء محالون من هذا المكتب',
+                    size: FS.sub,
+                  ),
                   const Gap(6),
                   for (final r in referred) ...[
                     AppCard(
-                      onTap: () => push(context, ClientDetailScreen(clientId: r.id)),
+                      onTap: () =>
+                          push(context, ClientDetailScreen(clientId: r.id)),
                       child: Row(
                         children: [
                           Avatar(text: r.initial, size: 36),
                           const Gap(10),
                           Expanded(
-                            child: Text(r.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                            child: Text(
+                              r.name,
+                              style: txt(FS.data, p.ink, w: FontWeight.w600),
+                            ),
                           ),
                           AppIcon('chev', color: p.mut, size: 16),
                         ],
@@ -259,7 +351,13 @@ class ClientDetailScreen extends StatelessWidget {
 
 /// إضافة أو تعديل عميل.
 class ClientFormScreen extends StatefulWidget {
-  const ClientFormScreen({super.key, this.clientId, this.initialName = '', this.initialPhone = '', this.pickMode = false});
+  const ClientFormScreen({
+    super.key,
+    this.clientId,
+    this.initialName = '',
+    this.initialPhone = '',
+    this.pickMode = false,
+  });
   final String? clientId;
   final String initialName;
   final String initialPhone;
@@ -279,7 +377,13 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     super.initState();
     final s = context.read<AppState>();
     final existing = s.client(widget.clientId);
-    c = existing != null ? Client.fromMap(existing.toMap()) : Client(id: newId(), name: widget.initialName, phone: widget.initialPhone);
+    c = existing != null
+        ? Client.fromMap(existing.toMap())
+        : Client(
+            id: newId(),
+            name: widget.initialName,
+            phone: widget.initialPhone,
+          );
     name = TextEditingController(text: c.name);
     for (final ph in c.phones.isEmpty ? [''] : c.phones) {
       phones.add(TextEditingController(text: ph));
@@ -292,14 +396,31 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
   Future<void> _save() async {
     final s = context.read<AppState>();
     fc.clear();
-    if (name.text.trim().isEmpty) fc.add('name', 'اسم العميل إلزامي: اكتب اسم الشركة أو الشخص كما يُعرف في المكتب');
-    if (s.clients.any((x) => x.id != c.id && x.name.trim() == name.text.trim())) fc.add('name', 'يوجد عميل مسجل بنفس الاسم، راجع سجل العملاء أو أضف ما يميّزه');
+    if (name.text.trim().isEmpty)
+      fc.add(
+        'name',
+        'اسم العميل إلزامي: اكتب اسم الشركة أو الشخص كما يُعرف في المكتب',
+      );
+    if (s.clients.any((x) => x.id != c.id && x.name.trim() == name.text.trim()))
+      fc.add(
+        'name',
+        'يوجد عميل مسجل بنفس الاسم، راجع سجل العملاء أو أضف ما يميّزه',
+      );
     for (var i = 0; i < phones.length; i++) {
-      if (phones[i].text.trim().isNotEmpty && !validPhone(phones[i].text)) fc.add('phone$i', 'رقم التليفون ${i == 0 ? 'الأساسي' : 'رقم ${i + 1}'} أرقام فقط، من 8 إلى 15 رقماً (مثل 01xxxxxxxxx)');
+      if (phones[i].text.trim().isNotEmpty && !validPhone(phones[i].text))
+        fc.add(
+          'phone$i',
+          'رقم التليفون ${i == 0 ? 'الأساسي' : 'رقم ${i + 1}'} أرقام فقط، من 8 إلى 15 رقماً (مثل 01xxxxxxxxx)',
+        );
     }
-    final nums = phones.map((x) => x.text.trim()).where((x) => x.isNotEmpty).toList();
-    if (nums.toSet().length != nums.length) fc.add('phone${phones.length - 1}', 'رقم التليفون مكرر في نفس العميل');
-    if (email.text.trim().isNotEmpty && !validEmail(email.text)) fc.add('email', 'البريد الإلكتروني غير صحيح، مثل name@example.com');
+    final nums = phones
+        .map((x) => x.text.trim())
+        .where((x) => x.isNotEmpty)
+        .toList();
+    if (nums.toSet().length != nums.length)
+      fc.add('phone${phones.length - 1}', 'رقم التليفون مكرر في نفس العميل');
+    if (email.text.trim().isNotEmpty && !validEmail(email.text))
+      fc.add('email', 'البريد الإلكتروني غير صحيح، مثل name@example.com');
     setState(() {});
     if (!fc.report(context)) return;
     c
@@ -330,7 +451,9 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
-    final offices = s.clients.where((x) => x.type == ClientType.accountingOffice && x.id != c.id).toList();
+    final offices = s.clients
+        .where((x) => x.type == ClientType.accountingOffice && x.id != c.id)
+        .toList();
     final isEdit = s.client(widget.clientId) != null;
     return Scaffold(
       backgroundColor: p.bg,
@@ -363,17 +486,39 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                fc.wrap('name', AppField(label: 'اسم العميل', controller: name, icon: 'users', required: true, error: fc.err('name'))),
+                fc.wrap(
+                  'name',
+                  AppField(
+                    label: 'اسم العميل',
+                    controller: name,
+                    icon: 'users',
+                    required: true,
+                    error: fc.err('name'),
+                  ),
+                ),
                 const Gap(12),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('نوع العميل', style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+                    Text(
+                      'نوع العميل',
+                      style: txt(FS.meta, p.ink, w: FontWeight.w600),
+                    ),
                     const Gap(6),
-                    Seg(options: kClientTypeOrder.map((t) => clientTypeLabel[t]!).toList(), selected: clientTypeLabel[c.type]!, onChanged: (v) => setState(() {
-                      c.type = clientTypeLabel.entries.firstWhere((e) => e.value == v).key;
-                      if (c.type != ClientType.individual && c.role == kRoleOwner) c.role = '';
-                    })),
+                    Seg(
+                      options: kClientTypeOrder
+                          .map((t) => clientTypeLabel[t]!)
+                          .toList(),
+                      selected: clientTypeLabel[c.type]!,
+                      onChanged: (v) => setState(() {
+                        c.type = clientTypeLabel.entries
+                            .firstWhere((e) => e.value == v)
+                            .key;
+                        if (c.type != ClientType.individual &&
+                            c.role == kRoleOwner)
+                          c.role = '';
+                      }),
+                    ),
                   ],
                 ),
                 const Gap(12),
@@ -381,15 +526,33 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Expanded(child: fc.wrap('phone$i', AppField(label: i == 0 ? 'التليفون (اتصال وواتساب)' : 'تليفون ${i + 1}', controller: phones[i], icon: 'phone', keyboard: TextInputType.phone, ltr: true, mic: false, error: fc.err('phone$i')))),
+                      Expanded(
+                        child: fc.wrap(
+                          'phone$i',
+                          AppField(
+                            label: i == 0
+                                ? 'التليفون (اتصال وواتساب)'
+                                : 'تليفون ${i + 1}',
+                            controller: phones[i],
+                            icon: 'phone',
+                            keyboard: TextInputType.phone,
+                            ltr: true,
+                            mic: false,
+                            error: fc.err('phone$i'),
+                          ),
+                        ),
+                      ),
                       if (phones.length > 1) ...[
                         const Gap(8),
                         Padding(
-                          padding: EdgeInsets.only(bottom: fc.err('phone$i') != null ? 26 : 0),
+                          padding: EdgeInsets.only(
+                            bottom: fc.err('phone$i') != null ? 26 : 0,
+                          ),
                           child: IBtn(
                             icon: 'x',
                             label: 'حذف الرقم',
-                            onTap: () => setState(() => phones.removeAt(i).dispose()),
+                            onTap: () =>
+                                setState(() => phones.removeAt(i).dispose()),
                           ),
                         ),
                       ],
@@ -399,12 +562,32 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                 ],
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: LinkText('إضافة رقم آخر', icon: 'plus', onTap: () => setState(() => phones.add(TextEditingController()))),
+                  child: LinkText(
+                    'إضافة رقم آخر',
+                    icon: 'plus',
+                    onTap: () =>
+                        setState(() => phones.add(TextEditingController())),
+                  ),
                 ),
                 const Gap(12),
-                fc.wrap('email', AppField(label: 'البريد الإلكتروني (اختياري)', controller: email, icon: 'mail', keyboard: TextInputType.emailAddress, ltr: true, mic: false, error: fc.err('email'))),
+                fc.wrap(
+                  'email',
+                  AppField(
+                    label: 'البريد الإلكتروني (اختياري)',
+                    controller: email,
+                    icon: 'mail',
+                    keyboard: TextInputType.emailAddress,
+                    ltr: true,
+                    mic: false,
+                    error: fc.err('email'),
+                  ),
+                ),
                 const Gap(12),
-                AppField(label: 'المهنة (اختياري)', controller: profession, icon: 'brief'),
+                AppField(
+                  label: 'المهنة (اختياري)',
+                  controller: profession,
+                  icon: 'brief',
+                ),
                 const Gap(12),
                 AppField(
                   label: 'صفة العميل (اختياري)',
@@ -414,12 +597,31 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                   placeholder: 'اختر الصفة',
                   onTap: () async {
                     // «مالك» للعميل الفردي فقط.
-                    final base = [for (final r in kClientRoles) if (r != kRoleOwner || c.type == ClientType.individual) r, ...s.clientRoles];
-                    final opts = ['بدون', ...base, if (c.role.isNotEmpty && !base.contains(c.role)) c.role];
-                    final r = await pickFromList(context, title: 'صفة العميل', options: opts, selected: c.role.isEmpty ? 'بدون' : c.role, addLabel: 'آخر (إضافة مسمى جديد)');
+                    final base = [
+                      for (final r in kClientRoles)
+                        if (r != kRoleOwner || c.type == ClientType.individual)
+                          r,
+                      ...s.clientRoles,
+                    ];
+                    final opts = [
+                      'بدون',
+                      ...base,
+                      if (c.role.isNotEmpty && !base.contains(c.role)) c.role,
+                    ];
+                    final r = await pickFromList(
+                      context,
+                      title: 'صفة العميل',
+                      options: opts,
+                      selected: c.role.isEmpty ? 'بدون' : c.role,
+                      addLabel: 'آخر (إضافة مسمى جديد)',
+                    );
                     if (r == null || !mounted) return;
                     if (r == '__add__') {
-                      final t = await askText(context, title: 'صفة أخرى', label: 'المسمى');
+                      final t = await askText(
+                        context,
+                        title: 'صفة أخرى',
+                        label: 'المسمى',
+                      );
                       if (t == null || t.trim().isEmpty) return;
                       await s.addClientRole(t);
                       setState(() => c.role = t.trim());
@@ -435,12 +637,24 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                     icon: 'users',
                     dropdown: true,
                     value: s.client(c.referrerId)?.name ?? '',
-                    placeholder: offices.isEmpty ? 'لا توجد مكاتب محاسبة مسجلة' : 'بدون',
+                    placeholder: offices.isEmpty
+                        ? 'لا توجد مكاتب محاسبة مسجلة'
+                        : 'بدون',
                     onTap: offices.isEmpty
                         ? null
                         : () async {
-                            final r = await pickFromList(context, title: 'مكتب المحاسبة المحيل', options: ['بدون', ...offices.map((o) => o.name)], selected: s.client(c.referrerId)?.name ?? 'بدون');
-                            if (r != null) setState(() => c.referrerId = r == 'بدون' ? null : offices.firstWhere((o) => o.name == r).id);
+                            final r = await pickFromList(
+                              context,
+                              title: 'مكتب المحاسبة المحيل',
+                              options: ['بدون', ...offices.map((o) => o.name)],
+                              selected: s.client(c.referrerId)?.name ?? 'بدون',
+                            );
+                            if (r != null)
+                              setState(
+                                () => c.referrerId = r == 'بدون'
+                                    ? null
+                                    : offices.firstWhere((o) => o.name == r).id,
+                              );
                           },
                   ),
                   const Gap(12),
@@ -465,7 +679,12 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
 String filesCountText(int n) => filesCount(n);
 
 /// حذف عميل (للمالك ومدير المكتب): تحذير بعدد ملفاته، ثم البصمة أو كلمة المرور.
-Future<bool> deleteClientFlow(BuildContext context, String clientId, {bool popAfter = false, bool popToFirst = false}) async {
+Future<bool> deleteClientFlow(
+  BuildContext context,
+  String clientId, {
+  bool popAfter = false,
+  bool popToFirst = false,
+}) async {
   final s = context.read<AppState>();
   final c = s.client(clientId);
   if (c == null || !s.canManage) return false;
@@ -473,11 +692,14 @@ Future<bool> deleteClientFlow(BuildContext context, String clientId, {bool popAf
   final alone = fl.where((f) => f.clientIds.length == 1).length;
   final body = [
     'سيُنقل «${c.name}» إلى سلة المهملات، ويُحذف نهائياً تلقائياً بعد 30 يوماً. يمكن استرجاعه قبل ذلك بروابطه.',
-    if (fl.isNotEmpty) 'العميل مرتبط بـ ${filesCountText(fl.length)}: لن تُحذف الملفات، وسيُفك ربطها به فقط.',
-    if (alone > 0) '${alone == 1 ? 'ملف واحد' : filesCountText(alone)} ليس له عميل غيره، وسيبقى في سجل الملفات بلا عميل.',
-    'بعد التأكيد سيُطلب منك البصمة أو الوجه، أو كلمة المرور.',
+    if (fl.isNotEmpty)
+      'العميل مرتبط بـ ${filesCountText(fl.length)}: لن تُحذف الملفات، وسيُفك ربطها به فقط.',
+    if (alone > 0)
+      '${alone == 1 ? 'ملف واحد' : filesCountText(alone)} ليس له عميل غيره، وسيبقى في سجل الملفات بلا عميل.',
+    'بعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
   ].join('\n\n');
-  if (!await confirmSecureDelete(context, title: 'حذف العميل؟', body: body)) return false;
+  if (!await confirmSecureDelete(context, title: 'حذف العميل؟', body: body))
+    return false;
   if (!context.mounted) return false;
   final nav = Navigator.of(context);
   if (popToFirst) {
@@ -486,6 +708,7 @@ Future<bool> deleteClientFlow(BuildContext context, String clientId, {bool popAf
     nav.pop();
   }
   await s.deleteClient(c);
-  if (nav.mounted) doneToast('تم نقل ${c.name} إلى سلة المهملات', context: nav.context);
+  if (nav.mounted)
+    doneToast('تم نقل ${c.name} إلى سلة المهملات', context: nav.context);
   return true;
 }

@@ -14,7 +14,12 @@ import 'sync_transport.dart';
 /// - تعارض تعديلين على السجل نفسه: الأحدث (updated_at) يفوز.
 /// - الجلب يتم بحسب synced_at الذي يضعه الخادم، فلا تتأثر الأجهزة بفرق ساعاتها.
 class SyncRepository implements OfficeRepository {
-  SyncRepository(this.local, this.transport, {this.autoSync = true, int Function()? clock}) : _now = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+  SyncRepository(
+    this.local,
+    this.transport, {
+    this.autoSync = true,
+    int Function()? clock,
+  }) : _now = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
   final LocalRepository local;
   final SyncTransport transport;
   final bool autoSync;
@@ -27,12 +32,15 @@ class SyncRepository implements OfficeRepository {
 
   late File _metaFile;
   int _since = 0;
-  final Map<String, Map<String, int>> _stamps = {}; // مجموعة ← معرّف ← updated_at
+  final Map<String, Map<String, int>> _stamps =
+      {}; // مجموعة ← معرّف ← updated_at
   final Map<String, Map<String, dynamic>> _outbox = {}; // 'c|id' ← عملية
-  final List<Map<String, dynamic>> _uploads = []; // ملفات تنتظر الرفع: path, name, mime
+  final List<Map<String, dynamic>> _uploads =
+      []; // ملفات تنتظر الرفع: path, name, mime
   final Map<String, String> _fileIds = {}; // مسار محلي ← معرّف درايف
   String? _phone;
   String? _ph;
+
   /// بصمة كلمة المرور التي يعرفها الخادم قبل تغييرها من هذا الجهاز: يُرفع سجل العضو بها مرة،
   /// وإلا رفض الخادم الرفع (لا يعرف الجديدة بعد) فتتوقف المزامنة في صمت.
   String? _prevPh;
@@ -52,15 +60,20 @@ class SyncRepository implements OfficeRepository {
 
   @override
   String get syncSummary {
-    if (lastError == 'auth') return 'تعذّر التحقق من الحساب، سجّل الدخول من جديد';
-    if (lastError == 'locked') return 'الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة';
-    final t = lastSyncAt == null ? 'لم تتم مزامنة بعد' : 'آخر مزامنة ${_hm(lastSyncAt!)}';
+    if (lastError == 'auth')
+      return 'تعذّر التحقق من الحساب، سجّل الدخول من جديد';
+    if (lastError == 'locked')
+      return 'الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة';
+    final t = lastSyncAt == null
+        ? 'لم تتم مزامنة بعد'
+        : 'آخر مزامنة ${_hm(lastSyncAt!)}';
     final off = lastError == 'offline' ? ' · لا يوجد اتصال' : '';
     final pend = pending > 0 ? ' · $pending في الانتظار' : '';
     return '$t$off$pend';
   }
 
-  String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  String _hm(DateTime d) =>
+      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
   @override
   Future<void> init() async {
@@ -68,10 +81,17 @@ class SyncRepository implements OfficeRepository {
     _metaFile = File(p.join(local.root.path, 'sync.json'));
     if (await _metaFile.exists()) {
       try {
-        final m = jsonDecode(await _metaFile.readAsString()) as Map<String, dynamic>;
+        final m =
+            jsonDecode(await _metaFile.readAsString()) as Map<String, dynamic>;
         _since = (m['since'] as num?)?.toInt() ?? 0;
-        (m['stamps'] as Map? ?? {}).forEach((c, v) => _stamps[c] = (v as Map).map((k, x) => MapEntry('$k', (x as num).toInt())));
-        (m['outbox'] as Map? ?? {}).forEach((k, v) => _outbox['$k'] = Map<String, dynamic>.from(v as Map));
+        (m['stamps'] as Map? ?? {}).forEach(
+          (c, v) => _stamps[c] = (v as Map).map(
+            (k, x) => MapEntry('$k', (x as num).toInt()),
+          ),
+        );
+        (m['outbox'] as Map? ?? {}).forEach(
+          (k, v) => _outbox['$k'] = Map<String, dynamic>.from(v as Map),
+        );
         for (final u in (m['uploads'] as List? ?? [])) {
           _uploads.add(Map<String, dynamic>.from(u as Map));
         }
@@ -79,11 +99,19 @@ class SyncRepository implements OfficeRepository {
         _prevPh = m['prevPh'] as String?;
       } catch (_) {}
     }
-    if (autoSync) _timer = Timer.periodic(const Duration(seconds: 45), (_) => sync());
+    if (autoSync)
+      _timer = Timer.periodic(const Duration(seconds: 45), (_) => sync());
   }
 
   Future<void> _saveMeta() {
-    final data = jsonEncode({'since': _since, 'stamps': _stamps, 'outbox': _outbox, 'uploads': _uploads, 'fileIds': _fileIds, if (_prevPh != null) 'prevPh': _prevPh});
+    final data = jsonEncode({
+      'since': _since,
+      'stamps': _stamps,
+      'outbox': _outbox,
+      'uploads': _uploads,
+      'fileIds': _fileIds,
+      if (_prevPh != null) 'prevPh': _prevPh,
+    });
     final next = _metaQueue.then((_) async {
       final tmp = File('${_metaFile.path}.tmp');
       await tmp.writeAsString(data);
@@ -96,7 +124,13 @@ class SyncRepository implements OfficeRepository {
   void _enqueue(String c, String id, Map<String, dynamic>? item, bool deleted) {
     final u = _now();
     (_stamps[c] ??= {})[id] = u;
-    _outbox['$c|$id'] = {'c': c, 'id': id, 'u': u, 'd': deleted, 'data': deleted ? '' : jsonEncode(item)};
+    _outbox['$c|$id'] = {
+      'c': c,
+      'id': id,
+      'u': u,
+      'd': deleted,
+      'data': deleted ? '' : jsonEncode(item),
+    };
   }
 
   void _kick() {
@@ -128,9 +162,13 @@ class SyncRepository implements OfficeRepository {
   Future<void> replaceAll(Map<String, List<Map<String, dynamic>>> data) async {
     final old = await local.loadAll();
     for (final c in Col.all) {
-      final newIds = {for (final it in data[c] ?? const <Map<String, dynamic>>[]) '${it['id']}'};
+      final newIds = {
+        for (final it in data[c] ?? const <Map<String, dynamic>>[])
+          '${it['id']}',
+      };
       for (final it in old[c] ?? const <Map<String, dynamic>>[]) {
-        if (!newIds.contains('${it['id']}')) _enqueue(c, '${it['id']}', null, true);
+        if (!newIds.contains('${it['id']}'))
+          _enqueue(c, '${it['id']}', null, true);
       }
       for (final it in data[c] ?? const <Map<String, dynamic>>[]) {
         _enqueue(c, '${it['id']}', it, false);
@@ -150,8 +188,16 @@ class SyncRepository implements OfficeRepository {
   }
 
   @override
-  Future<String> storeFile(String name, Uint8List bytes, {void Function(double progress)? onProgress}) async {
-    final path = await local.storeFile(name, bytes, onProgress: (v) => onProgress?.call(v * 0.5));
+  Future<String> storeFile(
+    String name,
+    Uint8List bytes, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final path = await local.storeFile(
+      name,
+      bytes,
+      onProgress: (v) => onProgress?.call(v * 0.5),
+    );
     _uploads.add({'path': path, 'name': name, 'mime': _mimeOf(name)});
     await _saveMeta();
     await _flushUploads(onProgress: onProgress);
@@ -168,7 +214,13 @@ class SyncRepository implements OfficeRepository {
       }
       try {
         onProgress?.call(0.7);
-        final r = await transport.call({..._creds(), 'action': 'upload', 'name': u['name'], 'mime': u['mime'], 'b64': base64Encode(await f.readAsBytes())});
+        final r = await transport.call({
+          ..._creds(),
+          'action': 'upload',
+          'name': u['name'],
+          'mime': u['mime'],
+          'b64': base64Encode(await f.readAsBytes()),
+        });
         _fileIds['${u['path']}'] = '${r['id']}';
         _uploads.remove(u);
         await _saveMeta();
@@ -192,7 +244,11 @@ class SyncRepository implements OfficeRepository {
     final target = p.join(local.root.path, 'attachments', '${remoteId}_$safe');
     if (File(target).existsSync()) return target;
     try {
-      final r = await transport.call({..._creds(), 'action': 'download', 'id': remoteId});
+      final r = await transport.call({
+        ..._creds(),
+        'action': 'download',
+        'id': remoteId,
+      });
       await File(target).writeAsBytes(base64Decode('${r['b64']}'));
       _fileIds[target] = remoteId;
       return target;
@@ -217,7 +273,8 @@ class SyncRepository implements OfficeRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> serverCall(Map<String, dynamic> body) => transport.call({..._creds(), ...body});
+  Future<Map<String, dynamic>> serverCall(Map<String, dynamic> body) =>
+      transport.call({..._creds(), ...body});
 
   // ---------------- المزامنة ----------------
   Map<String, dynamic> _creds() => {'phone': _phone ?? '', 'ph': _ph ?? ''};
@@ -225,7 +282,12 @@ class SyncRepository implements OfficeRepository {
   @override
   void setCredentials(String? phone, String? passwordHash) {
     // نفس العضو بكلمة مرور جديدة: نحتفظ بالقديمة (أقدم واحدة لم تُرفع بعد) لنرفع بها التغيير.
-    if (_ph != null && passwordHash != null && _ph != passwordHash && phone != null && _phone != null && _normPhone(phone) == _normPhone(_phone!)) {
+    if (_ph != null &&
+        passwordHash != null &&
+        _ph != passwordHash &&
+        phone != null &&
+        _phone != null &&
+        _normPhone(phone) == _normPhone(_phone!)) {
       _prevPh ??= _ph;
       _saveMetaSafe();
     }
@@ -244,8 +306,10 @@ class SyncRepository implements OfficeRepository {
   /// رسالة توقف المزامنة لتظهر للمستخدم، أو null لو تعمل.
   @override
   String? get syncAlert {
-    if (lastError == 'auth') return 'المزامنة متوقفة: كلمة المرور على هذا الجهاز لا تطابق حساب المكتب. سجّل الخروج ثم ادخل بكلمة مرورك الحالية، أو كلّم مالك المكتب.';
-    if (lastError == 'locked') return 'المزامنة متوقفة مؤقتاً بعد محاولات دخول خاطئة، وتعود تلقائياً خلال 15 دقيقة.';
+    if (lastError == 'auth')
+      return 'المزامنة متوقفة: كلمة المرور على هذا الجهاز لا تطابق حساب المكتب. سجّل الخروج ثم ادخل بكلمة مرورك الحالية، أو كلّم مالك المكتب.';
+    if (lastError == 'locked')
+      return 'المزامنة متوقفة مؤقتاً بعد محاولات دخول خاطئة، وتعود تلقائياً خلال 15 دقيقة.';
     return null;
   }
 
@@ -328,8 +392,16 @@ class SyncRepository implements OfficeRepository {
 
   Future<void> _pushWith(String? ph) async {
     while (_outbox.isNotEmpty) {
-      final batch = _outbox.values.take(100).map((o) => Map<String, dynamic>.from(o)).toList();
-      await transport.call({'phone': _phone ?? '', 'ph': ph ?? '', 'action': 'push', 'ops': batch});
+      final batch = _outbox.values
+          .take(100)
+          .map((o) => Map<String, dynamic>.from(o))
+          .toList();
+      await transport.call({
+        'phone': _phone ?? '',
+        'ph': ph ?? '',
+        'action': 'push',
+        'ops': batch,
+      });
       for (final o in batch) {
         final k = '${o['c']}|${o['id']}';
         // لو تغيّر السجل أثناء الإرسال تبقى عمليته الأحدث في الطابور.
@@ -340,7 +412,11 @@ class SyncRepository implements OfficeRepository {
   }
 
   Future<bool> _pull({bool full = false}) async {
-    final r = await transport.call({..._creds(), 'action': 'pull', 'since': full ? 0 : _since});
+    final r = await transport.call({
+      ..._creds(),
+      'action': 'pull',
+      'since': full ? 0 : _since,
+    });
     var changed = false;
     var maxS = _since;
     for (final raw in (r['recs'] as List? ?? const [])) {
@@ -357,7 +433,10 @@ class SyncRepository implements OfficeRepository {
         await local.remove(c, id);
       } else {
         try {
-          await local.upsert(c, Map<String, dynamic>.from(jsonDecode('${rec['data']}') as Map));
+          await local.upsert(
+            c,
+            Map<String, dynamic>.from(jsonDecode('${rec['data']}') as Map),
+          );
         } catch (_) {
           continue;
         }

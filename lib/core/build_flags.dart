@@ -6,4 +6,7 @@ const bool kDemoBuild = bool.fromEnvironment('DEMO');
 const String kOwnerPhone = '01111058099';
 
 /// رابط وسيط المزامنة (Google Apps Script المنشور من حساب المكتب). الرابط مفتوح لكن كل طلب يُتحقق فيه من رقم العضو وكلمة المرور. فارغ = بلا مزامنة (الجهاز فقط).
-const String kSyncUrl = String.fromEnvironment('SYNC_URL', defaultValue: 'https://script.google.com/macros/s/AKfycby77eawbqi6PcTG1bZgsvzpXX2rJYCRi7ERoDTSplIp7LItowMV7e9oYctVftol6mbdYQ/exec');
+const String kSyncUrl = String.fromEnvironment(
+  'SYNC_URL',
+  defaultValue: 'https://script.google.com/macros/s/AKfycby77eawbqi6PcTG1bZgsvzpXX2rJYCRi7ERoDTSplIp7LItowMV7e9oYctVftol6mbdYQ/exec',
+);

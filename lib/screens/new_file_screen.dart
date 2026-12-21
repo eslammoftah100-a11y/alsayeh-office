@@ -15,7 +15,11 @@ import 'shell.dart';
 enum LegalKind { text, number, date, choice }
 
 class LegalFieldDef {
-  const LegalFieldDef(this.name, [this.kind = LegalKind.text, this.options = const []]);
+  const LegalFieldDef(
+    this.name, [
+    this.kind = LegalKind.text,
+    this.options = const [],
+  ]);
   final String name;
   final LegalKind kind;
   final List<String> options;
@@ -25,12 +29,29 @@ class LegalFieldDef {
 const List<(String, List<String>)> kLegalGroups = [
   ('قضايا', ['مدني', 'تجاري', 'عمالي', 'أحوال شخصية', 'إداري (مجلس الدولة)']),
   ('جنائي', ['جنح وجنايات', 'محاضر وشكاوى']),
-  ('إجراءات', ['تنفيذ أحكام', 'توكيلات', 'الشهر العقاري وإثبات التاريخ وصحة التوقيع']),
-  ('الشركات', ['تأسيس شركة', 'تغيير الشكل القانوني', 'إضافة نشاط', 'تعديل سجل تجاري', 'هيئة الاستثمار']),
+  (
+    'إجراءات',
+    ['تنفيذ أحكام', 'توكيلات', 'الشهر العقاري وإثبات التاريخ وصحة التوقيع'],
+  ),
+  (
+    'الشركات',
+    [
+      'تأسيس شركة',
+      'تغيير الشكل القانوني',
+      'إضافة نشاط',
+      'تعديل سجل تجاري',
+      'هيئة الاستثمار',
+    ],
+  ),
   ('أخرى', ['الجمارك', 'عمل آخر (باسم حر)']),
 ];
 
-String legalGroupOf(String type) => kLegalGroups.firstWhere((g) => g.$2.contains(type), orElse: () => ('أخرى', const <String>[])).$1;
+String legalGroupOf(String type) => kLegalGroups
+    .firstWhere(
+      (g) => g.$2.contains(type),
+      orElse: () => ('أخرى', const <String>[]),
+    )
+    .$1;
 
 List<LegalFieldDef> legalFieldDefs(String type) {
   switch (legalGroupOf(type)) {
@@ -40,7 +61,13 @@ List<LegalFieldDef> legalFieldDefs(String type) {
         LegalFieldDef('الدائرة'),
         LegalFieldDef('رقم الدعوى', LegalKind.number),
         LegalFieldDef('السنة', LegalKind.number),
-        LegalFieldDef('صفة الموكل', LegalKind.choice, ['مدعٍ', 'مدعى عليه', 'متدخل', 'طاعن', 'مطعون ضده']),
+        LegalFieldDef('صفة الموكل', LegalKind.choice, [
+          'مدعٍ',
+          'مدعى عليه',
+          'متدخل',
+          'طاعن',
+          'مطعون ضده',
+        ]),
         LegalFieldDef('الجلسة القادمة', LegalKind.date),
         LegalFieldDef('الخصم'),
       ];
@@ -51,7 +78,11 @@ List<LegalFieldDef> legalFieldDefs(String type) {
               LegalFieldDef('رقم المحضر', LegalKind.number),
               LegalFieldDef('السنة', LegalKind.number),
               LegalFieldDef('تاريخ المحضر', LegalKind.date),
-              LegalFieldDef('صفة الموكل', LegalKind.choice, ['شاكٍ', 'مشكو في حقه', 'شاهد']),
+              LegalFieldDef('صفة الموكل', LegalKind.choice, [
+                'شاكٍ',
+                'مشكو في حقه',
+                'شاهد',
+              ]),
               LegalFieldDef('الميعاد القادم', LegalKind.date),
               LegalFieldDef('الموضوع'),
             ]
@@ -59,14 +90,23 @@ List<LegalFieldDef> legalFieldDefs(String type) {
               LegalFieldDef('المحكمة أو النيابة'),
               LegalFieldDef('رقم القضية', LegalKind.number),
               LegalFieldDef('السنة', LegalKind.number),
-              LegalFieldDef('صفة الموكل', LegalKind.choice, ['متهم', 'مجني عليه', 'مدعٍ بالحق المدني']),
+              LegalFieldDef('صفة الموكل', LegalKind.choice, [
+                'متهم',
+                'مجني عليه',
+                'مدعٍ بالحق المدني',
+              ]),
               LegalFieldDef('الجلسة القادمة', LegalKind.date),
               LegalFieldDef('التهمة'),
             ];
     case 'إجراءات':
       if (type == 'توكيلات') {
         return const [
-          LegalFieldDef('نوع التوكيل', LegalKind.choice, ['عام', 'خاص', 'قضايا', 'رسمي عام في القضايا']),
+          LegalFieldDef('نوع التوكيل', LegalKind.choice, [
+            'عام',
+            'خاص',
+            'قضايا',
+            'رسمي عام في القضايا',
+          ]),
           LegalFieldDef('رقم التوكيل'),
           LegalFieldDef('مكتب التوثيق'),
           LegalFieldDef('تاريخ التوكيل', LegalKind.date),
@@ -74,10 +114,21 @@ List<LegalFieldDef> legalFieldDefs(String type) {
         ];
       }
       if (type == 'تنفيذ أحكام') {
-        return const [LegalFieldDef('رقم الحكم'), LegalFieldDef('المحكمة'), LegalFieldDef('تاريخ الحكم', LegalKind.date), LegalFieldDef('المنفَّذ ضده'), LegalFieldDef('إجراء التنفيذ'), LegalFieldDef('الميعاد القادم', LegalKind.date)];
+        return const [
+          LegalFieldDef('رقم الحكم'),
+          LegalFieldDef('المحكمة'),
+          LegalFieldDef('تاريخ الحكم', LegalKind.date),
+          LegalFieldDef('المنفَّذ ضده'),
+          LegalFieldDef('إجراء التنفيذ'),
+          LegalFieldDef('الميعاد القادم', LegalKind.date),
+        ];
       }
       return const [
-        LegalFieldDef('نوع الإجراء', LegalKind.choice, ['شهر عقاري', 'إثبات تاريخ', 'صحة توقيع']),
+        LegalFieldDef('نوع الإجراء', LegalKind.choice, [
+          'شهر عقاري',
+          'إثبات تاريخ',
+          'صحة توقيع',
+        ]),
         LegalFieldDef('المكتب'),
         LegalFieldDef('رقم الطلب'),
         LegalFieldDef('تاريخ التقديم', LegalKind.date),
@@ -86,16 +137,31 @@ List<LegalFieldDef> legalFieldDefs(String type) {
     case 'الشركات':
       return const [
         LegalFieldDef('اسم الشركة'),
-        LegalFieldDef('الجهة', LegalKind.choice, ['هيئة الاستثمار', 'السجل التجاري', 'الغرفة التجارية', 'أخرى']),
+        LegalFieldDef('الجهة', LegalKind.choice, [
+          'هيئة الاستثمار',
+          'السجل التجاري',
+          'الغرفة التجارية',
+          'أخرى',
+        ]),
         LegalFieldDef('رقم الطلب'),
         LegalFieldDef('تاريخ التقديم', LegalKind.date),
         LegalFieldDef('الميعاد القادم', LegalKind.date),
       ];
     default:
       if (type == 'الجمارك') {
-        return const [LegalFieldDef('الجهة الجمركية'), LegalFieldDef('رقم الشهادة أو البيان'), LegalFieldDef('تاريخه', LegalKind.date), LegalFieldDef('الموضوع'), LegalFieldDef('الميعاد القادم', LegalKind.date)];
+        return const [
+          LegalFieldDef('الجهة الجمركية'),
+          LegalFieldDef('رقم الشهادة أو البيان'),
+          LegalFieldDef('تاريخه', LegalKind.date),
+          LegalFieldDef('الموضوع'),
+          LegalFieldDef('الميعاد القادم', LegalKind.date),
+        ];
       }
-      return const [LegalFieldDef('اسم العمل'), LegalFieldDef('الجهة'), LegalFieldDef('الميعاد القادم', LegalKind.date)];
+      return const [
+        LegalFieldDef('اسم العمل'),
+        LegalFieldDef('الجهة'),
+        LegalFieldDef('الميعاد القادم', LegalKind.date),
+      ];
   }
 }
 
@@ -128,7 +194,16 @@ class _NewFileScreenState extends State<NewFileScreen> {
     super.initState();
     final s = context.read<AppState>();
     editing = s.file(widget.editFileId);
-    tax = TaxFileDraft(OfficeFile(id: newId(), code: 0, kind: FileKind.tax, clientIds: [], title: '', taxTypes: [TaxTypeEntry(name: 'أرباح تجارية')]));
+    tax = TaxFileDraft(
+      OfficeFile(
+        id: newId(),
+        code: 0,
+        kind: FileKind.tax,
+        clientIds: [],
+        title: '',
+        taxTypes: [TaxTypeEntry(name: 'أرباح تجارية')],
+      ),
+    );
     if (editing != null) {
       final f = editing!;
       legal = !f.isTax;
@@ -136,7 +211,8 @@ class _NewFileScreenState extends State<NewFileScreen> {
       legalType = f.legalType;
       notes.text = f.notes;
       title.text = f.title;
-      if (!kLegalGroups.any((g) => g.$2.contains(legalType)) && legalType.isNotEmpty) {
+      if (!kLegalGroups.any((g) => g.$2.contains(legalType)) &&
+          legalType.isNotEmpty) {
         freeType.text = legalType;
         legalType = 'عمل آخر (باسم حر)';
       }
@@ -154,16 +230,26 @@ class _NewFileScreenState extends State<NewFileScreen> {
     }
   }
 
-  TextEditingController _c(String name) => ctrls.putIfAbsent(name, () => TextEditingController());
+  TextEditingController _c(String name) =>
+      ctrls.putIfAbsent(name, () => TextEditingController());
 
   Future<void> _pickClient({bool add = false}) async {
     final s = context.read<AppState>();
-    final others = s.clients.where((c) => !clientIds.contains(c.id)).toList()..sort((a, b) => a.name.compareTo(b.name));
-    final r = await pickFromList(context, title: add ? 'إضافة عميل آخر للملف' : 'العميل', options: others.map((c) => c.name).toList(), addLabel: 'عميل جديد');
+    final others = s.clients.where((c) => !clientIds.contains(c.id)).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final r = await pickFromList(
+      context,
+      title: add ? 'إضافة عميل آخر للملف' : 'العميل',
+      options: others.map((c) => c.name).toList(),
+      addLabel: 'عميل جديد',
+    );
     if (r == null || !mounted) return;
     String? id;
     if (r == '__add__') {
-      final c = await pushFull<Client?>(context, const ClientFormScreen(pickMode: true));
+      final c = await pushFull<Client?>(
+        context,
+        const ClientFormScreen(pickMode: true),
+      );
       id = c?.id;
     } else {
       id = others.firstWhere((c) => c.name == r).id;
@@ -180,40 +266,76 @@ class _NewFileScreenState extends State<NewFileScreen> {
     final opts = <String>[
       for (final g in kLegalGroups) ...['§${g.$1}', ...g.$2],
     ];
-    final r = await pickFromList(context, title: 'نوع العمل القانوني', options: opts, selected: legalType);
+    final r = await pickFromList(
+      context,
+      title: 'نوع العمل القانوني',
+      options: opts,
+      selected: legalType,
+    );
     if (r != null) setState(() => legalType = r);
   }
 
   Future<void> _save() async {
     final s = context.read<AppState>();
     fc.clear();
-    if (clientIds.isEmpty) fc.add('client', 'العميل إلزامي: اختر العميل من القائمة، أو أضف عميلاً جديداً من «عميل جديد»');
-    if (title.text.trim().isEmpty && clientIds.isEmpty) fc.add('title', legal ? 'عنوان الملف إلزامي: اكتبه، أو اختر العميل ليُملأ تلقائياً' : 'اسم الممول إلزامي: اكتبه، أو اختر العميل ليُملأ تلقائياً');
+    if (clientIds.isEmpty)
+      fc.add(
+        'client',
+        'العميل إلزامي: اختر العميل من القائمة، أو أضف عميلاً جديداً من «عميل جديد»',
+      );
+    if (title.text.trim().isEmpty && clientIds.isEmpty)
+      fc.add(
+        'title',
+        legal
+            ? 'عنوان الملف إلزامي: اكتبه، أو اختر العميل ليُملأ تلقائياً'
+            : 'اسم الممول إلزامي: اكتبه، أو اختر العميل ليُملأ تلقائياً',
+      );
     if (legal) {
-      if (legalType.isEmpty) fc.add('legalType', 'نوع العمل القانوني إلزامي: اختر من القائمة (قضايا، جنائي، إجراءات، شركات، أخرى)');
-      if (legalType == 'عمل آخر (باسم حر)' && freeType.text.trim().isEmpty) fc.add('freeType', 'اكتب اسم نوع العمل، لأنك اخترت «عمل آخر (باسم حر)»');
+      if (legalType.isEmpty)
+        fc.add(
+          'legalType',
+          'نوع العمل القانوني إلزامي: اختر من القائمة (قضايا، جنائي، إجراءات، شركات، أخرى)',
+        );
+      if (legalType == 'عمل آخر (باسم حر)' && freeType.text.trim().isEmpty)
+        fc.add(
+          'freeType',
+          'اكتب اسم نوع العمل، لأنك اخترت «عمل آخر (باسم حر)»',
+        );
       for (final d in legalFieldDefs(legalType)) {
-        if (d.kind == LegalKind.number && _c(d.name).text.trim().isNotEmpty && !RegExp(r'^[0-9/ ]+$').hasMatch(_c(d.name).text.trim())) fc.add('lf-${d.name}', '${d.name}: أرقام فقط');
-        if (d.name == 'السنة' && _c(d.name).text.trim().isNotEmpty && !validYear(_c(d.name).text)) fc.add('lf-${d.name}', 'السنة 4 أرقام، مثل ${DateTime.now().year}');
+        if (d.kind == LegalKind.number &&
+            _c(d.name).text.trim().isNotEmpty &&
+            !RegExp(r'^[0-9/ ]+$').hasMatch(_c(d.name).text.trim()))
+          fc.add('lf-${d.name}', '${d.name}: أرقام فقط');
+        if (d.name == 'السنة' &&
+            _c(d.name).text.trim().isNotEmpty &&
+            !validYear(_c(d.name).text))
+          fc.add('lf-${d.name}', 'السنة 4 أرقام، مثل ${DateTime.now().year}');
       }
     } else {
       tax.validate(fc, requireTitle: false, requireTypes: true);
     }
     setState(() => err = null);
     if (!fc.report(context)) return;
-    final type = legalType == 'عمل آخر (باسم حر)' && freeType.text.trim().isNotEmpty ? freeType.text.trim() : legalType;
+    final type =
+        legalType == 'عمل آخر (باسم حر)' && freeType.text.trim().isNotEmpty
+        ? freeType.text.trim()
+        : legalType;
     final fields = <String, String>{};
     for (final d in legal ? legalFieldDefs(legalType) : <LegalFieldDef>[]) {
       if (d.kind == LegalKind.date) {
-        if (dates[d.name] != null) fields[d.name] = dates[d.name]!.toIso8601String();
+        if (dates[d.name] != null)
+          fields[d.name] = dates[d.name]!.toIso8601String();
       } else if (d.kind == LegalKind.choice) {
-        if ((choices[d.name] ?? '').isNotEmpty) fields[d.name] = choices[d.name]!;
+        if ((choices[d.name] ?? '').isNotEmpty)
+          fields[d.name] = choices[d.name]!;
       } else {
         final v = _c(d.name).text.trim();
         if (v.isNotEmpty) fields[d.name] = v;
       }
     }
-    final name = title.text.trim().isEmpty ? (s.client(clientIds.first)?.name ?? '') : title.text.trim();
+    final name = title.text.trim().isEmpty
+        ? (s.client(clientIds.first)?.name ?? '')
+        : title.text.trim();
     if (editing != null) {
       editing!
         ..clientIds = List.of(clientIds)
@@ -227,7 +349,16 @@ class _NewFileScreenState extends State<NewFileScreen> {
     }
     OfficeFile f;
     if (legal) {
-      f = OfficeFile(id: newId(), code: s.nextFileCode, kind: FileKind.legal, clientIds: List.of(clientIds), title: name, legalType: type, legalFields: fields, notes: notes.text.trim());
+      f = OfficeFile(
+        id: newId(),
+        code: s.nextFileCode,
+        kind: FileKind.legal,
+        clientIds: List.of(clientIds),
+        title: name,
+        legalType: type,
+        legalFields: fields,
+        notes: notes.text.trim(),
+      );
     } else {
       tax.title.text = name;
       tax.apply();
@@ -244,7 +375,14 @@ class _NewFileScreenState extends State<NewFileScreen> {
     shell?.openHere(FileScreen(fileId: f.id));
   }
 
-  Widget _typeCard(BuildContext context, String icon, String t, String sub, bool sel, VoidCallback onTap) {
+  Widget _typeCard(
+    BuildContext context,
+    String icon,
+    String t,
+    String sub,
+    bool sel,
+    VoidCallback onTap,
+  ) {
     final p = AppPalette.of(context);
     return Expanded(
       child: Material(
@@ -264,14 +402,20 @@ class _NewFileScreenState extends State<NewFileScreen> {
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: BoxDecoration(color: sel ? p.ch2 : p.chip, borderRadius: BorderRadius.circular(12)),
+                  decoration: BoxDecoration(
+                    color: sel ? p.ch2 : p.chip,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   alignment: Alignment.center,
                   child: AppIcon(icon, color: sel ? p.gold : p.ink, size: 20),
                 ),
                 const Gap(8),
                 Text(t, style: head(FS.sub, sel ? p.onch : p.ink)),
                 const Gap(4),
-                Text(sub, style: txt(FS.cap, sel ? p.onch2 : p.mut, height: 1.5)),
+                Text(
+                  sub,
+                  style: txt(FS.cap, sel ? p.onch2 : p.mut, height: 1.5),
+                ),
               ],
             ),
           ),
@@ -302,12 +446,27 @@ class _NewFileScreenState extends State<NewFileScreen> {
           compact: true,
           value: choices[d.name] ?? '',
           onTap: () async {
-            final r = await pickFromList(context, title: d.name, options: d.options, selected: choices[d.name]);
+            final r = await pickFromList(
+              context,
+              title: d.name,
+              options: d.options,
+              selected: choices[d.name],
+            );
             if (r != null) setState(() => choices[d.name] = r);
           },
         );
       case LegalKind.number:
-        return fc.wrap('lf-${d.name}', AppField(label: d.name, controller: _c(d.name), compact: true, keyboard: TextInputType.number, ltr: true, error: fc.err('lf-${d.name}')));
+        return fc.wrap(
+          'lf-${d.name}',
+          AppField(
+            label: d.name,
+            controller: _c(d.name),
+            compact: true,
+            keyboard: TextInputType.number,
+            ltr: true,
+            error: fc.err('lf-${d.name}'),
+          ),
+        );
       case LegalKind.text:
         return AppField(label: d.name, controller: _c(d.name), compact: true);
     }
@@ -317,7 +476,9 @@ class _NewFileScreenState extends State<NewFileScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
-    final defs = legal && legalType.isNotEmpty ? legalFieldDefs(legalType) : <LegalFieldDef>[];
+    final defs = legal && legalType.isNotEmpty
+        ? legalFieldDefs(legalType)
+        : <LegalFieldDef>[];
     final code = codeStr(editing?.code ?? s.nextFileCode);
     final rows = <Widget>[];
     for (var i = 0; i < defs.length; i += 2) {
@@ -327,7 +488,11 @@ class _NewFileScreenState extends State<NewFileScreen> {
           children: [
             Expanded(child: _legalField(context, defs[i])),
             const Gap(8),
-            Expanded(child: i + 1 < defs.length ? _legalField(context, defs[i + 1]) : const SizedBox()),
+            Expanded(
+              child: i + 1 < defs.length
+                  ? _legalField(context, defs[i + 1])
+                  : const SizedBox(),
+            ),
           ],
         ),
       );
@@ -337,13 +502,39 @@ class _NewFileScreenState extends State<NewFileScreen> {
       backgroundColor: p.bg,
       body: Column(
         children: [
-          TopHeader(title: editing != null ? 'تعديل الملف' : 'ملف جديد', sub: editing != null ? 'كود ${editing!.codeLabel}' : 'اختر نوع الملف ثم نوع العمل'),
+          TopHeader(
+            title: editing != null ? 'تعديل الملف' : 'ملف جديد',
+            sub: editing != null
+                ? 'كود ${editing!.codeLabel}'
+                : 'اختر نوع الملف ثم نوع العمل',
+          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 if (editing == null) ...[
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [_typeCard(context, 'doc', 'أعمال ضريبية', 'دخل، قيمة مضافة، دمغة، كسب عمل', !legal, () => setState(() => legal = false)), const Gap(10), _typeCard(context, 'scale', 'أعمال قانونية', 'قضايا، جنح، توكيلات، شركات وغيرها', legal, () => setState(() => legal = true))]),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _typeCard(
+                        context,
+                        'doc',
+                        'أعمال ضريبية',
+                        'دخل، قيمة مضافة، دمغة، كسب عمل',
+                        !legal,
+                        () => setState(() => legal = false),
+                      ),
+                      const Gap(10),
+                      _typeCard(
+                        context,
+                        'scale',
+                        'أعمال قانونية',
+                        'قضايا، جنح، توكيلات، شركات وغيرها',
+                        legal,
+                        () => setState(() => legal = true),
+                      ),
+                    ],
+                  ),
                   const Gap(12),
                 ],
                 Row(
@@ -351,12 +542,33 @@ class _NewFileScreenState extends State<NewFileScreen> {
                   children: [
                     Expanded(
                       flex: 10,
-                      child: AppField(label: 'رقم الملف (تلقائي)', value: '$code', lock: true, compact: true, onTap: () {}),
+                      child: AppField(
+                        label: 'رقم الملف (تلقائي)',
+                        value: '$code',
+                        lock: true,
+                        compact: true,
+                        onTap: () {},
+                      ),
                     ),
                     const Gap(8),
                     Expanded(
                       flex: 18,
-                      child: fc.wrap('client', AppField(label: 'العميل', icon: 'users', dropdown: true, compact: true, required: true, error: fc.err('client'), value: clientIds.isEmpty ? '' : s.client(clientIds.first)?.name, placeholder: 'اختر العميل', onTap: () => _pickClient())),
+                      child: fc.wrap(
+                        'client',
+                        AppField(
+                          label: 'العميل',
+                          icon: 'users',
+                          dropdown: true,
+                          compact: true,
+                          required: true,
+                          error: fc.err('client'),
+                          value: clientIds.isEmpty
+                              ? ''
+                              : s.client(clientIds.first)?.name,
+                          placeholder: 'اختر العميل',
+                          onTap: () => _pickClient(),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -369,8 +581,12 @@ class _NewFileScreenState extends State<NewFileScreen> {
                       children: [
                         for (final id in clientIds.skip(1))
                           InputChip(
-                            label: Text(s.client(id)?.name ?? '', style: txt(FS.meta, p.ink)),
-                            onDeleted: () => setState(() => clientIds.remove(id)),
+                            label: Text(
+                              s.client(id)?.name ?? '',
+                              style: txt(FS.meta, p.ink),
+                            ),
+                            onDeleted: () =>
+                                setState(() => clientIds.remove(id)),
                             backgroundColor: p.chip,
                             side: BorderSide.none,
                           ),
@@ -385,24 +601,80 @@ class _NewFileScreenState extends State<NewFileScreen> {
                     onTap: () => _pickClient(add: clientIds.isNotEmpty),
                   ),
                 ),
-                fc.wrap('title', AppField(label: legal ? 'عنوان الملف' : 'اسم الممول', controller: title, compact: true, required: true, error: fc.err('title'), placeholder: 'يُملأ باسم العميل تلقائياً')),
+                fc.wrap(
+                  'title',
+                  AppField(
+                    label: legal ? 'عنوان الملف' : 'اسم الممول',
+                    controller: title,
+                    compact: true,
+                    required: true,
+                    error: fc.err('title'),
+                    placeholder: 'يُملأ باسم العميل تلقائياً',
+                  ),
+                ),
                 const Gap(12),
                 if (!legal) ...[
-                  TaxFileFields(d: tax, fc: fc, refresh: () => setState(() {}), showTitle: false, showTypes: true),
+                  TaxFileFields(
+                    d: tax,
+                    fc: fc,
+                    refresh: () => setState(() {}),
+                    showTitle: false,
+                    showTypes: true,
+                  ),
                 ] else ...[
-                  fc.wrap('legalType', AppField(label: 'نوع العمل', icon: 'scale', dropdown: true, compact: true, required: true, error: fc.err('legalType'), value: legalType.isEmpty ? '' : '${legalGroupOf(legalType)} · $legalType', placeholder: 'اختر نوع العمل القانوني', onTap: _pickLegalType)),
-                  if (legalType == 'عمل آخر (باسم حر)') ...[const Gap(10), fc.wrap('freeType', AppField(label: 'اسم نوع العمل', controller: freeType, compact: true, required: true, error: fc.err('freeType')))],
+                  fc.wrap(
+                    'legalType',
+                    AppField(
+                      label: 'نوع العمل',
+                      icon: 'scale',
+                      dropdown: true,
+                      compact: true,
+                      required: true,
+                      error: fc.err('legalType'),
+                      value: legalType.isEmpty
+                          ? ''
+                          : '${legalGroupOf(legalType)} · $legalType',
+                      placeholder: 'اختر نوع العمل القانوني',
+                      onTap: _pickLegalType,
+                    ),
+                  ),
+                  if (legalType == 'عمل آخر (باسم حر)') ...[
+                    const Gap(10),
+                    fc.wrap(
+                      'freeType',
+                      AppField(
+                        label: 'اسم نوع العمل',
+                        controller: freeType,
+                        compact: true,
+                        required: true,
+                        error: fc.err('freeType'),
+                      ),
+                    ),
+                  ],
                   const Gap(10),
                   ...rows,
-                  AppField(label: 'ملاحظات', controller: notes, multiline: true, compact: true, hint: 'الكلام يتحول لنص ويُكتب كما هو بدون تعديل'),
+                  AppField(
+                    label: 'ملاحظات',
+                    controller: notes,
+                    multiline: true,
+                    compact: true,
+                    hint: 'الكلام يتحول لنص ويُكتب كما هو بدون تعديل',
+                  ),
                 ],
-                if (err != null) ...[const Gap(10), Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600))],
+                if (err != null) ...[
+                  const Gap(10),
+                  Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600)),
+                ],
               ],
             ),
           ),
           BottomActions(
             children: [
-              PBtn(editing != null ? 'حفظ التعديل' : 'حفظ الملف', icon: 'check', onTap: _save),
+              PBtn(
+                editing != null ? 'حفظ التعديل' : 'حفظ الملف',
+                icon: 'check',
+                onTap: _save,
+              ),
               OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),

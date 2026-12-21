@@ -14,7 +14,11 @@ import 'new_file_screen.dart';
 
 /// قائمة الملفات (تبويب «الملفات») ونتائج البحث من الرئيسية.
 class FilesScreen extends StatefulWidget {
-  const FilesScreen({super.key, this.initialQuery = '', this.standalone = false});
+  const FilesScreen({
+    super.key,
+    this.initialQuery = '',
+    this.standalone = false,
+  });
   final String initialQuery;
   final bool standalone;
   @override
@@ -38,7 +42,13 @@ class _FilesScreenState extends State<FilesScreen> {
       if (_filter == 'الأرشيف' && !f.archived) return false;
       if (_filter != 'الأرشيف' && f.archived && q.isEmpty) return false;
       if (q.isEmpty) return true;
-      return textMatches(f.title, q) || textMatches(s.clientNames(f), q) || (digits.length >= 2 && (digitsMatch(f.regNo, q) || digitsMatch(f.codeLabel, q) || digitsMatch(f.fileNo.join(), q))) || (digits.isNotEmpty && f.code == int.tryParse(digits));
+      return textMatches(f.title, q) ||
+          textMatches(s.clientNames(f), q) ||
+          (digits.length >= 2 &&
+              (digitsMatch(f.regNo, q) ||
+                  digitsMatch(f.codeLabel, q) ||
+                  digitsMatch(f.fileNo.join(), q))) ||
+          (digits.isNotEmpty && f.code == int.tryParse(digits));
     }).toList();
     return Scaffold(
       backgroundColor: p.bg,
@@ -48,22 +58,48 @@ class _FilesScreenState extends State<FilesScreen> {
             title: widget.standalone ? 'نتائج البحث' : 'الملفات',
             sub: filesCount(list.length),
             showBack: widget.standalone,
-            right: [HBtn(icon: 'export', label: 'تصدير قائمة الملفات', onTap: () => showExportSheet(context, filesReport(s, list)))],
-            extra: HeaderSearch(controller: _q, hint: 'الاسم أو رقم الملف أو رقم التسجيل', active: q.isNotEmpty, onChanged: (_) => setState(() {})),
+            right: [
+              HBtn(
+                icon: 'export',
+                label: 'تصدير قائمة الملفات',
+                onTap: () => showExportSheet(context, filesReport(s, list)),
+              ),
+            ],
+            extra: HeaderSearch(
+              controller: _q,
+              hint: 'الاسم أو رقم الملف أو رقم التسجيل',
+              active: q.isNotEmpty,
+              onChanged: (_) => setState(() {}),
+            ),
           ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               children: [
-                FilterChips(options: const ['الكل', 'ضريبية', 'قانونية', 'الأرشيف'], selected: _filter, onHeader: false, onChanged: (v) => setState(() => _filter = v)),
+                FilterChips(
+                  options: const ['الكل', 'ضريبية', 'قانونية', 'الأرشيف'],
+                  selected: _filter,
+                  onHeader: false,
+                  onChanged: (v) => setState(() => _filter = v),
+                ),
                 const Gap(10),
-                if (list.isEmpty) const EmptyState(text: 'لا توجد ملفات مطابقة', icon: 'folder'),
+                if (list.isEmpty)
+                  const EmptyState(
+                    text: 'لا توجد ملفات مطابقة',
+                    icon: 'folder',
+                  ),
                 for (final f in list) ...[FileTile(file: f), const Gap(10)],
               ],
             ),
           ),
           BottomActions(
-            children: [PBtn('ملف جديد', icon: 'plus', onTap: () => pushFull(context, const NewFileScreen()))],
+            children: [
+              PBtn(
+                'ملف جديد',
+                icon: 'plus',
+                onTap: () => pushFull(context, const NewFileScreen()),
+              ),
+            ],
           ),
         ],
       ),
@@ -87,13 +123,19 @@ class FileTile extends StatelessWidget {
           Container(
             width: 48,
             height: 48,
-            decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(
+              color: p.ch,
+              borderRadius: BorderRadius.circular(14),
+            ),
             alignment: Alignment.center,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('كود', style: txt(9, p.onch2)),
-                Text('${f.codeLabel}', style: txt(FS.sub, p.gold, w: FontWeight.w700, height: 1.1)),
+                Text(
+                  '${f.codeLabel}',
+                  style: txt(FS.sub, p.gold, w: FontWeight.w700, height: 1.1),
+                ),
               ],
             ),
           ),
@@ -112,17 +154,37 @@ class FileTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (f.confidential) ...[const Gap(6), Pill('سري', bg: p.ch, fg: p.gold)],
-                    if (f.archived) ...[const Gap(6), const Pill('مؤرشف', icon: 'archive')],
+                    if (f.confidential) ...[
+                      const Gap(6),
+                      Pill('سري', bg: p.ch, fg: p.gold),
+                    ],
+                    if (f.archived) ...[
+                      const Gap(6),
+                      const Pill('مؤرشف', icon: 'archive'),
+                    ],
                   ],
                 ),
-                Text(f.isTax ? '${f.isLegalEntity ? 'اعتباري' : 'فردي'}${f.activity.isNotEmpty ? ' · ${f.activity}' : ''}' : 'قانوني · ${f.legalType}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  f.isTax
+                      ? '${f.isLegalEntity ? 'اعتباري' : 'فردي'}${f.activity.isNotEmpty ? ' · ${f.activity}' : ''}'
+                      : 'قانوني · ${f.legalType}',
+                  style: txt(FS.meta, p.mut),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 const Gap(3),
                 Wrap(
                   spacing: 4,
                   runSpacing: 4,
                   children: [
-                    for (final t in f.isTax ? f.typeNames : [if (s.clientNames(f).isNotEmpty) s.clientNames(f)]) Pill(t),
+                    for (final t
+                        in f.isTax
+                            ? f.typeNames
+                            : [
+                                if (s.clientNames(f).isNotEmpty)
+                                  s.clientNames(f),
+                              ])
+                      Pill(t),
                   ],
                 ),
               ],

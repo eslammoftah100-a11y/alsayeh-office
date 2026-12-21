@@ -27,15 +27,24 @@ class HttpSyncTransport implements SyncTransport {
   @override
   Future<Map<String, dynamic>> call(Map<String, dynamic> body) async {
     try {
-      var res = await http.post(Uri.parse(url), headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: jsonEncode(body)).timeout(const Duration(seconds: 90));
+      var res = await http
+          .post(
+            Uri.parse(url),
+            headers: {'Content-Type': 'text/plain;charset=utf-8'},
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 90));
       var hops = 0;
       while ({301, 302, 303, 307, 308}.contains(res.statusCode) && hops < 5) {
         final loc = res.headers['location'];
         if (loc == null) break;
-        res = await http.get(Uri.parse(loc)).timeout(const Duration(seconds: 90));
+        res = await http
+            .get(Uri.parse(loc))
+            .timeout(const Duration(seconds: 90));
         hops++;
       }
-      if (res.statusCode != 200) throw SyncException('server', 'HTTP ${res.statusCode}');
+      if (res.statusCode != 200)
+        throw SyncException('server', 'HTTP ${res.statusCode}');
       final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       if (j['ok'] != true) {
         final e = '${j['error'] ?? ''}';
