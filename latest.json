@@ -1,11 +1,12 @@
 {
-  "version": "1.25",
-  "build": 25,
-  "tag": "v1.25",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.25/alsayeh-v1.25-all-phones.apk",
+  "version": "1.26",
+  "build": 26,
+  "tag": "v1.26",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.26/alsayeh-v1.26-all-phones.apk",
   "notes": [
-    "إنهاء المنازعات: لجنة الطعن أو المحكمة، والسنوات من / إلى",
-    "ترتيب موحد للخانات يبدأ برقم التسجيل واسم الممول",
-    "طلبات تجربة للمالك لمراجعة شكل القوالب"
+    "علاج الحروف الناقصة أحياناً في أول فتح للطلب",
+    "حفظ ومعاينة أسرع، والرفع في الخلفية",
+    "قالب إخطار بالتوقف عن النشاط نموذج (25)",
+    "البحث برقم التسجيل أو جزء من اسم الممول"
   ]
 }
