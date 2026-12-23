@@ -1045,6 +1045,53 @@ Widget _officeField(
   );
 }
 
+/// ممول مسجل بنفس الرقم أو الاسم (1.26): يظهر أثناء الكتابة في «ملف جديد» و«تعديل بيانات الملف»
+/// حتى لا يُفتح ملف مكرر، ومنه يُفتح الملف الموجود. لا يملأ شيئاً.
+class ExistingFileHint extends StatelessWidget {
+  const ExistingFileHint({super.key, required this.controller, this.excludeId, this.byReg = false});
+  final TextEditingController controller;
+  final String? excludeId;
+  final bool byReg;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (_, v, _) {
+        final hits = context.read<AppState>().taxpayerMatches(v.text, byReg: byReg, excludeId: excludeId, limit: 3);
+        if (hits.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                byReg ? 'رقم مسجل في ملف موجود بالفعل، فلا داعي لملف جديد:' : 'ممول مسجل باسم مشابه، تأكد أنه ليس نفس الملف:',
+                style: txt(FS.cap, p.goldt, w: FontWeight.w600),
+              ),
+              const Gap(4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final f in hits)
+                    ActionChip(
+                      label: Text('${f.title} · ${f.regNo.isEmpty ? f.codeLabel : f.regNo}', style: txt(FS.cap, p.ink, w: FontWeight.w600)),
+                      backgroundColor: p.golds,
+                      side: BorderSide(color: p.line),
+                      onPressed: () => push(context, FileScreen(fileId: f.id)),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// مسودة بيانات الملف الضريبي، مشتركة بين «ملف جديد» و«تعديل بيانات الملف».
 class TaxFileDraft {
   TaxFileDraft(this.f) {
@@ -1228,6 +1275,7 @@ class TaxFileFields extends StatelessWidget {
               error: fc.err('title'),
             ),
           ),
+          ExistingFileHint(controller: d.title, excludeId: f.id),
           const Gap(12),
         ],
         label('الكيان'),
@@ -1308,15 +1356,21 @@ class TaxFileFields extends StatelessWidget {
             Expanded(
               child: fc.wrap(
                 'reg',
-                AppField(
-                  label: 'رقم التسجيل الضريبي',
-                  controller: d.reg,
-                  keyboard: TextInputType.number,
-                  digitsOnly: true,
-                  maxLength: 9,
-                  ltr: true,
-                  mic: false,
-                  error: fc.err('reg'),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppField(
+                      label: 'رقم التسجيل الضريبي',
+                      controller: d.reg,
+                      keyboard: TextInputType.number,
+                      digitsOnly: true,
+                      maxLength: 9,
+                      ltr: true,
+                      mic: false,
+                      error: fc.err('reg'),
+                    ),
+                    ExistingFileHint(controller: d.reg, excludeId: f.id, byReg: true),
+                  ],
                 ),
               ),
             ),

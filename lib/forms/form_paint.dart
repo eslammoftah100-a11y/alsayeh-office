@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/painting.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -693,6 +694,26 @@ void _paintFlow(
       y += h;
       continue;
     }
+    // 1.26: عنوان قسم (مسطّر) لا يبقى وحده آخر الصفحة: إن لم يتسع بعده أول سطرين من
+    // نص القسم يبدأ هو صفحة جديدة.
+    if (b.underline && b.text.isNotEmpty) {
+      final i = f.blocks.indexOf(b);
+      final head = P.para(lines, b.size, bold: b.bold, width: width, height: 1.45);
+      var need = head.height;
+      for (final nb in f.blocks.skip(i + 1)) {
+        final nl = flowBlockText(nb, values);
+        if (nl == null) continue;
+        if (nb.pairs.isNotEmpty || nb.rule) break;
+        final np = P.para(nl, nb.size, bold: nb.bold, width: width - P.D(nb.indent), height: 1.45);
+        final m = np.computeLineMetrics();
+        need += P.D(nb.before) + m.take(2).fold<double>(0, (a, x) => a + x.height);
+        break;
+      }
+      if (y + need > bottom && y > topNext + P.D(1)) {
+        P.c = newPage();
+        y = topNext;
+      }
+    }
     final p = P.para(
       lines,
       b.size,
@@ -826,23 +847,130 @@ Future<List<ui.Image>> renderForm(
 Future<Uint8List> pngOf(ui.Image img) async =>
     (await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
 
-/// PDF بصفحات A4 مرسومة بدقة الطباعة.
+/// صفحات مرسومة ومتحقَّق منها (1.26): الصور للعرض، والبكسلات (RGBA) لبناء PDF.
+class FormPages {
+  FormPages(this.images, this.rgba, this.width, this.height, {this.repaired = false});
+  final List<ui.Image> images;
+  final bool repaired;
+  final List<Uint8List> rgba;
+  final int width, height;
+  void dispose() {
+    for (final i in images) {
+      i.dispose();
+    }
+  }
+}
+
+/// تعذّر الحصول على رسم ثابت للصفحات بعد عدة محاولات.
+class FormRenderException implements Exception {
+  const FormRenderException();
+  @override
+  String toString() => 'تعذّر تجهيز صفحات الطلب، حاول مرة أخرى';
+}
+
+/// بصمة 64 بت لبكسلات صفحة (FNV-1a).
+int formPixelPrint(Uint8List rgba) {
+  final u = rgba.buffer.asUint32List(rgba.offsetInBytes, rgba.lengthInBytes ~/ 4);
+  var h = 0xcbf29ce484222325;
+  for (var i = 0; i < u.length; i++) {
+    h = (h ^ u[i]) * 0x100000001b3;
+  }
+  return h;
+}
+
+/// عدد مرات الرسم في آخر نداء لـ[renderFormChecked] (للاختبار والقياس).
+int lastFormRenderTries = 0;
+
+/// رسم محمي (1.26): على الموبايل قد يخرج أول رسم بعد التشغيل ناقص الحروف (حروف مفقودة
+/// أو كلمات مفرغة). لذلك تُرسم الصفحات مرة للإحماء، ثم تُرسم مرة بعد مرة (بينها فاصل قصير
+/// حتى لا تقع الرسمتان في نفس اللحظة) حتى تتطابق رسمتان متتاليتان بكسلاً بكسلاً، فلا يُعرض
+/// ولا يُحفظ إلا رسم ثابت. بعد [maxTries] بلا تطابق يُرمى [FormRenderException] بدل حفظ
+/// صفحة مشكوك فيها. [FormPages.repaired] = ظهر رسم مختلف وتم تجاوزه (يُسجَّل للمتابعة).
+Future<FormPages> renderFormChecked(
+  FormDef def,
+  FValues values,
+  FormStyle style, {
+  double k = 3,
+  int maxTries = 5,
+  Duration gap = const Duration(milliseconds: 60),
+  Future<List<ui.Image>> Function(int attempt)? draw, // للاختبار: محاكاة رسم ناقص
+}) async {
+  final w = (kA4W * k).round(), h = (kA4H * k).round();
+  var attempt = 0;
+  Future<(List<ui.Image>, List<Uint8List>, List<int>)> once() async {
+    final imgs = draw != null ? await draw(attempt++) : await renderForm(def, values, style, k: k);
+    final data = <Uint8List>[];
+    for (final im in imgs) {
+      final b = await im.toByteData(format: ui.ImageByteFormat.rawRgba);
+      data.add(b!.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes));
+    }
+    return (imgs, data, [for (final d in data) formPixelPrint(d)]);
+  }
+
+  final warm = await once();
+  for (final im in warm.$1) {
+    im.dispose();
+  }
+  final seen = <List<int>>[warm.$3];
+  List<int>? prev;
+  for (var t = 1; t <= maxTries; t++) {
+    lastFormRenderTries = t + 1;
+    if (gap > Duration.zero) await Future<void>.delayed(gap);
+    final (imgs, data, fps) = await once();
+    if (prev != null && _sameList(prev, fps)) {
+      final repaired = seen.any((x) => !_sameList(x, fps));
+      return FormPages(imgs, data, w, h, repaired: repaired);
+    }
+    seen.add(fps);
+    prev = fps;
+    for (final im in imgs) {
+      im.dispose();
+    }
+  }
+  throw const FormRenderException();
+}
+
+bool _sameList(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// PDF بصفحات A4 مرسومة بدقة الطباعة، من رسم محمي، ويُبنى الملف في خيط منفصل.
 Future<Uint8List> formPdf(
   FormDef def,
   FValues values,
   FormStyle style, {
   String title = '',
 }) async {
-  final imgs = await renderForm(def, values, style, k: 3);
-  final doc = pw.Document(title: title.isEmpty ? def.title : title);
-  for (final im in imgs) {
-    final bytes = await pngOf(im);
-    im.dispose();
+  final pages = await renderFormChecked(def, values, style, k: 3);
+  pages.dispose();
+  return formPdfFromPages(pages, title.isEmpty ? def.title : title);
+}
+
+/// PDF من صفحات جاهزة (المعاينة تبنيه عند المشاركة أو الطباعة فقط).
+Future<Uint8List> formPdfFromPages(FormPages pages, String title) => compute(
+  _buildPdf,
+  _PdfJob(title, pages.width, pages.height, pages.rgba),
+);
+
+class _PdfJob {
+  const _PdfJob(this.title, this.w, this.h, this.pages);
+  final String title;
+  final int w, h;
+  final List<Uint8List> pages;
+}
+
+Future<Uint8List> _buildPdf(_PdfJob j) {
+  final doc = pw.Document(title: j.title);
+  for (final px in j.pages) {
     doc.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
         margin: pw.EdgeInsets.zero,
-        build: (_) => pw.Image(pw.MemoryImage(bytes), fit: pw.BoxFit.fill),
+        build: (_) => pw.Image(pw.RawImage(bytes: px, width: j.w, height: j.h), fit: pw.BoxFit.fill),
       ),
     );
   }
@@ -914,10 +1042,13 @@ Map<String, int> formInputLimits(FormDef def, {String font = 'IBMPlexSansArabic'
           final lw = formTextWidth(e.label, P.D(e.size), bold: e.bold, font: font);
           final vStart = P.X(e.x) - lw - P.D(e.gap);
           put(e.key, vStart - P.X(e.xEnd) - P.D(6), P.D(e.vsize ?? e.size), e.bold);
-        case FField() when e.input && e.kind != FKind.date && e.kind != FKind.choice && e.kind != FKind.multi && e.kind != FKind.dayMonth:
+        case FField() when (e.input || def.extraInputs.any((x) => x.key == e.key)) && e.kind != FKind.date && e.kind != FKind.choice && e.kind != FKind.multi && e.kind != FKind.dayMonth:
           final (xr, xl) = P.fieldSpan(e, els);
           final (vs, vb) = P.valueStyle(e, els);
           put(e.key, xr - xl, P.D(vs), vb, lines: e.lines);
+        case FSlots() when e.key.isNotEmpty && e.kind == FKind.text:
+          // 1.26: رقم الملف في نموذج 25 (خمس خانات): ما يسعه الإطار كله
+          put(e.key, P.D(e.w) - P.D(6), P.D(e.size), false);
         case FFlow():
           final width = P.X(e.x1) - P.X(e.x2);
           for (final b in e.blocks) {

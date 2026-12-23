@@ -175,9 +175,12 @@ class FLineE extends FE {
     this.y2, {
     this.width = 1.2,
     this.style = FLine.solid,
+    this.pdfOnly = false,
   });
   final double x1, y1, x2, y2, width;
   final FLine style;
+  /// يُرسم في PDF فقط (1.26: جوانب خانات نموذج 25 المفتوحة من أعلى؛ Word يكتفي بالخط السفلي).
+  final bool pdfOnly;
 }
 
 class FRect extends FE {

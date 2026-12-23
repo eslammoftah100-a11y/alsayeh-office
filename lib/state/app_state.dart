@@ -41,6 +41,7 @@ class UploadJob {
   final String kind; // image / doc / brief
   final String name;
   String sub;
+  String path = ''; // 1.26: لتحديث السطر عند اكتمال الرفع في الخلفية
   double progress = 0;
   UploadState state = UploadState.up;
 }
@@ -503,13 +504,32 @@ class AppState extends ChangeNotifier {
       await repo.upsert(Col.members, mem.toMap());
       notifyListeners();
     }
+    for (final j in uploads.where((j) => j.path == path)) {
+      j.sub = 'تم الرفع ${relative(DateTime.now())}';
+    }
     final a = attachments.where((x) => x.localPath == path).firstOrNull;
-    if (a == null) return;
+    if (a == null) {
+      notifyListeners();
+      return;
+    }
     a.remoteId = remoteId;
     a.uploaded = true;
     await repo.upsert(Col.attachments, a.toMap());
     notifyListeners();
   }
+
+  /// رفع في الخلفية اكتمل قبل تسجيل المرفق: يُلحق معرّفه هنا (1.26).
+  Future<void> _catchUpUpload(Attachment a) async {
+    if (a.remoteId.isNotEmpty) return;
+    final rid = repo.remoteIdOf(a.localPath);
+    if (rid == null || rid.isEmpty) return;
+    a.remoteId = rid;
+    a.uploaded = true;
+    await repo.upsert(Col.attachments, a.toMap());
+  }
+
+  /// رسم قالب احتاج إعادة لأن رسمة سابقة خرجت مختلفة (حروف ناقصة غالباً)، وتم تداركه (1.26).
+  void noteRenderRepaired(String name) => log('تدارك رسم ناقص للطلب «$name» قبل العرض أو الحفظ');
 
   /// يفتح الملف محلياً، وينزّله من الخادم إن كان مرفوعاً من جهاز آخر.
   Future<String?> ensureAttachment(Attachment a) async {
@@ -825,6 +845,27 @@ class AppState extends ChangeNotifier {
   List<OfficeFile> get visibleFiles =>
       files.where(canSeeFile).toList()
         ..sort((a, b) => b.code.compareTo(a.code));
+
+  /// الممولون المسجلون المطابقون لما يُكتب (1.26): رقم التسجيل من رقمين فأكثر (يبدأ به أولاً
+  /// ثم يحويه)، أو أي جزء من الاسم بنفس تطبيع البحث (الهمزات والتاء المربوطة والياء).
+  /// الملفات السرية لا تظهر لمن لا يراها.
+  List<OfficeFile> taxpayerMatches(String text, {bool byReg = false, String? excludeId, int limit = 4}) {
+    final pool = visibleFiles.where((f) => f.isTax && f.id != excludeId);
+    if (byReg) {
+      final dg = normSearch(text).replaceAll(RegExp(r'[^0-9]'), '');
+      if (dg.length < 2) return [];
+      final starts = pool.where((f) => f.regNo.startsWith(dg));
+      final inside = pool.where((f) => !f.regNo.startsWith(dg) && f.regNo.contains(dg));
+      return [...starts, ...inside].take(limit).toList();
+    }
+    final q = normSearch(text);
+    if (q.length < 2) return [];
+    final parts = q.split(' ').where((x) => x.isNotEmpty).toList();
+    return pool.where((f) {
+      final t = normSearch(f.title);
+      return parts.every(t.contains);
+    }).take(limit).toList();
+  }
 
   List<OfficeFile> filesOfClient(String clientId) =>
       visibleFiles.where((f) => f.clientIds.contains(clientId)).toList();
@@ -1475,6 +1516,7 @@ class AppState extends ChangeNotifier {
     String taskId = '',
     String ext = '',
     bool quiet = false,
+    bool background = true,
   }) async {
     final fid = f?.id ?? fileIdOverride ?? kNoFileId;
     final job = UploadJob(
@@ -1490,11 +1532,13 @@ class AppState extends ChangeNotifier {
       final path = await repo.storeFile(
         storageName(name, mime, ext),
         bytes,
+        wait: !background,
         onProgress: (v) {
           job.progress = v;
           notifyListeners();
         },
       );
+      job.path = path;
       final a = Attachment(
         id: newId(),
         fileId: fid,
@@ -1520,13 +1564,14 @@ class AppState extends ChangeNotifier {
       }
       attachments.add(a);
       await repo.upsert(Col.attachments, a.toMap());
+      await _catchUpUpload(a);
       job.state = UploadState.done;
       job.progress = 1;
       job.sub = !repo.isRemote
           ? 'حُفظ على الجهاز فقط'
           : (a.uploaded
                 ? 'تم الرفع ${relative(DateTime.now())}'
-                : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت');
+                : (background ? 'حُفظ على الجهاز · جارٍ الرفع في الخلفية' : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت'));
       log('إضافة مرفق «$name»${f != null ? ' · ملف ${f.codeLabel}' : ''}');
       if (!quiet) _done(isPoa ? 'تم حفظ التوكيل' : 'تم حفظ المرفق');
     } catch (e) {
@@ -1566,7 +1611,7 @@ class AppState extends ChangeNotifier {
     required String mime,
     String ext = '',
   }) async {
-    final path = await repo.storeFile(storageName(name, mime, ext), bytes);
+    final path = await repo.storeFile(storageName(name, mime, ext), bytes, wait: false);
     final a = Attachment(
       id: newId(),
       fileId: kLibraryId,
@@ -1582,6 +1627,7 @@ class AppState extends ChangeNotifier {
     a.uploaded = a.remoteId.isNotEmpty;
     attachments.add(a);
     await repo.upsert(Col.attachments, a.toMap());
+    await _catchUpUpload(a);
     log('إضافة إلى المكتبة «$name»');
     notifyListeners();
   }
@@ -2616,8 +2662,6 @@ class AppState extends ChangeNotifier {
     required FormDef def,
     required Map<String, dynamic> values,
     required String title,
-    required Uint8List pdf,
-    required Uint8List docx,
     OfficeFile? f,
     OfficeRequest? editing,
     String recordId = '',
@@ -2647,12 +2691,6 @@ class AppState extends ChangeNotifier {
       await repo.upsert(Col.files, file.toMap());
       log('فتح ملف ${file.codeLabel} تلقائياً من طلب: ${file.title}');
     }
-    final pdfBefore = attachments.length;
-    await addAttachment(f: file, name: title, bytes: pdf, mime: 'pdf', formId: recordId, quiet: true);
-    final pdfA = attachments.length > pdfBefore ? attachments.last : null;
-    final wBefore = attachments.length;
-    await addAttachment(f: file, name: title, bytes: docx, mime: 'word', ext: 'docx', formId: recordId, quiet: true);
-    final wordA = attachments.length > wBefore ? attachments.last : null;
     final r =
         editing ??
         OfficeRequest(
@@ -2669,8 +2707,11 @@ class AppState extends ChangeNotifier {
       ..recordId = recordId
       ..status = status
       ..notes = notes
-      ..pdfId = pdfA?.id ?? r.pdfId
-      ..wordId = wordA?.id ?? r.wordId;
+      // 1.26: الطلب يُسجَّل أولاً بلا ملفات، ثم يُلحق PDF وWord في الخلفية ([attachRequestFiles]).
+      // في التعديل تُفصل الملفات القديمة حتى لا يظهر محتوى قديم؛ لو أُغلق التطبيق قبل
+      // الإلحاق يُخرج الطلب من بياناته عند فتحه.
+      ..pdfId = ''
+      ..wordId = '';
     if (submittedAt != null) r.submittedAt = submittedAt;
     if (editing == null) requests.add(r);
     notifyListeners();
@@ -2682,6 +2723,39 @@ class AppState extends ChangeNotifier {
           : (editing == null ? 'تم حفظ الطلب في الملف' : 'تم حفظ التعديل'),
     );
     return r;
+  }
+
+  /// الطلبات التي تُجهَّز ملفاتها الآن (1.26).
+  final Set<String> requestFilesPending = {};
+
+  /// يُخرج PDF وWord للطلب ويلحقهما به بعد تسجيله (1.26)، والرفع للخادم في الخلفية.
+  /// [build] يعيد (PDF، Word)، وقد يرمي إن تعذّر رسم ثابت للصفحات.
+  Future<void> attachRequestFiles(
+    OfficeRequest r,
+    Future<(Uint8List, Uint8List)> Function() build,
+  ) async {
+    if (!requestFilesPending.add(r.id)) return;
+    notifyListeners();
+    try {
+      final (pdf, docx) = await build();
+      final f = file(r.fileId);
+      final pdfBefore = attachments.length;
+      await addAttachment(f: f, fileIdOverride: r.fileId, name: r.title, bytes: pdf, mime: 'pdf', formId: r.recordId, quiet: true);
+      final pdfA = attachments.length > pdfBefore ? attachments.last : null;
+      final wBefore = attachments.length;
+      await addAttachment(f: f, fileIdOverride: r.fileId, name: r.title, bytes: docx, mime: 'word', ext: 'docx', formId: r.recordId, quiet: true);
+      final wordA = attachments.length > wBefore ? attachments.last : null;
+      r
+        ..pdfId = pdfA?.id ?? r.pdfId
+        ..wordId = wordA?.id ?? r.wordId;
+      await repo.upsert(Col.requests, r.toMap());
+    } catch (e) {
+      log('تعذّر تجهيز ملفات الطلب «${r.title}»: $e');
+      _done('تعذّر تجهيز ملف الطلب الآن، ويُخرج من بياناته عند فتحه');
+    } finally {
+      requestFilesPending.remove(r.id);
+      notifyListeners();
+    }
   }
 
   Future<void> setRequestStatus(

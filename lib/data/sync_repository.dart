@@ -211,20 +211,48 @@ class SyncRepository implements OfficeRepository {
     String name,
     Uint8List bytes, {
     void Function(double progress)? onProgress,
+    bool wait = true,
   }) async {
     final path = await local.storeFile(
       name,
       bytes,
-      onProgress: (v) => onProgress?.call(v * 0.5),
+      onProgress: (v) => onProgress?.call(wait ? v * 0.5 : v),
     );
     _uploads.add({'path': path, 'name': name, 'mime': _mimeOf(name)});
     await _saveMeta();
+    if (!wait) {
+      // يبدأ بعد أن يسجّل المستدعي المرفق، فيجده [onUploaded] عند اكتمال الرفع.
+      Future<void>.delayed(Duration.zero, () => _flushUploads().catchError((_) {}));
+      return path;
+    }
     await _flushUploads(onProgress: onProgress);
     onProgress?.call(1);
     return path;
   }
 
-  Future<void> _flushUploads({void Function(double)? onProgress}) async {
+  Future<void>? _flushing;
+  bool _flushAgain = false;
+
+  /// رفع واحد في كل مرة (1.26): الحفظ في الخلفية والمزامنة الدورية كانا يرفعان نفس الملف معاً.
+  Future<void> _flushUploads({void Function(double)? onProgress}) {
+    final f = _flushing;
+    if (f != null) {
+      _flushAgain = true;
+      return f;
+    }
+    return _flushing = () async {
+      try {
+        do {
+          _flushAgain = false;
+          await _flushOnce(onProgress: onProgress);
+        } while (_flushAgain && lastError != 'offline');
+      } finally {
+        _flushing = null;
+      }
+    }();
+  }
+
+  Future<void> _flushOnce({void Function(double)? onProgress}) async {
     for (final u in List.of(_uploads)) {
       final f = File('${u['path']}');
       if (!f.existsSync()) {
@@ -255,6 +283,10 @@ class SyncRepository implements OfficeRepository {
   @override
   String? remoteIdOf(String path) => _fileIds[path];
 
+  final Map<String, Future<String?>> _downloads = {};
+
+  /// تنزيل مرفق من جهاز آخر (1.26): يُكتب في ملف مؤقت ثم يُعاد تسميته، فلا يُفتح ملف
+  /// نصف منزَّل أبداً؛ وفتحان متزامنان لنفس الملف ينتظران تنزيلاً واحداً.
   @override
   Future<String?> ensureLocal(String path, String remoteId, String name) async {
     if (path.isNotEmpty && File(path).existsSync()) return path;
@@ -262,19 +294,25 @@ class SyncRepository implements OfficeRepository {
     final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     final target = p.join(local.root.path, 'attachments', '${remoteId}_$safe');
     if (File(target).existsSync()) return target;
-    try {
-      final r = await transport.call({
-        ..._creds(),
-        'action': 'download',
-        'id': remoteId,
-      });
-      await File(target).writeAsBytes(base64Decode('${r['b64']}'));
-      _fileIds[target] = remoteId;
-      return target;
-    } on SyncException catch (e) {
-      lastError = e.code;
-      return null;
-    }
+    return _downloads[target] ??= () async {
+      try {
+        final r = await transport.call({
+          ..._creds(),
+          'action': 'download',
+          'id': remoteId,
+        });
+        final tmp = File('$target.part');
+        await tmp.writeAsBytes(base64Decode('${r['b64']}'), flush: true);
+        await tmp.rename(target);
+        _fileIds[target] = remoteId;
+        return target;
+      } on SyncException catch (e) {
+        lastError = e.code;
+        return null;
+      } finally {
+        _downloads.remove(target);
+      }
+    }();
   }
 
   @override

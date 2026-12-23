@@ -243,6 +243,7 @@ void main() {
       bytes: Uint8List.fromList([1, 2, 3, 4]),
       mime: 'pdf',
     );
+    await settle(); // 1.26: الرفع في الخلفية
     final att = a.attachments.single;
     expect(att.uploaded, isTrue);
     expect(att.remoteId, isNotEmpty);
@@ -440,5 +441,53 @@ void main() {
     expect(deniedCount, 1);
     expect(b.clients.where((c) => c.id == 'cz'), isEmpty);
     expect(server.rows['clients']!.containsKey('cz'), isFalse);
+  });
+
+  test('1.26: الحفظ لا ينتظر الرفع، والرفع لا يتكرر، ويُستأنف بعد إعادة فتح التطبيق، والتنزيل لا يُفتح نصفه', () async {
+    final server = FakeServer();
+    final dir = Directory.systemTemp.createTempSync('alsayeh_sync_bg');
+    SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'biometricAsked': true});
+    AppState open() => AppState(
+      repository: SyncRepository(LocalRepository(rootOverride: dir), server, autoSync: false),
+      demoMode: false,
+    );
+    final a = open();
+    await a.init();
+    await a.createOwner(name: 'م', phone: kOwnerPhone, password: '123456');
+    final f = OfficeFile(id: 'f1', code: 1, kind: FileKind.tax, clientIds: const [], title: 'ملف');
+    await a.saveFile(f);
+    // بلا إنترنت: الحفظ يتم على الجهاز فوراً، والرفع ينتظر
+    server.offline = true;
+    await a.addAttachment(f: f, name: 'طلب', bytes: Uint8List.fromList([9, 8, 7]), mime: 'pdf');
+    await settle();
+    expect(a.attachments.single.uploaded, isFalse);
+    expect(server.files, isEmpty);
+    // التطبيق أُغلق وفُتح من جديد: الرفع المعلق محفوظ ويكتمل مع المزامنة
+    server.offline = false;
+    final b = open();
+    await b.init();
+    await b.loginAsync(kOwnerPhone, '123456');
+    await b.repo.sync();
+    await settle();
+    expect(server.files.length, 1);
+    expect(b.attachments.single.uploaded, isTrue);
+    expect(b.attachments.single.remoteId, isNotEmpty);
+    // مزامنتان وحفظ في نفس اللحظة: كل ملف يُرفع مرة واحدة
+    await Future.wait([
+      b.addAttachment(f: f, name: 'طلب 2', bytes: Uint8List.fromList([1]), mime: 'pdf'),
+      b.repo.sync(),
+      b.repo.sync(),
+    ]);
+    await b.repo.sync();
+    await settle();
+    expect(server.files.length, 2);
+    // فتحان متزامنان لمرفق من جهاز آخر: تنزيل واحد، والملف كامل
+    final c = await device(server, 'c26');
+    expect(await c.loginAsync(kOwnerPhone, '123456'), isNull);
+    final att = c.attachments.firstWhere((x) => x.name == 'طلب');
+    final paths = await Future.wait([c.ensureAttachment(att), c.ensureAttachment(att)]);
+    expect(paths[0], paths[1]);
+    expect(File(paths[0]!).readAsBytesSync(), [9, 8, 7]);
+    expect(File('${paths[0]}.part').existsSync(), isFalse);
   });
 }
