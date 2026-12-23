@@ -1,11 +1,11 @@
 {
-  "version": "1.23",
-  "build": 23,
-  "tag": "v1.23",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.23/alsayeh-v1.23-all-phones.apk",
+  "version": "1.24",
+  "build": 24,
+  "tag": "v1.24",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.24/alsayeh-v1.24-all-phones.apk",
   "notes": [
-    "قوالب الطلبات: عشرة قوالب رسمية تُملأ من بيانات الملف",
-    "الطلب يُحفظ PDF وWord في «الطلبات المقدمة» بالحالة وتاريخ التقديم",
-    "فتح الملف لم يعد يشترط عميلاً"
+    "قوالب الطلبات: المكتوب بنفس خط النموذج ويحل محل النقط",
+    "حد أقصى للحروف في كل خانة مع عداد، والمبالغ بالأرقام فقط",
+    "ملف Word بنفس شكل PDF، وشاشة «الطلبات المقدمة» بتبويبات"
   ]
 }
