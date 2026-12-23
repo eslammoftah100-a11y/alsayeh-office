@@ -1,11 +1,9 @@
 {
-  "version": "1.27",
-  "build": 27,
-  "tag": "v1.27",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.27/alsayeh-v1.27-all-phones.apk",
+  "version": "1.28",
+  "build": 28,
+  "tag": "v1.28",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.28/alsayeh-v1.28-all-phones.apk",
   "notes": [
-    "إخطار التوقف: اسم المأمورية على سطر العنوان والبيانات فوق خطوطها",
-    "«كلياً» أو «جزئياً» في منتصف مساحتها",
-    "«التوقف الجزئى عن» أو «الكلى عن» حسب الاختيار، والكتابة في الحالتين"
+    "ملف Word لإخطار التوقف وطلب بدل الفاقد: الخانة الفارغة تُطبع بكل سطور النقط مثل PDF"
   ]
 }
