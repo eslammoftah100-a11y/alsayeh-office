@@ -1,11 +1,11 @@
 {
-  "version": "1.22",
-  "build": 22,
-  "tag": "v1.22",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.22/alsayeh-v1.22-all-phones.apk",
+  "version": "1.23",
+  "build": 23,
+  "tag": "v1.23",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.23/alsayeh-v1.23-all-phones.apk",
   "notes": [
-    "سؤال «هل تم التواصل؟» قبل تسجيل الاتصال أو الواتساب",
-    "زر حذف في سجل التواصل",
-    "عناوين الخيارات لا تنكسر"
+    "قوالب الطلبات: عشرة قوالب رسمية تُملأ من بيانات الملف",
+    "الطلب يُحفظ PDF وWord في «الطلبات المقدمة» بالحالة وتاريخ التقديم",
+    "فتح الملف لم يعد يشترط عميلاً"
   ]
 }
