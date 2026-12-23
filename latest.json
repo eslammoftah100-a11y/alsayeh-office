@@ -1,11 +1,11 @@
 {
-  "version": "1.24",
-  "build": 24,
-  "tag": "v1.24",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.24/alsayeh-v1.24-all-phones.apk",
+  "version": "1.25",
+  "build": 25,
+  "tag": "v1.25",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.25/alsayeh-v1.25-all-phones.apk",
   "notes": [
-    "قوالب الطلبات: المكتوب بنفس خط النموذج ويحل محل النقط",
-    "حد أقصى للحروف في كل خانة مع عداد، والمبالغ بالأرقام فقط",
-    "ملف Word بنفس شكل PDF، وشاشة «الطلبات المقدمة» بتبويبات"
+    "إنهاء المنازعات: لجنة الطعن أو المحكمة، والسنوات من / إلى",
+    "ترتيب موحد للخانات يبدأ برقم التسجيل واسم الممول",
+    "طلبات تجربة للمالك لمراجعة شكل القوالب"
   ]
 }
