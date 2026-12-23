@@ -27,7 +27,7 @@ import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/request_screens.dart';
 import 'package:alsayeh_office/data/requests.dart';
-import 'package:alsayeh_office/forms/forms.dart' show kDisputeId, formInputSections, formPrepared;
+import 'package:alsayeh_office/forms/forms.dart' show kDisputeId, formInputSections, formPrepared, FText, fshow;
 import 'package:alsayeh_office/screens/new_file_screen.dart';
 import 'package:alsayeh_office/screens/returns_screen.dart';
 import 'package:alsayeh_office/screens/settings_screens.dart';
@@ -3281,10 +3281,13 @@ void main() {
       act: (t) async {
         final d = state.templateDef('eta-25-cessation')!;
         expect(d.formNo, contains('٢٥'));
-        expect(find.text('التوقف الجزئي عن'), findsNothing);
-        final v = formPrepared(d, {'stopType': 'كلياً', 'partial': 'نشاط فرعي'});
-        expect(v['partial'], isNull);
+        // 1.27: الكتابة مسموحة في الحالتين، والعنوان المطبوع يتبع الاختيار
+        expect(formPrepared(d, {'stopType': 'كلياً', 'partial': 'نشاط فرعي'})['partial'], 'نشاط فرعي');
         expect(formPrepared(d, {'stopType': 'جزئياً', 'partial': 'نشاط فرعي'})['partial'], 'نشاط فرعي');
+        final heads = d.pages.first.whereType<FText>().where((e) => e.text.startsWith('وأن التوقف'));
+        expect(heads.where((e) => fshow(e.showIf, const {}, (v, k) => '${v[k] ?? ''}')).single.text, contains('الجزئى'));
+        expect(heads.where((e) => fshow(e.showIf, const {'stopType': 'كلياً'}, (v, k) => '${v[k] ?? ''}')).single.text, contains('الكلى'));
+        expect(heads.where((e) => fshow(e.showIf, const {'stopType': 'جزئياً'}, (v, k) => '${v[k] ?? ''}')).single.text, contains('الجزئى'));
         expect(formInputSections(d).expand((g) => g.$2).map((i) => i.key), containsAll(['regNo', 'taxpayer', 'stopType', 'stopDate', 'partial', 'reason']));
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/151_cessation_fill.png'));
       },

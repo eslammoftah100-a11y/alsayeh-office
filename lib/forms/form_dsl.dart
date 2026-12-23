@@ -65,6 +65,7 @@ class FText extends FE {
     this.showIf = '',
   });
   /// يُطبع فقط لو الخانة [showIf] مملوءة (عنوان صغير داخل مربع مثل «كود الفرع»؛ المربع الفارغ يبقى فارغاً).
+  /// 1.27: أو «مفتاح=قيمة» / «!مفتاح=قيمة» (عنوان يتبع اختياراً، مثل «التوقف الجزئى/الكلى عن»).
   final String showIf;
   final double x, y;
   final String text;
@@ -96,7 +97,10 @@ class FField extends FE {
     this.input = true,
     this.empty = '',
     this.emptySize,
+    this.centerValue = false,
   });
+  /// القيمة المكتوبة في منتصف مساحتها بدل اليمين (1.27: «كلياً/جزئياً» في نموذج 25).
+  final bool centerValue;
   final String key;
   final String label; // اسم الخانة في شاشة الملء (= عنوانها في النموذج)
   final String empty; // ما يُطبع في مكان الخانة وهي فارغة (مثل «/ / ٢٠م.»)
@@ -519,6 +523,14 @@ bool fwhen(String when, FValues v) {
   final i = when.indexOf('=');
   if (i < 0) return fv(v, when).isNotEmpty;
   return fv(v, when.substring(0, i)) == when.substring(i + 1);
+}
+
+/// شرط ظهور نص ثابت [FText.showIf] (1.27): «مفتاح» = مملوءة، «مفتاح=قيمة»، أو «!مفتاح=قيمة» للنفي.
+bool fshow(String showIf, FValues v, String Function(FValues, String) text) {
+  if (showIf.isEmpty) return true;
+  if (showIf.startsWith('!')) return !fshow(showIf.substring(1), v, text);
+  if (showIf.contains('=')) return fwhen(showIf, v);
+  return text(v, showIf).isNotEmpty;
 }
 
 /// القيم كما تُطبع (1.25): السنوات «من / إلى»، وحذف خانات الجهة غير المختارة، وحذف الكلمة المكررة من العنوان.

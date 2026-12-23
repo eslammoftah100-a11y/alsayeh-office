@@ -380,7 +380,7 @@ class _Painter {
       switch (e) {
         case FRect():
           break;
-        case FText() when e.showIf.isNotEmpty && formValueText(values, e.showIf).isEmpty:
+        case FText() when !fshow(e.showIf, values, (v, k) => formValueText(v, k)):
           break;
         case FText():
           drawText(
@@ -438,7 +438,7 @@ class _Painter {
             vs,
             lines: e.lines,
             lineGap: e.lineGap,
-            align: FAlign.right,
+            align: e.centerValue ? FAlign.center : FAlign.right,
             bold: vb,
           );
         case FDots():
