@@ -42,6 +42,7 @@ class _N {
   final Object el;
   bool dotted = false; // خانة فوق خط نقط (أو خط متصل)
   String uline = 'dotted';
+  final dotYs = <double>[]; // سطور النقط تحت خانة متعددة السطور
   double vs = 0; // حجم خط القيمة
   bool vb = false;
   final kids = <_N>[]; // للإطار
@@ -73,7 +74,7 @@ class _W {
     var s = size;
     for (var i = 0; i < 14; i++) {
       final w = tw(t, s, bold: bold);
-      if (lines <= 1 ? w <= width * 0.94 : w <= width * lines * 0.86) break;
+      if (lines <= 1 ? w <= width * 0.97 : w <= width * lines * 0.86) break;
       s *= 0.95;
     }
     return s;
@@ -115,6 +116,7 @@ class _W {
     bool exact = false,
     double before = 0,
     String bdr = '',
+    String tabs = '',
   }) {
     final bf = before > 0.3 ? _tw(before) : 0;
     // الحد السفلي للفقرة يضيف سُمكه لارتفاعها؛ يُخصم من السطر ليبقى الارتفاع كما في PDF
@@ -123,7 +125,7 @@ class _W {
         ? '<w:spacing w:before="$bf" w:after="0" w:line="${_tw(line)}" w:lineRule="${exact ? 'exact' : 'atLeast'}"/>'
         : '<w:spacing w:before="$bf" w:after="0" w:line="240" w:lineRule="auto"/>';
     final hs = (sizePt * 2).round().clamp(2, 400);
-    return '<w:p><w:pPr>$bdr${bidi ? '<w:bidi/>' : ''}$sp$pPrExtra<w:jc w:val="$jc"/>'
+    return '<w:p><w:pPr>$bdr$tabs${bidi ? '<w:bidi/>' : '<w:bidi w:val="0"/>'}$sp$pPrExtra<w:jc w:val="$jc"/>'
         '<w:rPr><w:sz w:val="$hs"/><w:szCs w:val="$hs"/></w:rPr></w:pPr>$runs</w:p>';
   }
 
@@ -249,7 +251,7 @@ class _W {
             final n = math.max(1, (tw(e.text, sz, bold: e.bold) / w).ceil());
             nodes.add(_N(_K.para, l, l + w, m.y(e.y), m.y(e.y) + sz * e.lineH * n, e));
           } else {
-            final w = tw(e.text, sz, bold: e.bold) * 1.02 + 2;
+            final w = tw(e.text, sz, bold: e.bold) + 1.5;
             final l = switch (e.align) {
               FAlign.right => m.x(e.x) - w,
               FAlign.center => m.x(e.x) - w / 2,
@@ -325,6 +327,8 @@ class _W {
           FLine.solid => 'single',
         };
         if (ln.$5 == FLine.dotted) n.l = math.min(n.l, a);
+        if (ln.$5 == FLine.dotted) n.dotYs.add(y);
+        n.b = math.max(n.b, y + 1);
         used.add(i);
       }
     }
@@ -372,7 +376,11 @@ class _W {
     for (final n in sorted) {
       // تراكب صغير (حافة نص فوق إطار، أو لسان عنوان القسم فوق إطاره) لا يجعلهما صفاً واحداً
       final tol = math.min(12.0, math.min(n.b - n.t, bandB - bandT) * 0.45);
-      if (bands.isEmpty || n.t > bandB - tol) {
+      // عنصر بجانب عنصر أطول منه (سطور الترويسة بجانب الشعار): يبقى في صفه ليُرتب عموداً بجانبه
+      final beside = bands.isNotEmpty &&
+          n.t < bandB - 1 &&
+          bands.last.where((o) => o.b > n.t + 1).every((o) => o.r <= n.l + 1 || o.l >= n.r - 1);
+      if (bands.isEmpty || (n.t > bandB - tol && !beside)) {
         bands.add([n]);
         bandB = n.b;
         bandT = n.t;
@@ -447,7 +455,9 @@ class _W {
       }
     }
     if (cols.length == 1) return stack(band, l, r);
-    if (cols.every((c) => c.length == 1 && (!c.first.isBox || simpleBox(c.first)))) return rowXml(band, l, r);
+    final hs = band.map((n) => n.b - n.t);
+    final mixed = hs.reduce(math.max) > 1.8 * hs.reduce(math.min) && band.length > 1;
+    if (!mixed && cols.every((c) => c.length == 1 && (!c.first.isBox || simpleBox(c.first)))) return rowXml(band, l, r);
     final bt = band.map((n) => n.t).reduce(math.min);
     final cells = <_Cell>[];
     var hMax = 1.0;
@@ -553,35 +563,38 @@ class _W {
       final nr = math.min(nr0, cur), nl = nl0;
       if (cur - nr > 0.3) cells.add((cur - nr, '', '', 'top'));
       if (n.k == _K.labeled) {
+        // العنوان وقيمته في فقرة واحدة: الكلام ملاصق للعنوان من اليمين (1.24)، والفارغة نقط بعده
         final e = n.el as FLabeled;
         final sz = m.d(e.size);
-        final lw = math.min(nr - nl - 4, tw(e.label, sz, bold: e.bold) * 1.04 + m.d(e.gap) + 2);
+        final w = nr - nl;
+        final lw = tw(e.label, sz, bold: e.bold);
+        final v = formValueText(values, e.key, words: e.words);
+        final tailT = e.tail.isNotEmpty ? ' ${e.tail}' : '';
+        final spW = math.max(0.5, tw('          ', sz) / 10);
+        final gapN = ((m.d(e.gap) + m.d(3)) / spW).round().clamp(1, 8);
+        final rest = w - lw - gapN * spW - 6;
+        final String body;
+        double vsz = m.d(e.vsize ?? e.size);
+        if (v.isEmpty) {
+          final tailW = tailT.isEmpty ? 0.0 : tw(tailT, sz);
+          body = e.dots && rest - tailW > 8 ? dotsRun(rest - tailW, sz * 0.9) : '';
+        } else {
+          vsz = fit('$v$tailT', vsz, rest, bold: e.bold);
+          body = run(v, vsz, bold: e.bold);
+        }
         cells.add((
-          lw,
-          par(run(e.label, sz, bold: e.bold), jc: _jcR, line: sz * 1.35, sizePt: sz, exact: true, before: off),
+          w,
+          par(
+            '${run(e.label, sz, bold: e.bold)}${run(' ' * gapN, sz)}$body${run(tailT, v.isEmpty ? sz : vsz)}',
+            jc: _jcR,
+            line: sz * 1.35,
+            sizePt: sz,
+            exact: true,
+            before: off,
+          ),
           '',
           'top',
         ));
-        final vw = nr - nl - lw;
-        if (vw > 0.3) {
-          final v = formValueText(values, e.key, words: e.words);
-          final tailT = e.tail.isNotEmpty ? ' ${e.tail}' : '';
-          final vsz = fit('$v$tailT', m.d(e.vsize ?? e.size), vw, bold: e.bold);
-          final tail = tailT.isNotEmpty ? run(tailT, vsz) : '';
-          cells.add((
-            vw,
-            par(
-              '${run(v, vsz, bold: e.bold)}$tail',
-              line: sz * 1.35,
-              sizePt: vsz,
-              exact: true,
-              before: off,
-              bdr: e.dots ? dots : '',
-            ),
-            '',
-            'top',
-          ));
-        }
         hMax = math.max(hMax, off + sz * 1.35);
       } else {
         final c = cellOf(n, jc: jc, width: nr - nl, before: off)!;
@@ -592,6 +605,71 @@ class _W {
     }
     if (cur - l > 0.3) cells.add((cur - l, '', '', 'top'));
     return (table([cells], [row.map((n) => n.b).reduce(math.max) - rt]), hMax);
+  }
+
+  /// نقط حقيقية (حروف نقطة) بعرض [w] تقريباً، كما في النموذج. نص عادي يظهر في كل برامج Word ويُكتب فوقه.
+  String dotsRun(double w, double size) {
+    final dw = math.max(0.5, tw('..........', size) / 10);
+    // 0.9: هامش حتى لا ينكسر سطر النقط عند اختلاف القياس قليلاً بين البرامج
+    final n = ((w - 3) / dw * 0.9).floor().clamp(1, 400);
+    return run('.' * n, size);
+  }
+
+  /// خانة فارغة: نقط بعرض الخانة، وما بعدها ([tail]) في آخرها. [w] عرض الخلية بالنقاط.
+  /// (1.24: الخانة المملوءة يحل كلامها محل النقط، فلا تمر بهذه الدالة.)
+  String dotPar(
+    String valueRuns,
+    double w,
+    double dotSize, {
+    required double line,
+    required double sizePt,
+    double before = 0,
+    bool exact = true,
+    String tail = '',
+  }) {
+    if (valueRuns.isNotEmpty) {
+      return par(valueRuns, jc: _jcR, line: line, sizePt: sizePt, exact: exact, before: before);
+    }
+    final tailW = tail.isEmpty ? 0.0 : tw(tail, sizePt) + 1;
+    return par(
+      '${dotsRun(w - tailW, dotSize * 0.9)}${run(tail, sizePt)}',
+      jc: _jcR,
+      line: line,
+      sizePt: sizePt,
+      exact: exact,
+      before: before,
+    );
+  }
+
+  /// سطر نقط فارغ في خانة متعددة السطور.
+  String dotLine(String runs, double w, double dotSize, {required double line, required double sizePt, double before = 0}) =>
+      par(
+        runs.isEmpty ? dotsRun(w, dotSize * 0.9) : runs,
+        jc: _jcR,
+        line: line,
+        sizePt: sizePt,
+        exact: true,
+        before: before,
+      );
+
+  /// تقسيم النص على سطور بعرض [w] بلا قطع كلمة.
+  List<String> wrapLines(String t, double size, double w, {bool bold = false}) {
+    final out = <String>[];
+    for (final para in t.split('\n')) {
+      var cur = '';
+      for (final word in para.split(RegExp(r'\s+'))) {
+        if (word.isEmpty) continue;
+        final next = cur.isEmpty ? word : '$cur $word';
+        if (cur.isNotEmpty && tw(next, size, bold: bold) > w * 0.97) {
+          out.add(cur);
+          cur = word;
+        } else {
+          cur = next;
+        }
+      }
+      out.add(cur);
+    }
+    return out;
   }
 
   /// خط النقط تحت القيمة: حد سفلي منقط للفقرة نفسها (يُكتب فوقه مباشرة).
@@ -609,7 +687,8 @@ class _W {
         final sz = m.d(e.size);
         // سطر واحد دائماً: يصغر قليلاً فقط لو ضاقت خليته عنه
         var ts = sz;
-        while (ts > sz * 0.8 && tw(e.text, ts, bold: e.bold) > cw - 1) {
+        // هامش 3% لأن برامج Word تقيس النص أعرض قليلاً فتكسر السطر
+        while (ts > sz * 0.8 && tw(e.text, ts, bold: e.bold) > cw * 0.97 - 1) {
           ts *= 0.97;
         }
         return (
@@ -641,21 +720,40 @@ class _W {
         final e = n.el as FField;
         final v = formValueText(values, e.key, words: e.words);
         final sz = m.d(e.size);
-        final bdr = n.dotted ? lineUnder(n.uline) : '';
+        final dotted = n.dotted && n.uline == 'dotted';
+        final bdr = n.dotted && !dotted ? lineUnder(n.uline) : '';
         final String xml;
         double h;
         if (v.isEmpty) {
           final es = fit(e.empty, m.d(e.emptySize ?? e.size), cw);
-          xml = par(run(e.empty, es), line: math.max(sz, n.vs) * 1.35, sizePt: es, exact: true, before: before, bdr: bdr);
+          xml = dotted
+              ? dotPar(e.empty.isEmpty ? '' : run(e.empty, es), cw, sz * 1.0, line: math.max(sz, n.vs) * 1.35, sizePt: es, before: before)
+              : par(run(e.empty, es), line: math.max(sz, n.vs) * 1.35, sizePt: es, exact: true, before: before, bdr: bdr);
           h = math.max(sz, n.vs) * 1.35;
+        } else if (dotted && n.dotYs.length > 1) {
+          // سطور نقط كالنموذج: النص يلتف عليها، وكل سطر يُكمل بالنقط حتى نهايته
+          final ys = [...n.dotYs]..sort();
+          final gap = (ys.last - ys.first) / (ys.length - 1);
+          final vs = fit(v, n.vs, cw - 4, lines: ys.length, bold: n.vb);
+          final lines = wrapLines(v, vs, cw - 4, bold: n.vb);
+          final out = StringBuffer();
+          for (var li = 0; li < ys.length; li++) {
+            final t = li < lines.length ? lines[li] : '';
+            final first = li == 0 ? math.max(0.0, before + ys.first - n.t - gap * 0.85) : 0.0;
+            out.write(t.isEmpty
+                ? dotLine('', cw, sz, line: gap, sizePt: vs, before: first)
+                : par(run(t, vs, bold: n.vb), jc: _jcR, line: gap, sizePt: vs, exact: true, before: first));
+          }
+          xml = out.toString();
+          h = ys.last - n.t + gap * 0.15;
         } else if (e.lines > 1) {
           final vs = fit(v, n.vs, cw, lines: e.lines, bold: n.vb);
           final k = math.max(1, (tw(v, vs, bold: n.vb) / math.max(1, cw * 0.97)).ceil());
-          xml = par(run(v, vs, bold: n.vb), jc: 'both', line: vs * 1.4, sizePt: vs, exact: true, before: before, bdr: bdr);
+          xml = par(run(v, vs, bold: n.vb), jc: _jcR, line: vs * 1.4, sizePt: vs, exact: true, before: before, bdr: bdr);
           h = k * vs * 1.4;
         } else {
           final vs = fit(v, n.vs, cw, bold: n.vb);
-          xml = par(run(v, vs, bold: n.vb), line: math.max(sz, n.vs) * 1.35, sizePt: vs, exact: true, before: before, bdr: bdr);
+          xml = par(run(v, vs, bold: n.vb), jc: _jcR, line: math.max(sz, n.vs) * 1.35, sizePt: vs, exact: true, before: before, bdr: bdr);
           h = math.max(sz, n.vs) * 1.35;
         }
         return (xml, '', 'top', before + h);
@@ -663,6 +761,16 @@ class _W {
         final e = n.el as FMark;
         final on = e.key.isNotEmpty && fmarked(values, e.key, e.option);
         final d = math.min(n.r - n.l, nh);
+        // مربع اختيار عريض (كمربعات أنواع الضريبة): إطار حقيقي وعلامة ✓ في وسطه كالنموذج
+        if (e.square && e.width > 0 && (n.r - n.l) > nh * 1.6) {
+          final bd = ['top', 'left', 'bottom', 'right'].map((x) => border(x, 'single', math.max(0.6, m.d(e.width) * 0.8))).join();
+          return (
+            par(on ? run('✓', nh * 0.9, f: 'Segoe UI Symbol') : '', line: nh * 0.95, sizePt: nh * 0.8, exact: true),
+            bd,
+            'center',
+            before + nh,
+          );
+        }
         final glyph = e.width <= 0 ? (on ? '✓' : '') : (e.square ? (on ? '☑' : '☐') : (on ? '◉' : '○'));
         return (
           par(run(glyph, math.max(6, d * 1.1), f: 'Segoe UI Symbol'), line: math.max(d, 7), sizePt: d, exact: true, before: before),
@@ -680,7 +788,12 @@ class _W {
         } else {
           // تُقرأ من اليسار لليمين كما في المربع: التاريخ سنة/شهر/يوم، والأرقام بترتيبها
           final ordered = e.kind == FKind.date ? parts.reversed.toList() : parts;
-          t = ordered.join(' ${e.sep} ');
+          // مسافات حول الفواصل حتى تتوزع الأجزاء على عرض الإطار كما في النموذج
+          final bare = ordered.join(' ${e.sep} ');
+          final spW = math.max(0.5, tw('  ', m.d(e.size)) / 2);
+          final extra = ((cw * 0.8 - tw(bare, m.d(e.size))) / (2 * math.max(1, ordered.length - 1)) / spW).floor();
+          final pad = ' ' * extra.clamp(1, 12);
+          t = ordered.join('$pad${e.sep}$pad');
         }
         final bd = e.box ? ['top', 'left', 'bottom', 'right'].map((s) => border(s, 'single', 0.9)).join() : '';
         final ts = fit(t, sz, cw - 4);

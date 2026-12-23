@@ -332,6 +332,40 @@ class _Painter {
     return res;
   }
 
+  /// خطوط النقط التي يغطيها كلام مكتوب (1.24: لا نقط في سطر فيه كلام). الفارغة تبقى نقطاً.
+  Set<FE> filledLines(List<FE> els) {
+    final out = <FE>{};
+    final lines = <(FE, double, double, double)>[]; // العنصر، y، يمين، يسار (بكسل الأصل)
+    for (final e in els) {
+      if (e is FDots) lines.add((e, e.y, math.max(e.x1, e.x2), math.min(e.x1, e.x2)));
+      if (e is FLineE && e.style == FLine.dotted && (e.y1 - e.y2).abs() <= 1) {
+        lines.add((e, e.y1, math.max(e.x1, e.x2), math.min(e.x1, e.x2)));
+      }
+    }
+    for (final f in els.whereType<FField>()) {
+      final v = formValueText(values, f.key, words: f.words);
+      if (v.isEmpty) continue;
+      final rows = math.max(1, f.lines);
+      final h = (f.lineGap > 0 ? f.lineGap : f.size * 1.35) * rows;
+      final under = lines
+          .where((ln) => ln.$2 >= f.y - 2 && ln.$2 <= f.y + h + 5)
+          .where((ln) => math.min(ln.$3, f.x) - math.max(ln.$4, f.x - f.w) > f.w * 0.3)
+          .toList()
+        ..sort((a, b) => a.$2.compareTo(b.$2));
+      var k = under.length;
+      if (rows > 1 && under.length > 1) {
+        // سطور الكلام فقط؛ السطور الباقية الفارغة تبقى نقطاً
+        final (vs, vb) = valueStyle(f, els);
+        final w = math.max(1.0, D(f.w));
+        k = math.min(under.length, (para(v, vs, bold: vb).maxIntrinsicWidth / (w * 0.97)).ceil());
+      }
+      for (final ln in under.take(k)) {
+        out.add(ln.$1);
+      }
+    }
+    return out;
+  }
+
   void paintPage(List<FE> els) {
     final white = Paint()..color = const Color(0xFFFFFFFF);
     c.drawRect(Rect.fromLTWH(0, 0, kA4W * k, kA4H * k), white);
@@ -339,7 +373,9 @@ class _Painter {
     for (final e in els) {
       if (e is FRect) _rect(e);
     }
+    final hidden = filledLines(els);
     for (final e in els) {
+      if (hidden.contains(e)) continue;
       switch (e) {
         case FRect():
           break;
@@ -372,21 +408,16 @@ class _Painter {
           if (v.isEmpty) {
             if (e.dots && vStart > xEnd) dots(vStart, xEnd, base);
           } else {
-            // القيمة في منتصف خط النقط، والنقط على جانبيها
-            final (used, left) = drawValue(
+            // 1.24 (قراره): الكلام يحل محل النقط، ملاصقاً للعنوان من اليمين؛ لا نقط في سطر فيه كلام
+            drawValue(
               v,
               vStart - D(3),
               Y(e.y),
               vStart - xEnd - D(6),
               e.vsize ?? e.size,
               bold: e.bold,
+              align: FAlign.right,
             );
-            if (e.dots) {
-              final r0 = left + used + D(5);
-              if (vStart - r0 > D(6)) dots(vStart, r0, base);
-              final l0 = left - D(5);
-              if (l0 - xEnd > D(6)) dots(l0, xEnd, base);
-            }
           }
           if (e.tail.isNotEmpty)
             drawText(e.tail, X(e.xEnd) - D(1), Y(e.y), e.size);
@@ -406,7 +437,7 @@ class _Painter {
             vs,
             lines: e.lines,
             lineGap: e.lineGap,
-            align: e.lines > 1 ? FAlign.right : (e.align == FAlign.left ? FAlign.left : FAlign.center),
+            align: FAlign.right,
             bold: vb,
           );
         case FDots():
