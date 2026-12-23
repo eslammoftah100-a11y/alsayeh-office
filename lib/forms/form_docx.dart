@@ -240,7 +240,7 @@ class _W {
     for (final e in els) {
       switch (e) {
         case FText():
-          if (e.showIf.isNotEmpty && formValueText(values, e.showIf).isEmpty) break;
+          if (!fshow(e.showIf, values, (v, k) => formValueText(v, k))) break;
           final sz = m.d(e.size);
           if (e.w != null) {
             final w = m.d(e.w!);
@@ -754,7 +754,7 @@ class _W {
           h = k * vs * 1.4;
         } else {
           final vs = fit(v, n.vs, cw, bold: n.vb);
-          xml = par(run(v, vs, bold: n.vb), jc: _jcR, line: math.max(sz, n.vs) * 1.35, sizePt: vs, exact: true, before: before, bdr: bdr);
+          xml = par(run(v, vs, bold: n.vb), jc: e.centerValue ? 'center' : _jcR, line: math.max(sz, n.vs) * 1.35, sizePt: vs, exact: true, before: before, bdr: bdr);
           h = math.max(sz, n.vs) * 1.35;
         }
         return (xml, '', 'top', before + h);
