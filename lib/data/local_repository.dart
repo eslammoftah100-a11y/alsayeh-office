@@ -111,6 +111,7 @@ class LocalRepository implements OfficeRepository {
     String name,
     Uint8List bytes, {
     void Function(double progress)? onProgress,
+    bool wait = true,
   }) async {
     final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     final path = p.join(

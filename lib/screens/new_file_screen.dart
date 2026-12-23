@@ -616,6 +616,7 @@ class _NewFileScreenState extends State<NewFileScreen> {
                     placeholder: 'يُملأ باسم العميل تلقائياً',
                   ),
                 ),
+                if (!legal) ExistingFileHint(controller: title, excludeId: widget.editFileId),
                 const Gap(12),
                 if (!legal) ...[
                   TaxFileFields(

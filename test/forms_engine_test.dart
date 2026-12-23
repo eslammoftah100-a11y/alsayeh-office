@@ -8,8 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('every built-in template has unique ids and named, non-empty inputs', () {
     final all = builtInForms();
-    expect(all.length, 10);
-    expect(all.map((d) => d.id).toSet().length, 10);
+    expect(all.length, 11);
+    expect(all.map((d) => d.id).toSet().length, 11);
     for (final d in all) {
       expect(d.inputs, isNotEmpty, reason: d.id);
       for (final i in d.inputs) {

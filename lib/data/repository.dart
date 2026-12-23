@@ -58,10 +58,13 @@ abstract class OfficeRepository {
   Future<void> replaceAll(Map<String, List<Map<String, dynamic>>> data);
 
   /// يحفظ ملف مرفق ويعيد مساره. التقدم من 0 إلى 1.
+  /// [wait] = false (1.26): يعود بعد الحفظ على الجهاز، والرفع يكمل في الخلفية؛ عند اكتماله
+  /// يُستدعى [onUploaded]، ولو أُغلق التطبيق قبله يكمل الرفع مع المزامنة التالية.
   Future<String> storeFile(
     String name,
     Uint8List bytes, {
     void Function(double progress)? onProgress,
+    bool wait = true,
   });
   Future<void> deleteFile(String path, {String? remoteId});
 

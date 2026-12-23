@@ -1,5 +1,6 @@
 // 1.23: «قوالب الطلبات» — القائمة الجانبية، ملء الطلب، «الطلبات المقدمة» في الملف ومع السجل المرتبط.
 // الرسم والإخراج (PDF وWord) من محرك lib/forms المستقل.
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -39,8 +40,9 @@ Future<FormStyle> loadFormStyle() async {
   return _style = FormStyle(emblem: frame.image, font: 'IBMPlexSansArabic');
 }
 
+/// شعار أصغر لملف Word (1.26: 29 ك بدل 445 ك، بنفس الشكل عند الطباعة).
 Future<Uint8List> _emblemPng() async =>
-    (await rootBundle.load('assets/images/eta_emblem.png')).buffer.asUint8List();
+    (await rootBundle.load('assets/images/eta_emblem_docx.png')).buffer.asUint8List();
 
 Future<Uint8List> _asset(String p) async => (await rootBundle.load(p)).buffer.asUint8List();
 
@@ -78,6 +80,109 @@ Future<void> showPdfBytes(
   );
 }
 
+/// معاينة قالب (1.26): الصفحات المرسومة تُعرض مباشرة بلا بناء PDF ثم تحويله صوراً من جديد.
+/// PDF يُبنى فقط عند «مشاركة» أو «طباعة» من نفس الصفحات، فالمطبوع هو المعروض نفسه.
+Future<void> showFormPreview(BuildContext context, FormDef def, FValues values, String title) async {
+  final name = title.trim().isEmpty ? def.title : title.trim();
+  FormPages? pages;
+  try {
+    pages = await _busy(context, 'جارٍ تجهيز المعاينة…', () async => renderFormChecked(def, values, await loadFormStyle()));
+  } on FormRenderException catch (e) {
+    if (context.mounted) toast(context, '$e');
+    return;
+  }
+  if (pages == null) return;
+  if (pages.repaired && context.mounted) context.read<AppState>().noteRenderRepaired(name);
+  if (!context.mounted) {
+    pages.dispose();
+    return;
+  }
+  await push(context, FormPreviewScreen(pages: pages, name: name));
+}
+
+class FormPreviewScreen extends StatefulWidget {
+  const FormPreviewScreen({super.key, required this.pages, required this.name});
+  final FormPages pages;
+  final String name;
+  @override
+  State<FormPreviewScreen> createState() => _FormPreviewScreenState();
+}
+
+class _FormPreviewScreenState extends State<FormPreviewScreen> {
+  int _index = 0;
+  Future<Uint8List>? _pdf;
+
+  Future<Uint8List> _bytes() => _pdf ??= formPdfFromPages(widget.pages, widget.name);
+
+  String get _safe => widget.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+
+  Future<void> _share() async {
+    final b = await _busy(context, 'جارٍ تجهيز PDF…', _bytes);
+    if (b == null) return;
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}/$_safe.pdf');
+    await f.writeAsBytes(b, flush: true);
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], fileNameOverrides: ['$_safe.pdf'], title: widget.name));
+  }
+
+  Future<void> _print() => Printing.layoutPdf(onLayout: (_) => _bytes(), name: widget.name);
+
+  @override
+  void dispose() {
+    widget.pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final imgs = widget.pages.images;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Column(
+        children: [
+          TopHeader(
+            title: widget.name,
+            sub: 'صفحة ${_index + 1} من ${imgs.length}',
+            right: [
+              HBtn(icon: 'export', label: 'مشاركة', onTap: _share),
+              HBtn(icon: 'print', label: 'طباعة', onTap: _print),
+            ],
+          ),
+          Expanded(
+            child: PageView.builder(
+              itemCount: imgs.length,
+              onPageChanged: (i) => setState(() => _index = i),
+              itemBuilder: (_, i) => InteractiveViewer(
+                minScale: 1,
+                maxScale: 6,
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: imgs[i].width / imgs[i].height,
+                    child: RawImage(image: imgs[i], fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (imgs.length > 1)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text('اسحب يميناً ويساراً للتنقل بين الصفحات', style: txt(FS.cap, p.mut)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// ملفا الطلب: PDF من رسم محمي، وWord (1.26).
+Future<(Uint8List, Uint8List)> requestFiles(FormDef def, FValues v, String title) async {
+  final pdf = await formPdf(def, v, await loadFormStyle(), title: title);
+  final docx = await requestDocx(def, v);
+  return (pdf, docx);
+}
+
 /// تنفيذ مهمة طويلة بمؤشر انتظار.
 Future<T?> _busy<T>(BuildContext context, String msg, Future<T> Function() job) async {
   final p = AppPalette.of(context);
@@ -110,13 +215,7 @@ Future<T?> _busy<T>(BuildContext context, String msg, Future<T> Function() job) 
 }
 
 /// PDF فارغ للقالب (للعرض أو التنزيل بلا كتابة).
-Future<void> showBlankTemplate(BuildContext context, FormDef d) async {
-  final bytes = await _busy(context, 'جارٍ تجهيز القالب…', () async {
-    final st = await loadFormStyle();
-    return formPdf(d, const {}, st, title: d.title);
-  });
-  if (bytes != null && context.mounted) await showPdfBytes(context, bytes, d.title);
-}
+Future<void> showBlankTemplate(BuildContext context, FormDef d) => showFormPreview(context, d, const {}, d.title);
 
 String _defaultTitle(FormDef d, Map<String, dynamic> v) {
   if (d.id == 'eta-1-appeal-petition') {
@@ -459,6 +558,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   DateTime submitted = DateTime.now();
   String? fileId;
   bool titleTouched = false;
+  bool _saving = false;
   String? err;
   late final Map<String, int> limits; // أقصى حروف لكل خانة من مساحتها في النموذج
 
@@ -540,13 +640,12 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: c,
       builder: (_, v, _) {
-        final q = normSearch(v.text);
-        final dg = q.replaceAll(RegExp(r'[^0-9]'), '');
-        if (fileId != null || (byReg ? dg.length < 3 || dg.length >= 9 : q.length < 2)) return const SizedBox.shrink();
+        if (fileId != null) return const SizedBox.shrink();
         final s = context.read<AppState>();
-        final hits = s.visibleFiles
-            .where((f) => f.isTax && (byReg ? f.regNo.startsWith(dg) : normSearch(f.title).contains(q)))
-            .take(4)
+        // 1.26: الرقم يُطابق من أول رقمين، والاسم بأي جزء منه؛ ولا يظهر ما اختير بالفعل
+        final hits = s
+            .taxpayerMatches(v.text, byReg: byReg)
+            .where((f) => !('${values['regNo'] ?? ''}'.trim() == f.regNo && '${values['taxpayer'] ?? ''}'.trim() == f.title.trim()))
             .toList();
         if (hits.isEmpty) return const SizedBox.shrink();
         return Padding(
@@ -785,9 +884,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   }
 
   Future<void> _preview() async {
-    final v = _cleanValues();
-    final bytes = await _busy(context, 'جارٍ تجهيز المعاينة…', () async => formPdf(def, v, await loadFormStyle(), title: title.text.trim()));
-    if (bytes != null && mounted) await showPdfBytes(context, bytes, title.text.trim().isEmpty ? def.title : title.text.trim());
+    await showFormPreview(context, def, _cleanValues(), title.text);
   }
 
   Future<void> _save() async {
@@ -805,16 +902,14 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
       // رقم التسجيل موجود في ملف مسجل: يُحفظ الطلب فيه بدل فتح ملف جديد.
       if (reg.isNotEmpty) f = s.visibleFiles.where((x) => x.regNo == reg).firstOrNull;
     }
-    final r = await _busy(context, 'جارٍ حفظ الطلب PDF وWord…', () async {
-      final st = await loadFormStyle();
-      final pdf = await formPdf(def, v, st, title: name);
-      final docx = await requestDocx(def, v);
-      return s.saveRequest(
+    if (_saving) return;
+    _saving = true;
+    try {
+      // 1.26: الطلب يُسجَّل فوراً وتُغلق الشاشة، والملفات تُجهَّز وتُرفع في الخلفية.
+      final r = await s.saveRequest(
         def: def,
         values: v,
         title: name,
-        pdf: pdf,
-        docx: docx,
         f: f,
         editing: s.request(widget.requestId),
         recordId: recordId,
@@ -822,10 +917,14 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
         status: status,
         notes: notes.text.trim(),
       );
-    });
-    if (r != null && mounted) {
-      popSelf(context);
-      if (widget.requestId == null) push(context, RequestDetailScreen(requestId: r.id));
+      if (r == null) return;
+      unawaited(s.attachRequestFiles(r, () => requestFiles(def, v, name)));
+      if (mounted) {
+        popSelf(context);
+        if (widget.requestId == null) push(context, RequestDetailScreen(requestId: r.id));
+      }
+    } finally {
+      _saving = false;
     }
   }
 
@@ -1261,15 +1360,17 @@ class RequestDetailScreen extends StatelessWidget {
                   OptRow(icon: 'doc', title: 'PDF للطباعة', sub: pdf.shareName, onTap: () => openAttachment(context, pdf)),
                 if (word != null)
                   OptRow(icon: 'edit', title: 'Word للتعديل', sub: word.shareName, onTap: () => openAttachment(context, word)),
+                if (s.requestFilesPending.contains(r.id))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text('جارٍ تجهيز ملفي PDF وWord ورفعهما في الخلفية…', style: txt(FS.meta, p.mut)),
+                  ),
                 if (pdf == null && word == null && def != null) ...[
                   OptRow(
                     icon: 'doc',
                     title: 'PDF للطباعة',
                     sub: 'يُخرج الآن من بيانات الطلب',
-                    onTap: () async {
-                      final b = await _busy(context, 'جارٍ التجهيز…', () async => formPdf(def, r.values, await loadFormStyle(), title: r.title));
-                      if (b != null && context.mounted) await showPdfBytes(context, b, r.title);
-                    },
+                    onTap: () => showFormPreview(context, def, r.values, r.title),
                   ),
                   OptRow(
                     icon: 'edit',

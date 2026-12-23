@@ -36,7 +36,8 @@ final formSettlement = FormDef(
       ],
       const FText(656, 606, 'طلب تسوية أوجه الخلاف', size: 27, bold: true, align: FAlign.center),
       const FText(657, 655, 'وفقاً لأحكام قانون الإجراءات الضريبية الموحد', size: 17, bold: true, align: FAlign.center),
-      const FLabeled(940, 721, 'السيد الأستاذ / رئيس مأمورية ضرائب :', 'office', 497, size: 16, bold: true, vsize: 14.5, src: FSrc.office, inputLabel: 'المأمورية', group: _g),
+      // 1.26: الاسم بخط العنوان وحجمه، ويمتد حتى مربع أنواع الضريبة قبل أن يصغر
+      const FLabeled(940, 721, 'السيد الأستاذ / رئيس مأمورية ضرائب :', 'office', 476, size: 16, bold: true, vsize: 16, src: FSrc.office, inputLabel: 'المأمورية', group: _g),
       const FText(695, 771, 'تحية طيبة وبعد ،،،', size: 16, bold: true),
       const FText(945, 806, 'مقدمه لسيادتكم:', size: 13, bold: true),
       const FLabeled(945, 838, 'اسم الممول / المكلف:', 'taxpayer', 611, size: 12.3, src: FSrc.taxpayer, group: _g),

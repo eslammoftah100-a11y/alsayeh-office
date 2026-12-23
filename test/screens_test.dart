@@ -2875,7 +2875,7 @@ void main() {
         expect(find.text(kTemplatesGuide), findsOneWidget);
         expect(find.byTooltip('إضافة نموذج'), findsOneWidget);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/138a_templates_list.png'));
-        expect(state.requestTemplates.length, 10);
+        expect(state.requestTemplates.length, 11);
         expect(find.textContaining('القانون رقم 152 لسنة 2026'), findsOneWidget);
         await t.scrollUntilVisible(find.text('صحيفة طعن وفقاً لأحكام قانون الإجراءات الضريبية الموحد'), 300);
         expect(find.text('صحيفة طعن وفقاً لأحكام قانون الإجراءات الضريبية الموحد'), findsOneWidget);
@@ -2908,11 +2908,19 @@ void main() {
               def: state.templateDef(kDisputeId)!,
               values: {...v, 'tax': '125000'},
               title: 'طلب إنهاء منازعة 2020',
-              pdf: Uint8List.fromList([37, 80, 68, 70]),
-              docx: Uint8List.fromList([80, 75, 3, 4]),
               f: state.file('f1'),
             ));
         expect(r, isNotNull);
+        // 1.26: الطلب يُسجَّل أولاً بلا ملفات، ثم يُلحق PDF وWord
+        expect(state.attachments.length, before);
+        expect(r!.pdfId, isEmpty);
+        await t.runAsync(() => state.attachRequestFiles(
+              r,
+              () async => (Uint8List.fromList([37, 80, 68, 70]), Uint8List.fromList([80, 75, 3, 4])),
+            ));
+        expect(r.pdfId, isNotEmpty);
+        expect(r.wordId, isNotEmpty);
+        expect(state.requestFilesPending, isEmpty);
         expect(state.attachments.length, before + 2);
         expect(state.attachments.where((a) => a.name == 'طلب إنهاء منازعة 2020').map((a) => a.mime).toSet(), {'pdf', 'word'});
         expect(state.requestsOf('f1').single.status, ReqStatus.submitted);
@@ -2944,8 +2952,6 @@ void main() {
               def: state.templateDef('eta-1-accounts')!,
               values: {'taxpayer': 'شركة تجريبية جديدة', 'regNo': '999888777', 'office': 'المنشية'},
               title: 'طلب شهادة الموقف الضريبي',
-              pdf: Uint8List.fromList([1]),
-              docx: Uint8List.fromList([2]),
             ));
         expect(state.files.length, n + 1);
         final f = state.file(r!.fileId)!;
@@ -3126,16 +3132,12 @@ void main() {
             def: d1,
             values: {...state.requestAutofill(d1, state.file('f1')), 'periods': '2018 - 2020'},
             title: 'طلب إنهاء منازعة 2018',
-            pdf: Uint8List.fromList([1]),
-            docx: Uint8List.fromList([2]),
             f: state.file('f1'),
           );
           await state.saveRequest(
             def: d2,
             values: state.requestAutofill(d2, state.file('f2')),
             title: 'طلب شهادة الموقف الضريبي',
-            pdf: Uint8List.fromList([1]),
-            docx: Uint8List.fromList([2]),
             f: state.file('f2'),
           );
         });
@@ -3243,6 +3245,48 @@ void main() {
         expect(find.text('PDF للطباعة'), findsOneWidget);
         expect(find.text('Word للتعديل'), findsOneWidget);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/149b_demo_detail.png'));
+      },
+    ),
+  );
+
+  testWidgets(
+    '150 taxpayer search: registration number from two digits, any part of the name, and the new-file screen shows an existing file',
+    (t) => shot(
+      t,
+      '150_taxpayer_search',
+      () => const NewFileScreen(),
+      act: (t) async {
+        // الرقم: يبدأ به أولاً ثم يحويه، والاسم بأي جزء وبتطبيع الهمزات والتاء المربوطة
+        expect(state.taxpayerMatches('12', byReg: true).first.regNo, '123456789');
+        expect(state.taxpayerMatches('٤٥٦', byReg: true).map((f) => f.regNo), contains('123456789'));
+        expect(state.taxpayerMatches('1', byReg: true), isEmpty);
+        expect(state.taxpayerMatches('النور').map((f) => f.title), contains('شركة النور للتجارة'));
+        expect(state.taxpayerMatches('نور تجاره').map((f) => f.title), contains('شركة النور للتجارة'));
+        expect(state.taxpayerMatches('ن'), isEmpty);
+        // ملف جديد: كتابة رقم مسجل تظهر الملف الموجود بدل فتح ملف مكرر
+        await t.enterText(find.descendant(of: find.byWidgetPredicate((w) => w is AppField && w.label == 'اسم الممول'), matching: find.byType(EditableText)).first, 'شركة النور');
+        await t.pumpAndSettle();
+        expect(find.textContaining('ممول مسجل باسم مشابه'), findsOneWidget);
+        expect(find.textContaining('شركة النور للتجارة ·'), findsWidgets);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/150_new_file_existing.png'));
+      },
+    ),
+  );
+  testWidgets(
+    '151 form 25 cessation: whole or partial, the partial lines appear only for partial',
+    (t) => shot(
+      t,
+      '151_cessation',
+      () => const RequestFillScreen(templateId: 'eta-25-cessation', fileId: 'f1'),
+      act: (t) async {
+        final d = state.templateDef('eta-25-cessation')!;
+        expect(d.formNo, contains('٢٥'));
+        expect(find.text('التوقف الجزئي عن'), findsNothing);
+        final v = formPrepared(d, {'stopType': 'كلياً', 'partial': 'نشاط فرعي'});
+        expect(v['partial'], isNull);
+        expect(formPrepared(d, {'stopType': 'جزئياً', 'partial': 'نشاط فرعي'})['partial'], 'نشاط فرعي');
+        expect(formInputSections(d).expand((g) => g.$2).map((i) => i.key), containsAll(['regNo', 'taxpayer', 'stopType', 'stopDate', 'partial', 'reason']));
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/151_cessation_fill.png'));
       },
     ),
   );

@@ -65,7 +65,8 @@ final formAppeal = FormDef(
       const FText(540, 440, ')', size: 34, bold: true),
       const FLineE(526, 488, 692, 488, width: 2.2),
       // المرسل إليه
-      const FLabeled(1382, 540, 'السيد الأستاذ / رئيس مأمورية', 'office', 520, size: 40, bold: true, vsize: 38, gap: 12, src: FSrc.office, inputLabel: 'المأمورية', group: _g),
+      // 1.26: الاسم بخط العنوان وحجمه، ويمتد حتى مربع أنواع الضريبة قبل أن يصغر
+      const FLabeled(1382, 540, 'السيد الأستاذ / رئيس مأمورية', 'office', 378, size: 40, bold: true, vsize: 40, gap: 12, src: FSrc.office, inputLabel: 'المأمورية', group: _g),
       const FText(845, 662, 'تحية طيبة وبعد ،،،', size: 30, bold: true),
       // المتن المتدفق
       FFlow(
