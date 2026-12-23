@@ -187,8 +187,8 @@ List<FE> boxField(
 ];
 
 /// خانة تاريخ بنص ثابت يظهر وهي فارغة.
-FField dateAt(double xr, double c, double w, String key, String label, {double size = 11.5, String empty = '/      /      ٢٠م.', String group = ''}) =>
-    FField(key, label, xr, c - 0.78 * size, w, size: size, kind: FKind.date, group: group, empty: empty, align: FAlign.center);
+FField dateAt(double xr, double c, double w, String key, String label, {double size = 11.5, FKind kind = FKind.date, FSrc src = FSrc.none, String empty = '/      /      ٢٠م.', String group = ''}) =>
+    FField(key, label, xr, c - 0.78 * size, w, size: size, kind: kind, src: src, group: group, empty: empty, align: FAlign.center);
 
 /// اختيار بدائرة (أو مربع) وعنوانه يساره.
 List<FE> opt(double cx, double c, String label, String key, {String? option, double d = 12.5, double size = 11.5, bool bold = false, double gap = 2.5, bool square = false}) => [

@@ -34,7 +34,11 @@ void main() {
     expect(amountInWords('125000'), contains('مائة وخمسة وعشرون ألف'));
     expect(amountInWords('150,000'), contains('مائة وخمسون ألف'));
     expect(amountInWords(''), '');
-    expect(formValueText({'a': '125000'}, 'a', words: true), startsWith('125,000 ج ('));
+    // 1.24: لا تفقيط في الطلبات؛ المبلغ كما كُتب، والنص التوضيحي بين قوسين يُعامل فارغاً.
+    expect(formValueText({'a': '125000'}, 'a', words: true), '125000');
+    expect(formValueText({'a': '[العنوان]'}, 'a'), '');
+    expect(isPlaceholderValue(' [العنوان] '), isTrue);
+    expect(isPlaceholderValue('شارع [5]'), isFalse);
     expect(groupDigits('1030.5'), '1,030.5');
   });
 

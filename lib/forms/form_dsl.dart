@@ -16,6 +16,7 @@ enum FKind {
   text, // سطر نص
   long, // نص طويل (أكثر من سطر)
   date, // تاريخ
+  dayMonth, // يوم/شهر بلا سنة (بداية السنة المالية ونهايتها)
   amount, // مبلغ بالأرقام ويُكتب بالحروف تلقائياً
   number, // رقم (بلا حروف)
   regNo, // رقم التسجيل الضريبي (9 أرقام)
@@ -39,6 +40,8 @@ enum FSrc {
   signerName, // مقدّم الطلب: إسلام السايح
   signerRole, // بصفته: وكيلاً عن الممول
   today,
+  fyStart, // بداية السنة المالية من الملف (يوم/شهر)
+  fyEnd, // نهايتها: اليوم السابق لبدايتها
 }
 
 /// عنصر مرسوم.
@@ -58,7 +61,10 @@ class FText extends FE {
     this.w,
     this.lineH = 1.35,
     this.gray = false,
+    this.showIf = '',
   });
+  /// يُطبع فقط لو الخانة [showIf] مملوءة (عنوان صغير داخل مربع مثل «كود الفرع»؛ المربع الفارغ يبقى فارغاً).
+  final String showIf;
   final double x, y;
   final String text;
   final double size; // حجم الخط ببكسل الأصل

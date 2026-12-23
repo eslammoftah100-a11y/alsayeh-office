@@ -49,7 +49,7 @@ final formReplacement = FormDef(
       const FMark(459, 807, 10, key: 'branchType', option: 'فرع', square: true, width: 1),
       const FText(452, 799, 'فرع', size: 14, bold: true),
       const FRect(330, 796, 90, 33, width: 1.1),
-      const FText(418, 799, 'كود الفرع', size: 7.5),
+      const FText(418, 799, 'كود الفرع', size: 7.5, showIf: 'branchCode'),
       const FField('branchCode', 'كود الفرع', 395, 808, 62, size: 12, group: _r, align: FAlign.center),
       const FText(957, 832, 'وذلك للأسباب التالية:', size: 13.5, bold: true),
       const FDots(957, 327, 869, step: 3.2, r: 0.6),
