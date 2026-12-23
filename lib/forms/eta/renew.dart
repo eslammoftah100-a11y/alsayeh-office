@@ -42,7 +42,7 @@ final formRenew = FormDef(
       const FMark(478, 914, 10, key: 'branchType', option: 'فرع', square: true, width: 1),
       const FText(466, 906, 'فرع', size: 14),
       const FRect(346, 907, 90, 32, width: 1.1),
-      const FText(435, 910, 'كود الفرع', size: 7.5),
+      const FText(435, 910, 'كود الفرع', size: 7.5, showIf: 'branchCode'),
       const FField('branchCode', 'كود الفرع', 410, 919, 62, size: 12, group: _r, align: FAlign.center),
       const FText(642, 951, 'مع خالص التحية ،،،', size: 16, bold: true, align: FAlign.center),
       // الإقرار

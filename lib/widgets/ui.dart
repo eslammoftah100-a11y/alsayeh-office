@@ -1654,8 +1654,12 @@ class AppField extends StatefulWidget {
     this.labelColor,
     this.required = false,
     this.matchOk = false,
+    this.formatters,
+    this.footer,
   });
   final String label;
+  final List<TextInputFormatter>? formatters; // قيود إضافية على الكتابة
+  final Widget? footer; // سطر صغير تحت الخانة (مثل عداد الحروف)
   final bool matchOk; // علامة ✓ خضراء (مطابقة كلمة المرور)
   final bool required; // خانة إلزامية: تظهر بجانبها علامة *
   final TextEditingController? controller;
@@ -1737,9 +1741,10 @@ class _AppFieldState extends State<AppField> {
         onChanged: widget.onChanged,
         textDirection: widget.ltr ? TextDirection.ltr : null,
         textAlign: widget.ltr ? TextAlign.right : TextAlign.start,
-        inputFormatters: widget.digitsOnly
-            ? [FilteringTextInputFormatter.digitsOnly]
-            : null,
+        inputFormatters: [
+          if (widget.digitsOnly) FilteringTextInputFormatter.digitsOnly,
+          ...?widget.formatters,
+        ],
         style: txt(
           c ? 13.5 : FS.data,
           p.ink,
@@ -1879,6 +1884,7 @@ class _AppFieldState extends State<AppField> {
           const Gap(4),
           Text(widget.hint!, style: txt(FS.cap, p.mut)),
         ],
+        if (widget.footer != null) ...[const Gap(3), widget.footer!],
       ],
     );
   }

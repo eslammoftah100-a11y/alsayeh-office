@@ -2543,9 +2543,13 @@ class AppState extends ChangeNotifier {
         FSrc.signerName => kDefaultSignerName,
         FSrc.signerRole => kDefaultSignerRole,
         FSrc.today => dmy(DateTime.now()),
+        FSrc.fyStart => f == null ? '' : '${f.fyStartDay}/${f.fyStartMonth}',
+        FSrc.fyEnd => f == null ? '' : fyEndOf(f.fyStartDay, f.fyStartMonth),
         FSrc.none => '',
       };
-      if ('$v'.trim().isNotEmpty) out[i.key] = v;
+      // النص التوضيحي بين قوسين مربعين (مثل «[العنوان]») ليس بياناً: تبقى الخانة فارغة بالنقط
+      final t = '$v'.trim();
+      if (t.isNotEmpty && !isPlaceholderValue(t)) out[i.key] = v;
     }
     // طلب إنهاء المنازعة: مربعات نوع الضريبة من أنواع الملف، وعنوان المراسلة يبدأ بعنوان النشاط.
     if (def.id == kDisputeId && f != null) {

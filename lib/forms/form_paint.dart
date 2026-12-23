@@ -9,7 +9,6 @@ import 'package:flutter/painting.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-import 'arabic_words.dart';
 import 'form_dsl.dart';
 
 /// صفحة A4 بالنقاط.
@@ -19,15 +18,15 @@ const kA4H = 841.89;
 /// خط الرسم وشعار المصلحة؛ يمررهما التطبيق المضيف.
 class FormStyle {
   const FormStyle({
-    required this.emblem,
+    this.emblem,
     this.font = 'IBMPlexSansArabic',
     this.ink = const Color(0xFF111111),
-    this.valueInk = const Color(0xFF0A2A6B),
+    this.valueInk = const Color(0xFF111111),
   });
-  final ui.Image emblem;
+  final ui.Image? emblem; // null للقياس فقط
   final String font;
   final Color ink; // نص النموذج
-  final Color valueInk; // ما يملؤه العضو
+  final Color valueInk; // ما يملؤه العضو (1.24: نفس لون النموذج)
 }
 
 /// تحويل إحداثيات الأصل إلى نقاط الصفحة.
@@ -101,13 +100,16 @@ ui.Paragraph formPara(
 double formTextWidth(String t, double sizePt, {bool bold = false, String font = 'IBMPlexSansArabic'}) =>
     formPara(t, font: font, size: sizePt, bold: bold).maxIntrinsicWidth;
 
-/// نص قيمة الخانة كما يُطبع (المبلغ يُكتب بالحروف بعده).
+/// نص قيمة الخانة كما يُطبع. 1.24 (قراره): لا تفقيط في الطلبات؛ المبلغ بالأرقام كما كُتب.
+/// القيمة التي هي «[...]» كاملة (نص توضيحي لم يُستبدل) تُعامل فارغة.
 String formValueText(FValues v, String key, {bool words = false}) {
   final t = fv(v, key);
-  if (t.isEmpty || !words) return t;
-  final w = amountInWords(t);
-  return w.isEmpty ? t : '${groupDigits(t)} ج ( $w )';
+  if (isPlaceholderValue(t)) return '';
+  return t;
 }
+
+/// نص توضيحي بين قوسين مربعين مثل «[العنوان]»: ليس بياناً حقيقياً.
+bool isPlaceholderValue(String t) => RegExp(r'^\s*\[[^\]]*\]\s*$').hasMatch(t);
 
 /// 125000.5 ← 125,000.5 (الأرقام فقط؛ أي نص آخر يبقى كما هو).
 String groupDigits(String t) {
@@ -234,8 +236,10 @@ class _Painter {
     }
   }
 
-  /// قيمة في مساحة: من الحافة اليمنى xr (بالرسم) بعرض w، تصغر حتى 65% ثم تلتف حتى [lines].
-  double drawValue(
+  /// قيمة في مساحة: من الحافة اليمنى xr (بالرسم) بعرض w، بخط النموذج نفسه (حجماً ووزناً ولوناً).
+  /// سطر واحد يُوضع في منتصف مساحته، ويصغر قليلاً فقط لو تجاوزها (الشاشة تمنع ذلك بحد الحروف).
+  /// يعيد (العرض المستخدم، يسار النص).
+  (double, double) drawValue(
     String t,
     double xr,
     double top,
@@ -243,30 +247,89 @@ class _Painter {
     double size, {
     int lines = 1,
     double lineGap = 0,
-    FAlign align = FAlign.right,
+    FAlign align = FAlign.center,
+    bool bold = false,
   }) {
-    if (t.isEmpty || w <= 4) return 0;
+    if (t.isEmpty || w <= 4) return (0, xr);
     var sz = size;
-    for (var i = 0; i < 8; i++) {
-      final p = para(t, sz, color: style.valueInk);
-      if (p.maxIntrinsicWidth <= w) {
-        final dy = D(size - sz) * 0.6;
-        final left = switch (align) {
-          FAlign.right => xr - p.maxIntrinsicWidth,
-          FAlign.center => xr - w / 2 - p.maxIntrinsicWidth / 2,
-          FAlign.left => xr - w,
-        };
-        c.drawParagraph(p, Offset(left, top + dy));
-        return p.maxIntrinsicWidth;
+    if (lines <= 1) {
+      for (var i = 0; i < 12; i++) {
+        final p = para(t, sz, color: style.valueInk, bold: bold);
+        if (p.maxIntrinsicWidth <= w || i == 11) {
+          final pw0 = math.min(p.maxIntrinsicWidth, w);
+          final dy = D(size - sz) * 0.6;
+          final left = switch (align) {
+            FAlign.right => xr - pw0,
+            FAlign.center => xr - w / 2 - pw0 / 2,
+            FAlign.left => xr - w,
+          };
+          drawText(t, left + pw0, top + dy, sz, bold: bold, color: style.valueInk);
+          return (pw0, left);
+        }
+        sz *= 0.95;
       }
-      if (sz <= size * 0.66) break;
-      sz *= 0.93;
     }
-    // التفاف
+    // عدة سطور: يلتف النص من اليمين ويصغر حتى يسع السطور
     final gap = lineGap > 0 ? D(lineGap) / D(sz) : 1.3;
-    final p = para(t, sz, color: style.valueInk, width: w, height: gap);
-    c.drawParagraph(p, Offset(xr - w, top));
-    return w;
+    for (var i = 0; i < 10; i++) {
+      final p = para(t, sz, color: style.valueInk, width: w, height: gap, bold: bold);
+      if (p.computeLineMetrics().length <= lines || i == 9) {
+        drawText(t, xr, top, sz, bold: bold, color: style.valueInk, width: w, height: gap);
+        return (w, xr - w);
+      }
+      sz *= 0.94;
+    }
+    return (w, xr - w);
+  }
+
+  /// الحافة اليمنى الفعلية للخانة (بالرسم): لو امتد نص مطبوع على نفس السطر فوق بداية الخانة
+  /// (خط الرسم أعرض قليلاً من خط الأصل) تبدأ الخانة بعده، فلا تتراكب القيمة على العنوان.
+  (double, double) fieldSpan(FField e, List<FE> els) {
+    var xr = X(e.x);
+    var xl = X(e.x - e.w);
+    final cy = e.y + e.size * 0.6;
+    double? leftNeighbor; // الحافة اليمنى لأقرب نص على يسار الخانة
+    for (final o in els) {
+      if (o is! FText || o.w != null || o.align != FAlign.right) continue;
+      if ((o.y + o.size * 0.6 - cy).abs() > math.max(o.size, e.size) * 0.55) continue;
+      final tr = X(o.x);
+      final tl = tr - para(o.text, o.size, bold: o.bold).maxIntrinsicWidth;
+      if (tr >= xr - D(2)) {
+        if (tl < xr && tl > xl) xr = tl - D(4);
+      } else if (leftNeighbor == null || tr > leftNeighbor) {
+        leftNeighbor = tr;
+      }
+    }
+    // لو ضاقت الخانة بإزاحتها: تمتد يساراً في الفراغ حتى النص التالي
+    final shift = X(e.x) - xr;
+    if (shift > 0) {
+      final limit = leftNeighbor == null ? xl - shift : math.max(leftNeighbor + D(6), xl - shift);
+      xl = math.min(xl, limit);
+    }
+    return (xr, xl);
+  }
+
+  /// حجم الخط ووزنه للقيمة: مثل أقرب نص مطبوع على نفس السطر (عنوان الخانة).
+  (double, bool) valueStyle(FField e, List<FE> els) {
+    double? best;
+    var res = (e.size, false);
+    final cy = e.y + e.size * 0.6;
+    for (final o in els) {
+      final (ox, oy, osz, ob) = switch (o) {
+        FText() when o.w == null => (o.x, o.y, o.size, o.bold),
+        FLabeled() => (o.x, o.y, o.size, o.bold),
+        _ => (double.nan, 0.0, 0.0, false),
+      };
+      if (ox.isNaN) continue;
+      final oc = oy + osz * 0.6;
+      if ((oc - cy).abs() > math.max(osz, e.size) * 0.55) continue;
+      final dx = (ox - e.x).abs() < (ox - (e.x - e.w)).abs() ? (ox - e.x).abs() : (ox - (e.x - e.w)).abs();
+      if (best == null || dx < best) {
+        best = dx;
+        res = (osz, ob);
+      }
+    }
+    return res;
   }
 
   void paintPage(List<FE> els) {
@@ -279,6 +342,8 @@ class _Painter {
     for (final e in els) {
       switch (e) {
         case FRect():
+          break;
+        case FText() when e.showIf.isNotEmpty && formValueText(values, e.showIf).isEmpty:
           break;
         case FText():
           drawText(
@@ -302,38 +367,47 @@ class _Painter {
             bold: e.bold,
           );
           final vStart = X(e.x) - lw - D(e.gap);
+          final xEnd = X(e.xEnd);
           final v = formValueText(values, e.key, words: e.words);
-          var used = 0.0;
-          if (v.isNotEmpty) {
-            used = drawValue(
+          if (v.isEmpty) {
+            if (e.dots && vStart > xEnd) dots(vStart, xEnd, base);
+          } else {
+            // القيمة في منتصف خط النقط، والنقط على جانبيها
+            final (used, left) = drawValue(
               v,
-              vStart,
-              Y(e.y) - D((e.vsize ?? e.size) * 0.05),
-              vStart - X(e.xEnd),
-              e.vsize ?? e.size * 0.97,
+              vStart - D(3),
+              Y(e.y),
+              vStart - xEnd - D(6),
+              e.vsize ?? e.size,
+              bold: e.bold,
             );
-          }
-          if (e.dots) {
-            final from = used > 0 ? vStart - used - D(6) : vStart;
-            if (from > X(e.xEnd)) dots(from, X(e.xEnd), base);
+            if (e.dots) {
+              final r0 = left + used + D(5);
+              if (vStart - r0 > D(6)) dots(vStart, r0, base);
+              final l0 = left - D(5);
+              if (l0 - xEnd > D(6)) dots(l0, xEnd, base);
+            }
           }
           if (e.tail.isNotEmpty)
             drawText(e.tail, X(e.xEnd) - D(1), Y(e.y), e.size);
         case FField():
           final v = formValueText(values, e.key, words: e.words);
-          if (v.isEmpty && e.empty.isNotEmpty) {
-            drawText(e.empty, X(e.x), Y(e.y), e.emptySize ?? e.size);
+          final (xr, xl) = fieldSpan(e, els);
+          if (v.isEmpty) {
+            if (e.empty.isNotEmpty) drawText(e.empty, xr, Y(e.y), e.emptySize ?? e.size);
             break;
           }
+          final (vs, vb) = valueStyle(e, els);
           drawValue(
             v,
-            X(e.x),
-            Y(e.y),
-            D(e.w),
-            e.size,
+            xr,
+            Y(e.y) - D(vs - e.size) * 0.5,
+            xr - xl,
+            vs,
             lines: e.lines,
             lineGap: e.lineGap,
-            align: e.align,
+            align: e.lines > 1 ? FAlign.right : (e.align == FAlign.left ? FAlign.left : FAlign.center),
+            bold: vb,
           );
         case FDots():
           dots(X(e.x1), X(e.x2), Y(e.y), step: e.step, r: e.r);
@@ -395,6 +469,7 @@ class _Painter {
           _slots(e);
         case FEmblem():
           final img = style.emblem;
+          if (img == null) break;
           c.drawImageRect(
             img,
             Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
@@ -487,7 +562,7 @@ class _Painter {
       if (t.isEmpty) continue;
       final xr = r.right - r.width * edges[i];
       final xl = r.right - r.width * edges[i + 1];
-      final p = para(t, e.size * 0.95, color: style.valueInk);
+      final p = para(t, e.size, color: style.valueInk);
       final pw0 = math.min(p.maxIntrinsicWidth, xr - xl);
       c.drawParagraph(
         p,
@@ -576,9 +651,11 @@ void _paintFlow(
           P.drawValue(
             v,
             x - lw - P.D(6),
-            y - P.D(b.size * (pr.big ? 0.12 : 0)),
+            y,
             avail,
-            pr.big ? b.size * 1.12 : b.size,
+            b.size,
+            align: FAlign.right,
+            bold: b.bold,
           );
         }
       }
@@ -738,4 +815,127 @@ Future<Uint8List> formPdf(
     );
   }
   return doc.save();
+}
+
+
+// ---------------- حدود الكتابة (1.24) ----------------
+
+/// قاعدة الكتابة في خانة: أرقام فقط، كسر عشري، وحد ثابت (مثل 9 لرقم التسجيل و14 للرقم القومي).
+class FInputRule {
+  const FInputRule({this.digits = false, this.decimal = false, this.extra = '', this.fixedMax});
+  final bool digits; // أرقام فقط
+  final bool decimal; // يسمح بنقطة عشرية واحدة (المبالغ)
+  final String extra; // رموز مسموحة مع الأرقام (مثل «/» في تليفون / فاكس)
+  final int? fixedMax;
+}
+
+/// القيود المتعارف عليها (قراره 2026-12-23): رقم التسجيل 9 أرقام، الرقم القومي 14 رقماً،
+/// وكل خانة رقمية أرقام فقط، ما عدا رقم التوكيل (أرقام ونص).
+FInputRule inputRule(FInput i) {
+  final k = i.key;
+  if (k == 'poaNo' || k == 'poa') return const FInputRule();
+  if (i.kind == FKind.regNo || k == 'regNo' || k.endsWith('RegNo') || k.endsWith('_regNo')) {
+    return const FInputRule(digits: true, fixedMax: 9);
+  }
+  if (k == 'nationalId' || k.endsWith('_nid')) return const FInputRule(digits: true, fixedMax: 14);
+  if (i.kind == FKind.amount) return const FInputRule(digits: true, decimal: true);
+  if (i.kind == FKind.number) return const FInputRule(digits: true);
+  if (k == 'phone' || k.endsWith('_phone')) return const FInputRule(digits: true, fixedMax: 11);
+  if (k == 'fax') return const FInputRule(digits: true, extra: ' /');
+  if (k.endsWith('_day') || k.endsWith('_month')) return const FInputRule(digits: true, fixedMax: 2);
+  if (k.endsWith('GradYear') || k.endsWith('_gradYear')) return const FInputRule(digits: true, fixedMax: 4);
+  if (k == 'postalCode') return const FInputRule(digits: true, fixedMax: 5);
+  if (i.kind == FKind.dayMonth) return const FInputRule(digits: true, extra: '/', fixedMax: 5);
+  if (k == 'employees' || k == 'vehicles') return const FInputRule(digits: true, fixedMax: 6);
+  return const FInputRule();
+}
+
+/// أقصى عدد حروف لكل خانة: محسوب من المساحة المخصصة لها في النموذج وحجم خطها،
+/// فلا يتجاوز المكتوب مكانه. الفقرات الحرة في المنطقة المتدفقة (متن الطعن) تتابع على صفحات فحدها كبير.
+Map<String, int> formInputLimits(FormDef def, {String font = 'IBMPlexSansArabic'}) {
+  final out = <String, int>{};
+  final st = FormStyle(font: font);
+  double avg(double sizePt, bool bold, bool digits) {
+    const ar = 'شركة النموذج للتجارة والتوريدات العامة بالإسكندرية';
+    const dg = '0123456789';
+    final t = digits ? dg : ar;
+    return formTextWidth(t, sizePt, bold: bold, font: font) / t.length;
+  }
+
+  void put(String key, double availPt, double sizePt, bool bold, {int lines = 1}) {
+    if (key.isEmpty || availPt <= 0) return;
+    final input = def.inputs.where((x) => x.key == key).firstOrNull;
+    final rule = input == null ? const FInputRule() : inputRule(input);
+    final n = ((availPt * 0.96 / avg(sizePt, bold, rule.digits)).floor()) * lines;
+    var lim = math.max(3, n);
+    // رقم التسجيل والرقم القومي بطولهما الكامل دائماً؛ التليفون بحد 11 أو مساحته أيهما أقل
+    if (rule.fixedMax != null) lim = rule.fixedMax! == 9 || rule.fixedMax! == 14 ? rule.fixedMax! : math.min(lim, rule.fixedMax!);
+    out[key] = out.containsKey(key) ? math.min(out[key]!, lim) : lim;
+  }
+
+  for (final (pi, els) in def.pages.indexed) {
+    final P = _Painter(def, const {}, st, 1, pi);
+    for (final e in els) {
+      switch (e) {
+        case FLabeled() when e.input:
+          final lw = formTextWidth(e.label, P.D(e.size), bold: e.bold, font: font);
+          final vStart = P.X(e.x) - lw - P.D(e.gap);
+          put(e.key, vStart - P.X(e.xEnd) - P.D(6), P.D(e.vsize ?? e.size), e.bold);
+        case FField() when e.input && e.kind != FKind.date && e.kind != FKind.choice && e.kind != FKind.multi && e.kind != FKind.dayMonth:
+          final (xr, xl) = P.fieldSpan(e, els);
+          final (vs, vb) = P.valueStyle(e, els);
+          put(e.key, xr - xl, P.D(vs), vb, lines: e.lines);
+        case FFlow():
+          final width = P.X(e.x1) - P.X(e.x2);
+          for (final b in e.blocks) {
+            for (final pr in b.pairs) {
+              final x = P.X(e.x1) - width * pr.at;
+              final lw = formTextWidth(pr.label, P.D(b.size), bold: b.bold, font: font);
+              final nextAt = b.pairs.map((q) => q.at).where((a) => a > pr.at).fold<double>(1.0, math.min);
+              final avail = (x - lw - P.D(6)) - (P.X(e.x1) - width * nextAt) - P.D(8);
+              put(pr.key, avail, P.D(b.size), b.bold);
+            }
+            if (b.key.isNotEmpty && b.text.isEmpty) out[b.key] = 4000;
+            // خانة داخل جملة (مثل «عن الفترة : {period}»): ما يتبقى من سطرها بعد نصها الثابت
+            final inline = RegExp(r'\{(\w+)(!w)?\}').allMatches(b.text).map((mm) => mm[1]!).toList();
+            if (inline.isNotEmpty) {
+              final fixed = b.text.replaceAll(RegExp(r'\{\w+(!w)?\}'), '');
+              var rest = width - formTextWidth(fixed, P.D(b.size), bold: b.bold, font: font) - P.D(8);
+              if (rest < width * 0.3) rest = width * 0.5;
+              for (final k in inline) {
+                put(k, rest / inline.length, P.D(b.size), b.bold);
+              }
+            }
+          }
+        default:
+          break;
+      }
+    }
+  }
+  // خانات مرسومة داخل نص (مثل {noticeDate}) أو مربعات أرقام: حدها الثابت إن وُجد
+  for (final i in def.inputs) {
+    final r = inputRule(i);
+    if (!out.containsKey(i.key) && r.fixedMax != null) out[i.key] = r.fixedMax!;
+  }
+  return out;
+}
+
+/// نهاية السنة المالية (يوم/شهر): اليوم السابق لبدايتها. 1/1 ← 31/12، 1/7 ← 30/6.
+String fyEndOf(int day, int month) {
+  final start = DateTime(2001, month, day); // سنة غير كبيسة
+  final end = start.subtract(const Duration(days: 1));
+  return '${end.day}/${end.month}';
+}
+
+/// خط القيمة (حجماً ووزناً) لخانة كما في الرسم، بالنقاط — يستخدمه Word ليطابق PDF.
+(double, bool) formValueStyle(FormDef def, int page, FField e, List<FE> els, {String font = 'IBMPlexSansArabic'}) {
+  final P = _Painter(def, const {}, FormStyle(font: font), 1, page);
+  final (s, b) = P.valueStyle(e, els);
+  return (P.D(s), b);
+}
+
+/// مساحة الخانة الفعلية (يمين، يسار) بالنقاط بعد تجنّب تراكبها على نص السطر.
+(double, double) formFieldSpan(FormDef def, int page, FField e, List<FE> els, {String font = 'IBMPlexSansArabic'}) {
+  final P = _Painter(def, const {}, FormStyle(font: font), 1, page);
+  return P.fieldSpan(e, els);
 }

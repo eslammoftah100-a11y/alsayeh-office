@@ -20,7 +20,7 @@ import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
 import 'package:alsayeh_office/widgets/ui.dart'
-    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn;
+    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField;
 import 'package:alsayeh_office/core/icons.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
@@ -3010,6 +3010,153 @@ void main() {
         await t.pumpAndSettle();
         expect(find.textContaining('القانون رقم 200 لسنة 2030'), findsOneWidget);
         expect(state.templateDef(kDisputeId)!.formNo, contains('200 لسنة 2030'));
+      },
+    ),
+  );
+
+  // ---------- 1.24 ----------
+  testWidgets(
+    '144 back from a template returns to the templates list, one step',
+    (t) => shot(
+      t,
+      '144_back_to_templates',
+      () => const MainShell(),
+      act: (t) async {
+        await t.tap(find.text('الخيارات').last);
+        await t.pumpAndSettle();
+        final item = find.text('قوالب الطلبات', skipOffstage: false);
+        await t.ensureVisible(item.first);
+        await t.pumpAndSettle();
+        await t.tap(item.first);
+        await t.pumpAndSettle();
+        expect(find.text(kTemplatesGuide), findsOneWidget);
+        // فتح ملء طلب من القائمة ثم الرجوع بزر الهيدر
+        await t.tap(find.byTooltip('ملء الطلب').first);
+        await t.pumpAndSettle();
+        await t.tap(find.text('رقم التسجيل غير موجود في الملفات'));
+        await t.pumpAndSettle();
+        expect(find.text('حفظ في الملف'), findsOneWidget);
+        await t.tap(find.byTooltip('رجوع').first);
+        await t.pumpAndSettle();
+        expect(find.text(kTemplatesGuide), findsOneWidget);
+        // والرجوع بزر الموبايل
+        await t.tap(find.byTooltip('ملء الطلب').first);
+        await t.pumpAndSettle();
+        await t.tap(find.text('رقم التسجيل غير موجود في الملفات'));
+        await t.pumpAndSettle();
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(find.text(kTemplatesGuide), findsOneWidget);
+        // رجوع واحد آخر إلى الخيارات
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(find.text(kTemplatesGuide), findsNothing);
+      },
+    ),
+  );
+
+  testWidgets(
+    '145 request without a file: choosing the taxpayer fills the reg no and data; digits only with a counter',
+    (t) => shot(
+      t,
+      '145_request_taxpayer_autofill',
+      () => const RequestFillScreen(templateId: 'eta-1-accounts'),
+      act: (t) async {
+        Finder fieldOf(String label) => find.descendant(
+              of: find.ancestor(of: find.text(label), matching: find.byType(AppField)).first,
+              matching: find.byType(EditableText),
+            );
+        // كتابة جزء من اسم ممول مسجل تُظهر اقتراحه؛ اختياره ينزل رقم التسجيل وبياناته
+        await t.enterText(fieldOf('اسم الممول'), 'النور');
+        await t.pumpAndSettle();
+        expect(find.text('ممول مسجل؟ اختره لتنزل بياناته كلها'), findsOneWidget);
+        expect(find.textContaining('· حد مساحتها في النموذج'), findsWidgets);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/145a_taxpayer_suggestion.png'));
+        await t.tap(find.textContaining('شركة النور للتجارة ·'));
+        await t.pumpAndSettle();
+        expect(find.text('123456789'), findsWidgets);
+        expect(find.text('شركة النور للتجارة'), findsWidgets);
+        expect(find.text('ممول مسجل؟ اختره لتنزل بياناته كلها'), findsNothing);
+        // القومي: أرقام فقط بحد 14
+        await t.scrollUntilVisible(find.text('رقم التوكيل'), 300, scrollable: find.byType(Scrollable).first);
+        await t.pumpAndSettle();
+        await t.enterText(fieldOf('الرقم القومي لمقدّم الطلب'), '2901abc23456789012345');
+        await t.pumpAndSettle();
+        final nid = t.widget<EditableText>(fieldOf('الرقم القومي لمقدّم الطلب')).controller.text;
+        expect(nid, '29012345678901');
+        // رقم التوكيل يقبل أرقاماً ونصاً
+        await t.enterText(fieldOf('رقم التوكيل'), '1234 أ لسنة 2024');
+        await t.pumpAndSettle();
+        expect(t.widget<EditableText>(fieldOf('رقم التوكيل')).controller.text, '1234 أ لسنة 2024');
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/145b_taxpayer_filled.png'));
+      },
+    ),
+  );
+  testWidgets(
+    '146 typing a registered 9-digit reg no links the file and fills its data',
+    (t) => shot(
+      t,
+      '146_request_regno_autofill',
+      () => const RequestFillScreen(templateId: 'eta-1-accounts'),
+      act: (t) async {
+        Finder fieldOf(String label) => find.descendant(
+              of: find.ancestor(of: find.text(label), matching: find.byType(AppField)).first,
+              matching: find.byType(EditableText),
+            );
+        await t.enterText(fieldOf('رقم التسجيل الضريبي'), '1234567890');
+        await t.pumpAndSettle();
+        // الحد 9 أرقام، ثم تنزل بيانات الملف المسجل
+        expect(t.widget<EditableText>(fieldOf('رقم التسجيل الضريبي')).controller.text, '123456789');
+        expect(find.text('شركة النور للتجارة'), findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '147 submitted requests: one screen for all files, tabs by type, a summary line under each',
+    (t) => shot(
+      t,
+      '147_submitted_requests',
+      () => const RequestTemplatesScreen(),
+      act: (t) async {
+        final d1 = state.templateDef(kDisputeId)!;
+        final d2 = state.templateDef('eta-1-accounts')!;
+        await t.runAsync(() async {
+          await state.saveRequest(
+            def: d1,
+            values: {...state.requestAutofill(d1, state.file('f1')), 'periods': '2018 - 2020'},
+            title: 'طلب إنهاء منازعة 2018',
+            pdf: Uint8List.fromList([1]),
+            docx: Uint8List.fromList([2]),
+            f: state.file('f1'),
+          );
+          await state.saveRequest(
+            def: d2,
+            values: state.requestAutofill(d2, state.file('f2')),
+            title: 'طلب شهادة الموقف الضريبي',
+            pdf: Uint8List.fromList([1]),
+            docx: Uint8List.fromList([2]),
+            f: state.file('f2'),
+          );
+        });
+        await t.pumpAndSettle();
+        await t.tap(find.text('الطلبات المقدمة'));
+        await t.pumpAndSettle();
+        expect(find.text('الكل'), findsOneWidget);
+        expect(find.text('إنهاء منازعة'), findsOneWidget);
+        expect(find.text('الموقف الضريبي'), findsOneWidget);
+        expect(find.textContaining('شركة النور للتجارة · 2018 - 2020 · قُدِّم'), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/147a_submitted_all.png'));
+        // السحب لليمين ينقل للتبويب التالي (نوع واحد)
+        final next = find.byType(FilterChips);
+        expect(next, findsOneWidget);
+        await t.fling(find.byType(ListView).first, const Offset(400, 0), 1500);
+        await t.pumpAndSettle();
+        final shown = [
+          find.text('طلب إنهاء منازعة 2018').evaluate().length,
+          find.text('طلب شهادة الموقف الضريبي').evaluate().length,
+        ];
+        expect(shown..sort(), [0, 1]);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/147b_submitted_type.png'));
       },
     ),
   );

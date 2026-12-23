@@ -17,6 +17,7 @@ import '../data/models.dart';
 import '../data/requests.dart';
 import '../forms/forms.dart';
 import '../logic/dates.dart';
+import '../logic/search.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
@@ -39,6 +40,17 @@ Future<FormStyle> loadFormStyle() async {
 
 Future<Uint8List> _emblemPng() async =>
     (await rootBundle.load('assets/images/eta_emblem.png')).buffer.asUint8List();
+
+Future<Uint8List> _asset(String p) async => (await rootBundle.load(p)).buffer.asUint8List();
+
+/// Word القالب بخط النموذج نفسه مضمّناً في الملف.
+Future<Uint8List> requestDocx(FormDef def, FValues v) async => formDocx(
+  def,
+  v,
+  await _emblemPng(),
+  fontRegular: await _asset('assets/fonts/IBMPlexSansArabic-Regular.ttf'),
+  fontBold: await _asset('assets/fonts/IBMPlexSansArabic-Bold.ttf'),
+);
 
 /// يعرض PDF من بايتات في العارض الداخلي بمشاركة وطباعة.
 Future<void> showPdfBytes(
@@ -150,6 +162,33 @@ class RequestTemplatesScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 const NoteBox(icon: 'info', text: kTemplatesGuide),
+                const Gap(10),
+                AppCard(
+                  padding: const EdgeInsets.all(12),
+                  onTap: () => push(context, const SubmittedRequestsScreen()),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(color: p.golds, borderRadius: BorderRadius.circular(12)),
+                        alignment: Alignment.center,
+                        child: AppIcon('list', color: p.goldt, size: 20),
+                      ),
+                      const Gap(10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('الطلبات المقدمة', style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                            Text('${s.visibleRequests.length} طلب في كل الملفات · حسب النوع', style: txt(FS.cap, p.mut)),
+                          ],
+                        ),
+                      ),
+                      AppIcon('chev', color: p.mut, size: 18),
+                    ],
+                  ),
+                ),
                 for (final c in cats) ...[
                   const Gap(14),
                   SectionTitle(c, size: FS.sub),
@@ -400,6 +439,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   String? fileId;
   bool titleTouched = false;
   String? err;
+  late final Map<String, int> limits; // أقصى حروف لكل خانة من مساحتها في النموذج
 
   @override
   void initState() {
@@ -418,12 +458,24 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
       values.addAll(s.requestAutofill(def, s.file(fileId)));
       recordId = widget.recordId;
     }
+    limits = formInputLimits(def);
     for (final i in def.inputs) {
       if (_isText(i.kind)) {
-        ctrls[i.key] = TextEditingController(text: '${values[i.key] ?? ''}')
+        final c = TextEditingController(text: '${values[i.key] ?? ''}');
+        ctrls[i.key] = c
           ..addListener(() {
-            values[i.key] = ctrls[i.key]!.text;
+            // الحد يُفرض أيضاً على ما يُكتب بالميكروفون: يُقطع عند آخر كلمة كاملة تسعها الخانة
+            final lim = limits[i.key];
+            if (lim != null && c.text.length > lim) {
+              var t = c.text.substring(0, lim);
+              final sp = t.lastIndexOf(' ');
+              if (sp > lim * 0.6) t = t.substring(0, sp);
+              c.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+              return;
+            }
+            values[i.key] = c.text;
             if (i.key == 'formType' && !titleTouched) title.text = _defaultTitle(def, values);
+            if (i.key == 'regNo' && fileId == null) _matchRegNo(c.text);
           });
       }
     }
@@ -431,7 +483,87 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
     notes = TextEditingController(text: ex?.notes ?? '');
   }
 
-  bool _isText(FKind k) => k == FKind.text || k == FKind.long || k == FKind.number || k == FKind.amount || k == FKind.regNo;
+  bool _isText(FKind k) =>
+      k == FKind.text || k == FKind.long || k == FKind.number || k == FKind.amount || k == FKind.regNo || k == FKind.dayMonth;
+
+  /// ربط الطلب بملف مسجل: تنزل بيانات الممول كلها (من الملف والعميل) وتبقى قابلة للتعديل.
+  void _applyFile(OfficeFile f) {
+    final s = context.read<AppState>();
+    final auto = s.requestAutofill(def, f);
+    const keep = {FSrc.signerName, FSrc.signerRole, FSrc.today, FSrc.none};
+    setState(() {
+      fileId = f.id;
+      for (final i in def.inputs) {
+        final fromFile = !keep.contains(i.src) || i.key == 'taxTypes' || i.key == 'taxType';
+        if (!fromFile) continue;
+        final v = auto[i.key];
+        if (v == null) continue;
+        values[i.key] = v;
+        final c = ctrls[i.key];
+        if (c != null && c.text != '$v') c.text = '$v';
+      }
+    });
+    toast(context, 'تم ملء بيانات «${f.title}» من الملف');
+  }
+
+  void _matchRegNo(String t) {
+    final reg = normSearch(t).replaceAll(RegExp(r'[^0-9]'), '');
+    if (reg.length != 9) return;
+    final f = context.read<AppState>().visibleFiles.where((x) => x.regNo == reg).firstOrNull;
+    if (f != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _applyFile(f) : null);
+  }
+
+  /// اقتراحات الملفات المسجلة أثناء كتابة اسم الممول (طلب بلا ملف).
+  Widget _taxpayerSuggestions(TextEditingController c) {
+    final p = AppPalette.of(context);
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: c,
+      builder: (_, v, _) {
+        final q = normSearch(v.text);
+        if (fileId != null || q.length < 2) return const SizedBox.shrink();
+        final s = context.read<AppState>();
+        final hits = s.visibleFiles.where((f) => f.isTax && normSearch(f.title).contains(q)).take(4).toList();
+        if (hits.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('ممول مسجل؟ اختره لتنزل بياناته كلها', style: txt(FS.cap, p.mut)),
+              const Gap(4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final f in hits)
+                    ActionChip(
+                      label: Text('${f.title} · ${f.codeLabel}', style: txt(FS.cap, p.ink, w: FontWeight.w600)),
+                      backgroundColor: p.golds,
+                      side: BorderSide(color: p.line),
+                      onPressed: () => _applyFile(f),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// عداد الحروف تحت الخانة: المكتوب / الحد المسموح به في النموذج.
+  Widget? _counter(FInput i, TextEditingController c) {
+    final lim = limits[i.key];
+    if (lim == null || lim >= 4000) return null;
+    final p = AppPalette.of(context);
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: c,
+      builder: (_, v, _) => Text(
+        '${v.text.length} / $lim ${inputRule(i).digits ? 'رقماً' : 'حرفاً'} · حد مساحتها في النموذج',
+        style: txt(FS.cap, v.text.length >= lim ? p.goldt : p.mut),
+      ),
+    );
+  }
 
   List<(String, List<FInput>)> get _groups {
     final out = <(String, List<FInput>)>[];
@@ -542,7 +674,6 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   }
 
   Widget _field(FInput i) {
-    final p = AppPalette.of(context);
     final s = context.read<AppState>();
     final f = s.file(fileId);
     if (i.src == FSrc.office) {
@@ -588,18 +719,25 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
         );
       default:
         final c = ctrls[i.key]!;
-        final words = i.kind == FKind.amount ? amountInWords(c.text) : '';
+        final rule = inputRule(i);
+        final lim = limits[i.key];
+        final allowed = '0-9٠-٩${rule.decimal ? '.٫' : ''}${RegExp.escape(rule.extra)}';
         final field = AppField(
           label: i.label,
           controller: c,
           multiline: i.kind == FKind.long,
           minLines: i.kind == FKind.long ? 4 : 3,
-          keyboard: i.kind == FKind.amount || i.kind == FKind.number || i.kind == FKind.regNo
-              ? const TextInputType.numberWithOptions(decimal: true)
+          keyboard: rule.digits
+              ? (rule.decimal || rule.extra.isNotEmpty
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : TextInputType.number)
               : null,
-          mic: i.kind == FKind.text || i.kind == FKind.long,
-          hint: i.hint.isEmpty ? null : i.hint,
-          onChanged: i.kind == FKind.amount ? (_) => setState(() {}) : null,
+          maxLength: lim != null && lim < 4000 ? lim : null,
+          formatters: rule.digits ? [FilteringTextInputFormatter.allow(RegExp('[$allowed]'))] : null,
+          ltr: rule.digits,
+          mic: !rule.digits && (i.kind == FKind.text || i.kind == FKind.long),
+          hint: i.kind == FKind.dayMonth ? 'يوم/شهر بلا سنة، مثل 1/7' : (i.hint.isEmpty ? null : i.hint),
+          footer: _counter(i, c),
         );
         final extra = (def.id == kDisputeId && (i.key == 'committee' || i.key == 'court') && fileId != null)
             ? Align(
@@ -607,16 +745,12 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
                 child: LinkText('من سجلات الملف', icon: 'list', onTap: () => _fromRecords(i.key)),
               )
             : null;
-        if (words.isEmpty && extra == null) return field;
+        // شجرة ثابتة: الخانة أول عنصر دائماً حتى لا تفقد المؤشر أثناء الكتابة
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             field,
-            if (words.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4, right: 6),
-                child: Text(words, style: txt(FS.cap, p.goldt, w: FontWeight.w600)),
-              ),
+            if (i.src == FSrc.taxpayer) _taxpayerSuggestions(c),
             if (extra != null) Padding(padding: const EdgeInsets.only(top: 4), child: extra),
           ],
         );
@@ -653,7 +787,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
     final r = await _busy(context, 'جارٍ حفظ الطلب PDF وWord…', () async {
       final st = await loadFormStyle();
       final pdf = await formPdf(def, v, st, title: name);
-      final docx = formDocx(def, v, await _emblemPng());
+      final docx = await requestDocx(def, v);
       return s.saveRequest(
         def: def,
         values: v,
@@ -813,8 +947,103 @@ class FileRequestsSection extends StatelessWidget {
         ),
         const Gap(6),
         if (list.isEmpty) const EmptyState(text: 'لا توجد طلبات مقدمة في هذا الملف', icon: 'reqform'),
-        for (final r in list) ...[RequestTile(request: r), const Gap(8)],
+        for (final r in list.take(5)) ...[RequestTile(request: r), const Gap(8)],
+        if (list.isNotEmpty)
+          OBtn(
+            list.length > 5 ? 'عرض كل الطلبات (${list.length})' : 'عرض الطلبات حسب النوع',
+            icon: 'list',
+            onTap: () => push(context, SubmittedRequestsScreen(fileId: file.id)),
+          ),
       ],
+    );
+  }
+}
+
+/// اسم قصير لنوع الطلب في تبويبات «الطلبات المقدمة».
+String requestTypeName(AppState s, OfficeRequest r) {
+  const short = {
+    kDisputeId: 'إنهاء منازعة',
+    'eta-1-accounts': 'الموقف الضريبي',
+    'eta-6-appeal-settlement': 'تسوية الخلاف',
+    'eta-1-4-field-visit': 'الزيارة الميدانية',
+    'eta-4-registration-replacement': 'بدل فاقد / تالف',
+    'eta-5-registration-renew': 'تجديد البطاقة',
+    'eta-6-registration-data-change': 'تعديل بيانات',
+    'eta-2-registration-legal-entities': 'تسجيل اعتباري',
+    'eta-1-registration-natural-persons': 'تسجيل طبيعي',
+    'eta-1-appeal-petition': 'صحيفة طعن',
+  };
+  return short[r.templateId] ?? s.templateDef(r.templateId)?.title ?? 'أخرى';
+}
+
+/// سطر يميّز الطلب دون فتحه: اسم الممول · الفترة أو السنوات · تاريخ التقديم.
+String requestSummary(AppState s, OfficeRequest r) {
+  String v(String k) => '${r.values[k] ?? ''}'.trim();
+  final tp = v('taxpayer').isNotEmpty ? v('taxpayer') : (s.file(r.fileId)?.title ?? '');
+  var period = v('periods').isNotEmpty ? v('periods') : v('period');
+  if (period.isEmpty && (v('periodFrom').isNotEmpty || v('periodTo').isNotEmpty)) {
+    period = '${v('periodFrom')} - ${v('periodTo')}';
+  }
+  return [if (tp.isNotEmpty) tp, if (period.isNotEmpty) period, 'قُدِّم ${dmy(r.submittedAt)}'].join(' · ');
+}
+
+/// كل الطلبات المقدمة إلكترونياً في شاشة واحدة: «الكل» ثم كل نوع، والتنقل بينها بالسحب يميناً ويساراً.
+/// من «قوالب الطلبات» لكل الملفات، ومن داخل الملف لطلباته.
+class SubmittedRequestsScreen extends StatefulWidget {
+  const SubmittedRequestsScreen({super.key, this.fileId});
+  final String? fileId;
+  @override
+  State<SubmittedRequestsScreen> createState() => _SubmittedRequestsScreenState();
+}
+
+class _SubmittedRequestsScreenState extends State<SubmittedRequestsScreen> {
+  String tab = 'الكل';
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    if (!s.can('requests.view')) return const NoAccessScreen(title: 'الطلبات المقدمة');
+    final f = widget.fileId == null ? null : s.file(widget.fileId);
+    final all = f == null ? s.visibleRequests : s.requestsOf(f.id);
+    final types = <String>[];
+    for (final r in all) {
+      final t = requestTypeName(s, r);
+      if (!types.contains(t)) types.add(t);
+    }
+    final tabs = ['الكل', ...types];
+    if (!tabs.contains(tab)) tab = 'الكل';
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          TopHeader(
+            title: 'الطلبات المقدمة',
+            sub: f == null ? 'كل الملفات · ${all.length} طلب' : 'ملف ${f.codeLabel} · ${f.title}',
+          ),
+          if (tabs.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              child: FilterChips(options: tabs, selected: tab, onHeader: false, onChanged: (v) => setState(() => tab = v)),
+            ),
+          Expanded(
+            child: SwipeSections(
+              tabs: tabs,
+              selected: tab,
+              onChanged: (v) => setState(() => tab = v),
+              builder: (context, t) {
+                final list = t == 'الكل' ? all : all.where((r) => requestTypeName(s, r) == t).toList();
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  children: [
+                    if (list.isEmpty) const EmptyState(text: 'لا توجد طلبات مقدمة بعد', icon: 'reqform'),
+                    for (final r in list) ...[RequestTile(request: r, showFile: f == null), const Gap(8)],
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -886,8 +1115,8 @@ class RequestTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(r.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                if (showFile && f != null) Text('ملف ${f.codeLabel} · ${f.title}', style: txt(FS.meta, p.ink)),
-                Text('قُدِّم ${dmy(r.submittedAt)}', style: txt(FS.cap, p.mut)),
+                if (showFile && f != null) Text('ملف ${f.codeLabel}', style: txt(FS.cap, p.ink)),
+                Text(requestSummary(s, r), maxLines: 2, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut)),
               ],
             ),
           ),

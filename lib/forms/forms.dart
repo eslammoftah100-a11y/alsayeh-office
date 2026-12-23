@@ -15,7 +15,7 @@ import 'form_dsl.dart';
 
 export 'form_dsl.dart';
 export 'custom.dart';
-export 'form_paint.dart' show FormStyle, renderForm, formPdf, pngOf;
+export 'form_paint.dart' show FormStyle, renderForm, formPdf, pngOf, formInputLimits, inputRule, FInputRule, isPlaceholderValue, fyEndOf;
 export 'form_docx.dart' show formDocx;
 export 'arabic_words.dart' show amountInWords;
 export 'eta/appeal.dart' show kAppealFormTypes, kAppealTaxTypes;
