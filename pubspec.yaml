@@ -59,6 +59,7 @@ dependencies:
   uuid: ^4.7.0
   path: ^1.9.1
   audioplayers: ^6.8.1
+  archive: ^3.6.1
 
 dev_dependencies:
   flutter_test:
