@@ -31,8 +31,11 @@ final formAppeal = FormDef(
     FInput(key: 'noticeDate', label: 'تاريخ الإخطار بالنموذج', kind: FKind.date, group: _f),
     FInput(key: 'receiptDate', label: 'تاريخ استلام النموذج', kind: FKind.date, group: _f),
     FInput(key: 'diff', label: 'الفروق الضريبية', kind: FKind.amount, group: _f, words: true),
-    FInput(key: 'period', label: 'عن الفترة', group: _f),
+    // 1.25: الفترة سنتان فقط «من / إلى»
+    FInput(key: 'yearFrom', label: 'عن الفترة من سنة', kind: FKind.year, group: _f),
+    FInput(key: 'yearTo', label: 'إلى سنة', kind: FKind.year, group: _f),
   ],
+  years: const [FYears('period', 'yearFrom', 'yearTo')],
   pages: [
     [
       // الترويسة أعلى اليمين

@@ -19,7 +19,8 @@ export 'form_paint.dart' show FormStyle, renderForm, formPdf, pngOf, formInputLi
 export 'form_docx.dart' show formDocx;
 export 'arabic_words.dart' show amountInWords;
 export 'eta/appeal.dart' show kAppealFormTypes, kAppealTaxTypes;
-export 'eta/dispute.dart' show disputeForm, kDisputeId, kDisputeTaxBoxes;
+export 'eta/dispute.dart' show disputeForm, kDisputeId, kDisputeTaxBoxes, kDisputeForums;
+export 'form_demo.dart' show demoValues, demoText;
 
 /// [lawNo] و[lawYear] رقم وسنة قانون إنهاء المنازعات (قابلان للتعديل من المالك/المدير).
 List<FormDef> builtInForms({String lawNo = '152', String lawYear = '2026'}) => [disputeForm(lawNo: lawNo, lawYear: lawYear), formClearance, formSettlement, formFieldVisit, formReplacement, formRenew, formDataChange, formLegalEntities, formNaturalPersons, formAppeal];

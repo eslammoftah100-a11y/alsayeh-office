@@ -27,7 +27,7 @@ import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/request_screens.dart';
 import 'package:alsayeh_office/data/requests.dart';
-import 'package:alsayeh_office/forms/forms.dart' show kDisputeId;
+import 'package:alsayeh_office/forms/forms.dart' show kDisputeId, formInputSections, formPrepared;
 import 'package:alsayeh_office/screens/new_file_screen.dart';
 import 'package:alsayeh_office/screens/returns_screen.dart';
 import 'package:alsayeh_office/screens/settings_screens.dart';
@@ -2899,10 +2899,9 @@ void main() {
         final v = state.requestAutofill(state.templateDef(kDisputeId)!, state.file('f1'));
         expect(v['signerName'], kDefaultSignerName);
         expect(v['signerRole'], kDefaultSignerRole);
-        expect(v['taxTypes'], containsAll(['الضريبة على ارباح الأشخاص الاعتبارية', 'الضريبة على الأجور والمرتبات', 'الدمغة ورسم تنمية الموارد المالية للدولة', 'الضريبة العامة على المبيعات/القيمة المضافة']));
+        // 1.25: نوع الضريبة لا يُعلَّم تلقائياً؛ يختاره العضو نوعاً أو أكثر
+        expect(v['taxTypes'], isNull);
         expect(v['mailAddress'], 'الإسكندرية');
-        final f2 = state.requestAutofill(state.templateDef(kDisputeId)!, state.file('f2'));
-        expect(f2['taxTypes'], ['الضريبة على أرباح الأشخاص الطبيعيين']);
         // الحفظ: طلب في «الطلبات المقدمة» وملفا PDF وWord باسم الطلب في مستندات الملف.
         final before = state.attachments.length;
         final r = await t.runAsync(() => state.saveRequest(
@@ -2964,11 +2963,13 @@ void main() {
       '141_request_fill_appeal',
       () => const RequestFillScreen(templateId: 'eta-1-appeal-petition', fileId: 'f2'),
       act: (t) async {
-        // اختيار رقم النموذج يغيّر اسم الطلب.
+        // اختيار رقم النموذج يغيّر اسم الطلب (1.25: بعد بيانات الممول في الترتيب الموحد).
+        await t.scrollUntilVisible(find.text('على النموذج رقم'), 300, scrollable: find.byType(Scrollable).first);
         await t.tap(find.text('اختر').first);
         await t.pumpAndSettle();
         await t.tap(find.text('19 ض').last);
         await t.pumpAndSettle();
+        await t.scrollUntilVisible(find.text('اسم الطلب'), -300, scrollable: find.byType(Scrollable).first);
         expect(find.text('صحيفة طعن على نموذج 19 ض'), findsOneWidget);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/141a_appeal_type_chosen.png'));
         await t.scrollUntilVisible(find.text('ثالثاً: الطلبات'), 400, scrollable: find.byType(Scrollable).first);
@@ -3157,6 +3158,91 @@ void main() {
         ];
         expect(shown..sort(), [0, 1]);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/147b_submitted_type.png'));
+      },
+    ),
+  );
+  testWidgets(
+    '148 dispute 1.25: one forum, years from/to, unified input order',
+    (t) => shot(
+      t,
+      '148_dispute_v125',
+      () => const RequestFillScreen(templateId: kDisputeId, fileId: 'f1'),
+      act: (t) async {
+        final d = state.templateDef(kDisputeId)!;
+        // الترتيب الموحد: بيانات الممول أولاً ورقم التسجيل قبل الاسم، ثم النزاع، ثم الجهة، ثم مقدّم الطلب
+        final secs = formInputSections(d);
+        expect(secs.first.$1, 'بيانات الممول');
+        expect(secs.first.$2.take(2).map((i) => i.key), ['regNo', 'taxpayer']);
+        expect(secs[1].$2.map((i) => i.key), ['taxTypes', 'yearFrom', 'yearTo', 'base', 'tax']);
+        expect(secs.last.$1, 'مقدّم الطلب');
+        // قبل اختيار الجهة لا تظهر خانات اللجنة ولا المحكمة
+        await t.scrollUntilVisible(find.text('مقدّم الطلب'), 200, scrollable: find.byType(Scrollable).first);
+        await t.drag(find.byType(Scrollable).first, const Offset(0, 250));
+        await t.pumpAndSettle();
+        expect(find.text('رقم الطعن'), findsNothing);
+        expect(find.text('رقم الدعوى'), findsNothing);
+        await t.tap(find.text('اختر').last);
+        await t.pumpAndSettle();
+        await t.tap(find.text('محكمة').last);
+        await t.pumpAndSettle();
+        expect(find.text('رقم الدعوى'), findsOneWidget);
+        expect(find.text('رقم الطعن'), findsNothing);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/148a_dispute_forum_court.png'));
+        // المطبوع: السنتان بفاصل «/»، والجهة غير المختارة لا تُطبع، و«مركز» لا تتكرر بعد «/مركز»
+        final v = formPrepared(d, {
+          'forum': 'محكمة',
+          'court': 'القضاء الإداري',
+          'committee': 'لجنة قديمة',
+          'yearFrom': '2020',
+          'yearTo': '2023',
+          'office': 'مركز كبار ومتوسطي الممولين وجه بحري',
+        });
+        expect(v['periods'], '2020 / 2023');
+        expect(v.containsKey('committee'), isFalse);
+        expect(v['court'], 'القضاء الإداري');
+        expect(v['office'], 'كبار ومتوسطي الممولين وجه بحري');
+        expect(formPrepared(d, {'yearFrom': '2020'})['periods'], '2020');
+        // طلب قديم بلا اختيار الجهة يُطبع كما حُفظ
+        expect(formPrepared(d, {'committee': 'لجنة', 'court': 'محكمة'}).keys, containsAll(['committee', 'court']));
+        final a = state.templateDef('eta-1-appeal-petition')!;
+        expect(formPrepared(a, {'yearFrom': '2020', 'yearTo': '2023'})['period'], '2020 / 2023');
+        expect(formInputSections(a).first.$2.first.key, 'regNo');
+      },
+    ),
+  );
+  testWidgets(
+    '149 test requests: owner adds one request of every template to every tax file, once',
+    (t) => shot(
+      t,
+      '149_demo_requests',
+      () => const RequestTemplatesScreen(),
+      act: (t) async {
+        final files = state.demoTargetFiles.length;
+        final tpls = state.requestTemplates.length;
+        expect(find.text('إضافة طلبات تجربة لكل الملفات'), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/149a_demo_button.png'));
+        final before = state.requests.length;
+        final fileBefore = state.file('f1')!.toMap().toString();
+        final n = await t.runAsync(() => state.addDemoRequests());
+        expect(n, files * tpls);
+        expect(state.requests.length, before + files * tpls);
+        // الملف لم يتغير، ولا مرفقات مرفوعة
+        expect(state.file('f1')!.toMap().toString(), fileBefore);
+        final r = state.requests.firstWhere((x) => x.id == 'demo-f1-$kDisputeId');
+        expect(r.pdfId, isEmpty);
+        expect(r.values['taxpayer'], state.file('f1')!.title);
+        expect(r.values['periods'], isNull);
+        expect(r.values['yearFrom'], '2020');
+        // مرة ثانية لا تكرر شيئاً، والزر يختفي
+        expect(await t.runAsync(() => state.addDemoRequests()), 0);
+        await t.pumpAndSettle();
+        expect(find.text('إضافة طلبات تجربة لكل الملفات'), findsNothing);
+        // الطلب يُفتح PDF وWord من بياناته
+        await t.pumpWidget(app(KeyedSubtree(key: UniqueKey(), child: RequestDetailScreen(requestId: r.id))));
+        await t.pumpAndSettle();
+        expect(find.text('PDF للطباعة'), findsOneWidget);
+        expect(find.text('Word للتعديل'), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/149b_demo_detail.png'));
       },
     ),
   );

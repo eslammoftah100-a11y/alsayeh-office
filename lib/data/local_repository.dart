@@ -79,6 +79,22 @@ class LocalRepository implements OfficeRepository {
   }
 
   @override
+  Future<void> upsertMany(String collection, List<Map<String, dynamic>> items) async {
+    final list = _data.putIfAbsent(collection, () => []);
+    final ix = {for (final (i, e) in list.indexed) '${e['id']}': i};
+    for (final item in items) {
+      final i = ix['${item['id']}'];
+      if (i != null) {
+        list[i] = item;
+      } else {
+        ix['${item['id']}'] = list.length;
+        list.add(item);
+      }
+    }
+    await _flush();
+  }
+
+  @override
   Future<void> remove(String collection, String id) async {
     _data[collection]?.removeWhere((e) => e['id'] == id);
     await _flush();

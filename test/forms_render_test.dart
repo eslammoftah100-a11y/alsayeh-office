@@ -45,7 +45,14 @@ void main() {
       File('${dir.path}/${d.id}-limits.txt').writeAsStringSync(
         [for (final i in d.inputs) '${i.key}\t${i.label}\t${limits[i.key] ?? '-'}'].join('\n'),
       );
-      for (final (tag, vals) in [('blank', <String, dynamic>{}), ('filled', sampleValues(d)), ('max', maxValues(d, limits))]) {
+      const base = {'office': 'مركز كبار ومتوسطي الممولين وجه بحري', 'taxpayer': 'شركة النموذج التوضيحي للتجارة', 'regNo': '123456789'};
+      for (final (tag, vals) in [
+        ('blank', <String, dynamic>{}),
+        ('filled', sampleValues(d)),
+        ('max', maxValues(d, limits)),
+        ('demo', demoValues(d, limits, base, 0)),
+        ('demo2', demoValues(d, limits, base, 1)),
+      ]) {
         final imgs = await renderForm(d, vals, style, k: 2);
         File('${dir.path}/${d.id}-$tag.docx').writeAsBytesSync(
           formDocx(
@@ -73,6 +80,7 @@ Map<String, dynamic> sampleValues(FormDef d) {
       FKind.regNo => '123456789',
       FKind.date => '2026/12/23',
       FKind.dayMonth => '1/7',
+      FKind.year => i.key == 'yearTo' ? '2023' : '2020',
       FKind.amount => '125000',
       FKind.number => '12',
       FKind.choice => i.options.isEmpty ? 'نعم' : i.options.first,
@@ -100,7 +108,7 @@ Map<String, dynamic> maxValues(FormDef d, Map<String, int> limits) {
     final lim = limits[i.key];
     if (lim == null || lim >= 4000) continue;
     final r = inputRule(i);
-    if (i.kind == FKind.date || i.kind == FKind.choice || i.kind == FKind.multi) continue;
+    if (i.kind == FKind.date || i.kind == FKind.choice || i.kind == FKind.multi || i.kind == FKind.year) continue;
     if (r.digits) {
       v[i.key] = List.generate(lim, (j) => '${(j + 1) % 10}').join();
     } else {

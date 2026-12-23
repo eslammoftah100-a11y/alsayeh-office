@@ -2551,18 +2551,63 @@ class AppState extends ChangeNotifier {
       final t = '$v'.trim();
       if (t.isNotEmpty && !isPlaceholderValue(t)) out[i.key] = v;
     }
-    // طلب إنهاء المنازعة: مربعات نوع الضريبة من أنواع الملف، وعنوان المراسلة يبدأ بعنوان النشاط.
-    if (def.id == kDisputeId && f != null) {
-      out['taxTypes'] = {
-        for (final t in f.typeNames)
-          ?disputeBoxFor(t, legalEntity: f.isLegalEntity),
-      }.toList();
-    }
+    // طلب إنهاء المنازعة: نوع الضريبة يختاره العضو بنفسه، بلا تعليم تلقائي (قراره 2026-12-23، 1.25).
     if (def.id == 'eta-1-appeal-petition' && f != null) {
       final t = f.typeNames.map(appealTaxFor).whereType<String>().firstOrNull;
       if (t != null) out['taxType'] = t;
     }
     return out;
+  }
+
+  /// 1.25 (قراره 2026-12-23 21:19): طلبات تجربة لمراجعة الشكل؛ لكل ملف ضريبي مسجل طلب واحد من كل قالب،
+  /// كل الخانات مملوءة بالحد الأقصى للحروف. بيانات الملف تبقى كما هي والناقص وهمي داخل الطلب فقط.
+  /// للمالك فقط. لا تُرفع ملفات PDF أو Word (تُخرج عند الفتح من البيانات)، فلا تثقل المزامنة.
+  /// المعرّف ثابت لكل ملف وقالب، فالضغط مرة ثانية لا يكرر شيئاً.
+  static const demoPrefix = 'demo-';
+  List<OfficeFile> get demoTargetFiles => visibleFiles.where((f) => f.isTax).toList();
+  int get demoMissing {
+    final ids = {for (final r in requests) r.id};
+    var n = 0;
+    for (final f in demoTargetFiles) {
+      for (final d in requestTemplates) {
+        if (!ids.contains('$demoPrefix${f.id}-${d.id}')) n++;
+      }
+    }
+    return n;
+  }
+
+  Future<int> addDemoRequests() async {
+    if (!isOwner) return 0;
+    final ts = requestTemplates;
+    final lims = {for (final d in ts) d.id: formInputLimits(d)};
+    final ids = {for (final r in requests) r.id};
+    final out = <Map<String, dynamic>>[];
+    var vi = 0;
+    for (final f in demoTargetFiles) {
+      for (final d in ts) {
+        final id = '$demoPrefix${f.id}-${d.id}';
+        if (ids.contains(id)) continue;
+        final v = demoValues(d, lims[d.id]!, requestAutofill(d, f), vi);
+        final r = OfficeRequest(
+          id: id,
+          fileId: f.id,
+          templateId: d.id,
+          title: '${d.title} - تجربة',
+          values: v,
+          status: ReqStatus.all[vi % ReqStatus.all.length],
+          notes: 'طلب تجربة لمراجعة الشكل: كل الخانات مملوءة بالحد الأقصى للحروف',
+          createdBy: me?.id ?? '',
+        );
+        vi++;
+        requests.add(r);
+        out.add(r.toMap());
+      }
+    }
+    if (out.isEmpty) return 0;
+    notifyListeners();
+    await repo.upsertMany(Col.requests, out);
+    log('إضافة ${out.length} طلب تجربة لـ${demoTargetFiles.length} ملف');
+    return out.length;
   }
 
   /// يحفظ الطلب: يولّد PDF وWord باسم الطلب ويضيفهما لمستندات الملف، ثم يسجل الطلب في «الطلبات المقدمة».
