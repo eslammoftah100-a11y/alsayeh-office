@@ -725,7 +725,8 @@ class _W {
         final bdr = n.dotted && !dotted ? lineUnder(n.uline) : '';
         final String xml;
         double h;
-        if (v.isEmpty) {
+        // 1.28: خانة فارغة على أكثر من سطر نقط تُطبع بكل سطورها كالـPDF (كانت تُطبع بسطر واحد)
+        if (v.isEmpty && !(dotted && n.dotYs.length > 1 && e.empty.isEmpty)) {
           final es = fit(e.empty, m.d(e.emptySize ?? e.size), cw);
           xml = dotted
               ? dotPar(e.empty.isEmpty ? '' : run(e.empty, es), cw, sz * 1.0, line: math.max(sz, n.vs) * 1.35, sizePt: es, before: before)
@@ -736,7 +737,7 @@ class _W {
           final ys = [...n.dotYs]..sort();
           final gap = (ys.last - ys.first) / (ys.length - 1);
           final vs = fit(v, n.vs, cw - 4, lines: ys.length, bold: n.vb);
-          final lines = wrapLines(v, vs, cw - 4, bold: n.vb);
+          final lines = v.isEmpty ? const <String>[] : wrapLines(v, vs, cw - 4, bold: n.vb);
           final out = StringBuffer();
           for (var li = 0; li < ys.length; li++) {
             final t = li < lines.length ? lines[li] : '';
