@@ -470,6 +470,7 @@ class SyncRepository implements OfficeRepository {
       Col.attachments,
       Col.tasks,
       Col.collections,
+      Col.requests,
     ]) {
       for (final x in all[c] ?? const <Map<String, dynamic>>[]) {
         if (!hid.contains('${x['fileId']}')) continue;

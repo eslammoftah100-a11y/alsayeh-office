@@ -88,5 +88,18 @@ r = push(col,[del('collections','d1',10)]); ok(r.denied.length===1,'ولا يح�
 r = push(mgr,[op('collections',{id:'d2',fileId:'f2',amount:'1'})]); put('collections',{id:'d3',fileId:'f2',amount:'1'});
 r = G.pull({since:0}, C(lawyer)); ok(!r.recs.some(x=>x.c==='collections'&&x.id==='d3'),'مديونية الملف السري لا تصل لمن لا يراه');
 ok(G.COLS.indexOf('contacts')>=0 && G.COLS.indexOf('collections')>=0,'الورقتان الجديدتان ضمن المزامنة');
+// 1.23: قوالب الطلبات والطلبات المقدمة
+r = push(lawyer,[op('requests',{id:'q1',fileId:'f1',templateId:'dispute-termination'})]); ok(r.denied.length===1,'1.23: العضو القديم بلا صلاحية الطلبات لا يضيف طلباً');
+r = push(mgr,[op('requests',{id:'q1',fileId:'f1',templateId:'dispute-termination'})]); ok(r.denied.length===0,'1.23: المدير يضيف طلباً');
+const rq={id:'m7',role:'staff',phone:'7',passwordHash:'h',perms:['taxFiles.view','requests.view','requests.add']};
+r = push(rq,[op('requests',{id:'q2',fileId:'f9',templateId:'eta-1-accounts'})]); ok(r.denied.length===0,'1.23: من أُعطي إضافة الطلبات يضيف');
+r = push(rq,[op('requests',{id:'q2',fileId:'f9',templateId:'eta-1-accounts',status:'accepted'},9)]); ok(r.denied.length===1,'1.23: ولا يعدّل بلا صلاحية التعديل');
+r = push(rq,[del('requests','q2',10)]); ok(r.denied.length===1,'1.23: ولا يحذف بلا صلاحية الحذف');
+r = push(rq,[op('reqTemplates',{id:'dispute',lawNo:'200',lawYear:'2030'})]); ok(r.denied.length===1,'1.23: رقم قانون إنهاء المنازعات لا يغيّره إلا من يملك إدارة القوالب');
+r = push(rq,[op('reqTemplates',{id:'appealTypes',list:['19 ض','7 جديد']})]); ok(r.denied.length===0,'1.23: «إضافة جديد» في قائمة النماذج لمن يملأ الطلبات');
+r = push(mgr,[op('reqTemplates',{id:'dispute',lawNo:'200',lawYear:'2030'})]); ok(r.denied.length===0,'1.23: المدير يغيّر رقم القانون');
+put('requests',{id:'q3',fileId:'f2',templateId:'x'});
+r = G.pull({since:0}, C(lawyer)); ok(!r.recs.some(x=>x.c==='requests'&&x.id==='q3'),'1.23: طلبات الملف السري لا تصل لمن لا يراه');
+ok(G.COLS.indexOf('requests')>=0 && G.COLS.indexOf('reqTemplates')>=0,'1.23: الورقتان الجديدتان ضمن المزامنة');
 console.log(fails? fails+' FAILED':'ALL OK');
 process.exit(fails?1:0);

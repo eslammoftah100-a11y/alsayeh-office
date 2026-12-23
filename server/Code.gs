@@ -8,7 +8,7 @@
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
-var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections'];
+var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections', 'requests', 'reqTemplates'];
 var MAX_CELL = 49000;
 
 function doGet() { return out({ ok: true, service: 'alsayeh-sync' }); }
@@ -110,6 +110,7 @@ var PERM_SECTIONS = {
   taxFiles: ['view', 'add', 'edit', 'delete', 'archive'],
   legalFiles: ['view', 'add', 'edit', 'delete', 'archive'],
   collection: ['view', 'add', 'edit', 'delete'],
+  requests: ['view', 'add', 'edit', 'delete', 'templates'],
   returns: ['view', 'submit', 'extend'],
   forms: ['view', 'add', 'edit', 'delete', 'appeal'],
   exams: ['view', 'add', 'edit', 'delete', 'done'],
@@ -364,6 +365,16 @@ function allowed(ctx, c, id, isDel, old, nw, idx, hid) {
       if (isDel) return can(ctx, 'collection.delete') || parentDel();
       if (isNew) return can(ctx, 'collection.add') || can(ctx, 'trash.restore');
       return can(ctx, 'collection.edit');
+    case 'requests':
+      // 1.23: الطلبات المقدمة من قوالب الطلبات.
+      if (isDel) return can(ctx, 'requests.delete') || parentDel();
+      if (isNew) return can(ctx, 'requests.add') || can(ctx, 'trash.restore');
+      return can(ctx, 'requests.edit');
+    case 'reqTemplates':
+      // إعدادات القوالب والقوالب المضافة للمالك والمدير ومن يُمنح «إدارة القوالب»؛
+      // قائمة «علي النموذج رقم» يضيف لها من يملأ الطلبات («إضافة جديد»).
+      if (id === 'appealTypes' && !isDel) return can(ctx, 'requests.templates') || can(ctx, 'requests.add');
+      return can(ctx, 'requests.templates');
     case 'trash':
       if (isDel) return canAny(ctx, ['trash.restore', 'trash.empty']);
       return canAny(ctx, ['clients.delete', 'taxFiles.delete', 'legalFiles.delete']);

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import 'v121_screens.dart';
+import 'request_screens.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -708,6 +709,8 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                       child: TaskMiniTile(task: t),
                     ),
                 ],
+                // 1.23: الطلبات المقدمة المرتبطة بهذا السجل (مثل صحيفة الطعن على النموذج).
+                if (!ro) RecordRequestsSection(recordId: f.id, fileId: f.fileId),
                 const Gap(14),
                 SectionTitle(
                   'المرفقات',
