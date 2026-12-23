@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import 'request_screens.dart';
 import 'v121_screens.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -374,6 +375,7 @@ class _TaxFileView extends StatelessWidget {
                   const Gap(8),
                 ],
                 FileDebtsSection(file: f),
+                FileRequestsSection(file: f),
               ],
             ),
           ),

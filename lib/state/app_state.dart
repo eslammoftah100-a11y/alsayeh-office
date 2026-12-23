@@ -18,6 +18,8 @@ import '../data/permissions.dart';
 import '../data/tax_offices.dart';
 import '../data/releases.dart';
 import '../data/repository.dart';
+import '../data/requests.dart';
+import '../forms/forms.dart';
 import '../data/sync_transport.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
@@ -122,6 +124,8 @@ class AppState extends ChangeNotifier {
   List<LogEntry> logEntries = [];
   List<ContactLog> contacts = []; // 1.21
   List<DebtCase> debts = []; // 1.21
+  List<OfficeRequest> requests = []; // 1.23: الطلبات المقدمة
+  Map<String, Map<String, dynamic>> reqTpl = {}; // 1.23: إعدادات القوالب والقوالب المضافة
   List<String> jobs = [];
 
   /// صندوق الحسابات التجريبية في شاشة الدخول: لنسخة العرض فقط، ولا يُقرأ من الشيت أبداً.
@@ -221,6 +225,11 @@ class AppState extends ChangeNotifier {
     logEntries = (d[Col.log] ?? []).map(LogEntry.fromMap).toList();
     contacts = (d[Col.contacts] ?? []).map(ContactLog.fromMap).toList();
     debts = (d[Col.collections] ?? []).map(DebtCase.fromMap).toList();
+    requests = (d[Col.requests] ?? []).map(OfficeRequest.fromMap).toList();
+    reqTpl = {
+      for (final x in d[Col.reqTemplates] ?? <Map<String, dynamic>>[])
+        '${x['id']}': Map<String, dynamic>.from(x),
+    };
     trash = (d[Col.trash] ?? []).map(TrashItem.fromMap).toList()
       ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     final settings = {
@@ -713,6 +722,9 @@ class AppState extends ChangeNotifier {
         .map((x) => x.id)
         .toSet();
     debts.removeWhere((x) => goneDebts.contains(x.id));
+    requests.removeWhere(
+      (x) => hidden.contains(x.fileId) || !can('requests.view'),
+    );
     final goneTasks = tasks
         .where((t) => t.fileId != null && hidden.contains(t.fileId))
         .map((t) => t.id)
@@ -1196,6 +1208,7 @@ class AppState extends ChangeNotifier {
     final rr = returnRecords.where((r) => r.fileId == f.id).toList();
     final tk = tasks.where((t) => t.fileId == f.id).toList();
     final db = debts.where((x) => x.fileId == f.id).toList();
+    final rq = requests.where((x) => x.fileId == f.id).toList();
     final item = TrashItem(
       id: newId(),
       kind: 'file',
@@ -1210,6 +1223,7 @@ class AppState extends ChangeNotifier {
         'returns': rr.map((x) => x.toMap()).toList(),
         'taskIds': tk.map((x) => x.id).toList(),
         'debts': db.map((x) => x.toMap()).toList(),
+        'requests': rq.map((x) => x.toMap()).toList(),
       },
     );
     files.removeWhere((x) => x.id == f.id);
@@ -1217,6 +1231,7 @@ class AppState extends ChangeNotifier {
     attachments.removeWhere(at.contains);
     returnRecords.removeWhere(rr.contains);
     debts.removeWhere(db.contains);
+    requests.removeWhere(rq.contains);
     for (final t in tk) {
       t.fileId = null;
     }
@@ -1242,6 +1257,9 @@ class AppState extends ChangeNotifier {
     }
     for (final x in db) {
       await repo.remove(Col.collections, x.id);
+    }
+    for (final x in rq) {
+      await repo.remove(Col.requests, x.id);
     }
     for (final t in tk) {
       await repo.upsert(Col.tasks, t.toMap());
@@ -1278,6 +1296,11 @@ class AppState extends ChangeNotifier {
         final x = DebtCase.fromMap(Map<String, dynamic>.from(m));
         debts.add(x);
         ups.add((Col.collections, x.toMap()));
+      }
+      for (final m in (d['requests'] as List? ?? [])) {
+        final x = OfficeRequest.fromMap(Map<String, dynamic>.from(m));
+        requests.add(x);
+        ups.add((Col.requests, x.toMap()));
       }
       for (final id in (d['taskIds'] as List? ?? [])) {
         final t = tasks
@@ -2437,6 +2460,247 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await repo.remove(Col.contacts, x.id);
     _done('تم حذف السجل');
+  }
+
+  // ---------- قوالب الطلبات (1.23) ----------
+  String get disputeLawNo => '${reqTpl[ReqTplIds.dispute]?['lawNo'] ?? '152'}';
+  String get disputeLawYear =>
+      '${reqTpl[ReqTplIds.dispute]?['lawYear'] ?? '2026'}';
+
+  /// قائمة «علي النموذج رقم» في صحيفة الطعن: الافتراضية وما أُضيف من «إضافة جديد».
+  List<String> get appealFormTypes => [
+    ...kAppealFormTypes,
+    for (final x in (reqTpl[ReqTplIds.appealTypes]?['list'] as List? ?? []))
+      if (!kAppealFormTypes.contains('$x')) '$x',
+  ];
+
+  List<CustomFormSpec> get customTemplates =>
+      reqTpl.entries
+          .where((e) => e.key.startsWith(ReqTplIds.customPrefix))
+          .map((e) => CustomFormSpec.fromMap(e.value))
+          .toList()
+        ..sort((a, b) => a.title.compareTo(b.title));
+
+  /// كل القوالب: المدمجة بترتيبها ثم المضافة.
+  List<FormDef> get requestTemplates => [
+    ...builtInForms(lawNo: disputeLawNo, lawYear: disputeLawYear),
+    ...customTemplates.map(customForm),
+  ];
+
+  FormDef? templateDef(String id) =>
+      requestTemplates.where((d) => d.id == id).firstOrNull;
+
+  List<OfficeRequest> get visibleRequests {
+    if (!can('requests.view')) return [];
+    final ids = visibleFiles.map((f) => f.id).toSet();
+    return requests.where((r) => ids.contains(r.fileId)).toList()
+      ..sort((a, b) => b.submittedAt.compareTo(a.submittedAt));
+  }
+
+  List<OfficeRequest> requestsOf(String fileId) =>
+      visibleRequests.where((r) => r.fileId == fileId).toList();
+
+  List<OfficeRequest> requestsOfRecord(String recordId) => recordId.isEmpty
+      ? const []
+      : visibleRequests.where((r) => r.recordId == recordId).toList();
+
+  OfficeRequest? request(String? id) =>
+      requests.where((r) => r.id == id).firstOrNull;
+
+  /// المأموريات المسجلة في الملف (للاختيار لو اثنتان).
+  List<String> fileOffices(OfficeFile? f) {
+    if (f == null) return const [];
+    bool ok(String x) => x.trim().isNotEmpty && x.trim() != 'لا يوجد';
+    if (f.combined) return [if (ok(f.mamuriya)) f.mamuriya.trim()];
+    return [
+      if (ok(f.mamuriyaIncome)) f.mamuriyaIncome.trim(),
+      if (ok(f.mamuriyaVat)) f.mamuriyaVat.trim(),
+    ];
+  }
+
+  /// قيم أولية لطلب جديد من بيانات الملف وعميله، وكلها قابلة للتعديل قبل الحفظ.
+  Map<String, dynamic> requestAutofill(
+    FormDef def,
+    OfficeFile? f, {
+    String office = '',
+  }) {
+    final c = f == null || f.clientIds.isEmpty ? null : client(f.clientIds.first);
+    final out = <String, dynamic>{};
+    String fileNo(OfficeFile f) =>
+        f.fileNo.where((x) => x.trim().isNotEmpty).join(' / ');
+    for (final i in def.inputs) {
+      final v = switch (i.src) {
+        FSrc.office => office.isNotEmpty ? office : (fileOffices(f).firstOrNull ?? ''),
+        FSrc.taxpayer => f?.title ?? '',
+        FSrc.regNo => f?.regNo ?? '',
+        FSrc.fileNo => f == null ? '' : fileNo(f),
+        FSrc.activity => f?.activity ?? '',
+        FSrc.entity => f == null ? '' : (f.isLegalEntity ? 'شخص اعتباري' : 'فردي'),
+        FSrc.address => f?.address ?? '',
+        FSrc.phone => c?.phones.firstOrNull ?? '',
+        FSrc.email => c?.email ?? '',
+        FSrc.commercialRegister => f?.commercialRegister ?? '',
+        FSrc.signerName => kDefaultSignerName,
+        FSrc.signerRole => kDefaultSignerRole,
+        FSrc.today => dmy(DateTime.now()),
+        FSrc.none => '',
+      };
+      if ('$v'.trim().isNotEmpty) out[i.key] = v;
+    }
+    // طلب إنهاء المنازعة: مربعات نوع الضريبة من أنواع الملف، وعنوان المراسلة يبدأ بعنوان النشاط.
+    if (def.id == kDisputeId && f != null) {
+      out['taxTypes'] = {
+        for (final t in f.typeNames)
+          ?disputeBoxFor(t, legalEntity: f.isLegalEntity),
+      }.toList();
+    }
+    if (def.id == 'eta-1-appeal-petition' && f != null) {
+      final t = f.typeNames.map(appealTaxFor).whereType<String>().firstOrNull;
+      if (t != null) out['taxType'] = t;
+    }
+    return out;
+  }
+
+  /// يحفظ الطلب: يولّد PDF وWord باسم الطلب ويضيفهما لمستندات الملف، ثم يسجل الطلب في «الطلبات المقدمة».
+  /// [f] = null يعني أن رقم التسجيل غير موجود في الملفات: يُفتح ملف ضريبي جديد (بلا عميل) من بيانات الطلب.
+  Future<OfficeRequest?> saveRequest({
+    required FormDef def,
+    required Map<String, dynamic> values,
+    required String title,
+    required Uint8List pdf,
+    required Uint8List docx,
+    OfficeFile? f,
+    OfficeRequest? editing,
+    String recordId = '',
+    DateTime? submittedAt,
+    String status = ReqStatus.submitted,
+    String notes = '',
+  }) async {
+    if (!can(editing == null ? 'requests.add' : 'requests.edit')) return null;
+    var file = f;
+    if (file == null) {
+      final t = '${values['taxpayer'] ?? ''}'.trim();
+      file = OfficeFile(
+        id: newId(),
+        code: nextFileCode,
+        kind: FileKind.tax,
+        clientIds: [],
+        title: t.isEmpty ? title : t,
+        regNo: '${values['regNo'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), ''),
+        activity: '${values['activity'] ?? ''}'.trim(),
+        address: '${values['address'] ?? values['activityAddress'] ?? ''}'.trim(),
+        commercialRegister: '${values['commercialRegister'] ?? ''}'.trim(),
+        mamuriya: '${values['office'] ?? ''}'.trim(),
+        notes: 'فُتح تلقائياً من طلب «$title»',
+      );
+      files.add(file);
+      await _bumpFileCode(file.code);
+      await repo.upsert(Col.files, file.toMap());
+      log('فتح ملف ${file.codeLabel} تلقائياً من طلب: ${file.title}');
+    }
+    final pdfBefore = attachments.length;
+    await addAttachment(f: file, name: title, bytes: pdf, mime: 'pdf', formId: recordId, quiet: true);
+    final pdfA = attachments.length > pdfBefore ? attachments.last : null;
+    final wBefore = attachments.length;
+    await addAttachment(f: file, name: title, bytes: docx, mime: 'word', ext: 'docx', formId: recordId, quiet: true);
+    final wordA = attachments.length > wBefore ? attachments.last : null;
+    final r =
+        editing ??
+        OfficeRequest(
+          id: newId(),
+          fileId: file.id,
+          templateId: def.id,
+          title: title,
+          createdBy: me?.id ?? '',
+        );
+    r
+      ..fileId = file.id
+      ..title = title
+      ..values = Map<String, dynamic>.from(values)
+      ..recordId = recordId
+      ..status = status
+      ..notes = notes
+      ..pdfId = pdfA?.id ?? r.pdfId
+      ..wordId = wordA?.id ?? r.wordId;
+    if (submittedAt != null) r.submittedAt = submittedAt;
+    if (editing == null) requests.add(r);
+    notifyListeners();
+    await repo.upsert(Col.requests, r.toMap());
+    log('${editing == null ? 'إعداد' : 'تعديل'} طلب «$title» · ملف ${file.codeLabel}');
+    _done(
+      f == null
+          ? 'تم حفظ الطلب وفتح الملف ${file.codeLabel}'
+          : (editing == null ? 'تم حفظ الطلب في الملف' : 'تم حفظ التعديل'),
+    );
+    return r;
+  }
+
+  Future<void> setRequestStatus(
+    OfficeRequest r, {
+    String? status,
+    DateTime? submittedAt,
+  }) async {
+    if (!can('requests.edit')) return;
+    if (status != null) r.status = status;
+    if (submittedAt != null) r.submittedAt = submittedAt;
+    notifyListeners();
+    await repo.upsert(Col.requests, r.toMap());
+    log('متابعة طلب «${r.title}»: ${ReqStatus.label(r.status)}');
+    _done('تم حفظ الحالة');
+  }
+
+  /// حذف الطلب من «الطلبات المقدمة». ملفا PDF وWord يبقيان في مستندات الملف.
+  Future<void> deleteRequest(OfficeRequest r) async {
+    if (!can('requests.delete')) return;
+    requests.removeWhere((x) => x.id == r.id);
+    notifyListeners();
+    await repo.remove(Col.requests, r.id);
+    log('حذف طلب «${r.title}»');
+    _done('تم حذف الطلب');
+  }
+
+  Future<void> _saveTpl(Map<String, dynamic> m) async {
+    reqTpl['${m['id']}'] = m;
+    notifyListeners();
+    await repo.upsert(Col.reqTemplates, m);
+  }
+
+  /// رقم قانون إنهاء المنازعات وسنته (للمالك والمدير؛ الباقي من الطلب ثابت).
+  Future<void> setDisputeLaw(String no, String year) async {
+    if (!can('requests.templates')) return;
+    await _saveTpl({'id': ReqTplIds.dispute, 'lawNo': no.trim(), 'lawYear': year.trim()});
+    log('تعديل قانون طلب إنهاء المنازعة: رقم $no لسنة $year');
+    _done('تم حفظ رقم القانون');
+  }
+
+  /// «إضافة جديد» في قائمة «علي النموذج رقم»: يُحفظ في القائمة للجميع.
+  Future<void> addAppealFormType(String t) async {
+    final v = t.trim();
+    if (v.isEmpty || appealFormTypes.contains(v)) return;
+    if (!can('requests.add') && !can('requests.templates')) return;
+    final list = [
+      for (final x in (reqTpl[ReqTplIds.appealTypes]?['list'] as List? ?? [])) '$x',
+      v,
+    ];
+    await _saveTpl({'id': ReqTplIds.appealTypes, 'list': list});
+    log('إضافة «$v» لقائمة نماذج صحيفة الطعن');
+  }
+
+  Future<void> saveCustomTemplate(CustomFormSpec c) async {
+    if (!can('requests.templates')) return;
+    final isNew = !reqTpl.containsKey(c.id);
+    await _saveTpl(c.toMap());
+    log('${isNew ? 'إضافة' : 'تعديل'} قالب طلب: ${c.title}');
+    _done(isNew ? 'تم حفظ القالب' : 'تم حفظ التعديل');
+  }
+
+  Future<void> deleteCustomTemplate(String id) async {
+    if (!can('requests.templates')) return;
+    final t = reqTpl.remove(id);
+    notifyListeners();
+    await repo.remove(Col.reqTemplates, id);
+    log('حذف قالب طلب: ${t?['title'] ?? ''}');
+    _done('تم حذف القالب');
   }
 
   // ---------- الحجز والتحصيل ----------

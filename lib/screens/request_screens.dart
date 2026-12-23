@@ -1,0 +1,1138 @@
+// 1.23: «قوالب الطلبات» — القائمة الجانبية، ملء الطلب، «الطلبات المقدمة» في الملف ومع السجل المرتبط.
+// الرسم والإخراج (PDF وWord) من محرك lib/forms المستقل.
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:printing/printing.dart';
+import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core/icons.dart';
+import '../core/palette.dart';
+import '../data/models.dart';
+import '../data/requests.dart';
+import '../forms/forms.dart';
+import '../logic/dates.dart';
+import '../state/app_state.dart';
+import '../widgets/nav.dart';
+import '../widgets/pickers.dart';
+import '../widgets/ui.dart';
+import 'docs_screen.dart';
+import 'viewer_screen.dart';
+
+// ======================= أدوات الرسم =======================
+
+FormStyle? _style;
+
+/// شعار المصلحة وخط التطبيق لرسم القوالب (يُحمَّل مرة واحدة).
+Future<FormStyle> loadFormStyle() async {
+  if (_style != null) return _style!;
+  final data = await rootBundle.load('assets/images/eta_emblem.png');
+  final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+  final frame = await codec.getNextFrame();
+  return _style = FormStyle(emblem: frame.image, font: 'IBMPlexSansArabic');
+}
+
+Future<Uint8List> _emblemPng() async =>
+    (await rootBundle.load('assets/images/eta_emblem.png')).buffer.asUint8List();
+
+/// يعرض PDF من بايتات في العارض الداخلي بمشاركة وطباعة.
+Future<void> showPdfBytes(
+  BuildContext context,
+  Uint8List bytes,
+  String name,
+) async {
+  final dir = await getTemporaryDirectory();
+  final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+  final f = File('${dir.path}/$safe.pdf');
+  await f.writeAsBytes(bytes, flush: true);
+  if (!context.mounted) return;
+  await push(
+    context,
+    AttachmentViewer(
+      path: f.path,
+      name: name,
+      isImage: false,
+      onShare: () => SharePlus.instance.share(
+        ShareParams(files: [XFile(f.path)], fileNameOverrides: ['$safe.pdf'], title: name),
+      ),
+      onPrint: () => Printing.layoutPdf(onLayout: (_) async => bytes, name: name),
+    ),
+  );
+}
+
+/// تنفيذ مهمة طويلة بمؤشر انتظار.
+Future<T?> _busy<T>(BuildContext context, String msg, Future<T> Function() job) async {
+  final p = AppPalette.of(context);
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => PopScope(
+      canPop: false,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(color: p.surf, borderRadius: BorderRadius.circular(18)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(color: p.gold),
+              const Gap(12),
+              Text(msg, style: txt(FS.meta, p.ink)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  try {
+    return await job();
+  } finally {
+    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+  }
+}
+
+/// PDF فارغ للقالب (للعرض أو التنزيل بلا كتابة).
+Future<void> showBlankTemplate(BuildContext context, FormDef d) async {
+  final bytes = await _busy(context, 'جارٍ تجهيز القالب…', () async {
+    final st = await loadFormStyle();
+    return formPdf(d, const {}, st, title: d.title);
+  });
+  if (bytes != null && context.mounted) await showPdfBytes(context, bytes, d.title);
+}
+
+String _defaultTitle(FormDef d, Map<String, dynamic> v) {
+  if (d.id == 'eta-1-appeal-petition') {
+    final t = '${v['formType'] ?? ''}'.trim();
+    return t.isEmpty ? 'صحيفة طعن' : 'صحيفة طعن على نموذج $t';
+  }
+  return d.title;
+}
+
+// ======================= القائمة الجانبية: قوالب الطلبات =======================
+
+class RequestTemplatesScreen extends StatelessWidget {
+  const RequestTemplatesScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    if (!s.can('requests.view')) return const NoAccessScreen(title: 'قوالب الطلبات');
+    final all = s.requestTemplates;
+    final cats = <String>[];
+    for (final d in all) {
+      final c = d.category.isEmpty ? 'أخرى' : d.category;
+      if (!cats.contains(c)) cats.add(c);
+    }
+    String catOf(FormDef d) => d.category.isEmpty ? 'أخرى' : d.category;
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          TopHeader(
+            title: 'قوالب الطلبات',
+            sub: '${all.length} قالب · ${s.visibleRequests.length} طلب مقدَّم',
+            right: [
+              if (s.can('requests.templates'))
+                HBtn(
+                  icon: 'plus',
+                  label: 'إضافة نموذج',
+                  onTap: () => pushFull(context, const CustomTemplateScreen()),
+                ),
+            ],
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const NoteBox(icon: 'info', text: kTemplatesGuide),
+                for (final c in cats) ...[
+                  const Gap(14),
+                  SectionTitle(c, size: FS.sub),
+                  const Gap(6),
+                  for (final d in all.where((x) => catOf(x) == c)) ...[
+                    TemplateTile(def: d),
+                    const Gap(8),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TemplateTile extends StatelessWidget {
+  const TemplateTile({super.key, required this.def, this.fileId});
+  final FormDef def;
+  final String? fileId; // من داخل ملف: الملء مباشرة على هذا الملف
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final d = def;
+    final isCustom = d.id.startsWith(ReqTplIds.customPrefix);
+    return AppCard(
+      padding: const EdgeInsets.all(12),
+      onTap: () => _templateActions(context, d, fileId: fileId),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(12)),
+            alignment: Alignment.center,
+            child: AppIcon('reqform', color: p.gold, size: 20),
+          ),
+          const Gap(10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(d.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                Text(
+                  [
+                    if (d.formNo.isNotEmpty && d.id != kDisputeId) d.formNo,
+                    if (d.id == kDisputeId) 'القانون رقم ${s.disputeLawNo} لسنة ${s.disputeLawYear}',
+                    if (d.pages.length > 1) '${d.pages.length} صفحات',
+                    if (isCustom) 'قالب المكتب',
+                  ].join(' · '),
+                  style: txt(FS.cap, p.mut),
+                ),
+              ],
+            ),
+          ),
+          if (s.can('requests.add'))
+            IBtn(
+              icon: 'edit',
+              size: 38,
+              label: 'ملء الطلب',
+              onTap: () => startRequest(context, d, fileId: fileId),
+            ),
+          IBtn(
+            icon: 'eye',
+            size: 38,
+            label: 'عرض القالب فارغاً',
+            onTap: () => showBlankTemplate(context, d),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _templateActions(BuildContext context, FormDef d, {String? fileId}) async {
+  final s = context.read<AppState>();
+  final isCustom = d.id.startsWith(ReqTplIds.customPrefix);
+  await showAppSheet<void>(
+    context,
+    title: d.title,
+    sub: d.id == kDisputeId ? 'القانون رقم ${s.disputeLawNo} لسنة ${s.disputeLawYear}' : d.formNo,
+    children: (c) => [
+      if (s.can('requests.add'))
+        OptRow(
+          icon: 'edit',
+          title: 'ملء الطلب',
+          sub: 'بيانات الملف تُملأ تلقائياً وتقبل التعديل، ويُحفظ PDF وWord في الملف',
+          onTap: () {
+            popSelf(c);
+            startRequest(context, d, fileId: fileId);
+          },
+        ),
+      OptRow(
+        icon: 'eye',
+        title: 'عرض القالب فارغاً',
+        sub: 'PDF للعرض أو الطباعة أو المشاركة بلا كتابة',
+        onTap: () {
+          popSelf(c);
+          showBlankTemplate(context, d);
+        },
+      ),
+      if (d.id == kDisputeId && s.can('requests.templates'))
+        OptRow(
+          icon: 'law',
+          title: 'رقم القانون وسنته',
+          sub: 'عند تجديد إنهاء المنازعات بقانون جديد. باقي الطلب ثابت كما صدر',
+          onTap: () {
+            popSelf(c);
+            editDisputeLaw(context);
+          },
+        ),
+      if (isCustom && s.can('requests.templates')) ...[
+        OptRow(
+          icon: 'edit',
+          title: 'تعديل القالب',
+          sub: 'العنوان والنص ومسميات الخانات',
+          onTap: () {
+            popSelf(c);
+            pushFull(context, CustomTemplateScreen(id: d.id));
+          },
+        ),
+        OptRow(
+          icon: 'trash',
+          title: 'حذف القالب',
+          sub: 'الطلبات المحفوظة منه تبقى في ملفاتها',
+          tint: AppPalette.of(context).red,
+          onTap: () async {
+            popSelf(c);
+            if (await confirm(context, 'حذف القالب؟', 'يُحذف «${d.title}» من قوالب الطلبات. الطلبات المحفوظة منه تبقى في ملفاتها.', yes: 'حذف', danger: true)) {
+              await s.deleteCustomTemplate(d.id);
+            }
+          },
+        ),
+      ],
+    ],
+  );
+}
+
+Future<void> editDisputeLaw(BuildContext context) async {
+  final s = context.read<AppState>();
+  final no = TextEditingController(text: s.disputeLawNo);
+  final yr = TextEditingController(text: s.disputeLawYear);
+  String? err;
+  await showAppSheet<void>(
+    context,
+    title: 'قانون إنهاء المنازعات',
+    sub: 'يتغير في الطلب رقم القانون وسنته فقط',
+    children: (c) => [
+      StatefulBuilder(
+        builder: (c, set) => Column(
+          children: [
+            Row(
+              children: [
+                Expanded(child: AppField(label: 'رقم القانون', controller: no, keyboard: TextInputType.number, digitsOnly: true, mic: false, error: err)),
+                const Gap(10),
+                Expanded(child: AppField(label: 'لسنة', controller: yr, keyboard: TextInputType.number, digitsOnly: true, maxLength: 4, mic: false)),
+              ],
+            ),
+            const Gap(12),
+            PBtn(
+              'حفظ',
+              icon: 'check',
+              onTap: () async {
+                if (no.text.trim().isEmpty || yr.text.trim().length != 4) {
+                  set(() => err = 'اكتب رقم القانون، والسنة 4 أرقام');
+                  return;
+                }
+                await s.setDisputeLaw(no.text, yr.text);
+                if (c.mounted) popSelf(c);
+              },
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// بدء طلب: من داخل ملف يُملأ على الملف مباشرة؛ ومن القائمة الجانبية يُختار الملف أولاً،
+/// أو «غير مسجل» فيُفتح ملف جديد تلقائياً من بيانات الطلب عند الحفظ.
+Future<void> startRequest(BuildContext context, FormDef d, {String? fileId}) async {
+  if (fileId != null) {
+    await pushFull(context, RequestFillScreen(templateId: d.id, fileId: fileId));
+    return;
+  }
+  final p = AppPalette.of(context);
+  final r = await showAppSheet<String>(
+    context,
+    title: 'الطلب على أي ملف؟',
+    sub: d.title,
+    children: (c) => [
+      OptRow(
+        icon: 'folder',
+        title: 'ملف مسجل',
+        sub: 'اختر الملف لتُملأ بياناته تلقائياً',
+        onTap: () => popSelf(c, 'file'),
+      ),
+      OptRow(
+        icon: 'plus',
+        title: 'رقم التسجيل غير موجود في الملفات',
+        sub: 'اكتب البيانات في الطلب، ويُفتح ملف جديد تلقائياً عند الحفظ',
+        iconColor: p.gold,
+        onTap: () => popSelf(c, 'new'),
+      ),
+    ],
+  );
+  if (r == null || !context.mounted) return;
+  if (r == 'new') {
+    await pushFull(context, RequestFillScreen(templateId: d.id));
+    return;
+  }
+  final f = await chooseFile(context, taxOnly: true, title: 'اختر الملف');
+  if (f != null && context.mounted) {
+    await pushFull(context, RequestFillScreen(templateId: d.id, fileId: f.id));
+  }
+}
+
+// ======================= ملء الطلب =======================
+
+class RequestFillScreen extends StatefulWidget {
+  const RequestFillScreen({
+    super.key,
+    required this.templateId,
+    this.fileId,
+    this.requestId,
+    this.recordId = '',
+  });
+  final String templateId;
+  final String? fileId;
+  final String? requestId; // تعديل طلب محفوظ
+  final String recordId;
+  @override
+  State<RequestFillScreen> createState() => _RequestFillScreenState();
+}
+
+class _RequestFillScreenState extends State<RequestFillScreen> {
+  late FormDef def;
+  final values = <String, dynamic>{};
+  final ctrls = <String, TextEditingController>{};
+  late final TextEditingController title;
+  late final TextEditingController notes;
+  String recordId = '';
+  String status = ReqStatus.submitted;
+  DateTime submitted = DateTime.now();
+  String? fileId;
+  bool titleTouched = false;
+  String? err;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = context.read<AppState>();
+    def = s.templateDef(widget.templateId)!;
+    final ex = s.request(widget.requestId);
+    fileId = ex?.fileId ?? widget.fileId;
+    if (ex != null) {
+      values.addAll(ex.values);
+      recordId = ex.recordId;
+      status = ex.status;
+      submitted = ex.submittedAt;
+      titleTouched = true;
+    } else {
+      values.addAll(s.requestAutofill(def, s.file(fileId)));
+      recordId = widget.recordId;
+    }
+    for (final i in def.inputs) {
+      if (_isText(i.kind)) {
+        ctrls[i.key] = TextEditingController(text: '${values[i.key] ?? ''}')
+          ..addListener(() {
+            values[i.key] = ctrls[i.key]!.text;
+            if (i.key == 'formType' && !titleTouched) title.text = _defaultTitle(def, values);
+          });
+      }
+    }
+    title = TextEditingController(text: ex?.title ?? _defaultTitle(def, values));
+    notes = TextEditingController(text: ex?.notes ?? '');
+  }
+
+  bool _isText(FKind k) => k == FKind.text || k == FKind.long || k == FKind.number || k == FKind.amount || k == FKind.regNo;
+
+  List<(String, List<FInput>)> get _groups {
+    final out = <(String, List<FInput>)>[];
+    for (final i in def.inputs) {
+      final g = i.group.isEmpty ? 'بيانات الطلب' : i.group;
+      final ix = out.indexWhere((e) => e.$1 == g);
+      if (ix < 0) {
+        out.add((g, [i]));
+      } else {
+        out[ix].$2.add(i);
+      }
+    }
+    return out;
+  }
+
+  String _show(String k) {
+    final v = values[k];
+    if (v is List) return v.join('، ');
+    return '${v ?? ''}';
+  }
+
+  Future<void> _pickChoice(FInput i, {List<String>? opts}) async {
+    final s = context.read<AppState>();
+    final options = opts ?? (i.key == 'formType' ? s.appealFormTypes : i.options);
+    final r = await pickFromList(
+      context,
+      title: i.label,
+      options: options,
+      selected: _show(i.key),
+      addLabel: i.key == 'formType' ? 'إضافة جديد' : null,
+    );
+    if (r == null || !mounted) return;
+    var v = r;
+    if (r == '__add__') {
+      final t = await askText(context, title: 'نموذج جديد', label: 'رقم النموذج واسمه', initial: '');
+      if (t == null || t.trim().isEmpty) return;
+      v = t.trim();
+      await s.addAppealFormType(v);
+    }
+    setState(() {
+      values[i.key] = v;
+      if (i.key == 'formType' && !titleTouched) title.text = _defaultTitle(def, values);
+    });
+  }
+
+  Future<void> _pickMulti(FInput i) async {
+    final cur = <String>{...(values[i.key] as List? ?? []).map((e) => '$e')};
+    final p = AppPalette.of(context);
+    final r = await showAppSheet<Set<String>>(
+      context,
+      title: i.label,
+      sub: 'اختر واحداً أو أكثر',
+      children: (c) => [
+        StatefulBuilder(
+          builder: (c, set) => Column(
+            children: [
+              for (final o in i.options)
+                CheckboxListTile(
+                  value: cur.contains(o),
+                  onChanged: (v) => set(() => v == true ? cur.add(o) : cur.remove(o)),
+                  title: Text(o, style: txt(FS.data, p.ink)),
+                  activeColor: p.gold,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              const Gap(8),
+              PBtn('تم', icon: 'check', onTap: () => popSelf(c, cur)),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (r != null) setState(() => values[i.key] = [for (final o in i.options) if (r.contains(o)) o]);
+  }
+
+  Future<void> _pickDate(FInput i) async {
+    final d = await pickDate(context, help: i.label);
+    if (d == null) return;
+    setState(() => values[i.key] = '${d.day}/${d.month}/${d.year}');
+  }
+
+  /// اختيار لجنة الطعن أو المحكمة من سجلات الملف (طلب إنهاء المنازعة).
+  Future<void> _fromRecords(String which) async {
+    final s = context.read<AppState>();
+    final recs = s.forms.where((x) => x.fileId == fileId).toList();
+    final list = which == 'committee'
+        ? recs.where((x) => x.isDecision).toList()
+        : recs.where((x) => x.isRuling || x.hasSuit).toList();
+    if (list.isEmpty) {
+      toast(context, which == 'committee' ? 'لا توجد قرارات لجان مسجلة في الملف: اكتبها' : 'لا توجد دعاوى أو أحكام مسجلة في الملف: اكتبها');
+      return;
+    }
+    String label(TaxForm x) => which == 'committee'
+        ? [x.name, if (x.decisionNo.isNotEmpty) 'رقم ${x.decisionNo}', if (x.taxType.isNotEmpty) x.taxType].join(' · ')
+        : [x.isRuling ? (x.court.isEmpty ? x.name : x.court) : x.suitCourt, if ((x.isRuling ? x.caseNo : x.suitNo).isNotEmpty) 'دعوى ${x.isRuling ? x.caseNo : x.suitNo}'].join(' · ');
+    final r = await pickFromList(context, title: which == 'committee' ? 'لجنة الطعن من سجلات الملف' : 'المحكمة من سجلات الملف', options: list.map(label).toList());
+    if (r == null) return;
+    final x = list[list.map(label).toList().indexOf(r)];
+    setState(() {
+      if (which == 'committee') {
+        ctrls['committee']?.text = x.name;
+        ctrls['appealNo']?.text = x.decisionNo;
+      } else {
+        ctrls['court']?.text = x.isRuling ? x.court : x.suitCourt;
+        ctrls['caseNo']?.text = x.isRuling ? '${x.caseNo}${x.judicialYear.isEmpty ? '' : ' لسنة ${x.judicialYear}'}' : '${x.suitNo}${x.suitYear.isEmpty ? '' : ' لسنة ${x.suitYear}'}';
+      }
+    });
+  }
+
+  Widget _field(FInput i) {
+    final p = AppPalette.of(context);
+    final s = context.read<AppState>();
+    final f = s.file(fileId);
+    if (i.src == FSrc.office) {
+      final offs = s.fileOffices(f);
+      if (offs.length > 1) {
+        return AppField(
+          label: i.label,
+          value: _show(i.key).isEmpty ? null : _show(i.key),
+          dropdown: true,
+          placeholder: 'اختر المأمورية',
+          onTap: () async {
+            final r = await pickFromList(context, title: 'المأمورية', options: offs, selected: _show(i.key));
+            if (r != null) ctrls[i.key]?.text = r;
+            setState(() {});
+          },
+        );
+      }
+    }
+    switch (i.kind) {
+      case FKind.choice:
+        return AppField(
+          label: i.label,
+          value: _show(i.key).isEmpty ? null : _show(i.key),
+          dropdown: true,
+          placeholder: 'اختر',
+          onTap: () => _pickChoice(i),
+        );
+      case FKind.multi:
+        return AppField(
+          label: i.label,
+          value: _show(i.key).isEmpty ? null : _show(i.key),
+          dropdown: true,
+          placeholder: 'اختر واحداً أو أكثر',
+          onTap: () => _pickMulti(i),
+        );
+      case FKind.date:
+        return AppField(
+          label: i.label,
+          value: _show(i.key).isEmpty ? null : _show(i.key),
+          dropdown: true,
+          placeholder: 'اختر التاريخ',
+          onTap: () => _pickDate(i),
+        );
+      default:
+        final c = ctrls[i.key]!;
+        final words = i.kind == FKind.amount ? amountInWords(c.text) : '';
+        final field = AppField(
+          label: i.label,
+          controller: c,
+          multiline: i.kind == FKind.long,
+          minLines: i.kind == FKind.long ? 4 : 3,
+          keyboard: i.kind == FKind.amount || i.kind == FKind.number || i.kind == FKind.regNo
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : null,
+          mic: i.kind == FKind.text || i.kind == FKind.long,
+          hint: i.hint.isEmpty ? null : i.hint,
+          onChanged: i.kind == FKind.amount ? (_) => setState(() {}) : null,
+        );
+        final extra = (def.id == kDisputeId && (i.key == 'committee' || i.key == 'court') && fileId != null)
+            ? Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: LinkText('من سجلات الملف', icon: 'list', onTap: () => _fromRecords(i.key)),
+              )
+            : null;
+        if (words.isEmpty && extra == null) return field;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            field,
+            if (words.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, right: 6),
+                child: Text(words, style: txt(FS.cap, p.goldt, w: FontWeight.w600)),
+              ),
+            if (extra != null) Padding(padding: const EdgeInsets.only(top: 4), child: extra),
+          ],
+        );
+    }
+  }
+
+  Map<String, dynamic> _cleanValues() => {
+    for (final e in values.entries)
+      if (e.value is List ? (e.value as List).isNotEmpty : '${e.value ?? ''}'.trim().isNotEmpty)
+        e.key: e.value is List ? e.value : '${e.value}'.trim(),
+  };
+
+  Future<void> _preview() async {
+    final v = _cleanValues();
+    final bytes = await _busy(context, 'جارٍ تجهيز المعاينة…', () async => formPdf(def, v, await loadFormStyle(), title: title.text.trim()));
+    if (bytes != null && mounted) await showPdfBytes(context, bytes, title.text.trim().isEmpty ? def.title : title.text.trim());
+  }
+
+  Future<void> _save() async {
+    final s = context.read<AppState>();
+    final v = _cleanValues();
+    final name = title.text.trim().isEmpty ? _defaultTitle(def, v) : title.text.trim();
+    var f = s.file(fileId);
+    if (f == null) {
+      final reg = '${v['regNo'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
+      final tp = '${v['taxpayer'] ?? ''}'.trim();
+      if (reg.isEmpty && tp.isEmpty) {
+        setState(() => err = 'اكتب اسم الممول أو رقم التسجيل ليُفتح الملف الجديد بهما');
+        return;
+      }
+      // رقم التسجيل موجود في ملف مسجل: يُحفظ الطلب فيه بدل فتح ملف جديد.
+      if (reg.isNotEmpty) f = s.visibleFiles.where((x) => x.regNo == reg).firstOrNull;
+    }
+    final r = await _busy(context, 'جارٍ حفظ الطلب PDF وWord…', () async {
+      final st = await loadFormStyle();
+      final pdf = await formPdf(def, v, st, title: name);
+      final docx = formDocx(def, v, await _emblemPng());
+      return s.saveRequest(
+        def: def,
+        values: v,
+        title: name,
+        pdf: pdf,
+        docx: docx,
+        f: f,
+        editing: s.request(widget.requestId),
+        recordId: recordId,
+        submittedAt: submitted,
+        status: status,
+        notes: notes.text.trim(),
+      );
+    });
+    if (r != null && mounted) {
+      popSelf(context);
+      if (widget.requestId == null) push(context, RequestDetailScreen(requestId: r.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final f = s.file(fileId);
+    final recs = s.forms.where((x) => x.fileId == fileId).toList();
+    final rec = recs.where((x) => x.id == recordId).firstOrNull;
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          TopHeader(
+            title: widget.requestId == null ? def.title : 'تعديل الطلب',
+            sub: f == null ? 'ملف جديد يُفتح تلقائياً عند الحفظ' : 'ملف ${f.codeLabel} · ${f.title}',
+            right: [HBtn(icon: 'eye', label: 'معاينة', onTap: _preview)],
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const NoteBox(icon: 'info', text: kTemplatesGuide),
+                if (f == null) ...[
+                  const Gap(8),
+                  NoteBox(
+                    icon: 'folder',
+                    text: 'رقم التسجيل غير موجود في الملفات: عند الحفظ يُفتح ملف ضريبي جديد باسم الممول ورقم تسجيله من بيانات الطلب، بلا عميل، ويُحفظ فيه الطلب.',
+                    bg: p.golds,
+                    fg: p.goldt,
+                  ),
+                ],
+                const Gap(12),
+                AppField(
+                  label: 'اسم الطلب',
+                  controller: title,
+                  hint: 'اسم ملفي PDF وWord في مستندات الملف',
+                  error: err,
+                  onChanged: (_) => titleTouched = true,
+                ),
+                for (final (g, items) in _groups) ...[
+                  const Gap(16),
+                  SectionTitle(g, size: FS.sub),
+                  for (final i in items) ...[const Gap(8), _field(i)],
+                ],
+                const Gap(16),
+                const SectionTitle('المتابعة', size: FS.sub),
+                const Gap(8),
+                if (f != null && recs.isNotEmpty) ...[
+                  AppField(
+                    label: 'السجل المرتبط (اختياري)',
+                    value: rec == null ? null : '${rec.name}${rec.decisionNo.isEmpty ? '' : ' ${rec.decisionNo}'}',
+                    dropdown: true,
+                    placeholder: 'نموذج أو قرار أو حكم في الملف',
+                    hint: 'يظهر الطلب أيضاً مع هذا السجل',
+                    onTap: () async {
+                      final opts = ['بلا ربط', ...recs.map((x) => '${x.name}${x.decisionNo.isEmpty ? '' : ' ${x.decisionNo}'} · ${x.periodTo.isEmpty ? dmy(x.createdAt) : x.periodTo}')];
+                      final r = await pickFromList(context, title: 'السجل المرتبط', options: opts);
+                      if (r == null) return;
+                      setState(() => recordId = r == 'بلا ربط' ? '' : recs[opts.indexOf(r) - 1].id);
+                    },
+                  ),
+                  const Gap(8),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppField(
+                        label: 'تاريخ التقديم',
+                        value: dmy(submitted),
+                        dropdown: true,
+                        onTap: () async {
+                          final d = await pickDate(context, initial: submitted);
+                          if (d != null) setState(() => submitted = d);
+                        },
+                      ),
+                    ),
+                    const Gap(10),
+                    Expanded(
+                      child: AppField(
+                        label: 'الحالة',
+                        value: ReqStatus.label(status),
+                        dropdown: true,
+                        onTap: () async {
+                          final r = await pickFromList(context, title: 'حالة الطلب', options: ReqStatus.all.map(ReqStatus.label).toList(), selected: ReqStatus.label(status));
+                          if (r != null) setState(() => status = ReqStatus.all.firstWhere((x) => ReqStatus.label(x) == r));
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const Gap(8),
+                AppField(label: 'ملاحظات', controller: notes, multiline: true, minLines: 2),
+                const Gap(20),
+              ],
+            ),
+          ),
+          BottomActions(
+            children: [
+              OBtn('معاينة', icon: 'eye', onTap: _preview),
+              const Gap(10),
+              PBtn('حفظ في الملف', icon: 'check', flex: 2, onTap: _save),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ======================= الطلبات المقدمة =======================
+
+Color _statusColor(AppPalette p, String st) => switch (st) {
+  ReqStatus.accepted => p.grn,
+  ReqStatus.rejected => p.red,
+  ReqStatus.reviewing => p.org,
+  _ => p.goldt,
+};
+
+/// قسم «الطلبات المقدمة» داخل الملف.
+class FileRequestsSection extends StatelessWidget {
+  const FileRequestsSection({super.key, required this.file});
+  final OfficeFile file;
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    if (!s.can('requests.view') || !file.isTax) return const SizedBox.shrink();
+    final list = s.requestsOf(file.id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Gap(14),
+        SectionTitle(
+          'الطلبات المقدمة',
+          size: FS.sub,
+          trailing: s.can('requests.add') && !file.archived
+              ? LinkText('طلب جديد', icon: 'plus', onTap: () => chooseTemplateFor(context, file.id))
+              : null,
+        ),
+        const Gap(6),
+        if (list.isEmpty) const EmptyState(text: 'لا توجد طلبات مقدمة في هذا الملف', icon: 'reqform'),
+        for (final r in list) ...[RequestTile(request: r), const Gap(8)],
+      ],
+    );
+  }
+}
+
+/// الطلبات المرتبطة بسجل (نموذج أو قرار أو حكم)، تظهر في صفحته.
+class RecordRequestsSection extends StatelessWidget {
+  const RecordRequestsSection({super.key, required this.recordId, required this.fileId});
+  final String recordId;
+  final String fileId;
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    if (!s.can('requests.view')) return const SizedBox.shrink();
+    final list = s.requestsOfRecord(recordId);
+    if (list.isEmpty && !s.can('requests.add')) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Gap(14),
+        SectionTitle(
+          'الطلبات المقدمة',
+          size: FS.sub,
+          trailing: s.can('requests.add')
+              ? LinkText('طلب جديد', icon: 'plus', onTap: () => chooseTemplateFor(context, fileId, recordId: recordId))
+              : null,
+        ),
+        const Gap(6),
+        for (final r in list) ...[RequestTile(request: r), const Gap(8)],
+      ],
+    );
+  }
+}
+
+Future<void> chooseTemplateFor(BuildContext context, String fileId, {String recordId = ''}) async {
+  final s = context.read<AppState>();
+  final all = s.requestTemplates;
+  final r = await pickFromList(context, title: 'أي طلب؟', options: all.map((d) => d.title).toList());
+  if (r == null || !context.mounted) return;
+  final d = all.firstWhere((x) => x.title == r);
+  await pushFull(context, RequestFillScreen(templateId: d.id, fileId: fileId, recordId: recordId));
+}
+
+class RequestTile extends StatelessWidget {
+  const RequestTile({super.key, required this.request, this.showFile = false});
+  final OfficeRequest request;
+  final bool showFile;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final r = request;
+    final f = s.file(r.fileId);
+    final c = _statusColor(p, r.status);
+    return AppCard(
+      padding: const EdgeInsets.all(12),
+      onTap: () => push(context, RequestDetailScreen(requestId: r.id)),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.circular(12)),
+            alignment: Alignment.center,
+            child: AppIcon('reqform', color: p.gold, size: 20),
+          ),
+          const Gap(10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(r.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                if (showFile && f != null) Text('ملف ${f.codeLabel} · ${f.title}', style: txt(FS.meta, p.ink)),
+                Text('قُدِّم ${dmy(r.submittedAt)}', style: txt(FS.cap, p.mut)),
+              ],
+            ),
+          ),
+          Pill(ReqStatus.label(r.status), fg: c, bg: c.withValues(alpha: 0.12)),
+        ],
+      ),
+    );
+  }
+}
+
+class RequestDetailScreen extends StatelessWidget {
+  const RequestDetailScreen({super.key, required this.requestId});
+  final String requestId;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final r = s.request(requestId);
+    if (r == null || !s.can('requests.view')) {
+      return const Scaffold(body: EmptyState(text: 'هذا الطلب لم يعد موجوداً'));
+    }
+    final f = s.file(r.fileId);
+    final pdf = s.attachments.where((a) => a.id == r.pdfId).firstOrNull;
+    final word = s.attachments.where((a) => a.id == r.wordId).firstOrNull;
+    final rec = s.forms.where((x) => x.id == r.recordId).firstOrNull;
+    final def = s.templateDef(r.templateId);
+    final canEdit = s.can('requests.edit');
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          TopHeader(
+            title: r.title,
+            sub: f == null ? null : 'ملف ${f.codeLabel} · ${f.title}',
+            right: [
+              OptionsBtn(
+                title: 'خيارات الطلب',
+                sub: r.title,
+                actions: () => [
+                  if (canEdit && def != null)
+                    MenuAction('edit', 'تعديل الطلب', 'يُعاد إخراج PDF وWord بالبيانات الجديدة', () => pushFull(context, RequestFillScreen(templateId: r.templateId, requestId: r.id))),
+                  if (s.can('requests.delete'))
+                    MenuAction('trash', 'حذف الطلب', 'من «الطلبات المقدمة»، وملفا PDF وWord يبقيان في مستندات الملف', () async {
+                      if (await confirm(context, 'حذف الطلب؟', 'يُحذف «${r.title}» من الطلبات المقدمة. ملفا PDF وWord يبقيان في مستندات الملف.', yes: 'حذف', danger: true)) {
+                        await s.deleteRequest(r);
+                        if (context.mounted) popSelf(context);
+                      }
+                    }, danger: true),
+                ],
+              ),
+            ],
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                AppCard(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: Kv('تاريخ التقديم', dmy(r.submittedAt))),
+                          Expanded(child: Kv('الحالة', ReqStatus.label(r.status), vColor: _statusColor(p, r.status))),
+                        ],
+                      ),
+                      if (rec != null) ...[const Gap(8), Kv('السجل المرتبط', '${rec.name}${rec.decisionNo.isEmpty ? '' : ' ${rec.decisionNo}'}')],
+                      if (r.notes.isNotEmpty) ...[const Gap(8), Kv('ملاحظات', r.notes)],
+                    ],
+                  ),
+                ),
+                if (canEdit) ...[
+                  const Gap(14),
+                  const SectionTitle('المتابعة', size: FS.sub),
+                  const Gap(6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final st in ReqStatus.all)
+                        ChoiceChip(
+                          label: Text(ReqStatus.label(st), style: txt(FS.meta, st == r.status ? Colors.white : p.ink, w: FontWeight.w600)),
+                          selected: st == r.status,
+                          selectedColor: _statusColor(p, st),
+                          backgroundColor: p.chip,
+                          side: BorderSide.none,
+                          showCheckmark: false,
+                          onSelected: (_) => s.setRequestStatus(r, status: st),
+                        ),
+                      ActionChip(
+                        avatar: AppIcon('cal', color: p.ink, size: 15),
+                        label: Text('تاريخ التقديم', style: txt(FS.meta, p.ink)),
+                        backgroundColor: p.chip,
+                        side: BorderSide.none,
+                        onPressed: () async {
+                          final d = await pickDate(context, initial: r.submittedAt);
+                          if (d != null) await s.setRequestStatus(r, submittedAt: d);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+                const Gap(14),
+                const SectionTitle('الطلب', size: FS.sub),
+                const Gap(6),
+                if (pdf != null)
+                  OptRow(icon: 'doc', title: 'PDF للطباعة', sub: pdf.shareName, onTap: () => openAttachment(context, pdf)),
+                if (word != null)
+                  OptRow(icon: 'edit', title: 'Word للتعديل', sub: word.shareName, onTap: () => openAttachment(context, word)),
+                if (pdf == null && word == null && def != null)
+                  OptRow(
+                    icon: 'eye',
+                    title: 'عرض الطلب',
+                    sub: 'من البيانات المحفوظة',
+                    onTap: () async {
+                      final b = await _busy(context, 'جارٍ التجهيز…', () async => formPdf(def, r.values, await loadFormStyle(), title: r.title));
+                      if (b != null && context.mounted) await showPdfBytes(context, b, r.title);
+                    },
+                  ),
+                if (pdf != null || word != null) ...[
+                  const Gap(6),
+                  Row(
+                    children: [
+                      if (pdf != null) Expanded(child: OBtn('مشاركة PDF', icon: 'export', onTap: () => shareAttachment(context, pdf))),
+                      if (pdf != null && word != null) const Gap(8),
+                      if (word != null) Expanded(child: OBtn('مشاركة Word', icon: 'export', onTap: () => shareAttachment(context, word))),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ======================= إضافة نموذج (قالب المكتب) =======================
+
+class CustomTemplateScreen extends StatefulWidget {
+  const CustomTemplateScreen({super.key, this.id});
+  final String? id;
+  @override
+  State<CustomTemplateScreen> createState() => _CustomTemplateScreenState();
+}
+
+class _CustomTemplateScreenState extends State<CustomTemplateScreen> {
+  late final TextEditingController title, formNo, addressee, body, closing;
+  final fields = <TextEditingController>[];
+  String? err;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = context.read<AppState>();
+    final ex = s.customTemplates.where((x) => x.id == widget.id).firstOrNull;
+    title = TextEditingController(text: ex?.title ?? '');
+    formNo = TextEditingController(text: ex?.formNo ?? '');
+    addressee = TextEditingController(text: ex?.addressee ?? 'السيد الأستاذ / رئيس مأمورية ضرائب');
+    body = TextEditingController(text: ex?.body ?? '');
+    closing = TextEditingController(text: ex?.closing ?? 'وتفضلوا بقبول فائق الاحترام ،،،');
+    for (final f in ex?.fields ?? const ['اسم الممول', 'رقم التسجيل الضريبي']) {
+      fields.add(TextEditingController(text: f));
+    }
+  }
+
+  CustomFormSpec _spec() => CustomFormSpec(
+    id: widget.id ?? '${ReqTplIds.customPrefix}${newId()}',
+    title: title.text.trim(),
+    formNo: formNo.text.trim(),
+    addressee: addressee.text.trim(),
+    body: body.text.trim(),
+    fields: [for (final c in fields) if (c.text.trim().isNotEmpty) c.text.trim()],
+    closing: closing.text.trim(),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    if (!s.can('requests.templates')) return const NoAccessScreen(title: 'إضافة نموذج');
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          TopHeader(title: widget.id == null ? 'إضافة نموذج' : 'تعديل القالب', sub: 'بترويسة المصلحة وشعارها، مثل باقي القوالب'),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                AppField(label: 'عنوان الطلب', controller: title, required: true, error: err, placeholder: 'مثلاً: طلب صورة من ملف'),
+                const Gap(8),
+                AppField(label: 'رقم النموذج (اختياري)', controller: formNo, placeholder: 'يُطبع تحت الشعار'),
+                const Gap(8),
+                AppField(label: 'المرسل إليه', controller: addressee),
+                const Gap(8),
+                AppField(label: 'نص الطلب', controller: body, multiline: true, minLines: 4, hint: 'نص ثابت يُطبع قبل الخانات'),
+                const Gap(16),
+                SectionTitle(
+                  'الخانات',
+                  size: FS.sub,
+                  trailing: LinkText('خانة', icon: 'plus', onTap: () => setState(() => fields.add(TextEditingController()))),
+                ),
+                const Gap(4),
+                Text('كل خانة تُطبع بعنوانها، ويُكتب أمامها ما يملؤه العضو.', style: txt(FS.cap, p.mut)),
+                for (final (i, c) in fields.indexed) ...[
+                  const Gap(8),
+                  Row(
+                    children: [
+                      Expanded(child: AppField(label: 'الخانة ${i + 1}', controller: c, compact: true)),
+                      IBtn(icon: 'trash', size: 38, label: 'حذف الخانة', onTap: () => setState(() => fields.removeAt(i))),
+                    ],
+                  ),
+                ],
+                const Gap(16),
+                AppField(label: 'الختام', controller: closing),
+                const Gap(8),
+                Text('مقدّم الطلب (الاسم والصفة والرقم القومي والتوقيع وتاريخ التحرير) يُضاف تلقائياً في آخر الطلب.', style: txt(FS.cap, p.mut)),
+                const Gap(20),
+              ],
+            ),
+          ),
+          BottomActions(
+            children: [
+              OBtn('معاينة', icon: 'eye', onTap: () => showBlankTemplate(context, customForm(_spec()))),
+              const Gap(10),
+              PBtn(
+                'حفظ القالب',
+                icon: 'check',
+                flex: 2,
+                onTap: () async {
+                  if (title.text.trim().isEmpty) {
+                    setState(() => err = 'عنوان الطلب إلزامي');
+                    return;
+                  }
+                  await s.saveCustomTemplate(_spec());
+                  if (context.mounted) popSelf(context);
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

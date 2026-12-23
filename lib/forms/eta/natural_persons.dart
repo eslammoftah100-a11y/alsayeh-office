@@ -70,7 +70,7 @@ final _page1 = <FE>[
   _n(846.5, '٢-'),
   lc(910, 846.5, 'طبيعة النشاط الفرعي (طبقاً لأكواد النشاط الدولية):', 'subActivity', 322.5, inputLabel: 'طبيعة النشاط الفرعي', group: _a),
   _n(872.5, '٣-'),
-  lc(910, 872.5, 'قيمة رأس المال:', 'capital', 690, kind: FKind.amount, inputLabel: 'قيمة رأس المال', group: _a),
+  lc(910, 872.5, 'قيمة رأس المال:', 'capital', 690, kind: FKind.amount, words: true, inputLabel: 'قيمة رأس المال', group: _a),
   _n(901.5, '٤-'),
   lc(910, 901.5, 'الاسم التجاري / السمة التجارية :', 'tradeName', 537.5, group: _a),
   lc(531, 901.5, 'الكيان القانوني :', 'entity', 322.5, src: FSrc.entity, group: _a),

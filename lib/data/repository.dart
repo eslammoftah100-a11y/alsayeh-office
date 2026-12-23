@@ -17,6 +17,8 @@ class Col {
   static const trash = 'trash';
   static const contacts = 'contacts'; // 1.21: سجل التواصل مع العملاء
   static const collections = 'collections'; // 1.21: الحجز والتحصيل
+  static const requests = 'requests'; // 1.23: الطلبات المقدمة من قوالب الطلبات
+  static const reqTemplates = 'reqTemplates'; // 1.23: إعدادات القوالب والقوالب المضافة
   static const all = [
     members,
     clients,
@@ -32,6 +34,8 @@ class Col {
     trash,
     contacts,
     collections,
+    requests,
+    reqTemplates,
   ];
 }
 

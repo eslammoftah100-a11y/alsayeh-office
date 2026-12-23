@@ -32,7 +32,15 @@ void main() {
     await _fonts();
     final style = await testStyle();
     final dir = Directory('build/forms')..createSync(recursive: true);
-    for (final d in builtInForms()) {
+    const custom = CustomFormSpec(
+      id: 'custom-sample',
+      title: 'طلب الاطلاع على الملف الضريبي',
+      addressee: 'السيد الأستاذ / رئيس مأمورية',
+      body: 'برجاء التكرم بالموافقة على الاطلاع على الملف الضريبي للممول الموضح بياناته بعد.',
+      fields: ['اسم الممول', 'رقم التسجيل الضريبي', 'سبب الاطلاع'],
+      closing: 'وتفضلوا بقبول فائق الاحترام ،،،',
+    );
+    for (final d in [...builtInForms(), customForm(custom)]) {
       for (final (tag, vals) in [('blank', <String, dynamic>{}), ('filled', sampleValues(d))]) {
         final imgs = await renderForm(d, vals, style, k: 2);
         File('${dir.path}/${d.id}-$tag.docx').writeAsBytesSync(

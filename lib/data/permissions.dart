@@ -62,6 +62,14 @@ const List<PermSection> kPermSections = [
     _e,
     _d,
   ]),
+  // 1.23: قوالب الطلبات والطلبات المقدمة، للمالك ومدير المكتب افتراضياً ويُمنح لغيرهما من الجدول.
+  PermSection('requests', 'قوالب الطلبات', 'العملاء والملفات', [
+    _v,
+    PermAction('add', 'إعداد طلب'),
+    _e,
+    _d,
+    PermAction('templates', 'إضافة نموذج وإعداد القوالب'),
+  ]),
   PermSection('returns', 'الإقرارات', 'المواعيد', [
     _v,
     PermAction('submit', 'تسجيل التقديم'),

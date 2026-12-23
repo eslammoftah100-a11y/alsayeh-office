@@ -283,11 +283,7 @@ class _NewFileScreenState extends State<NewFileScreen> {
   Future<void> _save() async {
     final s = context.read<AppState>();
     fc.clear();
-    if (clientIds.isEmpty)
-      fc.add(
-        'client',
-        'العميل إلزامي: اختر العميل من القائمة، أو أضف عميلاً جديداً من «عميل جديد»',
-      );
+    // 1.23 (قراره 2026-12-23): فتح الملف لا يشترط عميلاً؛ الربط بعميل اختياري.
     if (title.text.trim().isEmpty && clientIds.isEmpty)
       fc.add(
         'title',
@@ -569,12 +565,11 @@ class _NewFileScreenState extends State<NewFileScreen> {
                           icon: 'users',
                           dropdown: true,
                           compact: true,
-                          required: true,
                           error: fc.err('client'),
                           value: clientIds.isEmpty
                               ? ''
                               : s.client(clientIds.first)?.name,
-                          placeholder: 'اختر العميل',
+                          placeholder: 'اختياري',
                           onTap: () => _pickClient(),
                         ),
                       ),

@@ -106,7 +106,20 @@ String formValueText(FValues v, String key, {bool words = false}) {
   final t = fv(v, key);
   if (t.isEmpty || !words) return t;
   final w = amountInWords(t);
-  return w.isEmpty ? t : '$t ج ( $w )';
+  return w.isEmpty ? t : '${groupDigits(t)} ج ( $w )';
+}
+
+/// 125000.5 ← 125,000.5 (الأرقام فقط؛ أي نص آخر يبقى كما هو).
+String groupDigits(String t) {
+  final m = RegExp(r'^(\d+)(\.\d+)?$').firstMatch(t.replaceAll(',', '').trim());
+  if (m == null) return t;
+  final d = m[1]!;
+  final b = StringBuffer();
+  for (var i = 0; i < d.length; i++) {
+    if (i > 0 && (d.length - i) % 3 == 0) b.write(',');
+    b.write(d[i]);
+  }
+  return '$b${m[2] ?? ''}';
 }
 
 class _Painter {

@@ -25,6 +25,9 @@ import 'package:alsayeh_office/core/icons.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
+import 'package:alsayeh_office/screens/request_screens.dart';
+import 'package:alsayeh_office/data/requests.dart';
+import 'package:alsayeh_office/forms/forms.dart' show kDisputeId;
 import 'package:alsayeh_office/screens/new_file_screen.dart';
 import 'package:alsayeh_office/screens/returns_screen.dart';
 import 'package:alsayeh_office/screens/settings_screens.dart';
@@ -2857,6 +2860,156 @@ void main() {
         await t.tap(find.text('حذف').last);
         await t.pumpAndSettle();
         expect(state.contactsOf('c1').length, n - 1);
+      },
+    ),
+  );
+
+  // ---------- 1.23: قوالب الطلبات ----------
+  testWidgets(
+    '138 request templates: side menu item, guide line, all templates',
+    (t) => shot(
+      t,
+      '138_request_templates',
+      () => const RequestTemplatesScreen(),
+      act: (t) async {
+        expect(find.text(kTemplatesGuide), findsOneWidget);
+        expect(find.byTooltip('إضافة نموذج'), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/138a_templates_list.png'));
+        expect(state.requestTemplates.length, 10);
+        expect(find.textContaining('القانون رقم 152 لسنة 2026'), findsOneWidget);
+        await t.scrollUntilVisible(find.text('صحيفة طعن وفقاً لأحكام قانون الإجراءات الضريبية الموحد'), 300);
+        expect(find.text('صحيفة طعن وفقاً لأحكام قانون الإجراءات الضريبية الموحد'), findsOneWidget);
+        await t.pumpWidget(app(KeyedSubtree(key: UniqueKey(), child: const MoreScreen())));
+        await t.pumpAndSettle();
+        expect(find.text('قوالب الطلبات', skipOffstage: false), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '139 dispute request: autofill from the file, editable, saved with PDF and Word',
+    (t) => shot(
+      t,
+      '139_request_fill_dispute',
+      () => const RequestFillScreen(templateId: kDisputeId, fileId: 'f1'),
+      act: (t) async {
+        // من الملف: الاسم ورقم التسجيل والنشاط، ومربعات نوع الضريبة حسب الكيان، والمراسلة = عنوان النشاط.
+        expect(find.text('شركة النور للتجارة'), findsWidgets);
+        expect(find.text('123456789'), findsWidgets);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/139c_fill_top.png'));
+        final v = state.requestAutofill(state.templateDef(kDisputeId)!, state.file('f1'));
+        expect(v['signerName'], kDefaultSignerName);
+        expect(v['signerRole'], kDefaultSignerRole);
+        expect(v['taxTypes'], containsAll(['الضريبة على ارباح الأشخاص الاعتبارية', 'الضريبة على الأجور والمرتبات', 'الدمغة ورسم تنمية الموارد المالية للدولة', 'الضريبة العامة على المبيعات/القيمة المضافة']));
+        expect(v['mailAddress'], 'الإسكندرية');
+        final f2 = state.requestAutofill(state.templateDef(kDisputeId)!, state.file('f2'));
+        expect(f2['taxTypes'], ['الضريبة على أرباح الأشخاص الطبيعيين']);
+        // الحفظ: طلب في «الطلبات المقدمة» وملفا PDF وWord باسم الطلب في مستندات الملف.
+        final before = state.attachments.length;
+        final r = await t.runAsync(() => state.saveRequest(
+              def: state.templateDef(kDisputeId)!,
+              values: {...v, 'tax': '125000'},
+              title: 'طلب إنهاء منازعة 2020',
+              pdf: Uint8List.fromList([37, 80, 68, 70]),
+              docx: Uint8List.fromList([80, 75, 3, 4]),
+              f: state.file('f1'),
+            ));
+        expect(r, isNotNull);
+        expect(state.attachments.length, before + 2);
+        expect(state.attachments.where((a) => a.name == 'طلب إنهاء منازعة 2020').map((a) => a.mime).toSet(), {'pdf', 'word'});
+        expect(state.requestsOf('f1').single.status, ReqStatus.submitted);
+        await t.pumpWidget(app(KeyedSubtree(key: UniqueKey(), child: const FileScreen(fileId: 'f1'))));
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(find.text('طلب إنهاء منازعة 2020'), 300);
+        expect(find.text('الطلبات المقدمة'), findsOneWidget);
+        expect(find.text('مقدَّم'), findsWidgets);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/139a_file_requests.png'));
+        await t.tap(find.text('طلب إنهاء منازعة 2020'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('قيد الدراسة'));
+        await t.pumpAndSettle();
+        expect(state.requestsOf('f1').single.status, ReqStatus.reviewing);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/139b_request_detail.png'));
+      },
+    ),
+  );
+  testWidgets(
+    '140 registration number not found: a new file without a client opens from the request',
+    (t) => shot(
+      t,
+      '140_request_new_file',
+      () => const RequestFillScreen(templateId: 'eta-1-accounts'),
+      act: (t) async {
+        expect(find.textContaining('يُفتح ملف ضريبي جديد'), findsOneWidget);
+        final n = state.files.length;
+        final r = await t.runAsync(() => state.saveRequest(
+              def: state.templateDef('eta-1-accounts')!,
+              values: {'taxpayer': 'شركة تجريبية جديدة', 'regNo': '999888777', 'office': 'المنشية'},
+              title: 'طلب شهادة الموقف الضريبي',
+              pdf: Uint8List.fromList([1]),
+              docx: Uint8List.fromList([2]),
+            ));
+        expect(state.files.length, n + 1);
+        final f = state.file(r!.fileId)!;
+        expect(f.title, 'شركة تجريبية جديدة');
+        expect(f.regNo, '999888777');
+        expect(f.clientIds, isEmpty);
+        expect(state.requestsOf(f.id).length, 1);
+      },
+    ),
+  );
+  testWidgets(
+    '141 appeal petition: form type list with «إضافة جديد», title follows the type',
+    (t) => shot(
+      t,
+      '141_request_fill_appeal',
+      () => const RequestFillScreen(templateId: 'eta-1-appeal-petition', fileId: 'f2'),
+      act: (t) async {
+        // اختيار رقم النموذج يغيّر اسم الطلب.
+        await t.tap(find.text('اختر').first);
+        await t.pumpAndSettle();
+        await t.tap(find.text('19 ض').last);
+        await t.pumpAndSettle();
+        expect(find.text('صحيفة طعن على نموذج 19 ض'), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/141a_appeal_type_chosen.png'));
+        await t.scrollUntilVisible(find.text('ثالثاً: الطلبات'), 400, scrollable: find.byType(Scrollable).first);
+        expect(find.text('ثالثاً: الطلبات'), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/141b_appeal_sections.png'));
+        expect(state.appealFormTypes, ['19 ض', '38 مرتبات', '19 دمغة', '15 قيمة مضافة', '8 عقاري', '5 تحصيل جبري']);
+        await t.runAsync(() => state.addAppealFormType('7 جديد'));
+        expect(state.appealFormTypes.last, '7 جديد');
+        final v = state.requestAutofill(state.templateDef('eta-1-appeal-petition')!, state.file('f2'));
+        expect(v['taxType'], 'ضريبة الدخل');
+        expect(v['entity'], 'فردي');
+        expect(v['office'], 'المنتزه أول');
+      },
+    ),
+  );
+  testWidgets(
+    '142 staff without the permission: no templates item, no requests section',
+    (t) => shot(
+      t,
+      '142_staff_no_requests',
+      () => const MoreScreen(),
+      user: 'm3',
+      act: (t) async {
+        expect(find.text('قوالب الطلبات', skipOffstage: false), findsNothing);
+        await t.pumpWidget(app(KeyedSubtree(key: UniqueKey(), child: const FileScreen(fileId: 'f1'))));
+        await t.pumpAndSettle();
+        expect(find.text('الطلبات المقدمة', skipOffstage: false), findsNothing);
+      },
+    ),
+  );
+  testWidgets(
+    '143 dispute law number is editable; the rest stays fixed',
+    (t) => shot(
+      t,
+      '143_dispute_law',
+      () => const RequestTemplatesScreen(),
+      act: (t) async {
+        await t.runAsync(() => state.setDisputeLaw('200', '2030'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('القانون رقم 200 لسنة 2030'), findsOneWidget);
+        expect(state.templateDef(kDisputeId)!.formNo, contains('200 لسنة 2030'));
       },
     ),
   );

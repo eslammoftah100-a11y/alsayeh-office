@@ -440,7 +440,8 @@ class FormDef {
                 ),
               );
             }
-            if (b.key.isNotEmpty)
+            // كتلة لها نص ثابت (عنوان قسم) تتبع خانتها فقط ولا تكون خانة.
+            if (b.key.isNotEmpty && b.text.isEmpty)
               add(
                 FInput(
                   key: b.key,

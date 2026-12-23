@@ -164,7 +164,8 @@ FLabeled lc(
   String? inputLabel,
   String group = '',
   bool input = true,
-}) => FLabeled(x, c - 0.78 * size, label, key, xEnd, size: size, bold: bold, kind: kind, src: src, inputLabel: inputLabel, group: group, input: input);
+  bool words = false,
+}) => FLabeled(x, c - 0.78 * size, label, key, xEnd, size: size, bold: bold, kind: kind, src: src, inputLabel: inputLabel, group: group, input: input, words: words);
 
 /// مستطيل بخانة نص في وسطه. [key] فارغ = مستطيل فقط.
 List<FE> boxField(

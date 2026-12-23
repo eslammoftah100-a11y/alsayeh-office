@@ -1,3 +1,4 @@
+import 'request_screens.dart';
 import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
@@ -101,6 +102,14 @@ class MoreScreen extends StatelessWidget {
               'الحجز والتحصيل',
               '${s.openDebts.length} مديونية مفتوحة',
               () => push(context, const DebtsScreen()),
+            ).item,
+          // 1.23: قوالب الطلبات (للمالك والمدير افتراضياً، ويُمنح بالصلاحية).
+          if (s.can('requests.view'))
+            (
+              'reqform',
+              'قوالب الطلبات',
+              '${s.visibleRequests.length} طلب مقدَّم',
+              () => push(context, const RequestTemplatesScreen()),
             ).item,
           if (s.can('library.view'))
             (
