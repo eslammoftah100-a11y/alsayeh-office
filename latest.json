@@ -1,12 +1,11 @@
 {
-  "version": "1.26",
-  "build": 26,
-  "tag": "v1.26",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.26/alsayeh-v1.26-all-phones.apk",
+  "version": "1.27",
+  "build": 27,
+  "tag": "v1.27",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.27/alsayeh-v1.27-all-phones.apk",
   "notes": [
-    "علاج الحروف الناقصة أحياناً في أول فتح للطلب",
-    "حفظ ومعاينة أسرع، والرفع في الخلفية",
-    "قالب إخطار بالتوقف عن النشاط نموذج (25)",
-    "البحث برقم التسجيل أو جزء من اسم الممول"
+    "إخطار التوقف: اسم المأمورية على سطر العنوان والبيانات فوق خطوطها",
+    "«كلياً» أو «جزئياً» في منتصف مساحتها",
+    "«التوقف الجزئى عن» أو «الكلى عن» حسب الاختيار، والكتابة في الحالتين"
   ]
 }
