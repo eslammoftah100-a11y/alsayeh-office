@@ -1,5 +1,5 @@
 /// نموذج رقم (1) طعن: صحيفة طعن وفقاً لأحكام قانون الإجراءات الضريبية الموحد.
-/// قالب واحد لكل النماذج المطعون عليها؛ يتغير «علي النموذج رقم ( … )» فقط.
+/// قالب واحد لكل النماذج المطعون عليها؛ يتغير «على النموذج رقم ( … )» فقط.
 /// الشكل مأخوذ من عيّنتين مملوءتين أرسلهما المالك (بلا أي من بياناتهما).
 library;
 
@@ -27,7 +27,7 @@ final formAppeal = FormDef(
   sources: ['form1-appeal-petition-filled-sample.png', 'form1-appeal-on-form5-collection-sample-p1.jpg'],
   crop: [0, 0, 1485, 2100],
   extraInputs: const [
-    FInput(key: 'formType', label: 'علي النموذج رقم', kind: FKind.choice, options: kAppealFormTypes, group: _f),
+    FInput(key: 'formType', label: 'على النموذج رقم', kind: FKind.choice, options: kAppealFormTypes, group: _f),
     FInput(key: 'taxType', label: 'نوع الضريبة', kind: FKind.choice, options: kAppealTaxTypes, group: _f),
     FInput(key: 'noticeDate', label: 'تاريخ الإخطار بالنموذج', kind: FKind.date, group: _f),
     FInput(key: 'receiptDate', label: 'تاريخ استلام النموذج', kind: FKind.date, group: _f),
@@ -57,9 +57,9 @@ final formAppeal = FormDef(
       // العنوان
       const FText(714, 326, 'صحيفـة طعـن', size: 48, bold: true, align: FAlign.center),
       const FText(717, 389, 'وفقاً لأحكام قانون الإجراءات الضريبية الموحد', size: 37, bold: true, align: FAlign.center),
-      const FText(940, 440, 'علي النموذج رقم', size: 34, bold: true),
+      const FText(940, 440, 'على النموذج رقم', size: 34, bold: true),
       const FText(688, 440, '(', size: 34, bold: true),
-      const FField('formType', 'علي النموذج رقم', 672, 444, 128, size: 30, kind: FKind.choice, options: kAppealFormTypes, group: _f, align: FAlign.center, empty: '……'),
+      const FField('formType', 'على النموذج رقم', 672, 444, 128, size: 30, kind: FKind.choice, options: kAppealFormTypes, group: _f, align: FAlign.center, empty: '……'),
       const FText(540, 440, ')', size: 34, bold: true),
       const FLineE(526, 488, 692, 488, width: 2.2),
       // المرسل إليه
@@ -71,7 +71,7 @@ final formAppeal = FormDef(
         x1: 1382,
         x2: 130,
         [
-          const FBlock(text: 'أتقدم بطعني هذا برجاء إحالته إلي اللجنة الداخلية .', size: _body, bold: true, before: 0),
+          const FBlock(text: 'أتقدم بطعني هذا برجاء إحالته إلى اللجنة الداخلية .', size: _body, bold: true, before: 0),
           const FBlock(
             size: _body,
             bold: false,
@@ -105,7 +105,7 @@ final formAppeal = FormDef(
             ],
           ),
           // بيانات النموذج المطعون عليه (تظهر عند ملئها فقط)
-          const FBlock(text: 'تاريخ الاخطار بالنموذج ( {formType} ) : {noticeDate} م', onlyIfFilled: true, size: 28, bold: true, before: 26),
+          const FBlock(text: 'تاريخ الإخطار بالنموذج ( {formType} ) : {noticeDate} م', onlyIfFilled: true, size: 28, bold: true, before: 26),
           const FBlock(text: 'وتم استلام النموذج بتاريخ {receiptDate}', onlyIfFilled: true, size: 28, bold: true, before: 8),
           const FBlock(text: 'بفروق ضريبية قدرها : {diff!w} .', onlyIfFilled: true, size: 28, bold: true, before: 8),
           const FBlock(text: 'عن الفترة : {period}', onlyIfFilled: true, size: 28, bold: true, before: 8),
@@ -126,12 +126,12 @@ final formAppeal = FormDef(
           const FBlock(size: 25, bold: true, before: 2, group: _sg, pairs: [FPair('الرقم القومي :', 'nationalId', at: 0.6, inputLabel: 'الرقم القومي لمقدّم الطلب')]),
           const FBlock(size: 25, bold: true, before: 2, pairs: [FPair('التوقيـــــع :', '', at: 0.6)]),
           const FBlock(size: 25, bold: true, before: 2, group: _sg, pairs: [FPair('تحـــريراً في :', 'signDate', kind: FKind.date, at: 0.6, inputLabel: 'تحريراً في')]),
-          // الحواشي الأربع (في آخر كل طعن)
+          // الحواشي الأربع (في آخر كل طعن)، بإملاء مصحَّح بقراره 2026-12-23
           const FBlock(rule: true, before: 26),
-          const FBlock(text: 'يتم الطعن من اصل وثلاث صور يودعها الممول / المكلف المأمورية المختصة، وتسلم إحداها للمول / المكلف.', size: 21, bold: true, bullet: true, before: 6),
-          const FBlock(text: 'حال عم كفاية المساحة المخصصة بالصحيفة لإثبات أوجه الخلاف /  اسباب الطعن يسمح للطاعن بتقديم  مذكر ة بأسباب الطعن .', size: 21, bold: true, bullet: true, before: 6),
-          const FBlock(text: 'لا يعتد بالطعن الذي لا يتضمن أوجه الخلاق على وجه الدقة عند نظر الطعن أمام اللجنة الداخلية.', size: 21, bold: true, bullet: true, before: 6),
-          const FBlock(text: 'علي المأمورية المختصة موافاة اللجنة الداخلية خلال 15 يوم علي الأكثر من تاريخ إيداع صحيفة الطعن بملف الممول / المكلف والأوراق والمستندات مشفوعة بمذكرة الرد علي أسباب الطعن.', size: 21, bold: true, bullet: true, before: 6),
+          const FBlock(text: 'يتم الطعن من أصل وثلاث صور يودعها الممول / المكلف المأمورية المختصة، وتسلم إحداها للممول / المكلف.', size: 21, bold: true, bullet: true, before: 6),
+          const FBlock(text: 'حال عدم كفاية المساحة المخصصة بالصحيفة لإثبات أوجه الخلاف / أسباب الطعن يسمح للطاعن بتقديم مذكرة بأسباب الطعن.', size: 21, bold: true, bullet: true, before: 6),
+          const FBlock(text: 'لا يعتد بالطعن الذي لا يتضمن أوجه الخلاف على وجه الدقة عند نظر الطعن أمام اللجنة الداخلية.', size: 21, bold: true, bullet: true, before: 6),
+          const FBlock(text: 'على المأمورية المختصة موافاة اللجنة الداخلية خلال 15 يوماً على الأكثر من تاريخ إيداع صحيفة الطعن بملف الممول / المكلف والأوراق والمستندات مشفوعة بمذكرة الرد على أسباب الطعن.', size: 21, bold: true, bullet: true, before: 6),
         ],
       ),
     ],

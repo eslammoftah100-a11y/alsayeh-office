@@ -15,7 +15,7 @@ const kDisputeTaxBoxes = [
   'الدمغة ورسم تنمية الموارد المالية للدولة',
   'الضريبة العامة على المبيعات/القيمة المضافة',
   'الضريبة على العقارات المبنية',
-  'الضريبة على مقابل دخول المسارح والملاهى',
+  'الضريبة على مقابل دخول المسارح والملاهي',
 ];
 
 String _ar(String v) {
@@ -111,7 +111,7 @@ FormDef disputeForm({String lawNo = '152', String lawYear = '2026'}) {
         const FText(
           1104,
           514,
-          'برجاء التكرم بإحالة النزاع الموضح بياناته بعد الى لجنة انهاء المنازعات الضريبية المختصة.',
+          'برجاء التكرم بإحالة النزاع الموضح بياناته بعد إلى لجنة إنهاء المنازعات الضريبية المختصة.',
           size: s,
           bold: true,
         ),
@@ -133,7 +133,7 @@ FormDef disputeForm({String lawNo = '152', String lawYear = '2026'}) {
         const FDots(1112, 122, 1176),
         const FLabeled(1115, 1189, 'قيمة الوعاء المتنازع عليه/', 'base', 616, size: s, bold: true, gap: 1, kind: FKind.amount, words: true, group: 'النزاع'),
         const FLabeled(612, 1189, 'قيمة الضريبة المتنازع عليها', 'tax', 116, size: s, bold: true, gap: 1, kind: FKind.amount, words: true, group: 'النزاع'),
-        const FText(1112, 1236, 'الجهة المنظور امامها النزاع حالياً', size: 31, bold: true, underline: true),
+        const FText(1112, 1236, 'الجهة المنظور أمامها النزاع حالياً', size: 31, bold: true, underline: true),
         const FLabeled(1115, 1279, 'لجنة الطعن:', 'committee', 750, size: s, bold: true, gap: 6, group: 'الجهة المنظور أمامها النزاع', inputLabel: 'لجنة الطعن'),
         const FLabeled(745, 1279, 'رقم الطعن/', 'appealNo', 135, size: s, bold: true, gap: 1, group: 'الجهة المنظور أمامها النزاع'),
         const FLabeled(1105, 1324, 'محكمة:', 'court', 606, size: s, bold: true, gap: 6, group: 'الجهة المنظور أمامها النزاع', inputLabel: 'المحكمة'),
