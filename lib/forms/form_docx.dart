@@ -1013,13 +1013,19 @@ class _W {
             cur = x;
           }
           final next = i + 1 < pairs.length ? fr - width * pairs[i + 1].at : fl;
-          final lw = math.min(cur - next - 6, tw(pr.label, sz, bold: b.bold) + 6);
-          cells.add((lw, par(run(pr.label, sz, bold: b.bold), jc: 'both', line: sz * 1.3, sizePt: sz), '', 'bottom'));
+          // العنوان وقيمته في فقرة واحدة، والقيمة تصغر لتسع مكانها كما في PDF (فلا تلتف ولا تلتصق بالتالي)
+          final cw = cur - next;
           final v = formValueText(values, pr.key, words: pr.words);
-          final vw = cur - lw - next;
-          if (vw > 0.3) {
-            cells.add((vw, par(run(v, sz, bold: b.bold), jc: 'both', line: sz * 1.3, sizePt: sz), '', 'bottom'));
-          }
+          final lw = tw(pr.label, sz, bold: b.bold);
+          final spW = math.max(0.5, tw('          ', sz) / 10);
+          final avail = cw - lw - 2 * spW - 10;
+          final vsz = v.isEmpty ? sz : fit(v, sz, avail, bold: b.bold);
+          cells.add((
+            cw,
+            par('${run(pr.label, sz, bold: b.bold)}${v.isEmpty ? '' : '${run('  ', sz)}${run(v, vsz, bold: b.bold)}'}', jc: _jcR, line: sz * 1.3, sizePt: sz),
+            '',
+            'bottom',
+          ));
           cur = next;
         }
         if (cur - l > 0.3) cells.add((cur - l, '', '', 'bottom'));
@@ -1098,7 +1104,7 @@ Uint8List formDocx(
 }) {
   final embed = fontRegular != null;
   final wf = wordFont ?? (embed ? _kFontName : 'Arial');
-  final doc = _W(def, values, wf, measureFont).build();
+  final doc = _W(def, formPrepared(def, values), wf, measureFont).build();
   const ct =
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'

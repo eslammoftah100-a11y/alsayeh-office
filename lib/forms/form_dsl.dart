@@ -22,6 +22,7 @@ enum FKind {
   regNo, // رقم التسجيل الضريبي (9 أرقام)
   choice, // اختيار واحد من خيارات
   multi, // أكثر من اختيار
+  year, // سنة من 4 أرقام (1.25: الفترة من/إلى)
 }
 
 /// مصدر الملء التلقائي من الملف والعميل والمكتب.
@@ -135,7 +136,13 @@ class FLabeled extends FE {
     this.gap = 4,
     this.input = true,
     this.tail = '',
+    this.when = '',
+    this.strip = '',
   });
+  /// تظهر في شاشة الملء وتُطبع فقط لو «مفتاح=قيمة» محقق (1.25: لجنة الطعن أو المحكمة).
+  final String when;
+  /// كلمة تُحذف من أول القيمة عند الطباعة لأنها في العنوان (1.25: «مركز» بعد «/مركز»).
+  final String strip;
   final double x, y;
   final String label;
   final String key;
@@ -339,6 +346,7 @@ class FInput {
     this.group = '',
     this.hint = '',
     this.words = false,
+    this.when = '',
   });
   final String key;
   final String label;
@@ -348,6 +356,13 @@ class FInput {
   final String group;
   final String hint;
   final bool words;
+  final String when; // «مفتاح=قيمة»: الخانة تظهر وتُطبع فقط عند تحققه
+}
+
+/// خانة مطبوعة تُحسب من سنتين (1.25): «من» و«إلى» → «2020 / 2023»، أو السنة وحدها.
+class FYears {
+  const FYears(this.key, this.fromKey, this.toKey);
+  final String key, fromKey, toKey;
 }
 
 /// تعريف نموذج.
@@ -364,7 +379,10 @@ class FormDef {
     this.category = '',
     this.dotScale = 1,
     this.pageCrops = const {},
+    this.years = const [],
   });
+  /// خانات مطبوعة محسوبة من سنتين «من/إلى» (1.25).
+  final List<FYears> years;
   /// قص مختلف لصفحة بعينها (صفحة ممسوحة بمقاس أو إزاحة أخرى)، بالفهرس من 0.
   final Map<int, List<double>> pageCrops;
   List<double> cropOf(int page) => pageCrops[page] ?? crop;
@@ -420,6 +438,7 @@ class FormDef {
               group: e.group,
               hint: e.hint,
               words: e.words,
+              when: e.when,
             ),
           );
         } else if (e is FSlots && e.key.isNotEmpty) {
@@ -488,4 +507,94 @@ bool fmarked(FValues v, String k, String option) {
   if (x == null) return false;
   if (x is List) return x.map((e) => '$e').contains(option);
   return '$x' == option;
+}
+
+
+/// هل الخانة ظاهرة حسب شرطها «مفتاح=قيمة»؟
+bool fwhen(String when, FValues v) {
+  if (when.isEmpty) return true;
+  final i = when.indexOf('=');
+  if (i < 0) return fv(v, when).isNotEmpty;
+  return fv(v, when.substring(0, i)) == when.substring(i + 1);
+}
+
+/// القيم كما تُطبع (1.25): السنوات «من / إلى»، وحذف خانات الجهة غير المختارة، وحذف الكلمة المكررة من العنوان.
+FValues formPrepared(FormDef def, FValues values) {
+  final v = Map<String, dynamic>.from(values);
+  for (final y in def.years) {
+    final a = fv(v, y.fromKey), b = fv(v, y.toKey);
+    if (a.isEmpty && b.isEmpty) continue; // طلب قديم بخانة الفترة النصية: يبقى كما هو
+    v[y.key] = a.isEmpty ? b : (b.isEmpty || b == a ? a : '$a / $b');
+  }
+  for (final i in def.inputs) {
+    // طلب قديم بلا اختيار (قبل 1.25) يبقى كما حُفظ
+    final ck = i.when.split('=').first;
+    if (i.when.isNotEmpty && fv(v, ck).isNotEmpty && !fwhen(i.when, v)) v.remove(i.key);
+  }
+  for (final p in def.pages) {
+    for (final e in p) {
+      if (e is FLabeled && e.strip.isNotEmpty) {
+        final t = fv(v, e.key);
+        if (t.startsWith(e.strip)) v[e.key] = t.substring(e.strip.length).trim();
+      }
+    }
+  }
+  return v;
+}
+
+/// 1.25 (قاعدة ثابتة لكل القوالب، قراره 2026-12-23): ترتيب موحد لشاشة الإدخال مستقل عن ترتيب الرسم
+/// (المطبوع لا يتغير): (1) الممول: رقم التسجيل ثم الاسم ثم باقي بياناته؛ (2) النزاع: النموذج المطعون عليه،
+/// نوع الضريبة، السنوات، المبالغ؛ (3) التواريخ؛ (4) الموضوع وباقي خانات القالب بأقسامها؛ (5) مقدّم الطلب.
+const kInputOrderTaxpayer = ['regNo', 'taxpayer', 'fileNo', 'entity', 'activity', 'activityAddress', 'address', 'mailAddress', 'phone', 'email', 'office'];
+const kInputOrderDispute = ['formType', 'taxTypes', 'taxType', 'taxKind', 'yearFrom', 'yearTo', 'periodFrom', 'periodTo', 'base', 'tax', 'diff'];
+const kInputOrderDates = ['noticeDate', 'receiptDate', 'committeeDate'];
+const kSignerGroups = ['مقدّم الطلب', 'بيانات الوكيل'];
+
+List<(String, List<FInput>)> formInputSections(FormDef def) {
+  final all = def.inputs;
+  FInput? byKey(String k) => all.where((i) => i.key == k).firstOrNull;
+  final used = <String>{};
+  final out = <(String, List<FInput>)>[];
+  List<FInput> take(List<String> keys) => [
+    for (final k in keys)
+      if (byKey(k) case final i? when !used.contains(k) && !kSignerGroups.contains(i.group)) i,
+  ]..forEach((i) => used.add(i.key));
+
+  final s1 = take(kInputOrderTaxpayer);
+  if (s1.isNotEmpty) out.add(('بيانات الممول', s1));
+  final s2 = take(kInputOrderDispute);
+  if (s2.isNotEmpty) {
+    final title = s2.any((i) => i.key == 'formType')
+        ? 'النموذج المطعون عليه'
+        : (s2.any((i) => const ['taxTypes', 'taxKind', 'base', 'tax', 'diff'].contains(i.key)) ? 'النزاع' : 'الفترة');
+    out.add((title, s2));
+  }
+  final s3 = take(kInputOrderDates);
+  if (s3.isNotEmpty) out.add(('التواريخ', s3));
+  void addTo(List<(String, List<FInput>)> list, String g, FInput i) {
+    final ix = list.indexWhere((e) => e.$1 == g);
+    if (ix < 0) {
+      list.add((g, [i]));
+    } else {
+      list[ix].$2.add(i);
+    }
+  }
+
+  final rest = <(String, List<FInput>)>[];
+  final signer = <(String, List<FInput>)>[];
+  for (final i in all) {
+    if (used.contains(i.key)) continue;
+    final isSigner = kSignerGroups.contains(i.group) || i.src == FSrc.signerName || i.src == FSrc.signerRole;
+    final g = i.group.isEmpty || (!isSigner && const ['بيانات الممول', 'بيانات الممول الشخصية'].contains(i.group) && s1.isNotEmpty)
+        ? (i.group.isEmpty ? 'بيانات الطلب' : 'بيانات الممول')
+        : i.group;
+    if (isSigner) {
+      addTo(signer, kSignerGroups.contains(g) ? g : 'مقدّم الطلب', i);
+    } else if (g == 'بيانات الممول' && s1.isNotEmpty) {
+      s1.add(i); // بقية بيانات الممول تلحق بقسمه
+    } else {
+      addTo(rest, g, i);
+    }
+  }
+  return [...out, ...rest, ...signer];
 }

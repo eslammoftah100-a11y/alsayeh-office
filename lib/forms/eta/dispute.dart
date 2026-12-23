@@ -7,6 +7,9 @@ import '../form_dsl.dart';
 
 const kDisputeId = 'dispute-termination';
 
+/// الجهة المنظور أمامها النزاع: واحدة فقط (قراره 2026-12-23).
+const kDisputeForums = ['لجنة الطعن', 'محكمة'];
+
 /// مربعات «نوع الضريبة» بترتيب الجدول (يمين ثم يسار في كل صف)، النص حرفياً من الأصل.
 const kDisputeTaxBoxes = [
   'الضريبة على ارباح الأشخاص الاعتبارية',
@@ -57,6 +60,7 @@ FormDef disputeForm({String lawNo = '152', String lawYear = '2026'}) {
     sources: const ['dispute-termination-original.jpg'],
     crop: const [0, 0, 1271, 1800],
     dotScale: 1.75,
+    years: const [FYears('periods', 'yearFrom', 'yearTo')],
     extraInputs: const [
       FInput(
         key: 'taxTypes',
@@ -65,6 +69,11 @@ FormDef disputeForm({String lawNo = '152', String lawYear = '2026'}) {
         options: kDisputeTaxBoxes,
         group: 'نوع الضريبة',
       ),
+      // 1.25: الفترة سنتان فقط «من / إلى»
+      FInput(key: 'yearFrom', label: 'الفترة الضريبية من سنة', kind: FKind.year, group: 'النزاع'),
+      FInput(key: 'yearTo', label: 'إلى سنة', kind: FKind.year, group: 'النزاع'),
+      // 1.25: الجهة المنظور أمامها النزاع إما لجنة الطعن وإما محكمة
+      FInput(key: 'forum', label: 'الجهة المنظور أمامها النزاع', kind: FKind.choice, options: kDisputeForums, group: 'الجهة المنظور أمامها النزاع'),
     ],
     pages: [
       [
@@ -102,7 +111,9 @@ FormDef disputeForm({String lawNo = '152', String lawYear = '2026'}) {
           113,
           size: 36,
           bold: true,
-          vsize: 27,
+          vsize: 36, // 1.25: بخط العنوان وحجمه وعلى سطره
+          gap: 10,
+          strip: 'مركز', // «/مركز» في العنوان: لا تتكرر
           src: FSrc.office,
           inputLabel: 'المأمورية / المركز',
           group: 'بيانات الممول',
@@ -129,15 +140,15 @@ FormDef disputeForm({String lawNo = '152', String lawYear = '2026'}) {
         const FLineE(95, 951, 1111, 951, width: 1.4),
         const FLineE(95, 1007, 1111, 1007, width: 1.4),
         ...cells,
-        const FLabeled(1104, 1098, 'الفترة /الفترات الضريبية/', 'periods', 119, size: s, bold: true, gap: 1, group: 'النزاع'),
+        const FLabeled(1104, 1098, 'الفترة /الفترات الضريبية/', 'periods', 119, size: s, bold: true, gap: 1, group: 'النزاع', input: false),
         const FDots(1112, 122, 1176),
         const FLabeled(1115, 1189, 'قيمة الوعاء المتنازع عليه/', 'base', 616, size: s, bold: true, gap: 1, kind: FKind.amount, words: true, group: 'النزاع'),
         const FLabeled(612, 1189, 'قيمة الضريبة المتنازع عليها', 'tax', 116, size: s, bold: true, gap: 1, kind: FKind.amount, words: true, group: 'النزاع'),
         const FText(1112, 1236, 'الجهة المنظور أمامها النزاع حالياً', size: 31, bold: true, underline: true),
-        const FLabeled(1115, 1279, 'لجنة الطعن:', 'committee', 750, size: s, bold: true, gap: 6, group: 'الجهة المنظور أمامها النزاع', inputLabel: 'لجنة الطعن'),
-        const FLabeled(745, 1279, 'رقم الطعن/', 'appealNo', 135, size: s, bold: true, gap: 1, group: 'الجهة المنظور أمامها النزاع'),
-        const FLabeled(1105, 1324, 'محكمة:', 'court', 606, size: s, bold: true, gap: 6, group: 'الجهة المنظور أمامها النزاع', inputLabel: 'المحكمة'),
-        const FLabeled(600, 1324, 'رقم الدعوى/', 'caseNo', 150, size: s, bold: true, gap: 1, group: 'الجهة المنظور أمامها النزاع'),
+        const FLabeled(1115, 1279, 'لجنة الطعن:', 'committee', 750, size: s, bold: true, gap: 6, group: 'الجهة المنظور أمامها النزاع', inputLabel: 'لجنة الطعن', when: 'forum=لجنة الطعن'),
+        const FLabeled(745, 1279, 'رقم الطعن/', 'appealNo', 135, size: s, bold: true, gap: 1, group: 'الجهة المنظور أمامها النزاع', when: 'forum=لجنة الطعن'),
+        const FLabeled(1105, 1324, 'محكمة:', 'court', 606, size: s, bold: true, gap: 6, group: 'الجهة المنظور أمامها النزاع', inputLabel: 'المحكمة', when: 'forum=محكمة'),
+        const FLabeled(600, 1324, 'رقم الدعوى/', 'caseNo', 150, size: s, bold: true, gap: 1, group: 'الجهة المنظور أمامها النزاع', when: 'forum=محكمة'),
         const FText(506, 1418, 'مقدمه/', size: 29, bold: true),
         const FText(492, 1465, 'الاسم/', size: s, bold: true),
         const FField('signerName', 'اسم مقدّم الطلب', 433, 1465, 330, size: s, src: FSrc.signerName, group: 'مقدّم الطلب'),

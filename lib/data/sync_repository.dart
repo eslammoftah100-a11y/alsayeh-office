@@ -160,6 +160,16 @@ class SyncRepository implements OfficeRepository {
   }
 
   @override
+  Future<void> upsertMany(String collection, List<Map<String, dynamic>> items) async {
+    await local.upsertMany(collection, items);
+    for (final item in items) {
+      _enqueue(collection, '${item['id']}', item, false);
+    }
+    await _saveMeta();
+    _kick();
+  }
+
+  @override
   Future<void> remove(String collection, String id) async {
     await local.remove(collection, id);
     _enqueue(collection, id, null, true);

@@ -790,10 +790,11 @@ String? flowBlockText(FBlock b, FValues v) {
 /// صور الصفحات. [k] بكسل لكل نقطة (3 للطباعة، 1.6 للمعاينة).
 Future<List<ui.Image>> renderForm(
   FormDef def,
-  FValues values,
+  FValues raw,
   FormStyle style, {
   double k = 3,
 }) async {
+  final values = formPrepared(def, raw);
   final out = <ui.Image>[];
   final w = (kA4W * k).round(), h = (kA4H * k).round();
   for (final (pi, els) in def.pages.indexed) {
@@ -876,6 +877,7 @@ FInputRule inputRule(FInput i) {
   if (k.endsWith('_day') || k.endsWith('_month')) return const FInputRule(digits: true, fixedMax: 2);
   if (k.endsWith('GradYear') || k.endsWith('_gradYear')) return const FInputRule(digits: true, fixedMax: 4);
   if (k == 'postalCode') return const FInputRule(digits: true, fixedMax: 5);
+  if (i.kind == FKind.year) return const FInputRule(digits: true, fixedMax: 4);
   if (i.kind == FKind.dayMonth) return const FInputRule(digits: true, extra: '/', fixedMax: 5);
   if (k == 'employees' || k == 'vehicles') return const FInputRule(digits: true, fixedMax: 6);
   return const FInputRule();

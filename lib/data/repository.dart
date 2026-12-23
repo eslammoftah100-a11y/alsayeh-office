@@ -52,6 +52,8 @@ abstract class OfficeRepository {
   Future<void> init();
   Future<Map<String, List<Map<String, dynamic>>>> loadAll();
   Future<void> upsert(String collection, Map<String, dynamic> item);
+  /// حفظ دفعة سجلات بكتابة واحدة على الجهاز (1.25: طلبات التجربة).
+  Future<void> upsertMany(String collection, List<Map<String, dynamic>> items);
   Future<void> remove(String collection, String id);
   Future<void> replaceAll(Map<String, List<Map<String, dynamic>>> data);
 

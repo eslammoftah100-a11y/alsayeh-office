@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
@@ -189,6 +190,26 @@ class RequestTemplatesScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (s.isOwner && s.demoTargetFiles.isNotEmpty && s.demoMissing > 0) ...[
+                  const Gap(8),
+                  OptRow(
+                    icon: 'plus',
+                    title: 'إضافة طلبات تجربة لكل الملفات',
+                    sub: 'طلب من كل قالب لكل ملف ضريبي، كل الخانات مملوءة بالحد الأقصى · للمالك فقط',
+                    onTap: () async {
+                      final n = s.demoMissing;
+                      final ok = await confirm(
+                        context,
+                        'إضافة $n طلب تجربة؟',
+                        'لكل ملف ضريبي مسجل (${s.demoTargetFiles.length} ملف) طلب من كل قالب (${all.length} قالباً)، كل الخانات مملوءة بالحد الأقصى للحروف لمراجعة الشكل.\n\nبيانات الملفات لا تتغير، والناقص يُكتب نصاً وهمياً داخل الطلب فقط. لا تُرفع ملفات PDF أو Word، بل تُخرج عند فتح الطلب.\n\nالضغط مرة ثانية لا يكرر الطلبات.',
+                        yes: 'إضافة',
+                      );
+                      if (!ok || !context.mounted) return;
+                      final added = await _busy(context, 'جارٍ إضافة طلبات التجربة…', s.addDemoRequests);
+                      if (added != null && context.mounted) toast(context, 'تم إضافة $added طلب تجربة');
+                    },
+                  ),
+                ],
                 for (final c in cats) ...[
                   const Gap(14),
                   SectionTitle(c, size: FS.sub),
@@ -484,7 +505,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   }
 
   bool _isText(FKind k) =>
-      k == FKind.text || k == FKind.long || k == FKind.number || k == FKind.amount || k == FKind.regNo || k == FKind.dayMonth;
+      k == FKind.text || k == FKind.long || k == FKind.number || k == FKind.amount || k == FKind.regNo || k == FKind.dayMonth || k == FKind.year;
 
   /// ربط الطلب بملف مسجل: تنزل بيانات الممول كلها (من الملف والعميل) وتبقى قابلة للتعديل.
   void _applyFile(OfficeFile f) {
@@ -514,15 +535,19 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   }
 
   /// اقتراحات الملفات المسجلة أثناء كتابة اسم الممول (طلب بلا ملف).
-  Widget _taxpayerSuggestions(TextEditingController c) {
+  Widget _taxpayerSuggestions(TextEditingController c, {bool byReg = false}) {
     final p = AppPalette.of(context);
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: c,
       builder: (_, v, _) {
         final q = normSearch(v.text);
-        if (fileId != null || q.length < 2) return const SizedBox.shrink();
+        final dg = q.replaceAll(RegExp(r'[^0-9]'), '');
+        if (fileId != null || (byReg ? dg.length < 3 || dg.length >= 9 : q.length < 2)) return const SizedBox.shrink();
         final s = context.read<AppState>();
-        final hits = s.visibleFiles.where((f) => f.isTax && normSearch(f.title).contains(q)).take(4).toList();
+        final hits = s.visibleFiles
+            .where((f) => f.isTax && (byReg ? f.regNo.startsWith(dg) : normSearch(f.title).contains(q)))
+            .take(4)
+            .toList();
         if (hits.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(top: 6),
@@ -565,19 +590,11 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
     );
   }
 
-  List<(String, List<FInput>)> get _groups {
-    final out = <(String, List<FInput>)>[];
-    for (final i in def.inputs) {
-      final g = i.group.isEmpty ? 'بيانات الطلب' : i.group;
-      final ix = out.indexWhere((e) => e.$1 == g);
-      if (ix < 0) {
-        out.add((g, [i]));
-      } else {
-        out[ix].$2.add(i);
-      }
-    }
-    return out;
-  }
+  /// أقسام الإدخال بالترتيب الموحد (1.25)، والخانة المشروطة (لجنة الطعن أو المحكمة) تظهر حسب الاختيار.
+  List<(String, List<FInput>)> get _groups => [
+    for (final (g, items) in formInputSections(def))
+      if (items.where((i) => fwhen(i.when, values)).toList() case final l when l.isNotEmpty) (g, l),
+  ];
 
   String _show(String k) {
     final v = values[k];
@@ -736,7 +753,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
           formatters: rule.digits ? [FilteringTextInputFormatter.allow(RegExp('[$allowed]'))] : null,
           ltr: rule.digits,
           mic: !rule.digits && (i.kind == FKind.text || i.kind == FKind.long),
-          hint: i.kind == FKind.dayMonth ? 'يوم/شهر بلا سنة، مثل 1/7' : (i.hint.isEmpty ? null : i.hint),
+          hint: i.kind == FKind.dayMonth ? 'يوم/شهر بلا سنة، مثل 1/7' : (i.kind == FKind.year ? 'سنة من 4 أرقام، مثل 2020' : (i.hint.isEmpty ? null : i.hint)),
           footer: _counter(i, c),
         );
         final extra = (def.id == kDisputeId && (i.key == 'committee' || i.key == 'court') && fileId != null)
@@ -751,17 +768,21 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
           children: [
             field,
             if (i.src == FSrc.taxpayer) _taxpayerSuggestions(c),
+            if (i.key == 'regNo') _taxpayerSuggestions(c, byReg: true),
             if (extra != null) Padding(padding: const EdgeInsets.only(top: 4), child: extra),
           ],
         );
     }
   }
 
-  Map<String, dynamic> _cleanValues() => {
-    for (final e in values.entries)
-      if (e.value is List ? (e.value as List).isNotEmpty : '${e.value ?? ''}'.trim().isNotEmpty)
-        e.key: e.value is List ? e.value : '${e.value}'.trim(),
-  };
+  Map<String, dynamic> _cleanValues() {
+    final hidden = {for (final i in def.inputs) if (!fwhen(i.when, values)) i.key};
+    return {
+      for (final e in values.entries)
+        if (!hidden.contains(e.key) && (e.value is List ? (e.value as List).isNotEmpty : '${e.value ?? ''}'.trim().isNotEmpty))
+          e.key: e.value is List ? e.value : '${e.value}'.trim(),
+    };
+  }
 
   Future<void> _preview() async {
     final v = _cleanValues();
@@ -981,6 +1002,10 @@ String requestSummary(AppState s, OfficeRequest r) {
   String v(String k) => '${r.values[k] ?? ''}'.trim();
   final tp = v('taxpayer').isNotEmpty ? v('taxpayer') : (s.file(r.fileId)?.title ?? '');
   var period = v('periods').isNotEmpty ? v('periods') : v('period');
+  // 1.25: السنتان «من / إلى»
+  if (period.isEmpty && (v('yearFrom').isNotEmpty || v('yearTo').isNotEmpty)) {
+    period = [v('yearFrom'), v('yearTo')].where((x) => x.isNotEmpty).toSet().join(' / ');
+  }
   if (period.isEmpty && (v('periodFrom').isNotEmpty || v('periodTo').isNotEmpty)) {
     period = '${v('periodFrom')} - ${v('periodTo')}';
   }
@@ -1127,6 +1152,15 @@ class RequestTile extends StatelessWidget {
   }
 }
 
+/// ملف Word مؤقت يُخرج من بيانات الطلب (طلب بلا مرفقات، مثل طلبات التجربة).
+Future<String> _tempDocx(FormDef def, OfficeRequest r) async {
+  final bytes = await requestDocx(def, r.values);
+  final dir = await getTemporaryDirectory();
+  final f = File('${dir.path}/${r.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}.docx');
+  await f.writeAsBytes(bytes);
+  return f.path;
+}
+
 class RequestDetailScreen extends StatelessWidget {
   const RequestDetailScreen({super.key, required this.requestId});
   final String requestId;
@@ -1227,16 +1261,40 @@ class RequestDetailScreen extends StatelessWidget {
                   OptRow(icon: 'doc', title: 'PDF للطباعة', sub: pdf.shareName, onTap: () => openAttachment(context, pdf)),
                 if (word != null)
                   OptRow(icon: 'edit', title: 'Word للتعديل', sub: word.shareName, onTap: () => openAttachment(context, word)),
-                if (pdf == null && word == null && def != null)
+                if (pdf == null && word == null && def != null) ...[
                   OptRow(
-                    icon: 'eye',
-                    title: 'عرض الطلب',
-                    sub: 'من البيانات المحفوظة',
+                    icon: 'doc',
+                    title: 'PDF للطباعة',
+                    sub: 'يُخرج الآن من بيانات الطلب',
                     onTap: () async {
                       final b = await _busy(context, 'جارٍ التجهيز…', () async => formPdf(def, r.values, await loadFormStyle(), title: r.title));
                       if (b != null && context.mounted) await showPdfBytes(context, b, r.title);
                     },
                   ),
+                  OptRow(
+                    icon: 'edit',
+                    title: 'Word للتعديل',
+                    sub: 'يُخرج الآن من بيانات الطلب ويُفتح بتطبيق Word',
+                    onTap: () async {
+                      final path = await _busy(context, 'جارٍ التجهيز…', () => _tempDocx(def, r));
+                      if (path == null) return;
+                      final res = await OpenFilex.open(path);
+                      if (res.type != ResultType.done && context.mounted) {
+                        toast(context, 'لا يوجد تطبيق يفتح ملفات Word على الهاتف: شاركه أو ثبّت Microsoft Word');
+                      }
+                    },
+                  ),
+                  const Gap(6),
+                  OBtn(
+                    'مشاركة Word',
+                    icon: 'export',
+                    onTap: () async {
+                      final path = await _busy(context, 'جارٍ التجهيز…', () => _tempDocx(def, r));
+                      if (path == null) return;
+                      await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: r.title));
+                    },
+                  ),
+                ],
                 if (pdf != null || word != null) ...[
                   const Gap(6),
                   Row(
