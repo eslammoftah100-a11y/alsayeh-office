@@ -122,11 +122,11 @@ class _FormsScreenState extends State<FormsScreen> {
     return list;
   }
 
-  static const _sections = [
-    (kCatForm, 'النماذج', 'doc'),
-    (kCatExam, 'نماذج الفحص', 'search'),
-    (kCatDecision, 'قرارات اللجان', 'scale'),
-    (kCatRuling, 'أحكام المحاكم', 'scale'),
+  static final _sections = [
+    (kCatForm, categoryLabel(kCatForm), 'doc'),
+    (kCatExam, categoryLabel(kCatExam), 'search'),
+    (kCatDecision, categoryLabel(kCatDecision), 'scale'),
+    (kCatRuling, categoryLabel(kCatRuling), 'scale'),
   ];
 
   @override

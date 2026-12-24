@@ -7,6 +7,7 @@ import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
 import '../logic/search.dart';
+import '../logic/returns.dart' show returnTitle;
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
@@ -114,7 +115,7 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
     ];
     out.add(
       SearchHit(
-        x.category,
+        categoryLabel(x.category),
         x.isExam ? 'search' : (x.isDecision || x.isRuling ? 'scale' : 'doc'),
         x.name,
         [f.title, ...extra].join(' · '),
@@ -125,12 +126,14 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
   for (final r in s.returnRecords) {
     final f = vis[r.fileId];
     if (f == null) continue;
-    if (t(r.key) || t(f.title) || d(f.regNo)) {
+    // 1.30: اسم الإقرار بالعربي (كان يظهر المفتاح الداخلي مثل vat-2026-9)
+    final label = returnTitle(r.key);
+    if (t(label) || t(f.title) || d(f.regNo)) {
       out.add(
         SearchHit(
           'الإقرارات',
           'cal',
-          r.key,
+          label,
           f.title,
           (ctx) => push(ctx, FileScreen(fileId: f.id)),
         ),

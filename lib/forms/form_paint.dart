@@ -137,6 +137,9 @@ class _Painter {
   final FMap m;
   late ui.Canvas c;
 
+  /// 1.30: نسبة حجم كل قيمة مرسومة إلى حجم خط النموذج (1 = بلا تصغير)، ليكتبها Word بنفس الحجم.
+  Map<Object, double>? scales;
+
   double X(double v) => m.x(v) * k;
   double Y(double v) => m.y(v) * k;
   double D(double v) => m.d(v) * k;
@@ -252,8 +255,13 @@ class _Painter {
     double lineGap = 0,
     FAlign align = FAlign.center,
     bool bold = false,
+    Object? tag,
   }) {
     if (t.isEmpty || w <= 4) return (0, xr);
+    void note(double sz) {
+      final log = scales;
+      if (tag != null && log != null) log[tag] = math.min(log[tag] ?? 1.0, sz / size);
+    }
     var sz = size;
     if (lines <= 1) {
       for (var i = 0; i < 12; i++) {
@@ -266,6 +274,7 @@ class _Painter {
             FAlign.center => xr - w / 2 - pw0 / 2,
             FAlign.left => xr - w,
           };
+          note(sz);
           drawText(t, left + pw0, top + dy, sz, bold: bold, color: style.valueInk);
           return (pw0, left);
         }
@@ -277,6 +286,7 @@ class _Painter {
     for (var i = 0; i < 10; i++) {
       final p = para(t, sz, color: style.valueInk, width: w, height: gap, bold: bold);
       if (p.computeLineMetrics().length <= lines || i == 9) {
+        note(sz);
         drawText(t, xr, top, sz, bold: bold, color: style.valueInk, width: w, height: gap);
         return (w, xr - w);
       }
@@ -420,6 +430,7 @@ class _Painter {
               e.vsize ?? e.size,
               bold: e.bold,
               align: FAlign.right,
+              tag: e,
             );
           }
           if (e.tail.isNotEmpty)
@@ -442,6 +453,7 @@ class _Painter {
             lineGap: e.lineGap,
             align: e.centerValue ? FAlign.center : FAlign.right,
             bold: vb,
+            tag: e,
           );
         case FDots():
           dots(X(e.x1), X(e.x2), Y(e.y), step: e.step, r: e.r);
@@ -697,6 +709,7 @@ void _paintFlow(
             b.size,
             align: FAlign.right,
             bold: b.bold,
+            tag: pr,
           );
         }
       }
@@ -848,6 +861,24 @@ Future<List<ui.Image>> renderForm(
     }
     for (final r in recs) {
       out.add(await r.endRecording().toImage(w, h));
+    }
+  }
+  return out;
+}
+
+/// 1.30: أحجام القيم كما يرسمها PDF (بالنسبة لحجم خط النموذج) لكل خانة، بلا رسم صور.
+/// Word يكتب كل قيمة بنفس حجمها في PDF، فلا يصغّرها أكثر من المطبوع.
+Map<Object, double> formValueScales(FormDef def, FValues raw, {String font = 'IBMPlexSansArabic', double k = 3}) {
+  final values = formPrepared(def, raw);
+  final out = <Object, double>{};
+  final style = FormStyle(font: font);
+  for (final (pi, els) in def.pages.indexed) {
+    final P = _Painter(def, values, style, k, pi)..scales = out;
+    ui.Canvas start() => ui.Canvas(ui.PictureRecorder());
+    P.c = start();
+    P.paintPage(els);
+    for (final e in els.whereType<FFlow>()) {
+      _paintFlow(P, e, values, start);
     }
   }
   return out;

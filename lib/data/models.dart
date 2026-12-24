@@ -499,6 +499,15 @@ const String kCatRuling = 'ruling';
 /// نماذج الفحص (قرار 2026-12-19 07:11): 4 فحص (إخطار بموعد الفحص) و4/3 فحص (إخطار بتجهيز المستندات).
 const String kCatExam = 'exam';
 
+/// اسم القسم بالعربي كما في التطبيق (1.30: البحث الشامل كان يعرض القيمة الداخلية form/decision/ruling/exam).
+String categoryLabel(String cat) => switch (cat) {
+  kCatForm => 'النماذج',
+  kCatExam => 'نماذج الفحص',
+  kCatDecision => 'قرارات اللجان',
+  kCatRuling => 'أحكام المحاكم',
+  _ => cat,
+};
+
 /// نص مدة الطعن: صفر = غير قابل للطعن، وفارغ (-1) = بلا ميعاد طعن.
 String daysText(int days) => days > 0
     ? (days == 1
