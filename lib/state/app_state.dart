@@ -1503,7 +1503,8 @@ class AppState extends ChangeNotifier {
   bool get uploading => uploads.any((u) => u.state != UploadState.done);
 
   /// ملف مختار من الكاميرا أو المعرض أو الـPDF، قبل حفظه كمرفق.
-  Future<void> addAttachment({
+  /// يعيد المرفق الذي أُنشئ (1.29)، أو null إن تعذّر الحفظ.
+  Future<Attachment?> addAttachment({
     OfficeFile? f,
     String? fileIdOverride,
     required String name,
@@ -1526,6 +1527,7 @@ class AppState extends ChangeNotifier {
       sub:
           '${f != null ? 'ملف ${f.codeLabel}' : 'مرفق مهمة'} · ${(bytes.length / 1048576).toStringAsFixed(1)} ميجا',
     );
+    Attachment? created;
     uploads.insert(0, job);
     notifyListeners();
     try {
@@ -1574,6 +1576,7 @@ class AppState extends ChangeNotifier {
                 : (background ? 'حُفظ على الجهاز · جارٍ الرفع في الخلفية' : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت'));
       log('إضافة مرفق «$name»${f != null ? ' · ملف ${f.codeLabel}' : ''}');
       if (!quiet) _done(isPoa ? 'تم حفظ التوكيل' : 'تم حفظ المرفق');
+      created = a;
     } catch (e) {
       job.state = UploadState.wait;
       job.sub = 'في الانتظار · تعذّر الحفظ';
@@ -1583,6 +1586,7 @@ class AppState extends ChangeNotifier {
       uploads.removeWhere((u) => u.id == job.id && u.state == UploadState.done);
       notifyListeners();
     });
+    return created;
   }
 
   Future<void> deleteAttachment(Attachment a) async {
@@ -2728,28 +2732,44 @@ class AppState extends ChangeNotifier {
   /// الطلبات التي تُجهَّز ملفاتها الآن (1.26).
   final Set<String> requestFilesPending = {};
 
+  /// آخر تجهيز مطلوب لطلب ملفاته قيد التجهيز (1.29): يُنفَّذ بعد الجاري بدل أن يُهمل.
+  final Map<String, Future<(Uint8List, Uint8List)> Function()> _requestFilesNext = {};
+
   /// يُخرج PDF وWord للطلب ويلحقهما به بعد تسجيله (1.26)، والرفع للخادم في الخلفية.
   /// [build] يعيد (PDF، Word)، وقد يرمي إن تعذّر رسم ثابت للصفحات.
+  /// 1.29: لو عُدّل الطلب والتجهيز السابق لم ينتهِ، يُلحق ملفا آخر تعديل فقط،
+  /// ويُربط الطلب بالمرفقين اللذين أُنشئا له (لا بآخر مرفق في القائمة).
   Future<void> attachRequestFiles(
     OfficeRequest r,
     Future<(Uint8List, Uint8List)> Function() build,
   ) async {
-    if (!requestFilesPending.add(r.id)) return;
+    if (!requestFilesPending.add(r.id)) {
+      _requestFilesNext[r.id] = build;
+      return;
+    }
     notifyListeners();
+    var next = build;
     try {
-      final (pdf, docx) = await build();
-      final f = file(r.fileId);
-      final pdfBefore = attachments.length;
-      await addAttachment(f: f, fileIdOverride: r.fileId, name: r.title, bytes: pdf, mime: 'pdf', formId: r.recordId, quiet: true);
-      final pdfA = attachments.length > pdfBefore ? attachments.last : null;
-      final wBefore = attachments.length;
-      await addAttachment(f: f, fileIdOverride: r.fileId, name: r.title, bytes: docx, mime: 'word', ext: 'docx', formId: r.recordId, quiet: true);
-      final wordA = attachments.length > wBefore ? attachments.last : null;
-      r
-        ..pdfId = pdfA?.id ?? r.pdfId
-        ..wordId = wordA?.id ?? r.wordId;
-      await repo.upsert(Col.requests, r.toMap());
+      while (true) {
+        final (pdf, docx) = await next();
+        final newer = _requestFilesNext.remove(r.id);
+        if (newer != null) {
+          next = newer; // بيانات أحدث: تُهمل هذه الملفات
+          continue;
+        }
+        final f = file(r.fileId);
+        final pdfA = await addAttachment(f: f, fileIdOverride: r.fileId, name: r.title, bytes: pdf, mime: 'pdf', formId: r.recordId, quiet: true);
+        final wordA = await addAttachment(f: f, fileIdOverride: r.fileId, name: r.title, bytes: docx, mime: 'word', ext: 'docx', formId: r.recordId, quiet: true);
+        r
+          ..pdfId = pdfA?.id ?? r.pdfId
+          ..wordId = wordA?.id ?? r.wordId;
+        await repo.upsert(Col.requests, r.toMap());
+        final later = _requestFilesNext.remove(r.id);
+        if (later == null) break;
+        next = later; // عُدّل أثناء الإلحاق: تُجهَّز ملفات آخر تعديل
+      }
     } catch (e) {
+      _requestFilesNext.remove(r.id);
       log('تعذّر تجهيز ملفات الطلب «${r.title}»: $e');
       _done('تعذّر تجهيز ملف الطلب الآن، ويُخرج من بياناته عند فتحه');
     } finally {

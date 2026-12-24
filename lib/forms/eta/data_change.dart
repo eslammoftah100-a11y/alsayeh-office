@@ -67,7 +67,8 @@ final formDataChange = FormDef(
       const FRect(320, 831, 637.5, 260, width: 2.6),
       const FRect(324.5, 835.5, 628.5, 251, width: 0.8),
       const FLineE(320, 921, 957.5, 921, width: 2.2),
-      const FLineE(320, 924.5, 957.5, 924.5, width: 0.8),
+      // 1.29: الخط الثاني من الخط المزدوج في PDF فقط؛ في Word كان يصنع صفاً رفيعاً يقسم الصف الأول
+      const FLineE(320, 924.5, 957.5, 924.5, width: 0.8, pdfOnly: true),
       for (final y in [955.0, 986.0, 1016.5, 1047.0]) FLineE(320, y, 957.5, y, width: 0.8),
       const FLineE(633.5, 876.5, 823.5, 876.5, width: 0.8),
       for (var c = 1; c < 9; c++)

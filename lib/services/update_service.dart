@@ -36,8 +36,8 @@ class UpdateInfo {
   );
 }
 
-const kFallbackVersion = '1.28.0';
-const kFallbackBuild = 28;
+const kFallbackVersion = '1.29.0';
+const kFallbackBuild = 29;
 
 class UpdateService {
   static const latestUrl =

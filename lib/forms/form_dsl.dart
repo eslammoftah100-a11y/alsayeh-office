@@ -332,10 +332,13 @@ class FPair {
     this.inputLabel,
     this.words = false,
     this.big = false,
+    this.dots = true,
   });
   final String label, key;
   final FKind kind;
   final FSrc src;
+  /// 1.29: نقط مكان القيمة وهي فارغة (false لعنوان بلا قيمة مثل «مقدمه لسيادتكم»).
+  final bool dots;
   final double at; // بداية العنوان: نسبة من العرض من اليمين
   final String? inputLabel;
   final bool words;
