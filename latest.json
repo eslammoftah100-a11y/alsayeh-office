@@ -1,9 +1,11 @@
 {
-  "version": "1.28",
-  "build": 28,
-  "tag": "v1.28",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.28/alsayeh-v1.28-all-phones.apk",
+  "version": "1.29",
+  "build": 29,
+  "tag": "v1.29",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.29/alsayeh-v1.29-all-phones.apk",
   "notes": [
-    "ملف Word لإخطار التوقف وطلب بدل الفاقد: الخانة الفارغة تُطبع بكل سطور النقط مثل PDF"
+    "ملفات Word للطلبات: خانات رقم الملف والتسجيل والتاريخ في مكانها مثل PDF",
+    "صحيفة الطعن: الخانات الفارغة نقط ومسافة واضحة بين النشاط والكيان",
+    "تعديل الطلب مرتين بسرعة يحفظ ملفات آخر تعديل"
   ]
 }
