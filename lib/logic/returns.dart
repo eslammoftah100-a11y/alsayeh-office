@@ -24,6 +24,24 @@ class ReturnDue {
   bool get manuallyExtended => record?.extendedTo != null;
 }
 
+/// اسم الإقرار كما في شاشة الإقرارات، من مفتاحه الداخلي (vat-2026-9 ← «قيمة مضافة · إقرار سبتمبر 2026»).
+/// 1.30: البحث الشامل يعرض هذا الاسم بدل المفتاح.
+String returnTitle(String key) {
+  final p = key.split('-');
+  const qNames = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
+  if (p.length >= 3 && p[0] == 'vat') {
+    final y = int.tryParse(p[1]) ?? 0, m = int.tryParse(p[2]) ?? 1;
+    return 'قيمة مضافة · إقرار ${monthYear(DateTime(y, m.clamp(1, 12)))}';
+  }
+  if (p.length >= 3 && p[0] == 'pay') {
+    if (p[2] == 'annual') return 'كسب عمل · التسوية السنوية ${p[1]}';
+    final q = (int.tryParse(p[2].replaceAll('q', '')) ?? 1).clamp(1, 4);
+    return 'كسب عمل · الربع ${qNames[q - 1]} ${p[1]}';
+  }
+  if (p.length >= 2 && p[0] == 'cit') return 'أرباح تجارية · إقرار ${p[1]}';
+  return 'إقرار';
+}
+
 /// يولّد الإقرارات التي آخر ميعادها بين [from] و[to].
 List<ReturnDue> generateReturns(
   OfficeFile f,
@@ -52,7 +70,7 @@ List<ReturnDue> generateReturns(
             file: f,
             taxType: 'قيمة مضافة',
             key: 'vat-${m.year}-${m.month}',
-            title: 'قيمة مضافة · إقرار ${monthYear(m)}',
+            title: returnTitle('vat-${m.year}-${m.month}'),
             periodLabel: monthYear(m),
             due: d,
           ),
@@ -75,7 +93,7 @@ List<ReturnDue> generateReturns(
               file: f,
               taxType: 'كسب عمل',
               key: 'pay-$y-q$q',
-              title: 'كسب عمل · الربع ${qNames[q - 1]} $y',
+              title: returnTitle('pay-$y-q$q'),
               periodLabel: 'الربع ${qNames[q - 1]} $y',
               due: d,
             ),
@@ -90,7 +108,7 @@ List<ReturnDue> generateReturns(
             file: f,
             taxType: 'كسب عمل',
             key: 'pay-$y-annual',
-            title: 'كسب عمل · التسوية السنوية $y',
+            title: returnTitle('pay-$y-annual'),
             periodLabel: 'تسوية $y',
             due: d,
           ),
@@ -123,7 +141,7 @@ List<ReturnDue> generateReturns(
             file: f,
             taxType: 'أرباح تجارية',
             key: 'cit-$y',
-            title: 'أرباح تجارية · إقرار $y',
+            title: returnTitle('cit-$y'),
             periodLabel: 'سنة $y',
             due: d,
           ),

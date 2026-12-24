@@ -34,6 +34,12 @@ enum _K { text, para, labeled, field, mark, slots, emblem, pill, hline }
 
 typedef _Ln = (double, double, double, double, FLine, double);
 
+/// هامش أمان صغير بين عرض النص المقيس وعرض خلية Word (نفس الخط المضمّن في الاثنين).
+const kWordFitRoom = 0.998;
+
+/// الحجم كما يكتبه Word (أنصاف نقاط).
+double hp(double z) => (z * 2).round().clamp(2, 400) / 2;
+
 /// عنصر أو إطار بحدوده بالنقاط.
 class _N {
   _N(this.k, this.l, this.r, this.t, this.b, this.el);
@@ -57,26 +63,41 @@ typedef _Cell = (double, String, String, String); // عرض، محتوى، حد�
 typedef _X = (String, double); // XML، الارتفاع الفعلي
 
 class _W {
-  _W(this.def, this.values, this.font, this.mfont);
+  _W(this.def, this.values, this.font, this.mfont, this.scales, [this.debugSizes]);
   final FormDef def;
   final FValues values;
   final String font; // خط Word
   final String mfont; // خط القياس (خط الرسم)
+  final Map<Object, double> scales; // 1.30: حجم كل قيمة في PDF
+  final Map<Object, (double, double)>? debugSizes; // للاختبار: (حجم Word، حجم PDF) لكل قيمة
   late FMap m;
   int _id = 1;
 
   double tw(String t, double sizePt, {bool bold = false}) =>
       formTextWidth(t, sizePt, bold: bold, font: mfont);
 
-  /// أكبر حجم (حتى [size]) يسع النص في [width] على [lines] سطر، كما يصغّره رسم PDF.
-  double fit(String t, double size, double width, {int lines = 1, bool bold = false}) {
+  /// حجم القيمة في Word (1.30): نفس حجمها في PDF ([el] هو عنصرها في النموذج)، فلا تصغر عن المطبوع.
+  /// يصغر عنه فقط لو لم تتسع خلية Word لها بهذا الحجم (حتى لا تلتف ولا تتراكب)، بخطوات PDF نفسها:
+  /// 5% لسطر واحد و6% لعدة سطور. بلا [el] (أو عنصر لم يرسمه PDF) يبدأ من حجم النموذج.
+  double fit(String t, double size, double width, {int lines = 1, bool bold = false, Object? el}) {
     if (t.isEmpty || width <= 0) return size;
-    var s = size;
-    for (var i = 0; i < 14; i++) {
-      final w = tw(t, s, bold: bold);
-      if (lines <= 1 ? w <= width * 0.97 : w <= width * lines * 0.86) break;
-      s *= 0.95;
+    var s = size * (el == null ? 1.0 : (scales[el] ?? 1.0));
+    // يُقاس بالحجم الذي يكتبه Word فعلاً (أنصاف نقاط)
+    bool fits(double z) => lines <= 1
+        ? tw(t, hp(z), bold: bold) <= width * kWordFitRoom
+        : wrapLines(t, hp(z), width, bold: bold).length <= lines;
+    if (!fits(s)) {
+      // أقرب نصف نقطة أصغر قبل خطوات التصغير
+      final down = ((s * 2).ceil() - 1) / 2;
+      if (down > 0 && down < hp(s) && fits(down) && down >= s * 0.95) {
+        s = down;
+      } else {
+        for (var i = 0; i < 11 && !fits(s); i++) {
+          s *= lines <= 1 ? 0.95 : 0.94;
+        }
+      }
     }
+    if (el != null && scales.containsKey(el)) debugSizes?[el] = (hp(s), size * scales[el]!);
     return s;
   }
 
@@ -603,13 +624,15 @@ class _W {
         final spW = math.max(0.5, tw('          ', sz) / 10);
         final gapN = ((m.d(e.gap) + m.d(3)) / spW).round().clamp(1, 8);
         final rest = w - lw - gapN * spW - 6;
+        // 1.30: مساحة القيمة بالقياس الفعلي في Word (العنوان بحجمه المكتوب) وبهامش 2 بدل 6
+        final restV = w - tw(e.label, hp(sz), bold: e.bold) - gapN * spW - 2;
         final String body;
         double vsz = m.d(e.vsize ?? e.size);
         if (v.isEmpty) {
           final tailW = tailT.isEmpty ? 0.0 : tw(tailT, sz);
           body = e.dots && rest - tailW > 8 ? dotsRun(rest - tailW, sz * 0.9) : '';
         } else {
-          vsz = fit('$v$tailT', vsz, rest, bold: e.bold);
+          vsz = fit('$v$tailT', vsz, restV, bold: e.bold, el: e);
           body = run(v, vsz, bold: e.bold);
         }
         cells.add((
@@ -683,14 +706,14 @@ class _W {
       );
 
   /// تقسيم النص على سطور بعرض [w] بلا قطع كلمة.
-  List<String> wrapLines(String t, double size, double w, {bool bold = false}) {
+  List<String> wrapLines(String t, double size, double w, {bool bold = false, double room = kWordFitRoom}) {
     final out = <String>[];
     for (final para in t.split('\n')) {
       var cur = '';
       for (final word in para.split(RegExp(r'\s+'))) {
         if (word.isEmpty) continue;
         final next = cur.isEmpty ? word : '$cur $word';
-        if (cur.isNotEmpty && tw(next, size, bold: bold) > w * 0.97) {
+        if (cur.isNotEmpty && tw(next, size, bold: bold) > w * room) {
           out.add(cur);
           cur = word;
         } else {
@@ -765,8 +788,8 @@ class _W {
           // سطور نقط كالنموذج: النص يلتف عليها، وكل سطر يُكمل بالنقط حتى نهايته
           final ys = [...n.dotYs]..sort();
           final gap = (ys.last - ys.first) / (ys.length - 1);
-          final vs = fit(v, n.vs, cw - 4, lines: ys.length, bold: n.vb);
-          final lines = v.isEmpty ? const <String>[] : wrapLines(v, vs, cw - 4, bold: n.vb);
+          final vs = fit(v, n.vs, cw - 4, lines: ys.length, bold: n.vb, el: n.el);
+          final lines = v.isEmpty ? const <String>[] : wrapLines(v, hp(vs), cw - 4, bold: n.vb);
           final out = StringBuffer();
           for (var li = 0; li < ys.length; li++) {
             final t = li < lines.length ? lines[li] : '';
@@ -778,12 +801,14 @@ class _W {
           xml = out.toString();
           h = ys.last - n.t + gap * 0.15;
         } else if (e.lines > 1) {
-          final vs = fit(v, n.vs, cw, lines: e.lines, bold: n.vb);
-          final k = math.max(1, (tw(v, vs, bold: n.vb) / math.max(1, cw * 0.97)).ceil());
-          xml = par(run(v, vs, bold: n.vb), jc: _jcR, line: vs * 1.4, sizePt: vs, exact: true, before: before, bdr: bdr);
+          final vs = fit(v, n.vs, cw, lines: e.lines, bold: n.vb, el: n.el);
+          // 1.30: السطور مكسورة بنفس قياس الحجم (لا يلتف Word بطريقته فيزيد سطراً)
+          final wl = wrapLines(v, hp(vs), cw, bold: n.vb);
+          final k = math.max(1, wl.length);
+          xml = par(run(wl.join('\n'), vs, bold: n.vb), jc: _jcR, line: vs * 1.4, sizePt: vs, exact: true, before: before, bdr: bdr);
           h = k * vs * 1.4;
         } else {
-          final vs = fit(v, n.vs, cw, bold: n.vb);
+          final vs = fit(v, n.vs, cw, bold: n.vb, el: n.el);
           xml = par(run(v, vs, bold: n.vb), jc: e.centerValue ? 'center' : _jcR, line: math.max(sz, n.vs) * 1.35, sizePt: vs, exact: true, before: before, bdr: bdr);
           h = math.max(sz, n.vs) * 1.35;
         }
@@ -1055,7 +1080,8 @@ class _W {
           final lw = tw(pr.label, sz, bold: b.bold);
           final spW = math.max(0.5, tw('          ', sz) / 10);
           final avail = cw - lw - 2 * spW - 10;
-          final vsz = v.isEmpty ? sz : fit(v, sz, avail, bold: b.bold);
+          final availV = cw - tw(pr.label, hp(sz), bold: b.bold) - 2 * spW - 3; // 1.30: هامش 3 بدل 10
+          final vsz = v.isEmpty ? sz : fit(v, sz, availV, bold: b.bold, el: pr);
           cells.add((
             cw,
             // 1.29: الفارغة نقط حتى الزوج التالي كما في PDF
@@ -1139,10 +1165,11 @@ Uint8List formDocx(
   Uint8List? fontBold,
   String? wordFont,
   String measureFont = 'IBMPlexSansArabic',
+  Map<Object, (double, double)>? debugSizes,
 }) {
   final embed = fontRegular != null;
   final wf = wordFont ?? (embed ? _kFontName : 'Arial');
-  final doc = _W(def, formPrepared(def, values), wf, measureFont).build();
+  final doc = _W(def, formPrepared(def, values), wf, measureFont, formValueScales(def, values, font: measureFont), debugSizes).build();
   const ct =
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
