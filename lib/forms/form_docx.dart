@@ -216,6 +216,35 @@ class _W {
     return b.toString();
   }
 
+  /// جدول داخل خلية لأجزاء [FSlots] (1.29). [bracket]: خطوط بين الأجزاء وعلى الجانبين وتحت، بلا خط علوي.
+  String slotTable(List<_Cell> cells, double h, {bool bracket = false}) {
+    double q(double v) => (v * 4).roundToDouble() / 4;
+    final ln = border('bottom', 'single', 1.1);
+    final bdr = bracket
+        ? '<w:top w:val="nil"/>${border('left', 'single', 1.1)}$ln${border('right', 'single', 1.1)}'
+            '<w:insideH w:val="nil"/>${border('insideV', 'single', 1.1)}'
+        : '<w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>';
+    final total = cells.fold(0.0, (a, c) => a + q(c.$1));
+    final b = StringBuffer(
+      '<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${_tw(total)}" w:type="dxa"/>'
+      '<w:tblBorders>$bdr</w:tblBorders><w:tblLayout w:type="fixed"/>'
+      '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/>'
+      '<w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>'
+      '<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>',
+    );
+    for (final c in cells) {
+      b.write('<w:gridCol w:w="${_tw(q(c.$1))}"/>');
+    }
+    b.write('</w:tblGrid><w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${_tw(math.max(1, h - (bracket ? 1.1 : 0)))}" w:hRule="exact"/></w:trPr>');
+    for (final c in cells) {
+      b.write('<w:tc><w:tcPr><w:tcW w:w="${_tw(q(c.$1))}" w:type="dxa"/><w:vAlign w:val="${c.$4}"/></w:tcPr>');
+      b.write(c.$2.isEmpty ? _tail : c.$2);
+      b.write('</w:tc>');
+    }
+    b.write('</w:tr></w:tbl>');
+    return b.toString();
+  }
+
   String image(double sizePt) {
     final id = _id++;
     final e = (sizePt * _emu).round();
@@ -784,29 +813,34 @@ class _W {
         final e = n.el as FSlots;
         final parts = slotParts(fv(values, e.key), e.kind, e.parts);
         final sz = m.d(e.size);
-        String t;
-        if (!parts.any((p) => p.isNotEmpty)) {
-          t = e.placeholder.isNotEmpty ? e.placeholder : List.filled(e.parts, '    ').join(e.sep);
-        } else {
-          // تُقرأ من اليسار لليمين كما في المربع: التاريخ سنة/شهر/يوم، والأرقام بترتيبها
-          final ordered = e.kind == FKind.date ? parts.reversed.toList() : parts;
-          // مسافات حول الفواصل حتى تتوزع الأجزاء على عرض الإطار كما في النموذج
-          final bare = ordered.join(' ${e.sep} ');
-          final spW = math.max(0.5, tw('  ', m.d(e.size)) / 2);
-          final extra = ((cw * 0.8 - tw(bare, m.d(e.size))) / (2 * math.max(1, ordered.length - 1)) / spW).floor();
-          final pad = ' ' * extra.clamp(1, 12);
-          t = ordered.join('$pad${e.sep}$pad');
-        }
+        final hasV = parts.any((p) => p.isNotEmpty);
         final bd = e.box ? ['top', 'left', 'bottom', 'right'].map((s) => border(s, 'single', 0.9)).join() : '';
-        final ts = fit(t, sz, cw - 4);
-        // يتوسط الإطار رأسياً بإزاحة من أعلاه
         final pad = math.max(0.0, (nh - sz * 1.3) / 2);
-        return (
-          par(run(t, ts, rtl: false), line: sz * 1.3, sizePt: ts, bidi: false, exact: true, before: pad),
-          bd,
-          'top',
-          nh,
-        );
+        if (!hasV && e.placeholder.isNotEmpty) {
+          final ts = fit(e.placeholder, m.d(e.sepSize ?? e.size), cw - 4);
+          return (par(run(e.placeholder, ts, rtl: false), line: sz * 1.3, sizePt: ts, bidi: false, exact: true, before: pad), bd, 'top', nh);
+        }
+        // 1.29: الأجزاء في خلايا بعرض نسب sepAt كما في PDF، فالفواصل في أماكنها والخانة فارغة أو مملوءة.
+        // بلا إطار وبلا فاصل (نموذج 25): قوس بخطوط بين الأجزاء وتحتها، كأقواس PDF.
+        final bracket = !e.box && e.sep.isEmpty;
+        final at = e.sepAt ?? [for (var i = 1; i < e.parts; i++) i / e.parts];
+        final edges = [0.0, ...at, 1.0];
+        final ss = m.d(e.sepSize ?? e.size);
+        final sepW = e.sep.isEmpty ? 0.0 : tw(e.sep, ss) + 2;
+        final cells = <_Cell>[]; // من اليمين لليسار
+        for (var i = 0; i < edges.length - 1; i++) {
+          final idx = e.kind == FKind.date ? i : parts.length - 1 - i;
+          final t = idx >= 0 && idx < parts.length ? parts[idx] : '';
+          var w = (edges[i + 1] - edges[i]) * cw;
+          if (sepW > 0) w -= (i > 0 ? sepW / 2 : 0) + (i < edges.length - 2 ? sepW / 2 : 0);
+          w = math.max(2, w);
+          final ts = t.isEmpty ? sz : fit(t, sz, w - 2);
+          cells.add((w, par(t.isEmpty ? '' : run(t, ts, rtl: false), line: sz * 1.3, sizePt: ts, bidi: false, exact: true), '', 'center'));
+          if (sepW > 0 && i < edges.length - 2) {
+            cells.add((sepW, par(run(e.sep, ss, rtl: false), line: sz * 1.3, sizePt: ss, bidi: false, exact: true), '', 'center'));
+          }
+        }
+        return (slotTable(cells, nh, bracket: bracket), bd, 'top', nh);
       case _K.emblem:
         final e = n.el as FEmblem;
         final d = m.d(e.d);
@@ -1024,7 +1058,8 @@ class _W {
           final vsz = v.isEmpty ? sz : fit(v, sz, avail, bold: b.bold);
           cells.add((
             cw,
-            par('${run(pr.label, sz, bold: b.bold)}${v.isEmpty ? '' : '${run('  ', sz)}${run(v, vsz, bold: b.bold)}'}', jc: _jcR, line: sz * 1.3, sizePt: sz),
+            // 1.29: الفارغة نقط حتى الزوج التالي كما في PDF
+            par('${run(pr.label, sz, bold: b.bold)}${v.isEmpty ? (pr.dots && avail > 20 ? '${run(' ', sz)}${dotsRun(avail - 8, sz * 0.9)}' : '') : '${run('  ', sz)}${run(v, vsz, bold: b.bold)}'}', jc: _jcR, line: sz * 1.3, sizePt: sz),
             '',
             'bottom',
           ));

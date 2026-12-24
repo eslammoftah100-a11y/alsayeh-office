@@ -123,7 +123,7 @@ final formAppeal = FormDef(
           _para('requests', 'ثالثاً: الطلبات'),
           // الختام
           const FBlock(text: 'وتفضلوا بقبول فائق الاحترام ،،،', size: 30, bold: true, align: FAlign.center, before: 34),
-          const FBlock(pairs: [FPair('مقدمه لسيادتكم', '', at: 0.67)], size: 27, bold: true, before: 26),
+          const FBlock(pairs: [FPair('مقدمه لسيادتكم', '', at: 0.67, dots: false)], size: 27, bold: true, before: 26),
           const FBlock(size: 25, bold: true, before: 6, group: _sg, pairs: [FPair('الاســــــم :', 'signerName', src: FSrc.signerName, at: 0.6, inputLabel: 'اسم مقدّم الطلب', big: true)]),
           const FBlock(size: 25, bold: true, before: 2, group: _sg, pairs: [FPair('الصفــــة :', 'signerRole', src: FSrc.signerRole, at: 0.6, inputLabel: 'صفة مقدّم الطلب')]),
           const FBlock(size: 25, bold: true, before: 2, group: _sg, pairs: [FPair('الرقم القومي :', 'nationalId', at: 0.6, inputLabel: 'الرقم القومي لمقدّم الطلب')]),

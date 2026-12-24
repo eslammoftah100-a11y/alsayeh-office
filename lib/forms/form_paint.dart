@@ -15,6 +15,8 @@ import 'form_dsl.dart';
 /// صفحة A4 بالنقاط.
 const kA4W = 595.28;
 const kA4H = 841.89;
+/// المسافة بين نهاية قيمة الزوج وعنوان الزوج التالي في نفس السطر (ببكسل الأصل، 1.29).
+const kPairGap = 24.0;
 
 /// خط الرسم وشعار المصلحة؛ يمررهما التطبيق المضيف.
 class FormStyle {
@@ -671,15 +673,22 @@ void _paintFlow(
       }
       for (final pr in b.pairs) {
         final x = right - width * pr.at;
-        final (lw, _) = P.drawText(pr.label, x, y, b.size, bold: b.bold);
+        final (lw, base) = P.drawText(pr.label, x, y, b.size, bold: b.bold);
         final v = formValueText(values, pr.key, words: pr.words);
+        // حتى بداية الزوج التالي
+        final nextAt = b.pairs
+            .map((q) => q.at)
+            .where((a) => a > pr.at)
+            .fold<double>(1.0, math.min);
+        if (v.isEmpty && pr.dots) {
+          // 1.29: الخانة الفارغة نقط كباقي القوالب
+          final x0 = x - lw - P.D(6);
+          final x1 = (right - width * nextAt) + P.D(kPairGap);
+          if (x0 - x1 > P.D(20)) P.dots(x0, x1, base);
+        }
         if (v.isNotEmpty) {
-          // حتى بداية الزوج التالي
-          final nextAt = b.pairs
-              .map((q) => q.at)
-              .where((a) => a > pr.at)
-              .fold<double>(1.0, math.min);
-          final avail = (x - lw - P.D(6)) - (right - width * nextAt) - P.D(8);
+          // 1.29: مسافة ظاهرة قبل عنوان الزوج التالي (كانت 8 فيلتصق النص الطويل به)
+          final avail = (x - lw - P.D(6)) - (right - width * nextAt) - P.D(kPairGap);
           P.drawValue(
             v,
             x - lw - P.D(6),
@@ -1056,7 +1065,7 @@ Map<String, int> formInputLimits(FormDef def, {String font = 'IBMPlexSansArabic'
               final x = P.X(e.x1) - width * pr.at;
               final lw = formTextWidth(pr.label, P.D(b.size), bold: b.bold, font: font);
               final nextAt = b.pairs.map((q) => q.at).where((a) => a > pr.at).fold<double>(1.0, math.min);
-              final avail = (x - lw - P.D(6)) - (P.X(e.x1) - width * nextAt) - P.D(8);
+              final avail = (x - lw - P.D(6)) - (P.X(e.x1) - width * nextAt) - P.D(kPairGap);
               put(pr.key, avail, P.D(b.size), b.bold);
             }
             if (b.key.isNotEmpty && b.text.isEmpty) out[b.key] = 4000;
