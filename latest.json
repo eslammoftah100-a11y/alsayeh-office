@@ -1,11 +1,10 @@
 {
-  "version": "1.29",
-  "build": 29,
-  "tag": "v1.29",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.29/alsayeh-v1.29-all-phones.apk",
+  "version": "1.30",
+  "build": 30,
+  "tag": "v1.30",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.30/alsayeh-v1.30-all-phones.apk",
   "notes": [
-    "ملفات Word للطلبات: خانات رقم الملف والتسجيل والتاريخ في مكانها مثل PDF",
-    "صحيفة الطعن: الخانات الفارغة نقط ومسافة واضحة بين النشاط والكيان",
-    "تعديل الطلب مرتين بسرعة يحفظ ملفات آخر تعديل"
+    "ملفات Word للطلبات: البيانات المكتوبة بنفس حجمها في PDF",
+    "البحث الشامل: الأقسام وأسماء الإقرارات بالعربي"
   ]
 }
