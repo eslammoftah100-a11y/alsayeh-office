@@ -119,6 +119,9 @@ class TaxLink {
   );
 }
 
+/// أيقونات التطبيقات الأصلية المضمنة (assets/images/apps)، تُكتب في icon بصيغة «asset:الاسم».
+const kTaxAssetPrefix = 'asset:';
+
 /// الرموز الجاهزة: (رمز الأيقونة، اللون، الوصف). «eta» شعار المصلحة (الدائرة فقط).
 const kTaxLinkIcons = <String, (String, int, String)>{
   'eta': ('', 0xFF1B3F8F, 'شعار المصلحة'),
@@ -270,14 +273,14 @@ TaxLink _app(String id, String type, String icon, String caption, String title, 
 
 /// تطبيقات الموبايل (من صفحاتها على Google Play، 25 ديسمبر 2026). «مساعد»: صفحته تقول إنه غير حكومي.
 final List<TaxLink> _apps = [
-  _app('app-einvoicing', kAppOfficial, 'invoice', 'فاتورة', 'الفاتورة الإلكترونية المصرية', 'eg.gov.eta.einvoicing',
+  _app('app-einvoicing', kAppOfficial, 'eta', '', 'الفاتورة الإلكترونية المصرية', 'eg.gov.eta.einvoicing',
       'عرض الفواتير والإشعارات الدائنة والمدينة والبحث فيها وإلغاؤها، والاستعلام عن الأكواد.'),
-  _app('app-real-estate-taxes', kAppOfficial, 'home', 'عقارية', 'الضرائب العقارية المصرية', 'com.etax.realestatetaxes',
+  _app('app-real-estate-taxes', kAppOfficial, 'asset:real_estate_taxes', '', 'الضرائب العقارية المصرية', 'com.etax.realestatetaxes',
       'الاستعلام عن الضريبة العقارية المستحقة، وتقديم الإقرارات والسداد ومتابعة الطلبات.'),
-  _app('app-real-estate-transactions', kAppOfficial, 'brief', 'تصرفات', 'منصة التصرفات العقارية', 'com.etax.egyptianrealestatetransactionstax',
+  _app('app-real-estate-transactions', kAppOfficial, 'asset:real_estate_transactions', '', 'منصة التصرفات العقارية', 'com.etax.egyptianrealestatetransactionstax',
       'تقديم عقود البيع ونقل الملكية إلكترونياً، وحساب ضريبة التصرفات العقارية وسدادها.'),
-  _app('app-taxapp', kAppHelper, 'calc', 'حاسبة', 'TaXapp', 'com.asb.taxapp',
+  _app('app-taxapp', kAppHelper, 'asset:taxapp', '', 'TaXapp', 'com.asb.taxapp',
       'حاسبة ضرائب للمعلومات فقط، وصفحته تقول إنه غير تابع لأي جهة حكومية.'),
-  _app('app-my-tax', kAppHelper, 'book', 'مرجع', 'ضريبتي - الضرائب المصرية', 'com.egypttax.guide',
+  _app('app-my-tax', kAppHelper, 'asset:my_tax', '', 'ضريبتي - الضرائب المصرية', 'com.egypttax.guide',
       'مرجع وحاسبات للضرائب المصرية بلا إنترنت، وصفحته تقول إنه ليس تطبيقاً حكومياً.'),
 ];

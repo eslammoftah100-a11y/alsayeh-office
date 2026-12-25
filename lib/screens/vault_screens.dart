@@ -125,10 +125,11 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       return;
     }
     await s.restoreVaultKey();
-    if (mounted) setState(() {
-      checked = true;
-      busy = false;
-    });
+    if (mounted)
+      setState(() {
+        checked = true;
+        busy = false;
+      });
   }
 
   @override
@@ -151,19 +152,9 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     final f = s.file(widget.fileId);
     // العنوان أصغر قليلاً وكاملاً في سطر واحد، والأزرار في السطر الأسفل يساراً.
     final buttons = <Widget>[
-      if (checked && s.vaultUnlocked && s.can('vault.add'))
-        HBtn(
-          icon: 'plus',
-          label: 'حساب جديد',
-          onTap: () => _newAccount(context, s),
-        ),
+      if (checked && s.vaultUnlocked && s.can('vault.add')) HBtn(icon: 'plus', label: 'حساب جديد', onTap: () => _newAccount(context, s)),
       if (checked && s.vaultUnlocked && s.isOwner)
-        OptionsBtn(
-          title: kVaultTitle,
-          actions: () => [
-            MenuAction('lock', 'تغيير كلمة سر الخزنة', '4 أرقام، وتُطلب مرة على كل جهاز', () => push(context, const VaultPinScreen(change: true))),
-          ],
-        ),
+        OptionsBtn(title: kVaultTitle, actions: () => [MenuAction('lock', 'تغيير كلمة سر الخزنة', '4 أرقام، وتُطلب مرة على كل جهاز', () => push(context, const VaultPinScreen(change: true)))]),
     ];
     final header = TopHeader(
       key: const Key('vault-header'),
@@ -184,9 +175,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     if (!checked || busy) {
       body = const Center(child: CircularProgressIndicator());
     } else if (!s.vaultReady) {
-      body = s.isOwner
-          ? const VaultPinForm(change: false)
-          : const _VaultNote(text: 'لم يضع المالك كلمة سر الخزنة بعد. تظهر الحسابات هنا بعد أن يضعها.');
+      body = s.isOwner ? const VaultPinForm(change: false) : const _VaultNote(text: 'لم يضع المالك كلمة سر الخزنة بعد. تظهر الحسابات هنا بعد أن يضعها.');
     } else if (!s.vaultUnlocked) {
       body = const VaultUnlockForm();
     } else {
@@ -194,7 +183,12 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     }
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [header, Expanded(child: body)]),
+      body: Column(
+        children: [
+          header,
+          Expanded(child: body),
+        ],
+      ),
     );
   }
 
@@ -216,7 +210,8 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       final f = s.file(a.fileId);
       if (f == null) continue;
       final sec = s.vaultSecretOf(a);
-      final hit = text.isEmpty ||
+      final hit =
+          text.isEmpty ||
           textMatches(f.title, text) ||
           textMatches(s.clientNames(f), text) ||
           (isNumericQuery(text) && digitsMatch(f.regNo, text)) ||
@@ -231,28 +226,14 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
         if (widget.fileId == null) ...[
           Text(kVaultLine, style: txt(FS.meta, p.mut)),
           const Gap(10),
-          BodySearch(
-            controller: q,
-            hint: 'ابحث باسم الممول أو رقم التسجيل أو المنظومة',
-            onChanged: (_) => setState(() {}),
-          ),
+          BodySearch(controller: q, hint: 'ابحث باسم الممول أو رقم التسجيل أو المنظومة', onChanged: (_) => setState(() {})),
           const Gap(10),
         ],
-        if (rows.isEmpty)
-          EmptyState(
-            text: text.isNotEmpty
-                ? 'لا توجد حسابات مطابقة'
-                : 'لا توجد حسابات بعد${s.can('vault.add') ? '. اضغط «حساب جديد» لإضافة أول حساب' : ''}',
-            icon: 'lock',
-          ),
-        for (final r in rows) ...[
-          VaultAccountTile(item: r.$1, file: r.$2, secret: r.$3, showFile: widget.fileId == null),
-          const Gap(8),
-        ],
+        if (rows.isEmpty) EmptyState(text: text.isNotEmpty ? 'لا توجد حسابات مطابقة' : 'لا توجد حسابات بعد${s.can('vault.add') ? '. اضغط «حساب جديد» لإضافة أول حساب' : ''}', icon: 'lock'),
+        for (final r in rows) ...[VaultAccountTile(item: r.$1, file: r.$2, secret: r.$3, showFile: widget.fileId == null), const Gap(8)],
       ],
     );
   }
-
 }
 
 class _VaultNote extends StatelessWidget {
@@ -261,7 +242,9 @@ class _VaultNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(20),
-    child: Column(children: [EmptyState(text: text, icon: 'lock')]),
+    child: Column(
+      children: [EmptyState(text: text, icon: 'lock')],
+    ),
   );
 }
 
@@ -278,27 +261,61 @@ class VaultAccountTile extends StatelessWidget {
     final s = context.watch<AppState>();
     final sys = s.vaultSystem(item.system, fallback: item.title);
     final user = secret?.username ?? '';
+    final pass = secret?.password ?? '';
     return AppCard(
       onTap: () => pushFull(context, VaultAccountScreen(itemId: item.id)),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TaxLinkBadge(icon: sys.icon, img: sys.img, caption: sys.icon == 'eta' ? '' : sys.caption, size: 48),
-          const Gap(12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(showFile ? file.title : sys.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                Text(
-                  [if (showFile) sys.name, if (user.isNotEmpty) user].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: txt(FS.cap, p.mut),
+          Row(
+            children: [
+              TaxLinkBadge(icon: sys.icon, img: sys.img, caption: sys.icon == 'eta' ? '' : sys.caption, size: 48),
+              const Gap(12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      showFile ? file.title : sys.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: txt(FS.data, p.ink, w: FontWeight.w600),
+                    ),
+                    Text([if (showFile) sys.name, if (user.isNotEmpty) user].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut)),
+                  ],
                 ),
+              ),
+              AppIcon('chev', color: p.mut, size: 16),
+            ],
+          ),
+          // النسخ مباشرة من القائمة، ويُسجَّل ويُمسح من الحافظة بعد 45 ثانية.
+          if (user.isNotEmpty || pass.isNotEmpty) ...[
+            const Gap(10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (user.isNotEmpty)
+                  ActionPill(
+                    'نسخ المستخدم',
+                    icon: 'copy',
+                    onTap: () async {
+                      s.logVaultUse(item, 'نسخ اسم المستخدم');
+                      await copySecret(context, user, 'اسم المستخدم');
+                    },
+                  ),
+                if (pass.isNotEmpty)
+                  ActionPill(
+                    'نسخ كلمة المرور',
+                    icon: 'copy',
+                    onTap: () async {
+                      s.logVaultUse(item, 'نسخ كلمة المرور');
+                      await copySecret(context, pass, 'كلمة المرور');
+                    },
+                  ),
               ],
             ),
-          ),
-          AppIcon('chev', color: p.mut, size: 16),
+          ],
         ],
       ),
     );
@@ -327,7 +344,10 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
     if (!s.vaultUnlocked) {
       // قُفلت الخزنة بالخروج من التطبيق: تُخفى كلمة المرور حتى يعود التحقق.
       shown = false;
-      return Scaffold(backgroundColor: p.bg, body: const EmptyState(text: 'الخزنة مقفلة. افتحها بالبصمة أو قفل الهاتف للمتابعة.'));
+      return Scaffold(
+        backgroundColor: p.bg,
+        body: const EmptyState(text: 'الخزنة مقفلة. افتحها بالبصمة أو قفل الهاتف للمتابعة.'),
+      );
     }
     final f = s.file(a.fileId)!;
     final sys = s.vaultSystem(a.system, fallback: a.title);
@@ -338,11 +358,34 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
       return true;
     }
 
+    // أيقونة وتحتها كلمتها («نسخ»، «إظهار») لتكون واضحة.
+    Widget labeledIcon(String icon, String text, VoidCallback onTap) => InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AppIcon(icon, color: p.gold, size: 19),
+              const Gap(2),
+              Text(text, style: txt(FS.cap, p.gold, w: FontWeight.w600)),
+            ],
+          ),
+        ),
+      ),
+    );
+
     Widget row(String label, String value, {bool secret = false, bool ltr = true, bool copy = true}) {
       final shownValue = secret && !shown ? '••••••••' : (value.isEmpty ? '—' : value);
       return Container(
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: p.line)),
+        ),
         child: Row(
           children: [
             Expanded(
@@ -361,24 +404,16 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
               ),
             ),
             if (secret && value.isNotEmpty)
-              IconButton(
-                tooltip: shown ? 'إخفاء' : 'إظهار',
-                onPressed: () async {
-                  if (shown) return setState(() => shown = false);
-                  if (await guard('إظهار كلمة المرور')) setState(() => shown = true);
-                },
-                icon: AppIcon(shown ? 'eyeoff' : 'eye', color: p.gold, size: 20),
-              ),
+              labeledIcon(shown ? 'eyeoff' : 'eye', shown ? 'إخفاء' : 'إظهار', () async {
+                if (shown) return setState(() => shown = false);
+                if (await guard('إظهار كلمة المرور')) setState(() => shown = true);
+              }),
             if (copy && value.isNotEmpty)
-              IconButton(
-                tooltip: 'نسخ',
-                onPressed: () async {
-                  if (secret && !await guard('نسخ كلمة المرور')) return;
-                  if (!secret) s.logVaultUse(a, 'نسخ $label');
-                  if (context.mounted) await copySecret(context, value, label);
-                },
-                icon: AppIcon('copy', color: p.gold, size: 19),
-              ),
+              labeledIcon('copy', 'نسخ', () async {
+                if (secret && !await guard('نسخ كلمة المرور')) return;
+                if (!secret) s.logVaultUse(a, 'نسخ $label');
+                if (context.mounted) await copySecret(context, value, label);
+              }),
           ],
         ),
       );
@@ -397,8 +432,7 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
                 OptionsBtn(
                   title: 'خيارات الحساب',
                   actions: () => [
-                    if (s.can('vault.edit'))
-                      MenuAction('edit', 'تعديل الحساب', '', () => pushFull(context, VaultAccountForm(fileId: a.fileId, itemId: a.id))),
+                    if (s.can('vault.edit')) MenuAction('edit', 'تعديل الحساب', '', () => pushFull(context, VaultAccountForm(fileId: a.fileId, itemId: a.id))),
                     if (s.can('vault.delete'))
                       MenuAction('trash', 'حذف الحساب', 'يُحذف نهائياً', () async {
                         if (!await confirm(context, 'حذف الحساب؟', 'حساب ${sys.name} لـ${f.title} يُحذف نهائياً ولا يدخل سلة المهملات.', yes: 'حذف', danger: true)) return;
@@ -415,7 +449,11 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 Container(
-                  decoration: BoxDecoration(color: p.surf, borderRadius: BorderRadius.circular(18), border: Border.all(color: p.line)),
+                  decoration: BoxDecoration(
+                    color: p.surf,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: p.line),
+                  ),
                   clipBehavior: Clip.antiAlias,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -424,7 +462,9 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
                         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                         child: Row(
                           children: [
-                            Expanded(child: Text(sys.name, style: txt(FS.data, p.ink, w: FontWeight.w600))),
+                            Expanded(
+                              child: Text(sys.name, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                            ),
                             const Gap(8),
                             TaxLinkBadge(icon: sys.icon, img: sys.img, caption: sys.icon == 'eta' ? '' : sys.caption, size: 44),
                           ],
@@ -534,24 +574,18 @@ class _VaultAccountFormState extends State<VaultAccountForm> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                AppField(label: 'المنظومة', value: s.vaultSystem(a.system, fallback: a.title).name, dropdown: true, onTap: () => _pickSystem(s)),
-                const Gap(4),
-                Text(
-                  s.canAddVaultSystem
-                      ? 'من المنظومات المسجلة في دليل مصلحة الضرائب، أو «منظومة جديدة» تُضاف للدليل.'
-                      : 'من المنظومات المسجلة في دليل مصلحة الضرائب.',
-                  style: txt(FS.cap, p.mut),
+                AppField(
+                  label: 'المنظومة',
+                  value: s.vaultSystem(a.system, fallback: a.title).name,
+                  dropdown: true,
+                  onTap: () => _pickSystem(s),
                 ),
+                const Gap(4),
+                Text(s.canAddVaultSystem ? 'من المنظومات المسجلة في دليل مصلحة الضرائب، أو «منظومة جديدة» تُضاف للدليل.' : 'من المنظومات المسجلة في دليل مصلحة الضرائب.', style: txt(FS.cap, p.mut)),
                 const Gap(10),
                 AppField(label: 'اسم المستخدم', controller: user, mic: false, ltr: true, error: err, required: true),
                 const Gap(10),
-                AppField(
-                  label: 'كلمة المرور',
-                  controller: pass,
-                  mic: false,
-                  ltr: true,
-                  obscure: true,
-                ),
+                AppField(label: 'كلمة المرور', controller: pass, mic: false, ltr: true, obscure: true),
                 const Gap(10),
                 AppField(label: 'البريد المسجل', controller: email, mic: false, ltr: true, keyboard: TextInputType.emailAddress),
                 const Gap(10),
@@ -586,14 +620,7 @@ class _VaultAccountFormState extends State<VaultAccountForm> {
                   }
                   final ok = await s.saveVaultAccount(
                     a,
-                    VaultSecret(
-                      username: user.text.trim(),
-                      password: pass.text,
-                      email: email.text.trim(),
-                      otpPhone: phone.text.trim(),
-                      role: role,
-                      notes: notes.text.trim(),
-                    ),
+                    VaultSecret(username: user.text.trim(), password: pass.text, email: email.text.trim(), otpPhone: phone.text.trim(), role: role, notes: notes.text.trim()),
                   );
                   if (ok && context.mounted) popSelf(context);
                 },
@@ -633,17 +660,24 @@ class _VaultUnlockFormState extends State<VaultUnlockForm> {
         const Gap(16),
         AppField(label: 'كلمة سر الخزنة (4 أرقام)', controller: pin, obscure: true, digitsOnly: true, maxLength: 4, mic: false, ltr: true, keyboard: TextInputType.number, error: err),
         const Gap(14),
-        PBtn(busy ? 'جاري الفتح…' : 'فتح', icon: 'lock', onTap: busy ? null : () async {
-          setState(() {
-            busy = true;
-            err = null;
-          });
-          final r = await s.unlockVault(pin.text.trim());
-          if (mounted) setState(() {
-            busy = false;
-            err = r;
-          });
-        }),
+        PBtn(
+          busy ? 'جاري الفتح…' : 'فتح',
+          icon: 'lock',
+          onTap: busy
+              ? null
+              : () async {
+                  setState(() {
+                    busy = true;
+                    err = null;
+                  });
+                  final r = await s.unlockVault(pin.text.trim());
+                  if (mounted)
+                    setState(() {
+                      busy = false;
+                      err = r;
+                    });
+                },
+        ),
       ],
     );
   }
@@ -673,11 +707,7 @@ class _VaultPinFormState extends State<VaultPinForm> {
         const Gap(10),
         Text(widget.change ? 'كلمة سر جديدة للخزنة' : 'ضع كلمة سر الخزنة', textAlign: TextAlign.center, style: head(FS.sub, p.ink)),
         const Gap(4),
-        Text(
-          'أربعة أرقام تعطيها لمن تمنحه صلاحية الاطلاع، ويُدخلها مرة على جهازه. ${widget.change ? 'الأجهزة الأخرى ستطلبها من جديد.' : ''}',
-          textAlign: TextAlign.center,
-          style: txt(FS.meta, p.mut),
-        ),
+        Text('أربعة أرقام تعطيها لمن تمنحه صلاحية الاطلاع، ويُدخلها مرة على جهازه. ${widget.change ? 'الأجهزة الأخرى ستطلبها من جديد.' : ''}', textAlign: TextAlign.center, style: txt(FS.meta, p.mut)),
         const Gap(16),
         AppField(label: 'كلمة السر (4 أرقام)', controller: a, obscure: true, digitsOnly: true, maxLength: 4, mic: false, ltr: true, keyboard: TextInputType.number, onChanged: (_) => setState(() {})),
         const Gap(10),
@@ -695,21 +725,27 @@ class _VaultPinFormState extends State<VaultPinForm> {
           onChanged: (_) => setState(() {}),
         ),
         const Gap(14),
-        PBtn(busy ? 'جاري الحفظ…' : 'حفظ', icon: 'check', onTap: busy ? null : () async {
-          if (!validVaultPin(a.text)) return setState(() => err = 'كلمة السر 4 أرقام فقط');
-          if (a.text != b.text) return setState(() => err = 'الكتابتان غير متطابقتين');
-          setState(() {
-            busy = true;
-            err = null;
-          });
-          final r = await s.setVaultPin(a.text);
-          if (!mounted) return;
-          setState(() {
-            busy = false;
-            err = r;
-          });
-          if (r == null && widget.change) popSelf(context);
-        }),
+        PBtn(
+          busy ? 'جاري الحفظ…' : 'حفظ',
+          icon: 'check',
+          onTap: busy
+              ? null
+              : () async {
+                  if (!validVaultPin(a.text)) return setState(() => err = 'كلمة السر 4 أرقام فقط');
+                  if (a.text != b.text) return setState(() => err = 'الكتابتان غير متطابقتين');
+                  setState(() {
+                    busy = true;
+                    err = null;
+                  });
+                  final r = await s.setVaultPin(a.text);
+                  if (!mounted) return;
+                  setState(() {
+                    busy = false;
+                    err = r;
+                  });
+                  if (r == null && widget.change) popSelf(context);
+                },
+        ),
       ],
     );
   }
@@ -723,7 +759,12 @@ class VaultPinScreen extends StatelessWidget {
     final p = AppPalette.of(context);
     return Scaffold(
       backgroundColor: p.bg,
-      body: Column(children: [const TopHeader(title: 'كلمة سر الخزنة'), Expanded(child: VaultPinForm(change: change))]),
+      body: Column(
+        children: [
+          const TopHeader(title: 'كلمة سر الخزنة'),
+          Expanded(child: VaultPinForm(change: change)),
+        ],
+      ),
     );
   }
 }
@@ -745,11 +786,14 @@ class FileVaultSection extends StatelessWidget {
         SectionTitle(
           'حسابات المنظومات',
           size: FS.sub,
-          trailing: LinkText(list.isEmpty && s.can('vault.add') ? 'حساب جديد' : 'فتح', icon: list.isEmpty && s.can('vault.add') ? 'plus' : 'lock', onTap: () => push(context, VaultScreen(fileId: file.id))),
+          trailing: LinkText(
+            list.isEmpty && s.can('vault.add') ? 'حساب جديد' : 'فتح',
+            icon: list.isEmpty && s.can('vault.add') ? 'plus' : 'lock',
+            onTap: () => push(context, VaultScreen(fileId: file.id)),
+          ),
         ),
         const Gap(6),
-        if (list.isEmpty)
-          const EmptyState(text: 'لا توجد حسابات منظومات لهذا الملف', icon: 'lock'),
+        if (list.isEmpty) const EmptyState(text: 'لا توجد حسابات منظومات لهذا الملف', icon: 'lock'),
         for (final a in list) ...[
           AppCard(
             onTap: () => push(context, VaultScreen(fileId: file.id)),
@@ -757,7 +801,12 @@ class FileVaultSection extends StatelessWidget {
               children: [
                 AppIcon('lock', color: p.gold, size: 18),
                 const Gap(10),
-                Expanded(child: Text(s.vaultSystem(a.system, fallback: a.title).name, style: txt(FS.data, p.ink, w: FontWeight.w600))),
+                Expanded(
+                  child: Text(
+                    s.vaultSystem(a.system, fallback: a.title).name,
+                    style: txt(FS.data, p.ink, w: FontWeight.w600),
+                  ),
+                ),
                 Text('••••••', style: txt(FS.data, p.mut)),
               ],
             ),

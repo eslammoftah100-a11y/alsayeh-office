@@ -890,6 +890,46 @@ class GoldBtn extends StatelessWidget {
 }
 
 /// زر دائري صغير داخل الكروت (اتصال، واتساب، تنزيل، حذف).
+/// 1.34: زر صغير واضح بأيقونة وكلمة (نسخ المستخدم، نسخ كلمة المرور، اتصال)، داخل البطاقات.
+class ActionPill extends StatelessWidget {
+  const ActionPill(this.text, {super.key, required this.icon, this.onTap, this.color});
+  final String text;
+  final String icon;
+  final VoidCallback? onTap;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final c = color ?? p.gold;
+    return Semantics(
+      button: true,
+      label: text,
+      child: Material(
+        color: c.withValues(alpha: 0.10),
+        shape: StadiumBorder(side: BorderSide(color: c.withValues(alpha: 0.45))),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon(icon, color: c, size: 16),
+                  const SizedBox(width: 6),
+                  Text(text, style: txt(FS.cap, c, w: FontWeight.w600)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class IBtn extends StatelessWidget {
   const IBtn({
     super.key,

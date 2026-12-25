@@ -107,6 +107,10 @@ function handle(req) {
 
 // ---------------- الصلاحيات (1.19) ----------------
 // نفس البنود والقيم في lib/data/permissions.dart. أي تعديل هنا يُعدَّل هناك أيضاً.
+// 1.34: معرّفات الروابط والتطبيقات ووسائل الاتصال الأساسية في «دليل مصلحة الضرائب» (kDefaultTaxLinks في التطبيق).
+// لا تُحذف ولا تُخفى من أي جهاز، والمالك وحده يصحّح رابطها.
+var BUILTIN_TAX_LINKS = ['link-eta-portal', 'link-etax-login', 'link-etax-taxpayer-reg', 'link-etax-accountant-reg', 'link-etax-reset', 'link-einvoice-portal', 'link-ret-tax', 'link-einvoice-guide', 'link-ereceipt-guide', 'link-coding', 'link-esign', 'link-einvoice-providers', 'link-einvoice-decisions', 'link-ereceipt-decisions', 'link-einvoice-inquiry', 'link-ereceipt-inquiry', 'link-eta-guide', 'link-periodic-books', 'link-instructions', 'link-mof-laws', 'link-refund-forms', 'link-tax-districts', 'link-contact', 'c-hotline', 'c-evasion', 'c-gov-complaints', 'c-einvoice-mail', 'c-incentive-complaint', 'c-contact-page', 'app-einvoicing', 'app-real-estate-taxes', 'app-real-estate-transactions', 'app-taxapp', 'app-my-tax'];
+
 var PERM_SECTIONS = {
   clients: ['view', 'add', 'edit', 'delete'],
   taxFiles: ['view', 'add', 'edit', 'delete', 'archive'],
@@ -290,6 +294,11 @@ var CONTENT_EDIT = ['forms.edit', 'exams.edit', 'decisions.edit', 'rulings.edit'
 
 /** هل يحق للعضو هذه العملية؟ old/nw = البيانات قبل وبعد (null للجديد أو المحذوف). */
 function allowed(ctx, c, id, isDel, old, nw, idx, hid) {
+  // 1.34: الأساسي في «دليل مصلحة الضرائب» ثابت لكل الأعضاء، المالك نفسه لا يحذفه ولا يخفيه.
+  if (c === 'taxLinks' && BUILTIN_TAX_LINKS.indexOf(String(id)) >= 0) {
+    var tl = nw || {};
+    return ctx.owner && !isDel && tl.hidden !== true && tl.hidden !== 'true';
+  }
   if (ctx.owner) return true;
   var rec = nw || old || {};
   var fid = recFile(c, rec, idx);
@@ -458,7 +467,8 @@ function push(req, ctx) {
       if (data.length > MAX_CELL) throw new Error('record too large ' + c + '/' + o.id);
       var row = [String(o.id), Number(o.u), o.d ? 1 : 0, data, stamp];
       var i = index[String(o.id)];
-      if (!ctx.owner) {
+      // 1.34: الأساسي في «دليل مصلحة الضرائب» يُفحص للمالك أيضاً (لا حذف ولا إخفاء).
+      if (!ctx.owner || (c === 'taxLinks' && BUILTIN_TAX_LINKS.indexOf(String(o.id)) >= 0)) {
         var oldData = i === undefined || Number(rows[i][2]) === 1 ? null : parse(String(rows[i][3]));
         if (!allowed(ctx, c, String(o.id), !!o.d, oldData, o.d ? null : parse(data), idx, hid)) {
           denied.push({ c: c, id: String(o.id), exists: !!oldData });

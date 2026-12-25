@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:alsayeh_office/data/local_repository.dart';
 import 'package:alsayeh_office/data/models.dart';
+import 'package:alsayeh_office/screens/tax_guide_screen.dart';
 import 'package:alsayeh_office/data/permissions.dart';
 import 'package:alsayeh_office/data/repository.dart';
 import 'package:alsayeh_office/data/tax_links.dart';
@@ -140,9 +141,17 @@ void main() {
     expect(o.taxLinks.first.id, 'link-eta-portal');
     expect(o.taxLinks.first.icon, 'eta');
     expect(o.taxLinks.map((l) => l.group).toSet(), {...kTaxLinkGroups, kTaxContactGroup, kTaxAppsGroup});
-    // الكلمة الصغيرة تحت كل رمز ما عدا شعار المصلحة
+    // الكلمة الصغيرة تحت كل رمز ما عدا شعار المصلحة والأيقونات الأصلية للتطبيقات
     for (final l in kDefaultTaxLinks) {
-      expect(l.icon == 'eta' ? l.caption.isEmpty : l.caption.isNotEmpty, isTrue, reason: l.id);
+      final real = l.icon == 'eta' || l.icon.startsWith(kTaxAssetPrefix);
+      expect(real ? l.caption.isEmpty : l.caption.isNotEmpty, isTrue, reason: l.id);
+    }
+    // التطبيقات بأيقوناتها الأصلية، والفاتورة الإلكترونية بشعار المصلحة
+    final apps = kDefaultTaxLinks.where((l) => l.group == kTaxAppsGroup).toList();
+    expect(apps.firstWhere((l) => l.id == 'app-einvoicing').icon, 'eta');
+    for (final l in apps.where((l) => l.id != 'app-einvoicing')) {
+      expect(l.icon.startsWith(kTaxAssetPrefix), isTrue, reason: l.id);
+      expect(File('assets/images/apps/${l.icon.substring(kTaxAssetPrefix.length)}.png').existsSync(), isTrue, reason: l.id);
     }
     expect(kDefaultTaxLinks.firstWhere((l) => l.id == 'link-etax-login').caption, 'الإقرارات');
     final tels = kDefaultTaxLinks.where((l) => l.url.startsWith('tel:')).map((l) => l.url).toSet();
@@ -152,30 +161,64 @@ void main() {
       final u = Uri.parse(l.url);
       expect(u.isScheme('https') || u.isScheme('tel') || u.isScheme('mailto'), isTrue, reason: l.id);
       expect(l.desc, isNotEmpty, reason: l.id);
-      expect(kTaxLinkIcons.containsKey(l.icon), isTrue, reason: l.id);
+      expect(kTaxLinkIcons.containsKey(l.icon) || l.icon.startsWith(kTaxAssetPrefix), isTrue, reason: l.id);
     }
     expect(kDefaultTaxLinks.map((l) => l.id).toSet().length, kDefaultTaxLinks.length);
-    // تعديل رابط جاهز يبقى في مكانه
-    final first = o.taxLinks.first.copy()..desc = 'وصف معدّل';
+    // الأساسي ثابت: تعديل الاسم أو الوصف لا يُحفظ، والحذف لا يعمل، والمالك يصحّح الرابط فقط
+    final first = o.taxLinks.first.copy()
+      ..desc = 'وصف معدّل'
+      ..title = 'اسم معدّل';
     await o.saveTaxLink(first);
-    expect(o.taxLinks.first.desc, 'وصف معدّل');
+    expect(o.taxLinks.first.desc, kDefaultTaxLinks.first.desc);
+    expect(o.taxLinks.first.title, kDefaultTaxLinks.first.title);
     expect(o.taxLinks.length, kDefaultTaxLinks.length);
-    // إضافة رابط بصورة ورمز في قسم «المراجع»
+    final laws = o.taxLinks.firstWhere((l) => l.id == 'link-mof-laws');
+    expect(o.canChangeTaxLink(laws), isFalse);
+    expect(o.canFixTaxLinkUrl(laws), isTrue);
+    await o.deleteTaxLink(laws);
+    expect(o.taxLinks.any((l) => l.id == 'link-mof-laws'), isTrue);
+    expect(await o.fixTaxLinkUrl('link-mof-laws', 'https://example.com/laws'), isTrue);
+    final fixed = o.taxLinks.firstWhere((l) => l.id == 'link-mof-laws');
+    expect(fixed.url, 'https://example.com/laws');
+    expect(fixed.title, laws.title);
+    expect(o.originalTaxLinkUrl('link-mof-laws'), laws.url);
+    // أرقام «الاتصال» الأساسية بنفس الطريقة
+    await o.fixTaxLinkUrl('c-hotline', 'tel:16000');
+    expect(o.taxLinks.firstWhere((l) => l.id == 'c-hotline').url, 'tel:16000');
+    await o.fixTaxLinkUrl('c-hotline', '');
+    expect(o.taxLinks.firstWhere((l) => l.id == 'c-hotline').url, 'tel:16395');
+    // سجلات قديمة من بيانات التجربة (أساسي محذوف أو معدّل الاسم) ترجع للأصل، ويبقى الرابط المصحّح
+    o.taxLinkRecords.add(TaxLink(id: 'app-taxapp', group: kTaxAppsGroup, title: 'معدّل', url: '', hidden: true));
+    o.taxLinkRecords.add(TaxLink(id: 'link-coding', group: 'الفاتورة والإيصال', title: 'معدّل', desc: 'x', icon: 'book', url: 'https://example.com/c'));
+    final app = o.taxLinks.firstWhere((l) => l.id == 'app-taxapp');
+    expect(app.title, 'TaXapp');
+    final cod = o.taxLinks.firstWhere((l) => l.id == 'link-coding');
+    final cd = kDefaultTaxLinks.firstWhere((l) => l.id == 'link-coding');
+    expect((cod.title, cod.desc, cod.icon, cod.url), (cd.title, cd.desc, cd.icon, 'https://example.com/c'));
+    // إضافة رابط بصورة ورمز في قسم «المراجع»، ويتعدّل ويتحذف
     await o.saveTaxLink(TaxLink(id: 'my-link', group: 'المراجع', title: 'موقع تجريبي', url: 'https://example.com/', desc: 'وصف', icon: 'book'));
     expect(o.taxLinks.where((l) => l.group == 'المراجع').last.id, 'my-link');
-    // حذف الجاهز يخفيه بسجل، وحذف المضاف يمسحه
-    final old = o.taxLinks.firstWhere((l) => l.id == 'link-mof-laws');
-    await o.deleteTaxLink(old);
-    expect(o.taxLinks.any((l) => l.id == 'link-mof-laws'), isFalse);
-    expect(o.taxLinkRecords.firstWhere((r) => r.id == 'link-mof-laws').hidden, isTrue);
+    expect(o.canChangeTaxLink(o.taxLinks.firstWhere((l) => l.id == 'my-link')), isTrue);
+    await o.saveTaxLink(o.taxLinks.firstWhere((l) => l.id == 'my-link').copy()..desc = 'وصف جديد');
+    expect(o.taxLinks.firstWhere((l) => l.id == 'my-link').desc, 'وصف جديد');
     await o.deleteTaxLink(o.taxLinks.firstWhere((l) => l.id == 'my-link'));
     expect(o.taxLinkRecords.any((r) => r.id == 'my-link'), isFalse);
+    // واتساب لأرقام الموبايل فقط
+    expect(isMobileNumber('01001234567'), isTrue);
+    expect(isMobileNumber('+20 155 123 4567'), isTrue);
+    expect(isMobileNumber('16395'), isFalse);
+    expect(isMobileNumber('034871234'), isFalse);
+    // ملف الخادم يعرف نفس الأساسي
+    final gs = File('server/Code.gs').readAsStringSync();
+    for (final d in kDefaultTaxLinks) {
+      expect(gs.contains("'${d.id}'"), isTrue, reason: d.id);
+    }
     // العضو يرى ولا يعدّل
     final staff = o.members.firstWhere((m) => m.role == Role.staff);
     final st = await _state(staff.id, fresh: false);
     expect(st.canEditTaxLinks, isFalse);
-    expect(st.taxLinks.any((l) => l.id == 'link-mof-laws'), isFalse);
-    expect(st.taxLinks.first.desc, 'وصف معدّل');
+    expect(st.canFixTaxLinkUrl(st.taxLinks.first), isFalse);
+    expect(st.taxLinks.firstWhere((l) => l.id == 'link-mof-laws').url, 'https://example.com/laws');
     await st.saveTaxLink(TaxLink(id: 'x', title: 'x', url: 'https://x.y/'));
     expect(st.taxLinks.any((l) => l.id == 'x'), isFalse);
   });

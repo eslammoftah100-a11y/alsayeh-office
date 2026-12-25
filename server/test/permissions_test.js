@@ -137,5 +137,11 @@ r = push(sysm,[op('taxLinks',{id:'sys-new',group:'الدخول',system:true,titl
 r = push(sysm,[op('taxLinks',{id:'lnk-z',group:'المراجع',title:'رابط',url:'https://a.b/'})]); ok(r.denied.length===1,'1.34: ولا يضيف رابطاً عادياً');
 r = push(vv,[op('taxLinks',{id:'sys-2',group:'الدخول',system:true,title:'م',url:'https://a.b/'})]); ok(r.denied.length===1,'1.34: من لا يملك إضافة المنظومات لا يضيفها');
 ok(G.can(C(mgr),'vault.systems'),'1.34: إضافة المنظومات للمدير افتراضياً');
+// 1.34: الأساسي في الدليل ثابت: لا حذف ولا إخفاء، والمالك وحده يصحّح الرابط.
+r = push(mgr,[op('taxLinks',{id:'app-taxapp',group:'التطبيقات',title:'x',url:'https://a.b/'})]); ok(r.denied.length===1,'1.34: المدير لا يعدّل تطبيقاً أساسياً');
+r = push(mgr,[del('taxLinks','link-mof-laws',30)]); ok(r.denied.length===1,'1.34: المدير لا يحذف رابطاً أساسياً');
+r = push(owner,[op('taxLinks',{id:'link-mof-laws',group:'المراجع',title:'x',url:'https://a.b/',hidden:true})]); ok(r.denied.length===1,'1.34: ولا المالك يخفي رابطاً أساسياً');
+r = push(owner,[del('taxLinks','c-hotline',31)]); ok(r.denied.length===1,'1.34: ولا المالك يحذف رقماً أساسياً');
+r = push(owner,[op('taxLinks',{id:'link-mof-laws',group:'المراجع',title:'x',url:'https://a.b/'})]); ok(r.denied.length===0,'1.34: المالك يصحّح رابط الأساسي');
 console.log(fails? fails+' FAILED':'ALL OK');
 process.exit(fails?1:0);

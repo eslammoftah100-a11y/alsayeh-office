@@ -3516,12 +3516,11 @@ class AppState extends ChangeNotifier {
     final rec = {for (final r in taxLinkRecords) r.id: r};
     final out = <TaxLink>[];
     for (final d in kDefaultTaxLinks) {
+      // الأساسي ثابت: يظهر دائماً بأصله، ولا يُؤخذ من سجله إلا الرابط الذي صحّحه المالك.
+      // فأي حذف أو تعديل قديم (من بيانات التجربة) يرجع للأصل.
       final r = rec.remove(d.id);
-      if (r == null) {
-        out.add(d);
-      } else if (!r.hidden) {
-        out.add(r.copy()..builtIn = true);
-      }
+      final fixed = r?.url.trim() ?? '';
+      out.add(fixed.isEmpty || fixed == d.url ? d : (d.copy()..url = fixed));
     }
     final added = rec.values.where((r) => !r.hidden).toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -3539,9 +3538,41 @@ class AppState extends ChangeNotifier {
   /// إضافة الروابط وتعديلها وحذفها للمالك ومدير المكتب.
   bool get canEditTaxLinks => canManage;
 
+  /// الروابط والتطبيقات ووسائل الاتصال الأساسية جزء من التطبيق: لا تُحذف ولا يُعدَّل اسمها ولا وصفها ولا أيقونتها.
+  bool isBuiltInTaxLink(String id) => kDefaultTaxLinks.any((d) => d.id == id);
+
+  /// تعديل وحذف ما أضافه المكتب فقط.
+  bool canChangeTaxLink(TaxLink l) => canEditTaxLinks && !isBuiltInTaxLink(l.id);
+
+  /// تصحيح رابط الأساسي (أو رقمه) للمالك وحده، لو تغيّر عند المصلحة.
+  bool canFixTaxLinkUrl(TaxLink l) => isOwner && isBuiltInTaxLink(l.id);
+
+  /// الرابط الأصلي للأساسي، لزر «استعادة الأصلي».
+  String originalTaxLinkUrl(String id) => kDefaultTaxLinks.where((d) => d.id == id).firstOrNull?.url ?? '';
+
+  /// المالك يصحّح رابط الأساسي؛ والرابط الفارغ أو الأصلي يعيده لأصله. لا يُحفظ غير الرابط.
+  Future<bool> fixTaxLinkUrl(String id, String url) async {
+    final d = kDefaultTaxLinks.where((x) => x.id == id).firstOrNull;
+    if (d == null || !isOwner) return false;
+    final u = url.trim() == d.url ? '' : url.trim();
+    final rec = TaxLink(id: d.id, group: d.group, title: d.title, url: u, updatedAt: DateTime.now());
+    final i = taxLinkRecords.indexWhere((x) => x.id == id);
+    if (i >= 0) {
+      taxLinkRecords[i] = rec;
+    } else {
+      taxLinkRecords.add(rec);
+    }
+    notifyListeners();
+    await repo.upsert(Col.taxLinks, rec.toMap());
+    log('${u.isEmpty ? 'استعادة الرابط الأصلي' : 'تصحيح رابط'} في دليل مصلحة الضرائب: ${d.title}');
+    _done(u.isEmpty ? 'تمت استعادة الرابط الأصلي' : 'تم تصحيح الرابط');
+    return true;
+  }
+
   Future<bool> saveTaxLink(TaxLink l) async {
+    if (isBuiltInTaxLink(l.id)) return fixTaxLinkUrl(l.id, l.url);
     final i = taxLinkRecords.indexWhere((x) => x.id == l.id);
-    final isNew = i < 0 && !kDefaultTaxLinks.any((d) => d.id == l.id);
+    final isNew = i < 0;
     // من مُنح «إضافة المنظومات» يضيف منظومة جديدة في «الدخول» فقط، ولا يعدّل غيرها.
     final asSystem = isNew && l.system && l.group == kTaxLinkGroups.first && canAddVaultSystem;
     if (!canEditTaxLinks && !asSystem) return false;
@@ -3562,23 +3593,13 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  /// الجاهز يُخفى بسجل حتى لا يعود، والمضاف يُحذف نهائياً.
+  /// حذف ما أضافه المكتب نهائياً.
   Future<void> deleteTaxLink(TaxLink l) async {
-    if (!canEditTaxLinks) return;
-    final builtIn = kDefaultTaxLinks.any((d) => d.id == l.id);
+    // الأساسي لا يُحذف من أي جهاز.
+    if (!canChangeTaxLink(l)) return;
     taxLinkRecords.removeWhere((x) => x.id == l.id);
-    if (builtIn) {
-      final h = l.copy()
-        ..builtIn = false
-        ..hidden = true
-        ..updatedAt = DateTime.now();
-      taxLinkRecords.add(h);
-      notifyListeners();
-      await repo.upsert(Col.taxLinks, h.toMap());
-    } else {
-      notifyListeners();
-      await repo.remove(Col.taxLinks, l.id);
-    }
+    notifyListeners();
+    await repo.remove(Col.taxLinks, l.id);
     log('حذف رابط من دليل مصلحة الضرائب: ${l.title}');
     _done('تم حذف الرابط');
   }

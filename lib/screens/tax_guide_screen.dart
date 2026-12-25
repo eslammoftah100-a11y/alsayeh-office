@@ -5,6 +5,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -14,6 +15,7 @@ import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/tax_links.dart';
 import '../logic/search.dart';
+import '../services/contact.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/secure_delete.dart';
@@ -25,7 +27,58 @@ const kTaxGuideSub = 'روابط المصلحة الرسمية والاتصال'
 /// أكبر حجم لصورة الرابط بعد تصغيرها (تتزامن داخل السجل نفسه).
 const kTaxLinkImgMax = 24000;
 
-Future<void> openTaxLink(BuildContext context, String url) async {
+/// رقم موبايل مصري (يصلح للواتساب)، لا الأرقام المختصرة مثل 16395 ولا الأرضية.
+bool isMobileNumber(String n) {
+  final d = n.replaceAll(RegExp(r'[^0-9]'), '');
+  return RegExp(r'^(20|0)?1[0125][0-9]{8}$').hasMatch(d);
+}
+
+/// نافذة الاتصال: الرقم و«سيتم الاتصال»، ثم الاختيار: مكالمة من الهاتف (تفتح شاشة الاتصال والرقم مكتوب)،
+/// أو واتساب لأرقام الموبايل فقط، أو نسخ الرقم.
+Future<void> callNumberSheet(BuildContext context, String number, {String title = ''}) async {
+  final n = number.replaceFirst(RegExp('^tel:'), '').trim();
+  final mobile = isMobileNumber(n);
+  await showAppSheet<void>(
+    context,
+    title: 'سيتم الاتصال',
+    sub: title.isEmpty ? null : '«$title»',
+    children: (c) {
+      final p = AppPalette.of(c);
+      return [
+        Text(n, textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: txt(FS.num, p.ink, w: FontWeight.w700)),
+        const Gap(4),
+        Text('اختر طريقة الاتصال', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
+        const Gap(14),
+        PBtn('مكالمة من الهاتف', icon: 'phone', onTap: () async {
+          popSelf(c);
+          final ok = await callPhone(n);
+          if (!ok && context.mounted) toast(context, 'تعذّر فتح شاشة الاتصال');
+        }),
+        if (mobile) ...[
+          const Gap(8),
+          OBtn('واتساب', icon: 'wa', onTap: () async {
+            popSelf(c);
+            final ok = await openWhatsApp(n);
+            if (!ok && context.mounted) toast(context, 'تعذّر فتح واتساب');
+          }),
+        ],
+        const Gap(8),
+        OBtn('نسخ الرقم', icon: 'copy', onTap: () async {
+          popSelf(c);
+          await Clipboard.setData(ClipboardData(text: n));
+          if (context.mounted) toast(context, 'تم نسخ الرقم');
+        }),
+        if (!mobile) ...[
+          const Gap(10),
+          Text('واتساب لا يعمل مع الأرقام المختصرة أو الأرضية.', textAlign: TextAlign.center, style: txt(FS.cap, p.mut)),
+        ],
+      ];
+    },
+  );
+}
+
+Future<void> openTaxLink(BuildContext context, String url, {String title = ''}) async {
+  if (url.trim().startsWith('tel:')) return callNumberSheet(context, url, title: title);
   final u = Uri.tryParse(url.trim());
   if (u == null || !u.hasScheme) {
     toast(context, 'الرابط غير صحيح');
@@ -146,6 +199,18 @@ class TaxLinkBadge extends StatelessWidget {
         );
       } catch (_) {}
     }
+    if (icon.startsWith(kTaxAssetPrefix)) {
+      // أيقونة التطبيق الأصلية، بلا كلمة تحتها.
+      return ClipRRect(
+        borderRadius: r,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Image.asset('assets/images/apps/${icon.substring(kTaxAssetPrefix.length)}.png', fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => TaxLinkBadge(icon: 'link', size: size)),
+        ),
+      );
+    }
     final d = kTaxLinkIcons[icon] ?? kTaxLinkIcons['link']!;
     final c = Color(d.$2);
     if (icon == 'eta') {
@@ -203,7 +268,7 @@ class TaxLinkTile extends StatelessWidget {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     return AppCard(
-      onTap: () => openTaxLink(context, link.url),
+      onTap: () => openTaxLink(context, link.url, title: link.title),
       child: Row(
         children: [
           Expanded(
@@ -214,6 +279,13 @@ class TaxLinkTile extends StatelessWidget {
                 if (link.desc.isNotEmpty) ...[
                   const Gap(3),
                   Text(link.desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut, height: 1.5)),
+                ],
+                if (link.url.startsWith('tel:')) ...[
+                  const Gap(8),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ActionPill('اتصال', icon: 'phone', onTap: () => callNumberSheet(context, link.url, title: link.title)),
+                  ),
                 ],
                 if (link.group == kTaxAppsGroup) ...[
                   if (link.appType.isNotEmpty) ...[
@@ -234,7 +306,8 @@ class TaxLinkTile extends StatelessWidget {
           ),
           const Gap(10),
           TaxLinkBadge(icon: link.icon, img: link.img, caption: caption ?? link.caption, size: badgeSize),
-          if (s.canEditTaxLinks) ...[
+          // ما أضافه المكتب يتعدّل ويتحذف؛ والأساسي ثابت، والمالك وحده يصحّح رابطه.
+          if (s.canChangeTaxLink(link)) ...[
             const Gap(8),
             CardOptionsBtn(
               title: link.title,
@@ -243,11 +316,109 @@ class TaxLinkTile extends StatelessWidget {
                 MenuAction('trash', 'حذف الرابط', '', () => deleteTaxLinkFlow(context, link), danger: true),
               ],
             ),
+          ] else if (s.canFixTaxLinkUrl(link)) ...[
+            const Gap(8),
+            CardOptionsBtn(
+              title: link.title,
+              actions: () => [
+                MenuAction('edit', link.group == kTaxContactGroup ? 'تصحيح الرقم أو العنوان' : 'تصحيح الرابط', '', () => fixTaxLinkUrlFlow(context, link)),
+                if (link.url != s.originalTaxLinkUrl(link.id))
+                  MenuAction('refresh', 'استعادة الأصلي', '', () => restoreTaxLinkUrlFlow(context, link)),
+              ],
+            ),
           ],
         ],
       ),
     );
   }
+}
+
+String _plainTarget(String u) => u.replaceFirst(RegExp('^(tel|mailto):'), '');
+
+/// رقم ← tel:، وبريد ← mailto: (لوسائل الاتصال)، وإلا رابط https.
+String? taxLinkTarget(String v, {bool contact = false}) {
+  v = v.trim();
+  if (contact && RegExp(r'^[0-9+ ]{3,15}$').hasMatch(v)) return 'tel:${v.replaceAll(' ', '')}';
+  if (contact && RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)) return 'mailto:$v';
+  final uri = Uri.tryParse(v);
+  if (uri == null || !(uri.isScheme('https') || uri.isScheme('http')) || uri.host.isEmpty) return null;
+  return v;
+}
+
+/// الأساسي: المالك وحده يصحّح رابطه (أو رقمه) لو تغيّر عند المصلحة، بتأكيد البصمة أو كلمة المرور.
+/// الاسم والوصف والأيقونة والتصنيف ثابتة لأنها من أساسيات التطبيق.
+Future<void> fixTaxLinkUrlFlow(BuildContext context, TaxLink link) async {
+  final s = context.read<AppState>();
+  if (!s.canFixTaxLinkUrl(link)) return;
+  final contact = link.group == kTaxContactGroup;
+  final orig = s.originalTaxLinkUrl(link.id);
+  final u = TextEditingController(text: _plainTarget(link.url));
+  String? e;
+  final ok = await showAppSheet<bool>(
+    context,
+    title: contact ? 'تصحيح الرقم أو العنوان' : 'تصحيح الرابط',
+    sub: '«${link.title}»',
+    children: (c) => [
+      StatefulBuilder(
+        builder: (c, set) {
+          final p = AppPalette.of(c);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  AppIcon('lock', color: p.mut, size: 15),
+                  const Gap(6),
+                  Expanded(
+                    child: Text('هذا من أساسيات التطبيق: لا يُحذف، والاسم والوصف والأيقونة ثابتة. يُصحَّح ${contact ? 'الرقم أو العنوان' : 'الرابط'} فقط لو تغيّر عند المصلحة، ويظهر التصحيح لكل الأعضاء.',
+                        style: txt(FS.cap, p.mut, height: 1.6)),
+                  ),
+                ],
+              ),
+              const Gap(12),
+              AppField(
+                label: contact ? 'الرقم أو البريد أو الرابط' : 'الرابط',
+                controller: u,
+                error: e,
+                required: true,
+                ltr: true,
+                keyboard: TextInputType.url,
+              ),
+              const Gap(6),
+              Row(
+                children: [
+                  Text('الأصلي: ', style: txt(FS.cap, p.mut)),
+                  Flexible(child: Text(_plainTarget(orig), textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut))),
+                ],
+              ),
+              const Gap(14),
+              PBtn('حفظ', icon: 'check', onTap: () {
+                set(() => e = taxLinkTarget(u.text, contact: contact) == null
+                    ? (contact ? 'اكتب رقماً أو بريداً أو رابطاً يبدأ بـ https://' : 'اكتب رابطاً يبدأ بـ https://')
+                    : null);
+                if (e == null) popSelf(c, true);
+              }),
+            ],
+          );
+        },
+      ),
+    ],
+  );
+  if (ok != true || !context.mounted) return;
+  final target = taxLinkTarget(u.text, contact: contact)!;
+  if (target == link.url) return;
+  if (!await verifyIdentity(context, reason: 'تصحيح «${link.title}»', note: 'يظهر التصحيح لكل أعضاء المكتب')) return;
+  await s.fixTaxLinkUrl(link.id, target);
+}
+
+/// استعادة الرابط الأصلي للأساسي بعد تصحيحه.
+Future<void> restoreTaxLinkUrlFlow(BuildContext context, TaxLink link) async {
+  final s = context.read<AppState>();
+  if (!s.canFixTaxLinkUrl(link)) return;
+  if (!await confirm(context, 'استعادة الأصلي؟', '«${link.title}» يرجع لرابطه الأصلي عند كل أعضاء المكتب.', yes: 'استعادة')) return;
+  if (!context.mounted) return;
+  if (!await verifyIdentity(context, reason: 'استعادة «${link.title}»', note: 'يرجع للأصلي عند كل الأعضاء')) return;
+  await s.fixTaxLinkUrl(link.id, '');
 }
 
 Future<void> deleteTaxLinkFlow(BuildContext context, TaxLink link) async {
@@ -268,6 +439,10 @@ Future<void> deleteTaxLinkFlow(BuildContext context, TaxLink link) async {
 /// [system]: منظومة جديدة من شاشة الحساب، تُضاف في قسم «الدخول» وتظهر في اختيار المنظومات. يرجع معرّفها.
 Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact = false, bool system = false, bool app = false}) async {
   final s = context.read<AppState>();
+  if (link != null && s.isBuiltInTaxLink(link.id)) {
+    await fixTaxLinkUrlFlow(context, link);
+    return null;
+  }
   if (!(s.canEditTaxLinks || (system && link == null && s.canAddVaultSystem))) return null;
   var isSystem = system || (link?.system ?? false);
   String plain(String u) => u.replaceFirst(RegExp('^(tel|mailto):'), '');
@@ -371,7 +546,7 @@ Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact =
               const Gap(8),
               Row(
                 children: [
-                  TaxLinkBadge(icon: icon, img: img, size: 56, caption: icon == 'eta' ? '' : cap.text.trim()),
+                  TaxLinkBadge(icon: icon, img: img, size: 56, caption: icon == 'eta' || icon.startsWith(kTaxAssetPrefix) ? '' : cap.text.trim()),
                   const Gap(12),
                   Expanded(
                     child: OBtn('صورة من الهاتف', icon: 'image', onTap: () async {

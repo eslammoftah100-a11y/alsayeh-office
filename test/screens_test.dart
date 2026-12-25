@@ -20,7 +20,7 @@ import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
 import 'package:alsayeh_office/widgets/ui.dart'
-    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField, HBtn;
+    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField, HBtn, CardOptionsBtn, ActionPill;
 import 'package:alsayeh_office/core/icons.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
@@ -3519,6 +3519,14 @@ void main() {
       await vaultSeed(t);
       expect(find.byType(VaultAccountTile), findsNWidgets(3));
       expect(find.text('Demo#2026'), findsNothing); // كلمة المرور لا تظهر في القائمة
+      // النسخ مباشرة من القائمة، ويُسجَّل
+      expect(find.text('نسخ المستخدم'), findsNWidgets(3));
+      expect(find.text('نسخ كلمة المرور'), findsNWidgets(3));
+      await t.tap(find.text('نسخ كلمة المرور').first);
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(state.logEntries.first.action, contains('نسخ كلمة المرور'));
+      await t.pump(const Duration(seconds: 46)); // مسح الحافظة بعد 45 ثانية
     });
   });
   testWidgets('161 vault: account details with the password hidden', (t) async {
@@ -3528,13 +3536,15 @@ void main() {
       expect(find.text('123456789'), findsOneWidget);
       expect(find.text('Demo#2026'), findsNothing);
       expect(find.text('••••••••'), findsOneWidget);
+      expect(find.text('نسخ'), findsNWidgets(4)); // المستخدم وكلمة المرور والبريد والهاتف
+      expect(find.text('إظهار'), findsOneWidget);
     });
   });
   testWidgets('162 vault: password shown after the device check', (t) async {
     vaultPrep();
     await shot(t, '162_vault_shown', () => const VaultAccountScreen(itemId: 'vacc-1'), act: (t) async {
       await vaultSeed(t);
-      await t.tap(find.byTooltip('إظهار'));
+      await t.tap(find.text('إظهار'));
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('Demo#2026'), findsOneWidget);
       expect(state.logEntries.first.action, contains('إظهار كلمة المرور'));
@@ -3576,6 +3586,42 @@ void main() {
       expect(find.textContaining('16189'), findsOneWidget);
       expect(find.textContaining('16528'), findsOneWidget);
       expect(find.textContaining('einvoice_support@efinance.com.eg'), findsOneWidget);
+      // زر «اتصال» بجوار كل رقم
+      expect(find.widgetWithText(ActionPill, 'اتصال'), findsNWidgets(3));
+    });
+  });
+  testWidgets('163k tax guide: call choices for a short number', (t) async {
+    await shot(t, '163k_tax_guide_call', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('الاتصال').first);
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(ActionPill, 'اتصال').first);
+      await t.pumpAndSettle();
+      expect(find.text('سيتم الاتصال'), findsOneWidget);
+      expect(find.text('16395'), findsOneWidget);
+      expect(find.text('مكالمة من الهاتف'), findsOneWidget);
+      expect(find.text('نسخ الرقم'), findsOneWidget);
+      expect(find.text('واتساب'), findsNothing); // لا واتساب للأرقام المختصرة
+    });
+  });
+  testWidgets('163l tax guide: built-in item, owner can only fix its address', (t) async {
+    await shot(t, '163l_tax_guide_fix_url', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.byType(CardOptionsBtn).first);
+      await t.pumpAndSettle();
+      expect(find.text('تصحيح الرابط'), findsOneWidget);
+      expect(find.text('حذف الرابط'), findsNothing);
+      expect(find.text('تعديل الرابط'), findsNothing);
+      await t.tap(find.text('تصحيح الرابط'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('من أساسيات التطبيق'), findsOneWidget);
+      expect(find.textContaining('الأصلي:'), findsOneWidget);
+    });
+  });
+  testWidgets('163m tax guide: office manager sees built-in items without options', (t) async {
+    await shot(t, '163m_tax_guide_manager', () => const TaxGuideScreen(), user: 'm2', act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TaxLinkTile), findsWidgets);
+      expect(find.byType(CardOptionsBtn), findsNothing);
+      expect(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'), findsOneWidget);
     });
   });
   testWidgets('163e tax guide: new link with description, section and logo', (t) async {
@@ -3621,6 +3667,13 @@ void main() {
     await shot(t, '163i_tax_guide_apps', () => const TaxGuideScreen(), act: (t) async {
       await t.tap(find.text('التطبيقات').first);
       await t.pumpAndSettle();
+      await t.runAsync(() async {
+        for (final e in t.allElements.toList()) {
+          if (e.widget is Image) await precacheImage((e.widget as Image).image, e);
+        }
+      });
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('حاسبة'), findsNothing);
       expect(find.text('منصة التصرفات العقارية'), findsOneWidget);
       expect(find.text('(تطبيق رسمي)'), findsNWidgets(3));
       expect(find.text('(تطبيق مساعد)'), findsNWidgets(2));
@@ -3670,7 +3723,7 @@ void main() {
     await shot(t, '167_vault_shown_once', () => const VaultAccountScreen(itemId: 'vacc-1'), act: (t) async {
       await vaultSeed(t);
       vaultAuthCount = 0;
-      await t.tap(find.byTooltip('إظهار'));
+      await t.tap(find.text('إظهار'));
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('Demo#2026'), findsOneWidget);
       expect(vaultAuthCount, 0);

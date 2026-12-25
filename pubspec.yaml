@@ -81,6 +81,7 @@ dev_dependencies:
 flutter:
   assets:
     - assets/images/
+    - assets/images/apps/
     - assets/sounds/
   fonts:
     - family: IBMPlexSansArabic
