@@ -3359,4 +3359,53 @@ void main() {
       },
     ),
   );
+  // ---------- 1.32: دليل المستخدم بآخر الإضافات، كل قسم لمن له صلاحيته ----------
+  testWidgets(
+    '154 guide 1.32: the new sections for the owner, each opened, and none of them for staff without the permission',
+    (t) => shot(
+      t,
+      '154_guide_owner',
+      () => const GuideScreen(),
+      act: (t) async {
+        final titles = guideFor(state).map((e) => e.$1.title).toList();
+        expect(titles, containsAll(['قوالب الطلبات', 'رد الضريبة وصحيفة الطعن', 'الصلاحيات والملف السري', 'الحجز والتحصيل', 'متابعة العميل', 'البحث الشامل وتحديث التطبيق', 'صفحتي الشخصية']));
+        // صور الدليل: كل قسم مفتوحاً، صورة لكل قسم
+        final sc = find.byType(Scrollable).first;
+        Future<void> top(String title) async {
+          Scrollable.ensureVisible(t.element(find.text(title)), alignment: 0.12);
+          await t.pumpAndSettle();
+        }
+        for (final (n, title) in titles.indexed) {
+          await t.scrollUntilVisible(find.text(title), 200, scrollable: sc);
+          await top(title);
+          await t.tap(find.text(title));
+          await t.pumpAndSettle();
+          await top(title);
+          await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/guide/${(n + 1).toString().padLeft(2, '0')}.png'));
+          await t.tap(find.text(title));
+          await t.pumpAndSettle();
+        }
+      },
+    ),
+  );
+  testWidgets(
+    '155 guide 1.32: staff see only what they can do',
+    (t) => shot(
+      t,
+      '155_guide_staff',
+      () => const GuideScreen(),
+      user: 'm3',
+      act: (t) async {
+        final secs = guideFor(state);
+        final titles = secs.map((e) => e.$1.title).toList();
+        expect(titles, isNot(contains('الصلاحيات والملف السري')));
+        expect(titles.contains('قوالب الطلبات'), state.can('requests.view'));
+        expect(titles.contains('الحجز والتحصيل'), state.can('collection.view'));
+        // خطوة الملخص الأسبوعي للمالك والمدير فقط
+        final follow = secs.firstWhere((e) => e.$1.title == 'متابعة العميل').$2;
+        expect(follow.any((x) => x.contains('الملخص الأسبوعي')), isFalse);
+        expect(follow.any((x) => x.contains('الخط الزمني')), isTrue);
+      },
+    ),
+  );
 }
