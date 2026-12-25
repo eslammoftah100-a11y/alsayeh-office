@@ -12,6 +12,9 @@ import 'eta/legal_entities.dart';
 import 'eta/natural_persons.dart';
 import 'eta/appeal.dart';
 import 'eta/cessation.dart';
+import 'eta/refund.dart';
+import 'eta/advance_payments.dart';
+import 'eta/ereceipt.dart';
 import 'form_dsl.dart';
 
 export 'form_dsl.dart';
@@ -19,10 +22,16 @@ export 'custom.dart';
 export 'form_paint.dart' show FormStyle, renderForm, renderFormChecked, FormPages, FormRenderException, formPdfFromPages, formPixelPrint, lastFormRenderTries, formPdf, pngOf, formInputLimits, inputRule, FInputRule, isPlaceholderValue, fyEndOf;
 export 'form_docx.dart' show formDocx;
 export 'arabic_words.dart' show amountInWords;
-export 'eta/appeal.dart' show kAppealFormTypes, kAppealTaxTypes;
+export 'eta/appeal.dart' show kAppealFormTypes, kAppealTaxTypes, kAppealTaxOf;
+export 'eta/refund.dart' show RefundSheet, RefundCol, refundSheetOf, kRefundPurchasesId, kRefundCustomsId, kRefundIncomeId;
+export 'arabic_words.dart' show amountText;
 export 'eta/cessation.dart' show kStopTypes;
 export 'eta/dispute.dart' show disputeForm, kDisputeId, kDisputeTaxBoxes, kDisputeForums;
 export 'form_demo.dart' show demoValues, demoText;
 
 /// [lawNo] و[lawYear] رقم وسنة قانون إنهاء المنازعات (قابلان للتعديل من المالك/المدير).
-List<FormDef> builtInForms({String lawNo = '152', String lawYear = '2026'}) => [disputeForm(lawNo: lawNo, lawYear: lawYear), formClearance, formSettlement, formFieldVisit, formReplacement, formRenew, formDataChange, formLegalEntities, formNaturalPersons, formAppeal, formCessation];
+List<FormDef> builtInForms({String lawNo = '152', String lawYear = '2026'}) => [disputeForm(lawNo: lawNo, lawYear: lawYear), formClearance, formSettlement, formFieldVisit, formReplacement, formRenew, formDataChange, formLegalEntities, formNaturalPersons, formAppeal, formCessation,
+  // 1.31: نماذج الموسوعة لمكاتب المحاسبة (قراره 2026-12-25): رد الضريبة 5، والدفعات المقدمة 1 و4، والإيصال الإلكتروني 2
+  formRefundDeclaration, formRefundCertificate, formRefundPurchases, formRefundCustoms, formRefundIncome,
+  formAdvanceRequest, formAdvanceWithdrawal,
+  formReceiptJoin, formReceiptAuth];

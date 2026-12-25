@@ -75,7 +75,7 @@ class OfficeRequest {
     fileId: '${m['fileId'] ?? ''}',
     templateId: '${m['templateId'] ?? ''}',
     title: '${m['title'] ?? ''}',
-    values: Map<String, dynamic>.from(m['values'] as Map? ?? {}),
+    values: '${m['templateId'] ?? ''}' == kAppealPetitionId ? migrateAppeal(Map<String, dynamic>.from(m['values'] as Map? ?? {})) : Map<String, dynamic>.from(m['values'] as Map? ?? {}),
     status: '${m['status'] ?? ReqStatus.submitted}',
     submittedAt: DateTime.tryParse('${m['submittedAt'] ?? ''}'),
     recordId: '${m['recordId'] ?? ''}',
@@ -85,6 +85,34 @@ class OfficeRequest {
     createdBy: '${m['createdBy'] ?? ''}',
     createdAt: DateTime.tryParse('${m['createdAt'] ?? ''}'),
   );
+}
+
+/// 1.31: صحيفة الطعن صارت كما في الموسوعة: خانة واحدة حرة «أوجه الخلاف / أسباب الطعن» بدل الأقسام الأربعة.
+/// الطلب المحفوظ قبلها: نصوص أقسامه تُجمع في الخانة الجديدة بترتيبها وتحت عناوينها كما كانت تُطبع، بلا فقد حرف.
+/// ملفا PDF وWord المحفوظان معه يبقيان كما أُخرجا؛ «تعديل الطلب» يعيد إخراجهما بالشكل الجديد.
+const kAppealPetitionId = 'eta-1-appeal-petition';
+const _appealParts = [
+  ('subject', 'الموضوع'),
+  ('formal', 'أولاً: الناحية الشكلية'),
+  ('grounds', 'ثانياً: الناحية الموضوعية (أوجه الخلاف / أسباب الطعن)'),
+  ('requests', 'ثالثاً: الطلبات'),
+];
+
+Map<String, dynamic> migrateAppeal(Map<String, dynamic> v) {
+  final parts = [
+    for (final (k, title) in _appealParts)
+      if (v[k] is String && (v[k] as String).trim().isNotEmpty) (k, title, v[k] as String),
+  ];
+  for (final (k, _) in _appealParts) {
+    v.remove(k);
+  }
+  v.remove('period'); // الفترة القديمة المجمعة؛ السنتان من/إلى محفوظتان في yearFrom وyearTo
+  if (parts.isEmpty) return v;
+  // أسباب الطعن وحدها تُنقل كما هي: عنوانها مطبوع في القالب
+  final text = parts.length == 1 && parts.single.$1 == 'grounds' ? parts.single.$3 : [for (final (_, title, t) in parts) '$title\n$t'].join('\n\n');
+  final now = '${v['reasons'] ?? ''}'.trim();
+  v['reasons'] = now.isEmpty ? text : '$now\n\n$text';
+  return v;
 }
 
 /// معرّفات سجلات إعدادات القوالب (ورقة reqTemplates).
@@ -114,6 +142,17 @@ String? disputeBoxFor(String taxType, {required bool legalEntity}) {
 }
 
 /// نوع الضريبة في صحيفة الطعن حسب نوع الملف.
+/// 1.31 (صحيفة الطعن من الموسوعة): اختيار النموذج المطعون عليه يعلّم نوع ضريبته المعروف (19 ض → الدخل…)،
+/// ويبقى نوع الضريبة اختياراً قابلاً للتغيير باليد كما في صحيفة السايح السابقة. نموذج لا يُعرف نوعه
+/// يزيل ما عُلّم تلقائياً للنموذج السابق وحده، لا ما اختاره المستخدم أو نزل من الملف.
+void appealTaxFromForm(Map<String, dynamic> values, String old, String v) {
+  if (kAppealTaxOf[v] case final tax?) {
+    values['taxType'] = tax;
+  } else if (kAppealTaxOf[old] case final auto? when '${values['taxType'] ?? ''}' == auto) {
+    values.remove('taxType');
+  }
+}
+
 String? appealTaxFor(String taxType) {
   final t = taxType.trim();
   if (t.contains('قيمة مضافة') || t.contains('مبيعات')) return kAppealTaxTypes[1];
