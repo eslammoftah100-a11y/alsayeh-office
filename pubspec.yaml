@@ -60,6 +60,8 @@ dependencies:
   path: ^1.9.1
   audioplayers: ^6.8.1
   archive: ^3.6.1
+  pointycastle: ^4.0.0
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:

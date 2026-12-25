@@ -5,10 +5,11 @@
  * كل طلب (عدا probe) يتحقق من رقم العضو وبصمة كلمة مروره، ويُقفل الرقم 15 دقيقة بعد 10 محاولات خاطئة.
  * من النسخة 1.19: صلاحيات لكل عضو (نفس جدول lib/data/permissions.dart). الخادم يرفض أي عملية خارج صلاحيات العضو،
  * ولا يرسل الملفات السرية وما يتبعها إلا للمالك ومدير المكتب ومن اختاره المالك أو المدير.
+ * من النسخة 1.34: ورقة vault لحسابات منظومات الضرائب (مشفرة على الموبايل قبل الرفع) وسر التشفير في Script Properties.
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
-var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections', 'requests', 'reqTemplates'];
+var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections', 'requests', 'reqTemplates', 'vault'];
 var MAX_CELL = 49000;
 
 function doGet() { return out({ ok: true, service: 'alsayeh-sync' }); }
@@ -96,6 +97,7 @@ function handle(req) {
   if (action === 'upload') return upload(req);
   if (action === 'download') return download(req, ctx);
   if (action === 'deleteFile') return deleteFile(req, ctx);
+  if (action === 'vaultKey') return vaultKey(ctx);
   if (action === 'mail') {
     if (!can(ctx, 'mail.view')) throw new Error('forbidden');
     return mail(req);
@@ -111,6 +113,7 @@ var PERM_SECTIONS = {
   legalFiles: ['view', 'add', 'edit', 'delete', 'archive'],
   collection: ['view', 'add', 'edit', 'delete'],
   requests: ['view', 'add', 'edit', 'delete', 'templates'],
+  vault: ['view', 'add', 'edit', 'delete'],
   returns: ['view', 'submit', 'extend'],
   forms: ['view', 'add', 'edit', 'delete', 'appeal'],
   exams: ['view', 'add', 'edit', 'delete', 'done'],
@@ -179,7 +182,12 @@ function makeCtx(m) {
   var manager = owner || m.role === 'manager';
   var perms;
   if (owner) perms = normPerms(allPerms());
-  else if (Array.isArray(m.perms)) perms = normPerms(m.perms);
+  else if (Array.isArray(m.perms)) {
+    perms = normPerms(m.perms);
+    // 1.34: حسابات المنظومات لمدير المكتب افتراضياً ولو حُفظت صلاحياته قبلها، إلا إذا سُحبت منه (vault.off).
+    if (m.role === 'manager' && m.perms.indexOf('vault.off') < 0 && !Object.keys(perms).some(function (k) { return k.indexOf('vault.') === 0; }))
+      PERM_SECTIONS.vault.forEach(function (a) { perms['vault.' + a] = true; });
+  }
   else perms = normPerms(m.role === 'manager' ? allPerms() : LEGACY_STAFF);
   return { me: m, id: String(m.id || ''), owner: owner, manager: manager, perms: perms };
 }
@@ -365,6 +373,12 @@ function allowed(ctx, c, id, isDel, old, nw, idx, hid) {
       if (isDel) return can(ctx, 'collection.delete') || parentDel();
       if (isNew) return can(ctx, 'collection.add') || can(ctx, 'trash.restore');
       return can(ctx, 'collection.edit');
+    case 'vault':
+      // 1.34: بيانات الخزنة (كلمة السر) للمالك فقط، والحسابات والروابط بصلاحياتها.
+      if (rec.kind === 'meta') return false;
+      if (isDel) return can(ctx, 'vault.delete');
+      if (isNew) return can(ctx, 'vault.add');
+      return can(ctx, 'vault.edit');
     case 'requests':
       // 1.23: الطلبات المقدمة من قوالب الطلبات.
       if (isDel) return can(ctx, 'requests.delete') || parentDel();
@@ -402,6 +416,7 @@ function pull(req, ctx) {
   var vz = visibility(ctx, idx);
   var filter = Object.keys(vz.hid).length > 0;
   COLS.forEach(function (c) {
+    if (c === 'vault' && !can(ctx, 'vault.view')) return; // 1.34: الحسابات لا تُرسل إلا لمن له الاطلاع
     var v = sheet(c).getDataRange().getValues();
     for (var i = 1; i < v.length; i++) {
       var s = Number(v[i][4]);
@@ -459,6 +474,21 @@ function push(req, ctx) {
     if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows);
   });
   return { ok: true, applied: applied, skipped: skipped, denied: denied };
+}
+
+/**
+ * 1.34: سر الخادم لحسابات منظومات الضرائب. يُشتق مفتاح التشفير على الموبايل منه ومن كلمة سر الخزنة
+ * (4 أرقام)، فالشيت وحده أو الأرقام وحدها لا تكفي لفك كلمات المرور. محفوظ في Script Properties لا في الشيت.
+ */
+function vaultKey(ctx) {
+  if (!can(ctx, 'vault.view')) throw new Error('forbidden');
+  var p = PropertiesService.getScriptProperties();
+  var s = p.getProperty('VAULT_SECRET');
+  if (!s) {
+    s = Utilities.getUuid() + Utilities.getUuid();
+    p.setProperty('VAULT_SECRET', s);
+  }
+  return { ok: true, secret: s };
 }
 
 function upload(req) {

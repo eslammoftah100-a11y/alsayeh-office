@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:math' as math;
+import 'dart:isolate';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -19,6 +21,7 @@ import '../data/tax_offices.dart';
 import '../data/releases.dart';
 import '../data/repository.dart';
 import '../data/requests.dart';
+import '../data/vault.dart';
 import '../forms/forms.dart';
 import '../data/sync_transport.dart';
 import '../logic/dates.dart';
@@ -125,6 +128,7 @@ class AppState extends ChangeNotifier {
   List<LogEntry> logEntries = [];
   List<ContactLog> contacts = []; // 1.21
   List<DebtCase> debts = []; // 1.21
+  List<VaultItem> vaultItems = []; // 1.34: حسابات منظومات الضرائب والروابط الهامة
   List<OfficeRequest> requests = []; // 1.23: الطلبات المقدمة
   Map<String, Map<String, dynamic>> reqTpl = {}; // 1.23: إعدادات القوالب والقوالب المضافة
   List<String> jobs = [];
@@ -227,6 +231,7 @@ class AppState extends ChangeNotifier {
     contacts = (d[Col.contacts] ?? []).map(ContactLog.fromMap).toList();
     debts = (d[Col.collections] ?? []).map(DebtCase.fromMap).toList();
     requests = (d[Col.requests] ?? []).map(OfficeRequest.fromMap).toList();
+    vaultItems = (d[Col.vault] ?? []).map(VaultItem.fromMap).toList();
     reqTpl = {
       for (final x in d[Col.reqTemplates] ?? <Map<String, dynamic>>[])
         '${x['id']}': Map<String, dynamic>.from(x),
@@ -635,6 +640,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     log('تسجيل خروج');
+    await forgetVaultOnDevice();
     me = null;
     await prefs.remove('sessionUserId');
     // البيانات المخفية عن العضو الخارج ترجع في الذاكرة لمن يدخل بعده (حسب صلاحياته هو).
@@ -774,7 +780,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> setMemberPerms(Member m, Set<String> perms) async {
     if (!canEditPermsOf(m)) return;
-    m.perms = normalizePerms(perms).toList()..sort();
+    m.perms = storedPerms(m, perms);
     await repo.upsert(Col.members, m.toMap());
     log('تعديل صلاحيات ${m.name}');
     await _notify(
@@ -3252,6 +3258,290 @@ class AppState extends ChangeNotifier {
     );
     notifyListeners();
   }
+
+  // ---------------- 1.34: حسابات منظومات الضرائب (مدير الحسابات وكلمات المرور) ----------------
+  /// المفتاح بعد فتح الخزنة على هذا الجهاز (في الذاكرة فقط؛ ونسخة في التخزين الآمن للجهاز).
+  Uint8List? _vaultKey;
+  String? _vaultSecretCache;
+  static const _vaultStore = FlutterSecureStorage();
+
+  /// للاختبارات: عدد دورات اشتقاق المفتاح (أقل من الحقيقي لسرعة الاختبار).
+  @visibleForTesting
+  static int vaultIterations = kVaultIterations;
+
+  VaultItem? get vaultMeta =>
+      vaultItems.where((x) => x.kind == VaultKind.meta).firstOrNull;
+  bool get vaultReady => vaultMeta != null;
+  bool get vaultUnlocked =>
+      _vaultKey != null && vaultMeta != null && VaultCrypto.checkKey(_vaultKey!, vaultMeta!);
+
+  /// الحسابات التي يراها العضو: بصلاحية الاطلاع، وملفات سرية لمن يراها فقط.
+  List<VaultItem> get vaultAccounts {
+    if (!can('vault.view')) return const [];
+    final ids = {for (final f in visibleFiles) f.id};
+    return vaultItems
+        .where((x) => x.kind == VaultKind.acct && ids.contains(x.fileId))
+        .toList();
+  }
+
+  List<VaultItem> vaultAccountsOf(String fileId) =>
+      vaultAccounts.where((x) => x.fileId == fileId).toList();
+
+  List<VaultItem> get vaultLinks => !can('vault.view')
+      ? const []
+      : (vaultItems.where((x) => x.kind == VaultKind.link).toList()
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
+
+  List<VaultSystemDef> get vaultSystems => [
+    ...kBuiltInSystems,
+    for (final x in vaultItems.where((x) => x.kind == VaultKind.system))
+      VaultSystemDef(x.id, x.title, x.url, builtIn: false),
+  ];
+
+  VaultSystemDef vaultSystem(String id) =>
+      vaultSystems.where((x) => x.id == id).firstOrNull ??
+      VaultSystemDef(id, 'منظومة أخرى', '');
+
+  /// المنظومة الافتراضية للملف: المدمجة على الجديدة، وغير المدمجة على القديمة.
+  String defaultVaultSystem(OfficeFile f) => f.combined ? kSysNew : kSysOld;
+
+  Future<String> _vaultServerSecret() async {
+    if (_vaultSecretCache != null) return _vaultSecretCache!;
+    if (repo.isRemote) {
+      final r = await repo.serverCall({'action': 'vaultKey'});
+      _vaultSecretCache = '${r['secret'] ?? ''}';
+      if (_vaultSecretCache!.isEmpty) throw Exception('no secret');
+    } else {
+      // بلا خادم (التجربة على الجهاز): سر محلي.
+      var x = prefs.getString('vaultLocalSecret');
+      if (x == null) {
+        x = base64Encode(VaultCrypto.randomBytes(24));
+        await prefs.setString('vaultLocalSecret', x);
+      }
+      _vaultSecretCache = x;
+    }
+    return _vaultSecretCache!;
+  }
+
+  String get _vaultStoreKey => 'vaultKey:${me?.id}:${vaultMeta?.v}:${vaultMeta?.salt}';
+
+  /// فتح الخزنة على جهاز سبق إدخال كلمة سرها عليه. false = يلزم إدخال الأرقام الأربعة.
+  Future<bool> restoreVaultKey() async {
+    if (!can('vault.view') || vaultMeta == null) return false;
+    if (vaultUnlocked) return true;
+    try {
+      final raw = await _vaultStore.read(key: _vaultStoreKey);
+      if (raw == null) return false;
+      final k = base64Decode(raw);
+      if (!VaultCrypto.checkKey(k, vaultMeta!)) return false;
+      _vaultKey = k;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// يُلغي حفظ المفتاح على الجهاز (عند تسجيل الخروج).
+  Future<void> forgetVaultOnDevice() async {
+    _vaultKey = null;
+    _vaultSecretCache = null;
+    try {
+      final all = await _vaultStore.readAll();
+      for (final k in all.keys.where((k) => k.startsWith('vaultKey:'))) {
+        await _vaultStore.delete(key: k);
+      }
+    } catch (_) {}
+  }
+
+  void lockVault() {
+    _vaultKey = null;
+  }
+
+  Future<Uint8List> _derive(String pin, String salt, int iter) async {
+    final secret = await _vaultServerSecret();
+    return Isolate.run(() => VaultCrypto.deriveKey(pin, secret, salt, iter));
+  }
+
+  /// محاولات خاطئة: بعد 5 يُقفل الإدخال على هذا الجهاز 15 دقيقة.
+  DateTime? get vaultLockedUntil {
+    final t = DateTime.tryParse(prefs.getString('vaultLockUntil') ?? '');
+    return t != null && t.isAfter(DateTime.now()) ? t : null;
+  }
+
+  /// إدخال الأرقام الأربعة على هذا الجهاز. يعيد null عند النجاح أو رسالة الخطأ.
+  Future<String?> unlockVault(String pin) async {
+    if (!can('vault.view')) return 'ليس لك صلاحية الاطلاع على الحسابات';
+    final m = vaultMeta;
+    if (m == null) return 'لم يضع المالك كلمة سر الخزنة بعد';
+    final until = vaultLockedUntil;
+    if (until != null) return 'تم إيقاف المحاولة حتى ${hm(until)} بعد 5 محاولات خاطئة';
+    if (!validVaultPin(pin)) return 'كلمة سر الخزنة 4 أرقام';
+    final Uint8List k;
+    try {
+      k = await _derive(pin, m.salt, m.iter);
+    } catch (_) {
+      return 'تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة';
+    }
+    if (!VaultCrypto.checkKey(k, m)) {
+      final fails = (prefs.getInt('vaultFails') ?? 0) + 1;
+      log('محاولة خاطئة لفتح حسابات المنظومات');
+      if (fails >= 5) {
+        await prefs.setInt('vaultFails', 0);
+        await prefs.setString(
+          'vaultLockUntil',
+          DateTime.now().add(const Duration(minutes: 15)).toIso8601String(),
+        );
+        return 'كلمة السر غير صحيحة. تم إيقاف المحاولة 15 دقيقة';
+      }
+      await prefs.setInt('vaultFails', fails);
+      return 'كلمة السر غير صحيحة، باقي ${5 - fails} محاولات';
+    }
+    await prefs.setInt('vaultFails', 0);
+    _vaultKey = k;
+    try {
+      await _vaultStore.write(key: _vaultStoreKey, value: base64Encode(k));
+    } catch (_) {}
+    log('فتح حسابات المنظومات على جهاز جديد');
+    notifyListeners();
+    return null;
+  }
+
+  /// المالك يضع كلمة سر الخزنة أول مرة، أو يغيّرها (تُعاد تعمية كل الحسابات بالمفتاح الجديد).
+  Future<String?> setVaultPin(String pin) async {
+    if (!isOwner) return 'كلمة سر الخزنة يضعها المالك';
+    if (!validVaultPin(pin)) return 'كلمة سر الخزنة 4 أرقام فقط';
+    final old = vaultMeta;
+    if (old != null && !vaultUnlocked) return 'افتح الخزنة أولاً';
+    final salt = base64Encode(VaultCrypto.randomBytes(16));
+    final iter = vaultIterations;
+    final Uint8List k;
+    try {
+      k = await _derive(pin, salt, iter);
+    } catch (_) {
+      return 'تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة';
+    }
+    // فك الحسابات بالمفتاح القديم قبل التبديل.
+    final plain = <VaultItem, String>{};
+    if (old != null) {
+      for (final a in vaultItems.where((x) => x.kind == VaultKind.acct)) {
+        try {
+          plain[a] = VaultCrypto.decrypt(_vaultKey!, a.enc, a.id);
+        } catch (_) {}
+      }
+    }
+    final meta = old ?? VaultItem(id: kVaultMetaId, kind: VaultKind.meta, createdBy: me!.id);
+    meta
+      ..salt = salt
+      ..iter = iter
+      ..v = (old?.v ?? 0) + 1
+      ..check = VaultCrypto.encrypt(k, kVaultCheckText, kVaultMetaId)
+      ..updatedAt = DateTime.now();
+    if (old == null) vaultItems.add(meta);
+    final ups = <Map<String, dynamic>>[meta.toMap()];
+    for (final e in plain.entries) {
+      e.key
+        ..enc = VaultCrypto.encrypt(k, e.value, e.key.id)
+        ..updatedAt = DateTime.now();
+      ups.add(e.key.toMap());
+    }
+    // الروابط الهامة الجاهزة مرة واحدة عند أول إعداد.
+    if (old == null) {
+      for (final l in kDefaultLinks) {
+        if (vaultItems.any((x) => x.id == l.id)) continue;
+        final it = VaultItem(id: l.id, kind: VaultKind.link, title: l.title, url: l.url, desc: l.desc, createdBy: me!.id);
+        vaultItems.add(it);
+        ups.add(it.toMap());
+      }
+    }
+    _vaultKey = k;
+    await repo.upsertMany(Col.vault, ups);
+    try {
+      await _vaultStore.write(key: _vaultStoreKey, value: base64Encode(k));
+    } catch (_) {}
+    log(old == null ? 'وضع كلمة سر حسابات المنظومات' : 'تغيير كلمة سر حسابات المنظومات');
+    notifyListeners();
+    _done(old == null ? 'تم حفظ كلمة سر الخزنة' : 'تم تغيير كلمة سر الخزنة');
+    return null;
+  }
+
+  VaultSecret? vaultSecretOf(VaultItem a) {
+    if (!vaultUnlocked || a.enc.isEmpty) return null;
+    try {
+      return VaultSecret.fromMap(
+        jsonDecode(VaultCrypto.decrypt(_vaultKey!, a.enc, a.id)) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String vaultLabel(VaultItem a) {
+    final f = file(a.fileId);
+    return '${f?.title ?? ''} · ${vaultSystem(a.system).name}';
+  }
+
+  Future<bool> saveVaultAccount(VaultItem a, VaultSecret sec) async {
+    final isNew = !vaultItems.any((x) => x.id == a.id);
+    if (!can(isNew ? 'vault.add' : 'vault.edit') || !vaultUnlocked) return false;
+    a
+      ..enc = VaultCrypto.encrypt(_vaultKey!, jsonEncode(sec.toMap()), a.id)
+      ..updatedAt = DateTime.now();
+    if (isNew) {
+      a.createdBy = me?.id ?? '';
+      vaultItems.add(a);
+    }
+    notifyListeners();
+    await repo.upsert(Col.vault, a.toMap());
+    log('${isNew ? 'إضافة' : 'تعديل'} حساب منظومة: ${vaultLabel(a)}');
+    _done(isNew ? 'تم حفظ الحساب' : 'تم حفظ التعديل');
+    return true;
+  }
+
+  Future<void> saveVaultLink(VaultItem l) async {
+    final isNew = !vaultItems.any((x) => x.id == l.id);
+    if (!can(isNew ? 'vault.add' : 'vault.edit')) return;
+    l.updatedAt = DateTime.now();
+    if (isNew) {
+      l.createdBy = me?.id ?? '';
+      vaultItems.add(l);
+    }
+    notifyListeners();
+    await repo.upsert(Col.vault, l.toMap());
+    log('${isNew ? 'إضافة' : 'تعديل'} رابط هام: ${l.title}');
+    _done(isNew ? 'تمت إضافة الرابط' : 'تم حفظ التعديل');
+  }
+
+  /// منظومة أخرى تُحفظ في القائمة لكل الحسابات.
+  Future<String?> addVaultSystem(String name, String url) async {
+    if (!can('vault.add')) return null;
+    final it = VaultItem(id: newId(), kind: VaultKind.system, title: name.trim(), url: url.trim(), createdBy: me?.id ?? '');
+    vaultItems.add(it);
+    notifyListeners();
+    await repo.upsert(Col.vault, it.toMap());
+    log('إضافة منظومة: ${it.title}');
+    return it.id;
+  }
+
+  /// حذف حساب أو رابط نهائياً (لا يدخل سلة المهملات حتى لا تبقى بياناته معروضة فيها).
+  Future<void> deleteVaultItem(VaultItem x) async {
+    if (!can('vault.delete')) return;
+    vaultItems.removeWhere((y) => y.id == x.id);
+    notifyListeners();
+    await repo.remove(Col.vault, x.id);
+    log(x.kind == VaultKind.acct ? 'حذف حساب منظومة: ${vaultLabel(x)}' : 'حذف رابط هام: ${x.title}');
+    _done(x.kind == VaultKind.acct ? 'تم حذف الحساب' : 'تم حذف الرابط');
+  }
+
+  /// سجل لكل إظهار أو نسخ لكلمة مرور أو بيانات حساب.
+  void logVaultUse(VaultItem a, String what) => log('$what: ${vaultLabel(a)}');
+
+  @visibleForTesting
+  void debugUnlockVault(Uint8List k) {
+    _vaultKey = k;
+    notifyListeners();
+  }
+
 }
 
 enum ArchiveBlockKind { task, form, ret }
@@ -3279,6 +3569,7 @@ class SavingRow {
   final double original;
   final double finalAmount;
   double get saved => original - finalAmount;
+
 }
 
 /// حدث في الخط الزمني للملف. ref يحدد مصدره: form:ID، task:ID، doc:ID، debt:ID، returns:FILE.

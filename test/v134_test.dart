@@ -1,0 +1,137 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:alsayeh_office/data/local_repository.dart';
+import 'package:alsayeh_office/data/models.dart';
+import 'package:alsayeh_office/data/permissions.dart';
+import 'package:alsayeh_office/data/repository.dart';
+import 'package:alsayeh_office/data/vault.dart';
+import 'package:alsayeh_office/state/app_state.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Directory? _dir;
+Future<AppState> _state(String user, {bool fresh = true}) async {
+  SharedPreferences.setMockInitialValues({
+    'firstOpenDone': true,
+    'sessionUserId': user,
+    'lastBackupAt': DateTime.now().toIso8601String(),
+    if (!fresh) 'vaultLocalSecret': 'test-secret',
+  });
+  if (fresh) {
+    FlutterSecureStorage.setMockInitialValues({});
+    _dir = Directory.systemTemp.createTempSync('alsayeh_v134');
+  }
+  AppState.vaultIterations = 1000;
+  final s = AppState(repository: LocalRepository(rootOverride: _dir), demoMode: true);
+  await s.init();
+  return s;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('1.34: التشفير AES-GCM يرفض المفتاح الخطأ والبيانات المعدّلة', () {
+    final salt = base64Encode(VaultCrypto.randomBytes(16));
+    final k = VaultCrypto.deriveKey('1234', 'secret', salt, 1000);
+    final k2 = VaultCrypto.deriveKey('1235', 'secret', salt, 1000);
+    final k3 = VaultCrypto.deriveKey('1234', 'other', salt, 1000);
+    final enc = VaultCrypto.encrypt(k, 'كلمة مرور تجريبية P@ss', 'id1');
+    expect(VaultCrypto.decrypt(k, enc, 'id1'), 'كلمة مرور تجريبية P@ss');
+    expect(() => VaultCrypto.decrypt(k2, enc, 'id1'), throwsA(anything)); // أرقام خطأ
+    expect(() => VaultCrypto.decrypt(k3, enc, 'id1'), throwsA(anything)); // بلا سر الخادم
+    expect(() => VaultCrypto.decrypt(k, enc, 'id2'), throwsA(anything)); // منقول لسجل آخر
+    expect(validVaultPin('1234'), isTrue);
+    for (final x in ['123', '12345', 'abcd', '12a4', ' 1234']) {
+      expect(validVaultPin(x), isFalse, reason: x);
+    }
+  });
+
+  test('1.34: المالك يضع كلمة السر، والحساب يُحفظ مشفراً ويُقرأ بعد الفتح فقط', () async {
+    final s = await _state('m1');
+    expect(s.vaultReady, isFalse);
+    expect(await s.setVaultPin('12'), isNotNull);
+    expect(await s.setVaultPin('2468'), isNull);
+    expect(s.vaultUnlocked, isTrue);
+    expect(s.vaultLinks.length, kDefaultLinks.length);
+    final f = s.files.firstWhere((x) => x.kind == FileKind.tax);
+    final a = VaultItem(id: 'acc-1', kind: VaultKind.acct, fileId: f.id, system: kSysNew);
+    await s.saveVaultAccount(a, VaultSecret(username: 'user_test', password: 'Pa55-تجربة', notes: 'ملاحظة وهمية'));
+    // المحفوظ على الجهاز (وما يُرفع) لا يحوي كلمة المرور ولا اسم المستخدم
+    final raw = jsonEncode((await LocalRepository(rootOverride: _dir).loadAll())[Col.vault]);
+    expect(raw.contains('Pa55'), isFalse);
+    expect(raw.contains('user_test'), isFalse);
+    expect(raw.contains('ملاحظة وهمية'), isFalse);
+    expect(s.vaultSecretOf(a)!.password, 'Pa55-تجربة');
+    s.lockVault();
+    expect(s.vaultSecretOf(a), isNull);
+    // نفس الجهاز: يفتح من التخزين الآمن بلا الأرقام
+    expect(await s.restoreVaultKey(), isTrue);
+    expect(s.vaultSecretOf(a)!.username, 'user_test');
+    // تغيير كلمة السر يعيد التعمية والبيانات كما هي
+    expect(await s.setVaultPin('1357'), isNull);
+    expect(s.vaultSecretOf(s.vaultAccounts.single)!.password, 'Pa55-تجربة');
+  });
+
+  test('1.34: جهاز جديد يحتاج الأرقام الأربعة، و5 محاولات خاطئة تقفل 15 دقيقة', () async {
+    final s = await _state('m1');
+    await s.setVaultPin('2468');
+    final f = s.files.firstWhere((x) => x.kind == FileKind.tax);
+    final a = VaultItem(id: 'acc-2', kind: VaultKind.acct, fileId: f.id, system: kSysOld);
+    await s.saveVaultAccount(a, VaultSecret(password: 'x1'));
+    await s.forgetVaultOnDevice(); // كأنه جهاز آخر
+    expect(await s.restoreVaultKey(), isFalse);
+    expect(await s.unlockVault('2468'), isNull);
+    expect(s.vaultSecretOf(a)!.password, 'x1');
+    await s.forgetVaultOnDevice();
+    for (var i = 0; i < 4; i++) {
+      expect(await s.unlockVault('0000'), contains('غير صحيحة'));
+    }
+    expect(await s.unlockVault('0000'), contains('15 دقيقة'));
+    expect(s.vaultLockedUntil, isNotNull);
+    expect(await s.unlockVault('2468'), contains('إيقاف')); // حتى الصحيحة أثناء القفل
+    expect(s.vaultUnlocked, isFalse);
+  });
+
+  test('1.34: الصلاحيات: للمالك والمدير افتراضياً، والعضو بمنحها، والسحب من المدير يثبت', () async {
+    final s = await _state('m1');
+    final mgr = s.members.firstWhere((m) => m.role == Role.manager);
+    final staff = s.members.firstWhere((m) => m.role == Role.staff);
+    expect(effectivePerms(mgr).contains('vault.view'), isTrue);
+    expect(effectivePerms(staff).contains('vault.view'), isFalse);
+    // مدير محفوظة صلاحياته من قبل 1.34 (بلا أي بند للحسابات): تظهر له افتراضياً
+    mgr.perms = (effectivePerms(mgr).where((k) => !isVaultPerm(k)).toList());
+    expect(effectivePerms(mgr).containsAll(['vault.view', 'vault.add', 'vault.edit', 'vault.delete']), isTrue);
+    // المالك يسحبها من المدير: لا ترجع
+    await s.setMemberPerms(mgr, effectivePerms(mgr).where((k) => !isVaultPerm(k)).toSet());
+    expect(mgr.perms, contains(kVaultOff));
+    expect(effectivePerms(mgr).any(isVaultPerm), isFalse);
+    // ويمنحها للعضو
+    await s.setMemberPerms(staff, {...effectivePerms(staff), 'vault.view'});
+    expect(effectivePerms(staff).contains('vault.view'), isTrue);
+    expect(effectivePerms(staff).contains('vault.add'), isFalse);
+  });
+
+  test('1.34: العضو بلا صلاحية لا يرى الحسابات، والملف السري لمن يراه فقط', () async {
+    final o = await _state('m1');
+    await o.setVaultPin('2468');
+    final tax = o.files.where((x) => x.kind == FileKind.tax).toList();
+    final open = tax[0], secret = tax[1];
+    secret
+      ..confidential = true
+      ..viewers = []
+      ..viewersSet = true;
+    await o.repo.upsert(Col.files, secret.toMap());
+    await o.saveVaultAccount(VaultItem(id: 'a-open', kind: VaultKind.acct, fileId: open.id, system: kSysNew), VaultSecret(password: '1'));
+    await o.saveVaultAccount(VaultItem(id: 'a-secret', kind: VaultKind.acct, fileId: secret.id, system: kSysNew), VaultSecret(password: '2'));
+    final staff = o.members.firstWhere((m) => m.role == Role.staff);
+    final st = await _state(staff.id, fresh: false);
+    expect(st.vaultAccounts, isEmpty);
+    expect(st.vaultLinks, isEmpty);
+    st.me!.perms = {...effectivePerms(st.me!), 'vault.view', 'taxFiles.view'}.toList();
+    expect(st.vaultAccounts.map((x) => x.id), ['a-open']);
+    // بلا الأرقام الأربعة لا يقرأ شيئاً
+    expect(st.vaultSecretOf(st.vaultAccounts.single), isNull);
+  });
+}

@@ -42,6 +42,9 @@ import 'package:alsayeh_office/screens/permissions_screen.dart';
 import 'package:alsayeh_office/data/permissions.dart';
 import 'package:alsayeh_office/screens/welcome_screen.dart';
 import 'package:alsayeh_office/state/app_state.dart';
+import 'package:alsayeh_office/screens/vault_screens.dart';
+import 'package:alsayeh_office/data/vault.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:alsayeh_office/logic/dates.dart' show today;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -3432,6 +3435,97 @@ void main() {
   testWidgets('158 more: no update card when none is available', (t) async {
     await shot(t, '158_more_noupdate', () => const MoreScreen(), act: (t) async {
       expect(find.byKey(const Key('update-available-card')), findsNothing);
+    });
+  });
+  // ---------- 1.34: مدير الحسابات وكلمات المرور (بيانات وهمية فقط) ----------
+  Future<void> vaultSeed(WidgetTester t, {bool accounts = true}) async {
+    await t.runAsync(() async {
+      await state.setVaultPin('2468');
+      if (!accounts) return;
+      final tax = state.files.where((f) => f.isTax).toList();
+      final rows = [
+        ('vacc-1', tax[0], kSysNew, VaultSecret(username: '123456789', password: 'Demo#2026', email: 'demo1@example.com', otpPhone: '01000000000', role: 'وكيل', notes: 'حساب تجريبي وهمي')),
+        ('vacc-2', tax[0], kSysOld, VaultSecret(username: 'demo_user_old', password: 'Old@1234', role: 'صاحب الحساب')),
+        ('vacc-3', tax[1], kSysNew, VaultSecret(username: '987654321', password: 'Test-55', role: 'محاسب')),
+      ];
+      for (final r in rows) {
+        await state.saveVaultAccount(VaultItem(id: r.$1, kind: VaultKind.acct, fileId: r.$2.id, system: r.$3), r.$4);
+      }
+    });
+    await t.pump(const Duration(milliseconds: 300));
+  }
+
+  void vaultPrep() {
+    vaultSkipDeviceAuth = true;
+    AppState.vaultIterations = 1000;
+    FlutterSecureStorage.setMockInitialValues({});
+  }
+
+  testWidgets('159 vault: owner sets the 4-digit vault password first', (t) async {
+    vaultPrep();
+    await shot(t, '159_vault_setup', () => const VaultScreen(), act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('ضع كلمة سر الخزنة'), findsOneWidget);
+    });
+  });
+  testWidgets('160 vault: accounts list like Google Password Manager', (t) async {
+    vaultPrep();
+    await shot(t, '160_vault_accounts', () => const VaultScreen(), act: (t) async {
+      await vaultSeed(t);
+      expect(find.byType(VaultAccountTile), findsNWidgets(3));
+      expect(find.text('Demo#2026'), findsNothing); // كلمة المرور لا تظهر في القائمة
+    });
+  });
+  testWidgets('161 vault: account details with the password hidden', (t) async {
+    vaultPrep();
+    await shot(t, '161_vault_account', () => const VaultAccountScreen(itemId: 'vacc-1'), act: (t) async {
+      await vaultSeed(t);
+      expect(find.text('123456789'), findsOneWidget);
+      expect(find.text('Demo#2026'), findsNothing);
+      expect(find.text('••••••••'), findsOneWidget);
+    });
+  });
+  testWidgets('162 vault: password shown after the device check', (t) async {
+    vaultPrep();
+    await shot(t, '162_vault_shown', () => const VaultAccountScreen(itemId: 'vacc-1'), act: (t) async {
+      await vaultSeed(t);
+      await t.tap(find.byTooltip('إظهار'));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Demo#2026'), findsOneWidget);
+      expect(state.logEntries.first.action, contains('إظهار كلمة المرور'));
+    });
+  });
+  testWidgets('163 vault: important links tab', (t) async {
+    vaultPrep();
+    await shot(t, '163_vault_links', () => const VaultScreen(), act: (t) async {
+      await vaultSeed(t, accounts: false);
+      await t.tap(find.text('روابط هامة'));
+      await t.pumpAndSettle();
+      expect(find.byType(VaultLinkTile), findsWidgets);
+    });
+  });
+  testWidgets('164 vault: new account form', (t) async {
+    vaultPrep();
+    await shot(t, '164_vault_form', () => VaultAccountForm(fileId: state.files.firstWhere((f) => f.isTax).id), act: (t) async {
+      await vaultSeed(t, accounts: false);
+      expect(find.textContaining('اسم المستخدم'), findsWidgets);
+    });
+  });
+  testWidgets('165 vault: another device asks for the 4 digits once', (t) async {
+    vaultPrep();
+    await shot(t, '165_vault_unlock', () => const VaultScreen(), act: (t) async {
+      await vaultSeed(t, accounts: false);
+      await t.runAsync(() => state.forgetVaultOnDevice());
+      state.lockVault();
+      state.notifyListeners();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('كلمة سر الخزنة (4 أرقام)'), findsOneWidget);
+    });
+  });
+  testWidgets('166 vault: staff without the permission see nothing', (t) async {
+    vaultPrep();
+    await shot(t, '166_vault_noaccess', () => const VaultScreen(), user: 'm3', act: (t) async {
+      expect(find.text('ليس لديك صلاحية'), findsNothing); expect(find.byType(VaultAccountTile), findsNothing); expect(find.byType(VaultUnlockForm), findsNothing);
     });
   });
 }
