@@ -1,10 +1,10 @@
 {
-  "version": "1.32",
-  "build": 32,
-  "tag": "v1.32",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.32/alsayeh-v1.32-all-phones.apk",
+  "version": "1.33",
+  "build": 33,
+  "tag": "v1.33",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.33/alsayeh-v1.33-all-phones.apk",
   "notes": [
-    "دليل المستخدم بآخر الإضافات: قوالب الطلبات، ورد الضريبة، والصلاحيات، والحجز والتحصيل، ومتابعة العميل",
-    "كل قسم في الدليل يظهر لمن له صلاحيته"
+    "البحث الشامل يشمل الطلبات المقدمة",
+    "«يوجد تحديث جديد» تبقى أعلى الخيارات وفي «عن التطبيق» حتى تثبيت التحديث"
   ]
 }
