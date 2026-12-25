@@ -3611,12 +3611,17 @@ void main() {
       expect(find.textContaining('16189'), findsOneWidget);
       expect(find.textContaining('16528'), findsOneWidget);
       expect(find.textContaining('einvoice_support@efinance.com.eg'), findsOneWidget);
-      // زر «اتصال» أسفل كل رقم هو وحده الذي يتصل، والرمز وبطاقة الرقم لا يفتحان شيئاً
-      expect(find.widgetWithText(ActionPill, 'اتصال'), findsNWidgets(3));
+      // زر «اتصال» بالسماعة مكان الرمز في كل رقم، بلا زر سفلي، والبطاقة نفسها لا تفتح شيئاً
+      for (final id in ['c-hotline', 'c-evasion', 'c-gov-complaints']) {
+        expect(find.byKey(Key('call-$id')), findsOneWidget);
+      }
       expect(find.text('اتصال'), findsNWidgets(3));
-      await t.tap(find.text('الساخن'));
-      await t.pumpAndSettle();
-      expect(find.text('سيتم الاتصال'), findsNothing);
+      expect(find.byType(ActionPill), findsNothing);
+      // «اتصال» و«خيارات» بنفس الارتفاع والمكان
+      final call = t.getRect(find.byKey(const Key('call-c-hotline')));
+      final opts = t.getRect(find.descendant(of: find.byKey(const Key('tax-c-hotline')), matching: find.byType(CardOptionsBtn)));
+      expect(call.height, opts.height);
+      expect(call.top, opts.top);
       await t.tap(find.textContaining('مركز الاتصالات المتكامل'));
       await t.pumpAndSettle();
       expect(find.text('سيتم الاتصال'), findsNothing);
@@ -3626,7 +3631,7 @@ void main() {
     await shot(t, '163k_tax_guide_call', () => const TaxGuideScreen(), act: (t) async {
       await t.tap(find.text('الاتصال').first);
       await t.pumpAndSettle();
-      await t.tap(find.widgetWithText(ActionPill, 'اتصال').first);
+      await t.tap(find.byKey(const Key('call-c-hotline')));
       await t.pumpAndSettle();
       expect(find.text('سيتم الاتصال'), findsOneWidget);
       expect(find.text('16395'), findsOneWidget);

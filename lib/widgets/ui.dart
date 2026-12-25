@@ -2696,10 +2696,14 @@ class CardOptionsBtn extends StatelessWidget {
     required this.title,
     this.sub,
     required this.actions,
+    this.fill = false,
   });
   final String title;
   final String? sub;
   final List<MenuAction> Function() actions;
+
+  /// 1.34: يأخذ ارتفاع البطاقة (بجوار زر «اتصال») بدل المربع الثابت.
+  final bool fill;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -2722,7 +2726,7 @@ class CardOptionsBtn extends StatelessWidget {
           ),
           child: SizedBox(
             width: 48,
-            height: 48,
+            height: fill ? null : 48,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
