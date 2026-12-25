@@ -56,8 +56,16 @@ class TopHeader extends StatelessWidget {
     this.extra,
     this.showBack = true,
     this.titleLines = 1,
+    this.titleScale = 1,
+    this.fitTitle = false,
   });
   final String title;
+
+  /// حجم العنوان نسبة لحجمه العادي (مثل 0.88 لعنوان طويل).
+  final double titleScale;
+
+  /// العنوان كاملاً في سطر واحد: يصغر ليسع المساحة بدل أن يُقطع.
+  final bool fitTitle;
 
   /// عدد أسطر العنوان: 1 للعادي، وأكثر لأسماء الملفات حتى تظهر كاملة.
   final int titleLines;
@@ -98,12 +106,19 @@ class TopHeader extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      title,
-                      style: head(FS.title, p.onch),
-                      maxLines: titleLines,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    if (fitTitle)
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(title, style: head(FS.title * titleScale, p.onch), maxLines: 1),
+                      )
+                    else
+                      Text(
+                        title,
+                        style: head(FS.title * titleScale, p.onch),
+                        maxLines: titleLines,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     if (sub != null && sub!.isNotEmpty)
                       Text(
                         sub!,

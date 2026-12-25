@@ -131,5 +131,11 @@ r = G.pull({since:0}, C(lawyer)); ok(r.recs.some(x=>x.c==='taxLinks'),'1.34: ر�
 r = push(lawyer,[op('taxLinks',{id:'link-y',group:'الدخول',title:'ر',url:'https://a.b/'})]); ok(r.denied.length===1,'1.34: العضو لا يضيف رابطاً في دليل المصلحة');
 r = push(mgr,[op('taxLinks',{id:'link-y',group:'الدخول',title:'ر',url:'https://a.b/'})]); ok(r.denied.length===0,'1.34: المدير يضيف رابطاً في دليل المصلحة');
 ok(G.COLS.indexOf('taxLinks')>=0,'1.34: ورقة روابط دليل المصلحة ضمن المزامنة');
+const sysm={id:'m11',role:'staff',phone:'11',passwordHash:'h',perms:['taxFiles.view','vault.view','vault.add','vault.systems']};
+r = push(sysm,[op('taxLinks',{id:'sys-new',group:'الدخول',system:true,title:'منظومة',url:'https://a.b/'})]); ok(r.denied.length===0,'1.34: من مُنح إضافة المنظومات يضيف منظومة جديدة للدليل');
+r = push(sysm,[op('taxLinks',{id:'sys-new',group:'الدخول',system:true,title:'تعديل',url:'https://a.b/'})]); ok(r.denied.length===1,'1.34: ولا يعدّل منظومة موجودة');
+r = push(sysm,[op('taxLinks',{id:'lnk-z',group:'المراجع',title:'رابط',url:'https://a.b/'})]); ok(r.denied.length===1,'1.34: ولا يضيف رابطاً عادياً');
+r = push(vv,[op('taxLinks',{id:'sys-2',group:'الدخول',system:true,title:'م',url:'https://a.b/'})]); ok(r.denied.length===1,'1.34: من لا يملك إضافة المنظومات لا يضيفها');
+ok(G.can(C(mgr),'vault.systems'),'1.34: إضافة المنظومات للمدير افتراضياً');
 console.log(fails? fails+' FAILED':'ALL OK');
 process.exit(fails?1:0);

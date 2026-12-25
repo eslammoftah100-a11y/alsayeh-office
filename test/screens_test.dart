@@ -3493,6 +3493,11 @@ void main() {
       }
     });
     await t.pump(const Duration(milliseconds: 300));
+    // صورة شعار المصلحة تُفك في الخلفية قبل اللقطة
+    for (var i = 0; i < 3; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await t.pump(const Duration(milliseconds: 50));
+    }
   }
 
   void vaultPrep() {
@@ -3675,6 +3680,35 @@ void main() {
       expect(state.vaultUnlocked, isTrue);
       expect(find.byType(VaultAccountTile), findsNWidgets(3));
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 900)));
+    });
+  });
+  testWidgets('169 vault: choose the system from the tax guide', (t) async {
+    vaultPrep();
+    await shot(t, '169_vault_pick_system', () => VaultAccountForm(fileId: state.files.firstWhere((f) => f.isTax).id), act: (t) async {
+      await vaultSeed(t, accounts: false);
+      await t.tap(find.text(state.vaultSystem(state.defaultVaultSystem(state.files.firstWhere((f) => f.isTax))).name).first);
+      await t.pumpAndSettle();
+      expect(find.text('بوابة الفاتورة الإلكترونية'), findsWidgets);
+      expect(find.text('منظومة جديدة…'), findsOneWidget);
+    });
+  });
+  testWidgets('170 vault: new system sheet adds to the tax guide', (t) async {
+    vaultPrep();
+    await shot(t, '170_vault_new_system', () => VaultAccountForm(fileId: state.files.firstWhere((f) => f.isTax).id), act: (t) async {
+      await vaultSeed(t, accounts: false);
+      await t.tap(find.text(state.vaultSystem(state.defaultVaultSystem(state.files.firstWhere((f) => f.isTax))).name).first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('منظومة جديدة…'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('اسم المنظومة'), findsWidgets);
+    });
+  });
+  testWidgets('171 vault: account opens its system from the tax guide link', (t) async {
+    vaultPrep();
+    await shot(t, '171_vault_account_system', () => const VaultAccountScreen(itemId: 'vacc-2'), act: (t) async {
+      await vaultSeed(t);
+      expect(find.text('اضغط هنا للوصول للمنظومة'), findsOneWidget);
+      expect(find.textContaining('https://'), findsNothing);
     });
   });
   testWidgets('166 vault: staff without the permission see nothing', (t) async {

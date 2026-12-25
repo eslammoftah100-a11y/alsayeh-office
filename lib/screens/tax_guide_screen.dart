@@ -236,10 +236,12 @@ class TaxLinkTile extends StatelessWidget {
 
 Future<void> deleteTaxLinkFlow(BuildContext context, TaxLink link) async {
   final s = context.read<AppState>();
+  final used = link.system ? s.vaultAccountsUsing(link.id) : 0;
   final ok = await confirmSecureDelete(
     context,
     title: 'حذف الرابط؟',
-    body: '«${link.title}» يُحذف من دليل مصلحة الضرائب عند كل أعضاء المكتب.',
+    body: '«${link.title}» يُحذف من دليل مصلحة الضرائب عند كل أعضاء المكتب.'
+        '${used > 0 ? '\n\nهذه المنظومة مربوطة بـ$used ${used == 1 ? 'حساب' : used == 2 ? 'حسابين' : used <= 10 ? 'حسابات' : 'حساباً'} في مدير الحسابات. تبقى الحسابات كما هي باسم المنظومة، لكن بلا رابط للوصول إليها.' : ''}',
     yes: 'حذف',
     note: 'يُحذف من دليل مصلحة الضرائب عند كل الأعضاء',
   );
@@ -247,9 +249,11 @@ Future<void> deleteTaxLinkFlow(BuildContext context, TaxLink link) async {
 }
 
 /// إضافة رابط أو تعديله: الاسم، والرابط (يظهر هنا فقط)، والوصف، والقسم، والصورة أو الرمز.
-Future<void> editTaxLink(BuildContext context, {TaxLink? link, bool contact = false}) async {
+/// [system]: منظومة جديدة من شاشة الحساب، تُضاف في قسم «الدخول» وتظهر في اختيار المنظومات. يرجع معرّفها.
+Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact = false, bool system = false}) async {
   final s = context.read<AppState>();
-  if (!s.canEditTaxLinks) return;
+  if (!(s.canEditTaxLinks || (system && link == null && s.canAddVaultSystem))) return null;
+  var isSystem = system || (link?.system ?? false);
   String plain(String u) => u.replaceFirst(RegExp('^(tel|mailto):'), '');
   final t = TextEditingController(text: link?.title);
   final u = TextEditingController(text: link == null ? (contact ? '' : 'https://') : plain(link.url));
@@ -271,7 +275,8 @@ Future<void> editTaxLink(BuildContext context, {TaxLink? link, bool contact = fa
   String? e1, e2;
   final ok = await showAppSheet<bool>(
     context,
-    title: link == null ? (contact ? 'وسيلة اتصال جديدة' : 'رابط جديد') : (contact ? 'تعديل وسيلة الاتصال' : 'تعديل الرابط'),
+    title: system ? 'منظومة جديدة' : link == null ? (contact ? 'وسيلة اتصال جديدة' : 'رابط جديد') : (contact ? 'تعديل وسيلة الاتصال' : 'تعديل الرابط'),
+    sub: system ? 'تُضاف لدليل مصلحة الضرائب في قسم «الدخول»، وتظهر لكل الحسابات' : null,
     children: (c) => [
       StatefulBuilder(
         builder: (c, set) {
@@ -280,7 +285,7 @@ Future<void> editTaxLink(BuildContext context, {TaxLink? link, bool contact = fa
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AppField(
-                label: contact ? 'الاسم' : 'اسم الموقع',
+                label: contact ? 'الاسم' : system ? 'اسم المنظومة' : 'اسم الموقع',
                 controller: t,
                 error: e1,
                 required: true,
@@ -303,11 +308,28 @@ Future<void> editTaxLink(BuildContext context, {TaxLink? link, bool contact = fa
               ),
               const Gap(10),
               AppField(label: 'الوصف', controller: d, multiline: true, minLines: 2),
-              if (!contact) ...[
+              if (!contact && !system) ...[
                 const Gap(12),
                 Text('القسم', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
                 const Gap(6),
-                FilterChips(options: kTaxLinkGroups, selected: group, onHeader: false, onChanged: (g) => set(() => group = g)),
+                FilterChips(
+                  options: kTaxLinkGroups,
+                  selected: group,
+                  onHeader: false,
+                  onChanged: (g) => set(() {
+                    group = g;
+                    if (g != kTaxLinkGroups.first) isSystem = false;
+                  }),
+                ),
+                if (group == kTaxLinkGroups.first) ...[
+                  const Gap(8),
+                  Row(
+                    children: [
+                      Expanded(child: Text('منظومة تُختار عند إضافة حسابات الممولين', style: txt(FS.meta, p.ink))),
+                      Switch(key: const Key('tax-system-switch'), value: isSystem, onChanged: (v) => set(() => isSystem = v)),
+                    ],
+                  ),
+                ],
               ],
               const Gap(12),
               Text('الصورة أو الرمز', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
@@ -379,16 +401,17 @@ Future<void> editTaxLink(BuildContext context, {TaxLink? link, bool contact = fa
       ),
     ],
   );
-  if (ok != true) return;
+  if (ok != true) return null;
   final l = (link?.copy() ?? TaxLink(id: newId()))
     ..title = t.text.trim()
     ..url = target(u.text)!
     ..desc = d.text.trim()
     ..caption = cap.text.trim()
-    ..group = group
+    ..group = system ? kTaxLinkGroups.first : group
+    ..system = !contact && (system || (isSystem && group == kTaxLinkGroups.first))
     ..icon = icon
     ..img = img;
-  await s.saveTaxLink(l);
+  return await s.saveTaxLink(l) ? l.id : null;
 }
 
 /// الاتصال بالمصلحة: الأرقام والبريد والصفحات، بنفس أسلوب الروابط (يضيفها ويعدّلها المالك ومدير المكتب).

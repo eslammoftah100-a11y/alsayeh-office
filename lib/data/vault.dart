@@ -26,22 +26,24 @@ class VaultKind {
 }
 
 /// المنظومات الثابتة. الجديدة الافتراضي للملفات المدمجة (مركز كبار ومتوسطي الممولين)، والقديمة لغيرها.
+/// منظومة للحسابات: رابط من «دليل مصلحة الضرائب» معلَّم «منظومة» (أو منظومة قديمة مضافة قبل الدليل).
 class VaultSystemDef {
-  const VaultSystemDef(this.id, this.name, this.url, {this.builtIn = true});
+  const VaultSystemDef(this.id, this.name, this.url, {this.icon = 'link', this.img = '', this.caption = '', this.builtIn = true});
   final String id;
   final String name;
   final String url;
+  final String icon;
+  final String img;
+  final String caption;
   final bool builtIn;
 }
 
-const kSysNew = 'eta-new';
-const kSysOld = 'eta-old';
+/// المنظومتان الأساسيتان: معرّفا رابطيهما في دليل مصلحة الضرائب.
+const kSysNew = 'link-eta-portal';
+const kSysOld = 'link-etax-login';
 
-/// الروابط من صفحات المصلحة الرسمية (تحقّقتُ منها 25 ديسمبر 2026).
-const kBuiltInSystems = [
-  VaultSystemDef(kSysNew, 'المنظومة الجديدة (بوابة الممول)', 'https://workspace.eta.gov.eg/'),
-  VaultSystemDef(kSysOld, 'المنظومة القديمة (الإقرارات الإلكترونية)', 'https://eservice.incometax.gov.eg/ETax/Account/Login'),
-];
+/// معرّفات النسخة الأولى من الكود تُقرأ كالمعرّفين الحاليين.
+const kSysAliases = {'eta-new': kSysNew, 'eta-old': kSysOld};
 
 const kVaultRoles = ['صاحب الحساب', 'وكيل', 'محاسب'];
 

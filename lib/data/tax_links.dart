@@ -20,6 +20,7 @@ class TaxLink {
     this.icon = 'portal',
     this.img = '',
     this.caption = '',
+    this.system = false,
     this.hidden = false,
     this.builtIn = false,
     this.createdBy = '',
@@ -43,6 +44,9 @@ class TaxLink {
   /// كلمة صغيرة تحت الرمز تميّز الموقع (اختيارية).
   String caption;
 
+  /// منظومة تظهر في اختيار المنظومة عند إضافة حساب في «مدير الحسابات».
+  bool system;
+
   /// رابط جاهز حذفه المالك أو المدير: يبقى سجله مخفياً حتى لا يعود.
   bool hidden;
 
@@ -61,6 +65,7 @@ class TaxLink {
     icon: icon,
     img: img,
     caption: caption,
+    system: system,
     hidden: hidden,
     builtIn: builtIn,
     createdBy: createdBy,
@@ -77,6 +82,7 @@ class TaxLink {
     'icon': icon,
     'img': img,
     'caption': caption,
+    'system': system,
     'hidden': hidden,
     'createdBy': createdBy,
     'createdAt': createdAt.toIso8601String(),
@@ -92,6 +98,7 @@ class TaxLink {
     icon: kTaxLinkIcons.containsKey(m['icon']) ? '${m['icon']}' : 'portal',
     img: '${m['img'] ?? ''}',
     caption: '${m['caption'] ?? ''}',
+    system: m['system'] == true || m['system'] == 'true',
     hidden: m['hidden'] == true || m['hidden'] == 'true',
     createdBy: '${m['createdBy'] ?? ''}',
     createdAt: DateTime.tryParse('${m['createdAt'] ?? ''}'),
@@ -127,6 +134,9 @@ const kTaxLinkIcons = <String, (String, int, String)>{
 TaxLink _l(String id, String group, String icon, String title, String url, String desc, [String caption = '']) =>
     TaxLink(id: id, group: group, icon: icon, caption: caption, title: title, url: url, desc: desc, builtIn: true, createdAt: DateTime(2026, 12, 25));
 
+/// الروابط الجاهزة التي هي منظومات تُختار عند إضافة الحسابات.
+const _systems = {'link-eta-portal', 'link-etax-login', 'link-einvoice-portal', 'link-ret-tax'};
+
 /// الكلمة الصغيرة تحت رمز كل رابط جاهز (شعار المصلحة بلا كلمة).
 const _captions = {
   'link-etax-login': 'الإقرارات',
@@ -154,7 +164,10 @@ const _captions = {
 
 /// الروابط الجاهزة بترتيب العرض داخل كل قسم، ثم أرقام «الاتصال».
 final List<TaxLink> kDefaultTaxLinks = [
-  for (final l in _links) l..caption = _captions[l.id] ?? '',
+  for (final l in _links)
+    l
+      ..caption = _captions[l.id] ?? ''
+      ..system = _systems.contains(l.id),
   ..._contacts,
 ];
 

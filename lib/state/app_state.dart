@@ -3290,17 +3290,34 @@ class AppState extends ChangeNotifier {
   List<VaultItem> vaultAccountsOf(String fileId) =>
       vaultAccounts.where((x) => x.fileId == fileId).toList();
 
+  /// المنظومات المسجلة: روابط الدليل المعلَّمة «منظومة»، ثم المضافة قبل الدليل.
   List<VaultSystemDef> get vaultSystems => [
-    ...kBuiltInSystems,
+    for (final l in taxLinks.where((l) => l.system))
+      VaultSystemDef(l.id, l.title, l.url, icon: l.icon, img: l.img, caption: l.caption, builtIn: l.builtIn),
     for (final x in vaultItems.where((x) => x.kind == VaultKind.system))
       VaultSystemDef(x.id, x.title, x.url, builtIn: false),
   ];
 
-  VaultSystemDef vaultSystem(String id) =>
-      vaultSystems.where((x) => x.id == id).firstOrNull ??
-      VaultSystemDef(id, 'منظومة أخرى', '');
+  /// منظومة الحساب بمعرّفها، فاسمها ورابطها يتبعان أي تعديل في الدليل.
+  /// المنظومة المحذوفة من الدليل تبقى باسمها بلا رابط، ولا يضيع الحساب.
+  VaultSystemDef vaultSystem(String id, {String fallback = ''}) {
+    final k = kSysAliases[id] ?? id;
+    final live = vaultSystems.where((x) => x.id == k).firstOrNull;
+    if (live != null) return live;
+    final def = kDefaultTaxLinks.where((l) => l.id == k).firstOrNull;
+    final rec = taxLinkRecords.where((l) => l.id == k).firstOrNull;
+    final name = rec?.title ?? def?.title ?? (fallback.isEmpty ? 'منظومة أخرى' : fallback);
+    return VaultSystemDef(k, name, '', icon: rec?.icon ?? def?.icon ?? 'link', caption: rec?.caption ?? def?.caption ?? '', builtIn: false);
+  }
 
-  /// المنظومة الافتراضية للملف: المدمجة على الجديدة، وغير المدمجة على القديمة.
+  /// عدد الحسابات المربوطة بمنظومة (قبل حذفها من الدليل).
+  int vaultAccountsUsing(String systemId) => vaultItems
+      .where((x) => x.kind == VaultKind.acct && (kSysAliases[x.system] ?? x.system) == systemId)
+      .length;
+
+  /// إضافة المنظومات صلاحية مستقلة، للمالك ومدير المكتب افتراضياً.
+  bool get canAddVaultSystem => can('vault.systems');
+
   String defaultVaultSystem(OfficeFile f) => f.combined ? kSysNew : kSysOld;
 
   Future<String> _vaultServerSecret() async {
@@ -3469,13 +3486,16 @@ class AppState extends ChangeNotifier {
 
   String vaultLabel(VaultItem a) {
     final f = file(a.fileId);
-    return '${f?.title ?? ''} · ${vaultSystem(a.system).name}';
+    return '${f?.title ?? ''} · ${vaultSystem(a.system, fallback: a.title).name}';
   }
 
   Future<bool> saveVaultAccount(VaultItem a, VaultSecret sec) async {
     final isNew = !vaultItems.any((x) => x.id == a.id);
     if (!can(isNew ? 'vault.add' : 'vault.edit') || !vaultUnlocked) return false;
     a
+      ..system = kSysAliases[a.system] ?? a.system
+      // اسم المنظومة احتياطاً لو حُذفت من الدليل لاحقاً (ليس سرياً).
+      ..title = vaultSystem(a.system).name
       ..enc = VaultCrypto.encrypt(_vaultKey!, jsonEncode(sec.toMap()), a.id)
       ..updatedAt = DateTime.now();
     if (isNew) {
@@ -3519,10 +3539,12 @@ class AppState extends ChangeNotifier {
   /// إضافة الروابط وتعديلها وحذفها للمالك ومدير المكتب.
   bool get canEditTaxLinks => canManage;
 
-  Future<void> saveTaxLink(TaxLink l) async {
-    if (!canEditTaxLinks) return;
+  Future<bool> saveTaxLink(TaxLink l) async {
     final i = taxLinkRecords.indexWhere((x) => x.id == l.id);
     final isNew = i < 0 && !kDefaultTaxLinks.any((d) => d.id == l.id);
+    // من مُنح «إضافة المنظومات» يضيف منظومة جديدة في «الدخول» فقط، ولا يعدّل غيرها.
+    final asSystem = isNew && l.system && l.group == kTaxLinkGroups.first && canAddVaultSystem;
+    if (!canEditTaxLinks && !asSystem) return false;
     final rec = l.copy()
       ..builtIn = false
       ..hidden = false
@@ -3535,8 +3557,9 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     await repo.upsert(Col.taxLinks, rec.toMap());
-    log('${isNew ? 'إضافة' : 'تعديل'} رابط في دليل مصلحة الضرائب: ${rec.title}');
-    _done(isNew ? 'تمت إضافة الرابط' : 'تم حفظ التعديل');
+    log('${isNew ? 'إضافة' : 'تعديل'} ${rec.system ? 'منظومة' : 'رابط'} في دليل مصلحة الضرائب: ${rec.title}');
+    _done(isNew ? (rec.system ? 'تمت إضافة المنظومة' : 'تمت إضافة الرابط') : 'تم حفظ التعديل');
+    return true;
   }
 
   /// الجاهز يُخفى بسجل حتى لا يعود، والمضاف يُحذف نهائياً.
@@ -3558,17 +3581,6 @@ class AppState extends ChangeNotifier {
     }
     log('حذف رابط من دليل مصلحة الضرائب: ${l.title}');
     _done('تم حذف الرابط');
-  }
-
-  /// منظومة أخرى تُحفظ في القائمة لكل الحسابات.
-  Future<String?> addVaultSystem(String name, String url) async {
-    if (!can('vault.add')) return null;
-    final it = VaultItem(id: newId(), kind: VaultKind.system, title: name.trim(), url: url.trim(), createdBy: me?.id ?? '');
-    vaultItems.add(it);
-    notifyListeners();
-    await repo.upsert(Col.vault, it.toMap());
-    log('إضافة منظومة: ${it.title}');
-    return it.id;
   }
 
   /// حذف حساب أو رابط نهائياً (لا يدخل سلة المهملات حتى لا تبقى بياناته معروضة فيها).

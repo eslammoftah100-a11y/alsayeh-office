@@ -113,7 +113,7 @@ var PERM_SECTIONS = {
   legalFiles: ['view', 'add', 'edit', 'delete', 'archive'],
   collection: ['view', 'add', 'edit', 'delete'],
   requests: ['view', 'add', 'edit', 'delete', 'templates'],
-  vault: ['view', 'add', 'edit', 'delete'],
+  vault: ['view', 'add', 'edit', 'delete', 'systems'],
   returns: ['view', 'submit', 'extend'],
   forms: ['view', 'add', 'edit', 'delete', 'appeal'],
   exams: ['view', 'add', 'edit', 'delete', 'done'],
@@ -381,7 +381,9 @@ function allowed(ctx, c, id, isDel, old, nw, idx, hid) {
       return can(ctx, 'vault.edit');
     case 'taxLinks':
       // 1.34: روابط «دليل مصلحة الضرائب» عامة يراها الجميع، ويعدّلها المالك ومدير المكتب فقط.
-      return ctx.manager;
+      // ومن مُنح «إضافة المنظومات» يضيف منظومة جديدة (رابطاً جديداً في قسم «الدخول») ولا يعدّل غيرها.
+      if (ctx.manager) return true;
+      return isNew && !isDel && can(ctx, 'vault.systems') && (rec.system === true || rec.system === 'true') && rec.group === 'الدخول' && rec.hidden !== true;
     case 'requests':
       // 1.23: الطلبات المقدمة من قوالب الطلبات.
       if (isDel) return can(ctx, 'requests.delete') || parentDel();

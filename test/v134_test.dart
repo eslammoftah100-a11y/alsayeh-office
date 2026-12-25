@@ -179,4 +179,45 @@ void main() {
     await st.saveTaxLink(TaxLink(id: 'x', title: 'x', url: 'https://x.y/'));
     expect(st.taxLinks.any((l) => l.id == 'x'), isFalse);
   });
+
+  test('1.34: المنظومات من الدليل: الاختيار والربط بالمعرّف، والمضافة تظهر في الدليل، والصلاحية مستقلة', () async {
+    final o = await _state('m1');
+    await o.setVaultPin('2468');
+    // المنظومات الجاهزة روابط في «الدخول»
+    expect(o.vaultSystems.map((x) => x.id), containsAll([kSysNew, kSysOld, 'link-einvoice-portal', 'link-ret-tax']));
+    expect(o.vaultSystems.every((x) => x.url.startsWith('https://')), isTrue);
+    // حساب محفوظ بالمعرّف القديم يُقرأ بالمنظومة الحالية
+    final f = o.files.firstWhere((x) => x.kind == FileKind.tax);
+    final a = VaultItem(id: 'acc-old', kind: VaultKind.acct, fileId: f.id, system: 'eta-old');
+    await o.saveVaultAccount(a, VaultSecret(username: 'u', password: 'p'));
+    expect(o.vaultItems.firstWhere((x) => x.id == 'acc-old').system, kSysOld);
+    expect(o.vaultSystem('eta-new').id, kSysNew);
+    // تعديل رابط المنظومة في الدليل يتبعه الحساب
+    final l = o.taxLinks.firstWhere((x) => x.id == kSysOld).copy()..url = 'https://example.com/etax';
+    await o.saveTaxLink(l);
+    expect(o.vaultSystem(a.system).url, 'https://example.com/etax');
+    // منظومة جديدة تظهر في الدليل وفي الاختيار
+    await o.saveTaxLink(TaxLink(id: 'sys-x', group: 'الدخول', system: true, title: 'منظومة تجريبية', url: 'https://example.com/x', icon: 'code', caption: 'تجربة'));
+    expect(o.taxLinks.any((x) => x.id == 'sys-x'), isTrue);
+    expect(o.vaultSystems.any((x) => x.id == 'sys-x'), isTrue);
+    // حذف منظومة مستخدمة: الحساب يبقى باسمها بلا رابط
+    final b = VaultItem(id: 'acc-x', kind: VaultKind.acct, fileId: f.id, system: 'sys-x');
+    await o.saveVaultAccount(b, VaultSecret(username: 'u2'));
+    expect(o.vaultAccountsUsing('sys-x'), 1);
+    await o.deleteTaxLink(o.taxLinks.firstWhere((x) => x.id == 'sys-x'));
+    expect(o.vaultItems.any((x) => x.id == 'acc-x'), isTrue);
+    final gone = o.vaultSystem(b.system, fallback: o.vaultItems.firstWhere((x) => x.id == 'acc-x').title);
+    expect(gone.name, 'منظومة تجريبية');
+    expect(gone.url, isEmpty);
+    // الصلاحية: المدير والمالك افتراضياً، والعضو بمنحها يضيف منظومة فقط
+    expect(o.canAddVaultSystem, isTrue);
+    final staff = o.members.firstWhere((m) => m.role == Role.staff);
+    final st = await _state(staff.id, fresh: false);
+    expect(st.canAddVaultSystem, isFalse);
+    expect(await st.saveTaxLink(TaxLink(id: 'sys-y', group: 'الدخول', system: true, title: 'y', url: 'https://y.z/')), isFalse);
+    st.me!.perms = {...effectivePerms(st.me!), 'vault.view', 'vault.add', 'vault.systems'}.toList();
+    expect(await st.saveTaxLink(TaxLink(id: 'sys-y', group: 'الدخول', system: true, title: 'y', url: 'https://y.z/')), isTrue);
+    expect(await st.saveTaxLink(TaxLink(id: 'lnk-y', group: 'المراجع', title: 'y', url: 'https://y.z/')), isFalse);
+    expect(await st.saveTaxLink(st.taxLinks.firstWhere((x) => x.id == kSysNew).copy()..title = 'تغيير'), isFalse);
+  });
 }

@@ -77,6 +77,7 @@ const List<PermSection> kPermSections = [
     _a,
     _e,
     _d,
+    PermAction('systems', 'إضافة المنظومات'),
   ]),
   PermSection('returns', 'الإقرارات', 'المواعيد', [
     _v,
