@@ -3413,6 +3413,44 @@ void main() {
       },
     ),
   );
+  testWidgets('154c guide 1.34: vault and tax guide sections opened', (t) => shot(
+    t,
+    '154c_guide_134',
+    () => const GuideScreen(),
+    act: (t) async {
+      final sc = find.byType(Scrollable).first;
+      for (final (n, title) in ['مدير الحسابات وكلمات المرور', 'دليل مصلحة الضرائب'].indexed) {
+        await t.scrollUntilVisible(find.text(title), 200, scrollable: sc);
+        Scrollable.ensureVisible(t.element(find.text(title)), alignment: 0.05);
+        await t.pumpAndSettle();
+        await t.tap(find.text(title));
+        await t.pumpAndSettle();
+        Scrollable.ensureVisible(t.element(find.text(title)), alignment: 0.05);
+        await t.pumpAndSettle();
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/guide134/${n + 1}.png'));
+        await t.drag(sc, const Offset(0, -700));
+        await t.pumpAndSettle();
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/guide134/${n + 1}b.png'));
+        Scrollable.ensureVisible(t.element(find.text(title)), alignment: 0.05);
+        await t.pumpAndSettle();
+        await t.tap(find.text(title));
+        await t.pumpAndSettle();
+      }
+    },
+  ));
+  testWidgets('154d guide 1.34: staff see the tax guide without edit steps, and no vault', (t) => shot(
+    t,
+    '154d_guide_134_staff',
+    () => const GuideScreen(),
+    user: 'm3',
+    act: (t) async {
+      final secs = guideFor(state);
+      expect(secs.map((e) => e.$1.title), isNot(contains('مدير الحسابات وكلمات المرور')));
+      final g = secs.firstWhere((e) => e.$1.title == 'دليل مصلحة الضرائب').$2;
+      expect(g.any((x) => x.contains('16189')), isTrue);
+      expect(g.any((x) => x.contains('يضيف رابطاً')), isFalse);
+    },
+  ));
   // ---------- 1.33: «يوجد تحديث جديد» تبقى حتى التثبيت ----------
   final upd133 = UpdateInfo(version: '1.34.0', build: 34, url: 'https://example.invalid/a.apk', notes: ['تجربة']);
   testWidgets('156 more: update card at the top while an update is available', (t) async {
