@@ -3354,8 +3354,10 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  void lockVault() {
+  void lockVault({bool notify = false}) {
+    final was = _vaultKey != null;
     _vaultKey = null;
+    if (notify && was) notifyListeners();
   }
 
   Future<Uint8List> _derive(String pin, String salt, int iter) async {

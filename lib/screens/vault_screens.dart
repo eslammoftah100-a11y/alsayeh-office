@@ -1,6 +1,6 @@
 /// 1.34: مدير الحسابات وكلمات المرور (حسابات منظومات الضرائب).
 /// على طريقة مدير كلمات مرور جوجل: بحث باسم الممول، سطر لكل حساب، كلمة مرور مخفية، إظهار ونسخ وفتح المنظومة.
-/// الفتح بالبصمة أو قفل الهاتف، وكلمة سر الخزنة (4 أرقام يضعها المالك) مرة واحدة على كل جهاز.
+/// الفتح بالبصمة أو قفل الهاتف مرة كل فتح للشاشة (ويعود القفل عند الخروج منها أو من التطبيق)، وكلمة سر الخزنة (4 أرقام يضعها المالك) مرة واحدة على كل جهاز.
 library;
 
 import 'dart:async';
@@ -30,8 +30,13 @@ const kVaultLine = 'لإدارة حسابات الممولين على المنظ
 @visibleForTesting
 bool vaultSkipDeviceAuth = false;
 
+/// للاختبارات: عدد مرات طلب البصمة أو قفل الهاتف.
+@visibleForTesting
+int vaultAuthCount = 0;
+
 /// البصمة أو قفل الهاتف (رقم أو نمط) حسب المسجل على الجهاز؛ وإن لم يكن للهاتف قفل: كلمة مرور الحساب.
 Future<bool> verifyDevice(BuildContext context, String reason) async {
+  vaultAuthCount++;
   if (vaultSkipDeviceAuth) return true;
   final auth = LocalAuthentication();
   try {
@@ -71,24 +76,51 @@ class VaultScreen extends StatefulWidget {
   State<VaultScreen> createState() => _VaultScreenState();
 }
 
-class _VaultScreenState extends State<VaultScreen> {
-  bool checked = false; // البصمة أو قفل الهاتف
+class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
+  bool checked = false; // البصمة أو قفل الهاتف، مرة كل فتح
   bool busy = true;
+  bool _authing = false; // نافذة البصمة أو قفل الهاتف نفسها قد تُخرج التطبيق مؤقتاً
+  bool _away = false;
   String tab = 'الحسابات';
   final q = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+  }
+
+  /// الخروج من التطبيق يقفل الخزنة، والرجوع يطلب البصمة أو قفل الهاتف من جديد.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState st) {
+    if (_authing || !mounted) return;
+    if (st == AppLifecycleState.paused || st == AppLifecycleState.hidden) {
+      if (!checked) return;
+      _away = true;
+      _state?.lockVault(notify: true);
+      setState(() {
+        checked = false;
+        busy = true;
+      });
+    } else if (st == AppLifecycleState.resumed && _away) {
+      _away = false;
+      _open();
+    }
   }
 
   Future<void> _open() async {
     final s = context.read<AppState>();
     if (!s.can('vault.view')) return;
+    _authing = true;
     final ok = await verifyDevice(context, 'فتح $kVaultTitle');
+    // حالات الخروج والرجوع التي تسببها نافذة التحقق نفسها لا تُحسب.
+    Future.delayed(const Duration(milliseconds: 800), () => _authing = false);
     if (!mounted) return;
     if (!ok) {
+      // يرجع لما قبل الخزنة كلها، ولو كانت شاشة حساب مفتوحة فوقها.
+      final route = ModalRoute.of(context);
+      if (route != null) Navigator.of(context).popUntil((r) => r == route);
       popSelf(context);
       return;
     }
@@ -102,6 +134,7 @@ class _VaultScreenState extends State<VaultScreen> {
   @override
   void dispose() {
     // المفتاح لا يبقى في الذاكرة بعد الخروج من الشاشة.
+    WidgetsBinding.instance.removeObserver(this);
     _state?.lockVault();
     q.dispose();
     super.dispose();
@@ -338,7 +371,7 @@ class VaultLinkTile extends StatelessWidget {
   }
 }
 
-/// تفاصيل الحساب: كلمة المرور مخفية، والإظهار والنسخ بالبصمة أو قفل الهاتف كل مرة، ويُسجَّل في سجل النظام.
+/// تفاصيل الحساب: كلمة المرور مخفية، والإظهار والنسخ بلا تحقق جديد بعد فتح الخزنة، ويُسجَّل في سجل النظام.
 class VaultAccountScreen extends StatefulWidget {
   const VaultAccountScreen({super.key, required this.itemId});
   final String itemId;
@@ -354,16 +387,21 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final a = s.vaultAccounts.where((x) => x.id == widget.itemId).firstOrNull;
-    if (a == null || !s.vaultUnlocked) {
+    if (a == null) {
       return const Scaffold(body: EmptyState(text: 'هذا الحساب لم يعد متاحاً'));
+    }
+    if (!s.vaultUnlocked) {
+      // قُفلت الخزنة بالخروج من التطبيق: تُخفى كلمة المرور حتى يعود التحقق.
+      shown = false;
+      return Scaffold(backgroundColor: p.bg, body: const EmptyState(text: 'الخزنة مقفلة. افتحها بالبصمة أو قفل الهاتف للمتابعة.'));
     }
     final f = s.file(a.fileId)!;
     final sys = s.vaultSystem(a.system);
     final sec = s.vaultSecretOf(a) ?? VaultSecret();
+    // التحقق تم عند فتح الخزنة؛ الإظهار والنسخ يُسجَّلان فقط.
     Future<bool> guard(String what) async {
-      final ok = await verifyDevice(context, what);
-      if (ok) s.logVaultUse(a, what);
-      return ok;
+      s.logVaultUse(a, what);
+      return true;
     }
 
     Widget row(String label, String value, {bool secret = false, bool ltr = true, bool copy = true}) {
@@ -470,7 +508,7 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
                 const Gap(12),
                 NoteBox(
                   icon: 'shield',
-                  text: 'الإظهار والنسخ بالبصمة أو قفل الهاتف كل مرة، ويُسجَّل في سجل النظام. النسخ يُمسح من الحافظة بعد 45 ثانية.',
+                  text: 'البصمة أو قفل الهاتف مرة عند فتح الخزنة، وتُقفل عند الخروج منها أو من التطبيق. كل إظهار ونسخ يُسجَّل في سجل النظام، والنسخ يُمسح من الحافظة بعد 45 ثانية.',
                   bg: p.wab,
                   fg: p.wai,
                 ),

@@ -3522,6 +3522,45 @@ void main() {
       expect(find.text('كلمة سر الخزنة (4 أرقام)'), findsOneWidget);
     });
   });
+  testWidgets('167 vault: show needs no new device check after opening', (t) async {
+    vaultPrep();
+    await shot(t, '167_vault_shown_once', () => const VaultAccountScreen(itemId: 'vacc-1'), act: (t) async {
+      await vaultSeed(t);
+      vaultAuthCount = 0;
+      await t.tap(find.byTooltip('إظهار'));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Demo#2026'), findsOneWidget);
+      expect(vaultAuthCount, 0);
+      expect(state.logEntries.first.action, contains('إظهار كلمة المرور'));
+      expect(find.textContaining('مرة عند فتح الخزنة'), findsOneWidget);
+    });
+  });
+  testWidgets('168 vault: leaving the app locks it, coming back asks again', (t) async {
+    vaultPrep();
+    await shot(t, '168_vault_relock', () => const VaultScreen(), act: (t) async {
+      await vaultSeed(t);
+      expect(find.byType(VaultAccountTile), findsNWidgets(3));
+      await t.pump(const Duration(seconds: 1)); // تنتهي مهلة نافذة التحقق الأولى
+      vaultAuthCount = 0;
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await t.pump(const Duration(milliseconds: 100));
+      expect(state.vaultUnlocked, isFalse);
+      expect(find.byType(VaultAccountTile), findsNothing);
+      await t.runAsync(() async {
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await t.pump(const Duration(milliseconds: 300));
+      expect(vaultAuthCount, 1);
+      expect(state.vaultUnlocked, isTrue);
+      expect(find.byType(VaultAccountTile), findsNWidgets(3));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 900)));
+    });
+  });
   testWidgets('166 vault: staff without the permission see nothing', (t) async {
     vaultPrep();
     await shot(t, '166_vault_noaccess', () => const VaultScreen(), user: 'm3', act: (t) async {
