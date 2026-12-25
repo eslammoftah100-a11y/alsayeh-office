@@ -27,7 +27,7 @@ import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/request_screens.dart';
 import 'package:alsayeh_office/data/requests.dart';
-import 'package:alsayeh_office/forms/forms.dart' show kDisputeId, formInputSections, formPrepared, FText, fshow;
+import 'package:alsayeh_office/forms/forms.dart' show kDisputeId, kRefundPurchasesId, formInputSections, formPrepared, FText, fshow;
 import 'package:alsayeh_office/screens/new_file_screen.dart';
 import 'package:alsayeh_office/screens/returns_screen.dart';
 import 'package:alsayeh_office/screens/settings_screens.dart';
@@ -2875,7 +2875,7 @@ void main() {
         expect(find.text(kTemplatesGuide), findsOneWidget);
         expect(find.byTooltip('إضافة نموذج'), findsOneWidget);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/138a_templates_list.png'));
-        expect(state.requestTemplates.length, 11);
+        expect(state.requestTemplates.length, 20);
         expect(find.textContaining('القانون رقم 152 لسنة 2026'), findsOneWidget);
         await t.scrollUntilVisible(find.text('صحيفة طعن وفقاً لأحكام قانون الإجراءات الضريبية الموحد'), 300);
         expect(find.text('صحيفة طعن وفقاً لأحكام قانون الإجراءات الضريبية الموحد'), findsOneWidget);
@@ -2978,8 +2978,11 @@ void main() {
         await t.scrollUntilVisible(find.text('اسم الطلب'), -300, scrollable: find.byType(Scrollable).first);
         expect(find.text('صحيفة طعن على نموذج 19 ض'), findsOneWidget);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/141a_appeal_type_chosen.png'));
-        await t.scrollUntilVisible(find.text('ثالثاً: الطلبات'), 400, scrollable: find.byType(Scrollable).first);
-        expect(find.text('ثالثاً: الطلبات'), findsOneWidget);
+        // 1.31: صحيفة الطعن كما في الموسوعة: خانة حرة واحدة لأسباب الطعن، و«توكيل رقم» في كتلة التوقيع
+        await t.scrollUntilVisible(find.text('أوجه الخلاف / أسباب الطعن'), 400, scrollable: find.byType(Scrollable).first);
+        expect(find.text('أوجه الخلاف / أسباب الطعن'), findsOneWidget);
+        expect(find.text('ثالثاً: الطلبات'), findsNothing);
+        await t.scrollUntilVisible(find.text('توكيل رقم'), 300, scrollable: find.byType(Scrollable).first);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/141b_appeal_sections.png'));
         expect(state.appealFormTypes, ['19 ض', '38 مرتبات', '19 دمغة', '15 قيمة مضافة', '8 عقاري', '5 تحصيل جبري']);
         await t.runAsync(() => state.addAppealFormType('7 جديد'));
@@ -3207,7 +3210,9 @@ void main() {
         // طلب قديم بلا اختيار الجهة يُطبع كما حُفظ
         expect(formPrepared(d, {'committee': 'لجنة', 'court': 'محكمة'}).keys, containsAll(['committee', 'court']));
         final a = state.templateDef('eta-1-appeal-petition')!;
-        expect(formPrepared(a, {'yearFrom': '2020', 'yearTo': '2023'})['period'], '2020 / 2023');
+        // 1.31: صحيفة الطعن من الموسوعة تطبع السنتين في خانتيهما «من … إلى …» كالأصل
+        expect(formPrepared(a, {'yearFrom': '2020', 'yearTo': '2023'})['yearFrom'], '2020');
+        expect(formPrepared(a, {'yearFrom': '2020', 'yearTo': '2023'})['yearTo'], '2023');
         expect(formInputSections(a).first.$2.first.key, 'regNo');
       },
     ),
@@ -3290,6 +3295,67 @@ void main() {
         expect(heads.where((e) => fshow(e.showIf, const {'stopType': 'جزئياً'}, (v, k) => '${v[k] ?? ''}')).single.text, contains('الجزئى'));
         expect(formInputSections(d).expand((g) => g.$2).map((i) => i.key), containsAll(['regNo', 'taxpayer', 'stopType', 'stopDate', 'partial', 'reason']));
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/151_cessation_fill.png'));
+      },
+    ),
+  );
+  // ---------- 1.31: نماذج الموسوعة في قوالب الطلبات ----------
+  testWidgets(
+    '152 refund purchases: rows one by one, add and delete a row, live total, Excel action',
+    (t) => shot(
+      t,
+      '152_refund_purchases',
+      () => const RequestFillScreen(templateId: kRefundPurchasesId, fileId: 'f1'),
+      act: (t) async {
+        final sc = find.byType(Scrollable).first;
+        await t.scrollUntilVisible(find.text('السطر 1'), 400, scrollable: sc);
+        expect(find.text('السطر 2'), findsNothing);
+        Finder f(String label) => find.descendant(of: find.byWidgetPredicate((w) => w is AppField && w.label == label), matching: find.byType(EditableText));
+        await t.enterText(f('قيمة الفاتورة').first, '1000');
+        await t.enterText(f('اسم المورد').first, 'مورد أول');
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(find.text('إضافة سطر'), 400, scrollable: sc);
+        await t.drag(sc, const Offset(0, -260)); // فوق شريط الحفظ السفلي
+        await t.pumpAndSettle();
+        await t.tap(find.text('إضافة سطر'));
+        await t.pumpAndSettle();
+        expect(find.text('السطر 2', skipOffstage: false), findsOneWidget);
+        await t.scrollUntilVisible(find.text('السطر 2'), 300, scrollable: sc);
+        await t.enterText(f('قيمة الفاتورة').last, '250.5');
+        await t.enterText(f('اسم المورد').last, 'مورد ثان');
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(find.textContaining('الإجمالي ·'), 300, scrollable: sc);
+        expect(find.textContaining('1250.50'), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/152a_refund_rows.png'));
+        // حذف السطر الأول: الثاني يصعد مكانه
+        await t.scrollUntilVisible(find.text('السطر 1'), -300, scrollable: sc);
+        await t.drag(sc, const Offset(0, 200)); // تحت رأس الشاشة
+        await t.pumpAndSettle();
+        await t.tap(find.byTooltip('حذف السطر').first);
+        await t.pumpAndSettle();
+        expect(find.text('السطر 2', skipOffstage: false), findsNothing);
+        expect(find.text('مورد ثان', skipOffstage: false), findsOneWidget);
+        expect(find.text('مورد أول', skipOffstage: false), findsNothing);
+      },
+    ),
+  );
+  testWidgets(
+    '153 request templates: the new encyclopedia categories, and the Excel action on a refund statement',
+    (t) => shot(
+      t,
+      '153_templates_new',
+      () => const RequestTemplatesScreen(),
+      act: (t) async {
+        for (final c in ['رد الضريبة', 'الدفعات المقدمة', 'الإيصال الإلكتروني']) {
+          await t.scrollUntilVisible(find.text(c), 400, scrollable: find.byType(Scrollable).first);
+          expect(find.text(c), findsOneWidget);
+        }
+        await t.scrollUntilVisible(find.text('بيان بفواتير الشراء المحلية'), -300, scrollable: find.byType(Scrollable).first);
+        await t.drag(find.byType(Scrollable).first, const Offset(0, 250));
+        await t.pumpAndSettle();
+        await t.tap(find.text('بيان بفواتير الشراء المحلية'));
+        await t.pumpAndSettle();
+        expect(find.text('Excel فارغ'), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/153a_refund_actions.png'));
       },
     ),
   );

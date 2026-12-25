@@ -7,9 +7,12 @@
 /// - نفس الوصف يُرسم إلى صورة ثم PDF، ويُكتب إلى Word بأشكال في نفس المواضع (نص قابل للتعديل).
 library;
 
+import 'arabic_words.dart';
+
 enum FAlign { right, center, left }
 
-enum FLine { solid, dotted, dashed }
+/// [grid]: خط جدول منقط بين الصفوف (42 و44)، يبقى تحت المكتوب ولا يُعد نقطاً لخانة.
+enum FLine { solid, dotted, dashed, grid }
 
 /// نوع الخانة في شاشة الملء.
 enum FKind {
@@ -38,7 +41,7 @@ enum FSrc {
   phone,
   email,
   commercialRegister,
-  signerName, // مقدّم الطلب: إسلام السايح
+  signerName, // مقدّم الطلب
   signerRole, // بصفته: وكيلاً عن الممول
   today,
   fyStart, // بداية السنة المالية من الملف (يوم/شهر)
@@ -63,7 +66,10 @@ class FText extends FE {
     this.lineH = 1.35,
     this.gray = false,
     this.showIf = '',
+    this.color,
   });
+  /// لون النص المطبوع كما في الأصل (0xRRGGBB)؛ null = أسود النموذج (رؤوس نماذج الدمغة البيضاء).
+  final int? color;
   /// يُطبع فقط لو الخانة [showIf] مملوءة (عنوان صغير داخل مربع مثل «كود الفرع»؛ المربع الفارغ يبقى فارغاً).
   /// 1.27: أو «مفتاح=قيمة» / «!مفتاح=قيمة» (عنوان يتبع اختياراً، مثل «التوقف الجزئى/الكلى عن»).
   final String showIf;
@@ -98,7 +104,28 @@ class FField extends FE {
     this.empty = '',
     this.emptySize,
     this.centerValue = false,
+    this.own = false,
+    this.fit = false,
+    this.limit,
+    this.bold = false,
+    this.ruled = false,
+    this.showIf = '',
+    this.below = false,
   });
+  /// خانة تُطبع في هذا المكان فقط لو تحقق الشرط كما في [FText.showIf]، وإلا فكأنها غير موجودة (مكان أوسع للاسم الطويل بين قوسي صحيفة الطعن).
+  final String showIf;
+  /// في Word: خانة متعددة السطور ملاصقة لعنوانها تبدأ في سطر تحته لا بجانبه (نموذج 6 إعفاءات).
+  final bool below;
+  /// قيمة بخط عريض كنص النموذج، لخانة لا نص مطبوعاً على سطرها (نماذج التقسيط).
+  final bool bold;
+  /// خانة على أكثر من سطر متصل أو شرط: تُكتب في Word على سطورها كما في PDF (نماذج التقسيط).
+  final bool ruled;
+  /// حد أدنى لعدد الحروف المسموح به في خانة ضيقة: ما زاد عن عرضها يصغر خطه (مبالغ أعمدة السنوات).
+  final int? limit;
+  /// خانة ضيقة لكلام طويل (اسم أو عنوان على نقط قصيرة): يصغر الكلام حتى سطرين داخل ارتفاع الصف [lineGap] (الموسوعة).
+  final bool fit;
+  /// القيمة بحجم الخانة [size] ووزن عادي، لا بحجم أقرب نص مطبوع (صفوف جداول الموسوعة الكثيفة).
+  final bool own;
   /// القيمة المكتوبة في منتصف مساحتها بدل اليمين (1.27: «كلياً/جزئياً» في نموذج 25).
   final bool centerValue;
   final String key;
@@ -180,7 +207,14 @@ class FLineE extends FE {
     this.width = 1.2,
     this.style = FLine.solid,
     this.pdfOnly = false,
+    this.cell = false,
+    this.under = false,
+    this.color,
   });
+  /// في Word: [cell] حد خلية لا يُحسب خطاً تحت الخانة التي فوقه، و[under] تسطير للجملة التي فوقه كلها (نماذج الإعفاءات والإسقاط).
+  final bool cell, under;
+  /// لون الخط (0xRRGGBB)؛ null = أسود.
+  final int? color;
   final double x1, y1, x2, y2, width;
   final FLine style;
   /// يُرسم في PDF فقط (1.26: جوانب خانات نموذج 25 المفتوحة من أعلى؛ Word يكتفي بالخط السفلي).
@@ -197,10 +231,51 @@ class FRect extends FE {
     this.radius = 0,
     this.shadow = 0,
     this.style = FLine.solid,
+    this.doubled = false,
+    this.pdfOnly = false,
+    this.comb = const [],
+    this.exact = false,
+    this.color,
+    this.fill,
+    this.openTop = false,
   });
+  /// لون الحدود ولون التعبئة (0xRRGGBB) في النماذج الملونة (الدمغة)؛ null = أسود وأبيض.
+  final int? color, fill;
+  /// إطار مفتوح من أعلى: جانبان وقاعدة فقط.
+  final bool openTop;
+  /// جدول بعض خطوطه أسمك من بعض (الإسقاط): في Word كل حد بسُمك خطه هو.
+  final bool exact;
+  /// خانات مشطية مفتوحة من أعلى (4 دفعات مقدمة): فواصلها (بُعدها عن يسار الإطار، وهل هي بكامل الارتفاع).
+  /// في Word صورة خلف الأرقام كالأشكال المستديرة.
+  final List<(double, bool)> comb;
+  /// خط إطار ثانٍ مزاح يُرسم على الشاشة وفي PDF فقط، بلا تعبئة (ظل إطار «إرشادات» في 38).
+  final bool pdfOnly;
+  /// إطار مزدوج: في Word حد مزدوج، وفي الرسم يُضاف خطه الداخلي بـ[FLineE.pdfOnly].
+  final bool doubled;
   final double x, y, w, h, width, radius;
   final double shadow; // عرض الظل المظلل يمين وأسفل الإطار (إطارات أقسام نماذج التسجيل)
   final FLine style;
+}
+
+/// خلفية ملونة خلف كل عناصر الصفحة (لون الورق وشريط الإقرار وإطار الصفحة في نماذج الدمغة): تعبئة [fill] أو خط [color] بسُمك [width].
+/// في Word صورة واحدة بمقاس الصفحة خلف الكلام.
+class FTint extends FE {
+  const FTint(this.x, this.y, this.w, this.h, {this.fill, this.color, this.width = 0});
+  final double x, y, w, h, width;
+  final int? fill, color;
+}
+
+/// تظليل رمادي لخلايا جدول كما في الأصل (رأس الجدول، سطر الإجمالي). يُرسم تحت الخطوط والنصوص.
+class FShade extends FE {
+  const FShade(this.x, this.y, this.w, this.h, {this.gray = 0xD9});
+  final double x, y, w, h;
+  final int gray; // 0 أسود .. 255 أبيض
+}
+
+/// خلية جدول مشطوبة بعلامة × (تقارير الفحص): في Word صورة داخل الخلية.
+class FCross extends FE {
+  const FCross(this.x, this.y, this.w, this.h, {this.width = 1});
+  final double x, y, w, h, width;
 }
 
 /// شكل بيضاوي بنص في وسطه (مثل «إقرار» على حافة الإطار).
@@ -213,7 +288,13 @@ class FPill extends FE {
     this.text, {
     this.size = 16,
     this.width = 1.4,
+    this.color,
+    this.fill,
+    this.round = false,
   });
+  /// طرفاه نصف دائرة بدل البيضاوي (نماذج الدمغة).
+  final bool round;
+  final int? color, fill; // 0xRRGGBB؛ null = أسود وأبيض
   final double x, y, w, h, size, width;
   final String text;
 }
@@ -270,10 +351,32 @@ class FSlots extends FE {
   final List<double>? sepAt; // مواضع الفواصل (نسبة من العرض من اليمين)
 }
 
+/// إطار مزخرف حول الصفحة (شهادة براءة الذمة): شريط أسود عرضه [band] فيه حلزونات بيضاء.
+class FOrnament extends FE {
+  const FOrnament(this.x, this.y, this.w, this.h, {this.band = 12, this.lines = const [], this.wave = false});
+  /// شريط متموج أصفر فاتح على إطار أسود بين خطين أبيضين (9 إعفاءات).
+  final bool wave;
+  /// إطار صفحة بخطوط رفيعة بدل الشريط (4 دفعات مقدمة): كل خط (س1، ص1، س2، ص2، سُمكه) ببكسل الأصل.
+  final List<(double, double, double, double, double)> lines;
+  final double x, y, w, h, band;
+}
+
+/// شريط زينة مطوي الطرفين فارغ (رأس نموذجي الإسقاط).
+class FRibbon extends FE {
+  const FRibbon(this.x, this.y, this.w, this.h, {this.width = 0.6});
+  final double x, y, w, h, width;
+}
+
 /// شعار مصلحة الضرائب الجديد (الدائرة فقط).
 class FEmblem extends FE {
   const FEmblem(this.x, this.y, this.d);
   final double x, y, d;
+}
+
+/// علامة «➢» (انظر خلفه في نماذج 19 دمغة): يسارها [x] وأعلاها [y].
+class FArrow extends FE {
+  const FArrow(this.x, this.y, this.w, this.h);
+  final double x, y, w, h;
 }
 
 /// منطقة نص متدفق (صحيفة الطعن): فقرات تبدأ من [y] وتتابع على صفحات تالية إن طالت.
@@ -304,8 +407,19 @@ class FBlock {
     this.group = '',
     this.signer = false,
     this.rule = false,
+    this.dash = 0,
+    this.rows = 0,
+    this.rowGap = 0,
+    this.limit = 4000,
   });
   final bool rule; // خط أفقي بعرض المنطقة (فاصل الحواشي)
+  /// فاصل الحواشي خط متقطع في الوسط بهذه النسبة من العرض (صحيفة الطعن 1.7).
+  final double dash;
+  /// خانة نص حر على سطور نقط مطبوعة (صحيفة الطعن 1.7): وهي فارغة تُطبع سطورها [rows] وبينها [rowGap]،
+  /// ومملوءة تأخذ مساحتها على الأقل فيبقى ما تحتها مكانه، وما زاد يتابع.
+  final int rows;
+  final double rowGap;
+  final int limit; // أقصى عدد حروف لخانة النص الحر
   final String text; // نص ثابت (قد يحوي {key} يُستبدل بقيمة الخانة)
   final String key; // خانة نص حر (تظهر فقرة كاملة)
   final String label; // اسم الخانة في الشاشة
@@ -332,13 +446,12 @@ class FPair {
     this.inputLabel,
     this.words = false,
     this.big = false,
-    this.dots = true,
+    this.dots = false,
   });
+  final bool dots; // نقط بعد العنوان والخانة فارغة
   final String label, key;
   final FKind kind;
   final FSrc src;
-  /// 1.29: نقط مكان القيمة وهي فارغة (false لعنوان بلا قيمة مثل «مقدمه لسيادتكم»).
-  final bool dots;
   final double at; // بداية العنوان: نسبة من العرض من اليمين
   final String? inputLabel;
   final bool words;
@@ -357,7 +470,10 @@ class FInput {
     this.hint = '',
     this.words = false,
     this.when = '',
+    this.limit,
   });
+  /// حد الحروف لخانة لا تُرسم بمفتاحها (مبلغ يُطبع مقسوماً «قرش/جنيه»).
+  final int? limit;
   final String key;
   final String label;
   final FKind kind;
@@ -369,10 +485,26 @@ class FInput {
   final String when; // «مفتاح=قيمة»: الخانة تظهر وتُطبع فقط عند تحققه
 }
 
+/// يعرّف خانة [input] في موضعها من ترتيب شاشة الملء بلا أن يرسم شيئاً: اختيار علاماته [FMark]، أو مبلغ يُطبع مقسوماً (تقارير الفحص).
+class FAsk extends FE {
+  const FAsk(this.input);
+  final FInput input;
+}
+
 /// خانة مطبوعة تُحسب من سنتين (1.25): «من» و«إلى» → «2020 / 2023»، أو السنة وحدها.
 class FYears {
   const FYears(this.key, this.fromKey, this.toKey);
   final String key, fromKey, toKey;
+}
+
+/// «المبلغ بالحروف» حيث هو في الأصل (الموسوعة، قراره 2026-12-23 19:44): خانة مطبوعة [key] تُحسب من خانة الرقم [amountKey].
+class FWordsOf {
+  const FWordsOf(this.key, this.amountKey, {this.bare = false, this.boxed = false});
+  /// الخانة داخل مربع يسع السطرين: السطر الواحد يتوسط المربع رأسياً.
+  final bool boxed;
+  /// كلمة «جنيه» مطبوعة بعد الخانة في الأصل: العدد وحده بلا «جنيه» (والقروش «و٥٠/١٠٠»).
+  final bool bare;
+  final String key, amountKey;
 }
 
 /// تعريف نموذج.
@@ -390,7 +522,26 @@ class FormDef {
     this.dotScale = 1,
     this.pageCrops = const {},
     this.years = const [],
+    this.amountWords = const [],
+    this.dense = false,
+    this.derive,
+    this.expand,
+    this.landscape = false,
+    this.landscapePages = const {},
   });
+  /// قيم مطبوعة تُحسب من الخانات (الموسوعة): أجزاء المبلغ «قرش/جنيه»، ومسلسل صفوف الجدول المكتوبة.
+  final Map<String, String> Function(FValues v)? derive;
+  /// تعريف صفحاته تتبع القيم (نسخة لكل جهة مخاطَبة، أو محضر يزيد على صفحة): يُطبَّق قبل الرسم وكتابة Word.
+  final FormDef Function(FValues v)? expand;
+  /// صفحة A4 بالعرض (1 حصر).
+  final bool landscape;
+  /// صفحات بالعرض (بالفهرس من 0) في نموذج باقيه بالطول (ظهر 9 و10 دمغة، وجداول 13).
+  final Set<int> landscapePages;
+  bool isLandscape(int page) => landscape || landscapePages.contains(page);
+  /// نموذج من دفعات الموسوعة: قواعد الجداول الكثيفة في Word والرسم (انظر ENGINE.md). نماذج السايح بدونها كما هي.
+  final bool dense;
+  /// خانات «المبلغ بالحروف» المحسوبة من أرقامها. تُرسم بـ[FField] مفتاحه [FWordsOf.key] و`input: false`.
+  final List<FWordsOf> amountWords;
   /// خانات مطبوعة محسوبة من سنتين «من/إلى» (1.25).
   final List<FYears> years;
   /// قص مختلف لصفحة بعينها (صفحة ممسوحة بمقاس أو إزاحة أخرى)، بالفهرس من 0.
@@ -411,7 +562,9 @@ class FormDef {
   double get srcH => crop[3] - crop[1];
 
   /// خانات الإدخال بترتيب ظهورها، بلا تكرار.
-  List<FInput> get inputs {
+  List<FInput> get inputs => _inputs[this] ??= _collect();
+  static final _inputs = Expando<List<FInput>>(); // نموذج 19 ضريبة أكثر من ألف خانة: تُجمع مرة واحدة
+  List<FInput> _collect() {
     final out = <FInput>[];
     final seen = <String>{};
     void add(FInput i) {
@@ -425,6 +578,7 @@ class FormDef {
     }
     for (final p in pages) {
       for (final e in p) {
+        if (e is FAsk) add(e.input);
         if (e is FField && e.input) {
           add(
             FInput(
@@ -523,9 +677,22 @@ bool fmarked(FValues v, String k, String option) {
 /// هل الخانة ظاهرة حسب شرطها «مفتاح=قيمة»؟
 bool fwhen(String when, FValues v) {
   if (when.isEmpty) return true;
+  // «مفتاح~قيمة»: القيمة ضمن اختيارات متعددة (الموسوعة 1.9)
+  final m = when.indexOf('~');
+  if (m > 0) return fmarked(v, when.substring(0, m), when.substring(m + 1));
   final i = when.indexOf('=');
   if (i < 0) return fv(v, when).isNotEmpty;
   return fv(v, when.substring(0, i)) == when.substring(i + 1);
+}
+
+/// عناصر الصفحة كما تُطبع بهذه القيم. الصفحة التي ليس فيها خانة مشروطة [FField.showIf] ترجع كما هي.
+List<FE> fshown(List<FE> els, FValues v) {
+  if (!els.any((e) => e is FField && e.showIf.isNotEmpty)) return els;
+  bool on(String c) => fshow(c, v, (v, k) => fv(v, k));
+  return [
+    for (final e in els)
+      if (e is FField ? on(e.showIf) : e is! FText || on(e.showIf)) e,
+  ];
 }
 
 /// شرط ظهور نص ثابت [FText.showIf] (1.27): «مفتاح» = مملوءة، «مفتاح=قيمة»، أو «!مفتاح=قيمة» للنفي.
@@ -544,6 +711,11 @@ FValues formPrepared(FormDef def, FValues values) {
     if (a.isEmpty && b.isEmpty) continue; // طلب قديم بخانة الفترة النصية: يبقى كما هو
     v[y.key] = a.isEmpty ? b : (b.isEmpty || b == a ? a : '$a / $b');
   }
+  for (final w in def.amountWords) {
+    final t = amountText(fv(v, w.amountKey), bare: w.bare);
+    t.isEmpty ? v.remove(w.key) : v[w.key] = t;
+  }
+  def.derive?.call(v).forEach((k, t) => t.isEmpty ? v.remove(k) : v[k] = t);
   for (final i in def.inputs) {
     // طلب قديم بلا اختيار (قبل 1.25) يبقى كما حُفظ
     final ck = i.when.split('=').first;

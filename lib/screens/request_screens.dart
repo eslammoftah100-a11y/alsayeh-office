@@ -1,6 +1,7 @@
 // 1.23: «قوالب الطلبات» — القائمة الجانبية، ملء الطلب، «الطلبات المقدمة» في الملف ومع السجل المرتبط.
 // الرسم والإخراج (PDF وWord) من محرك lib/forms المستقل.
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -20,6 +21,7 @@ import '../data/requests.dart';
 import '../forms/forms.dart';
 import '../logic/dates.dart';
 import '../logic/search.dart';
+import '../services/refund_excel.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
@@ -359,7 +361,7 @@ class TemplateTile extends StatelessWidget {
                   [
                     if (d.formNo.isNotEmpty && d.id != kDisputeId) d.formNo,
                     if (d.id == kDisputeId) 'القانون رقم ${s.disputeLawNo} لسنة ${s.disputeLawYear}',
-                    if (d.pages.length > 1) '${d.pages.length} صفحات',
+                    if (d.pages.length > 1) d.expand != null ? 'يزيد حتى ${d.pages.length} صفحات' : '${d.pages.length} صفحات',
                     if (isCustom) 'قالب المكتب',
                   ].join(' · '),
                   style: txt(FS.cap, p.mut),
@@ -413,6 +415,16 @@ Future<void> _templateActions(BuildContext context, FormDef d, {String? fileId})
           showBlankTemplate(context, d);
         },
       ),
+      if (refundSheetOf(d.id) != null)
+        OptRow(
+          icon: 'table',
+          title: 'Excel فارغ',
+          sub: 'الجدول بعنوانه وأعمدته للكتابة عليه مباشرة في Excel',
+          onTap: () {
+            popSelf(c);
+            openRefundExcel(context, d, const {}, d.title);
+          },
+        ),
       if (d.id == kDisputeId && s.can('requests.templates'))
         OptRow(
           icon: 'law',
@@ -561,6 +573,9 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   bool _saving = false;
   String? err;
   late final Map<String, int> limits; // أقصى حروف لكل خانة من مساحتها في النموذج
+  /// 1.31: جداول رد الضريبة (فواتير الشراء، أذون الإفراج، شهادات الدخل): السطور تُكتب سطراً سطراً.
+  RefundSheet? sheet;
+  int rows = 1;
 
   @override
   void initState() {
@@ -580,6 +595,8 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
       recordId = widget.recordId;
     }
     limits = formInputLimits(def);
+    sheet = refundSheetOf(def.id);
+    if (sheet != null) rows = math.max(1, sheet!.lastFilled(values));
     for (final i in def.inputs) {
       if (_isText(i.kind)) {
         final c = TextEditingController(text: '${values[i.key] ?? ''}');
@@ -689,11 +706,99 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
     );
   }
 
+  /// 1.31: مبلغ يُطبع معه تفقيطه في النموذج الأصلي (إقرار المسئولية): التفقيط يظهر تحت الخانة كما سيُطبع.
+  Widget _withWords(FInput i, TextEditingController c) {
+    final p = AppPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ?_counter(i, c),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: c,
+          builder: (_, v, _) => v.text.trim().isEmpty ? const SizedBox.shrink() : Text(amountText(v.text), style: txt(FS.cap, p.ink)),
+        ),
+      ],
+    );
+  }
+
   /// أقسام الإدخال بالترتيب الموحد (1.25)، والخانة المشروطة (لجنة الطعن أو المحكمة) تظهر حسب الاختيار.
   List<(String, List<FInput>)> get _groups => [
     for (final (g, items) in formInputSections(def))
-      if (items.where((i) => fwhen(i.when, values)).toList() case final l when l.isNotEmpty) (g, l),
+      if (items.where((i) => fwhen(i.when, values) && !_isRowKey(i.key)).toList() case final l when l.isNotEmpty) (g, l),
   ];
+
+  bool _isRowKey(String k) => sheet != null && RegExp('^${sheet!.prefix}\\d+_').hasMatch(k);
+  String _rowKey(int r, String col) => '${sheet!.prefix}${r}_$col';
+
+  /// يحذف سطراً من الجدول وتصعد السطور التي بعده مكانه، فلا تبقى فجوة في المطبوع.
+  void _deleteRow(int r) {
+    final sh = sheet!;
+    setState(() {
+      for (var i = r; i <= sh.maxRows; i++) {
+        for (final (c, _, _, _) in sh.inputCols) {
+          final next = i < sh.maxRows ? values[_rowKey(i + 1, c)] : null;
+          if (next == null || '$next'.isEmpty) {
+            values.remove(_rowKey(i, c));
+          } else {
+            values[_rowKey(i, c)] = next;
+          }
+          final ct = ctrls[_rowKey(i, c)];
+          if (ct != null && ct.text != '${values[_rowKey(i, c)] ?? ''}') ct.text = '${values[_rowKey(i, c)] ?? ''}';
+        }
+      }
+      rows = math.max(1, rows - 1);
+    });
+  }
+
+  /// سطور الجدول: بطاقة لكل سطر بخانات أعمدته، و«إضافة سطر» حتى أقصى ما يسعه النموذج، والإجمالي يتحدث مع الكتابة.
+  List<Widget> _sheetRows() {
+    final sh = sheet!;
+    final p = AppPalette.of(context);
+    final byKey = {for (final i in def.inputs) i.key: i};
+    final amounts = [for (final c in sh.sums) for (var r = 1; r <= sh.maxRows; r++) ?ctrls[_rowKey(r, c)]];
+    return [
+      const Gap(16),
+      SectionTitle('سطور الجدول', size: FS.sub),
+      const Gap(4),
+      Text('اكتب السطور بالترتيب، وتزيد صفحات الجدول تلقائياً حتى ${sh.maxRows} سطراً. يُستخرج الجدول أيضاً ملف Excel.', style: txt(FS.cap, p.mut)),
+      for (var r = 1; r <= rows; r++) ...[
+        const Gap(10),
+        AppCard(
+          key: ValueKey('row$r'),
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('السطر $r', style: txt(FS.data, p.ink, w: FontWeight.w600))),
+                  if (rows > 1 || sh.inputCols.any((c) => '${values[_rowKey(r, c.$1)] ?? ''}'.isNotEmpty))
+                    IBtn(icon: 'trash', size: 34, label: 'حذف السطر', onTap: () => _deleteRow(r)),
+                ],
+              ),
+              for (final (c, _, _, _) in sh.inputCols)
+                if (byKey[_rowKey(r, c)] case final i?) ...[const Gap(8), _field(i)],
+            ],
+          ),
+        ),
+      ],
+      if (rows < sh.maxRows) ...[
+        const Gap(10),
+        OBtn('إضافة سطر', icon: 'plus', onTap: () => setState(() => rows++)),
+      ],
+      if (sh.sums.isNotEmpty) ...[
+        const Gap(10),
+        ListenableBuilder(
+          listenable: Listenable.merge(amounts),
+          builder: (_, _) {
+            final cols = {for (final c in sh.cols) c.$1: c.$2.join(' ')};
+            final parts = [for (final c in sh.sums) if (sh.sumOf(values, c) case final t when t.isNotEmpty) '${cols[c]}: $t'];
+            return Text(parts.isEmpty ? 'الإجمالي يُحسب تلقائياً من السطور' : 'الإجمالي · ${parts.join(' · ')}', style: txt(FS.meta, p.ink, w: FontWeight.w600));
+          },
+        ),
+      ],
+    ];
+  }
 
   String _show(String k) {
     final v = values[k];
@@ -720,7 +825,9 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
       await s.addAppealFormType(v);
     }
     setState(() {
+      final old = _show(i.key);
       values[i.key] = v;
+      if (i.key == 'formType' && def.id == 'eta-1-appeal-petition') appealTaxFromForm(values, old, v);
       if (i.key == 'formType' && !titleTouched) title.text = _defaultTitle(def, values);
     });
   }
@@ -853,7 +960,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
           ltr: rule.digits,
           mic: !rule.digits && (i.kind == FKind.text || i.kind == FKind.long),
           hint: i.kind == FKind.dayMonth ? 'يوم/شهر بلا سنة، مثل 1/7' : (i.kind == FKind.year ? 'سنة من 4 أرقام، مثل 2020' : (i.hint.isEmpty ? null : i.hint)),
-          footer: _counter(i, c),
+          footer: def.amountWords.any((w) => w.amountKey == i.key) ? _withWords(i, c) : _counter(i, c),
         );
         final extra = (def.id == kDisputeId && (i.key == 'committee' || i.key == 'court') && fileId != null)
             ? Align(
@@ -971,6 +1078,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
                   SectionTitle(g, size: FS.sub),
                   for (final i in items) ...[const Gap(8), _field(i)],
                 ],
+                if (sheet != null) ..._sheetRows(),
                 const Gap(16),
                 const SectionTitle('المتابعة', size: FS.sub),
                 const Gap(8),
@@ -1092,6 +1200,17 @@ String requestTypeName(AppState s, OfficeRequest r) {
     'eta-2-registration-legal-entities': 'تسجيل اعتباري',
     'eta-1-registration-natural-persons': 'تسجيل طبيعي',
     'eta-1-appeal-petition': 'صحيفة طعن',
+    'eta-25-cessation': 'التوقف عن النشاط',
+    // 1.31: نماذج الموسوعة
+    'eta-refund-1-declaration': 'إقرار المسئولية',
+    'eta-refund-2-accountant': 'شهادة المحاسب',
+    'eta-refund-3-purchases': 'فواتير الشراء',
+    'eta-refund-4-customs': 'أذون الإفراج',
+    'eta-refund-5-income': 'شهادات ضريبة الدخل',
+    'eta-advance-1-request': 'تطبيق الدفعات المقدمة',
+    'eta-advance-4-withdrawal': 'العدول عن الدفعات',
+    'eta-ereceipt-2-voluntary': 'الانضمام للإيصال',
+    'eta-ereceipt-1-authorization': 'تفويض التسجيل',
   };
   return short[r.templateId] ?? s.templateDef(r.templateId)?.title ?? 'أخرى';
 }
@@ -1260,6 +1379,26 @@ Future<String> _tempDocx(FormDef def, OfficeRequest r) async {
   return f.path;
 }
 
+/// 1.31: جدول رد الضريبة ملف Excel يُخرج الآن من بيانات الطلب (أو فارغاً من القالب)، ثم يُفتح أو يُشارك.
+Future<void> openRefundExcel(BuildContext context, FormDef def, FValues values, String title, {bool share = false}) async {
+  final sh = refundSheetOf(def.id);
+  if (sh == null) return;
+  final path = await _busy(context, 'جارٍ تجهيز Excel…', () async {
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}/${title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}.xlsx');
+    await f.writeAsBytes(refundSheetXlsx(sh, values));
+    return f.path;
+  });
+  if (path == null || !context.mounted) return;
+  context.read<AppState>().log('استخراج Excel: $title');
+  if (!share) {
+    final res = await OpenFilex.open(path);
+    if (res.type == ResultType.done) return;
+    if (context.mounted) toast(context, 'لا يوجد تطبيق يفتح ملفات Excel على الهاتف: شاركه أو ثبّت Microsoft Excel');
+  }
+  await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: title));
+}
+
 class RequestDetailScreen extends StatelessWidget {
   const RequestDetailScreen({super.key, required this.requestId});
   final String requestId;
@@ -1395,6 +1534,16 @@ class RequestDetailScreen extends StatelessWidget {
                       await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: r.title));
                     },
                   ),
+                ],
+                if (def != null && refundSheetOf(def.id) != null) ...[
+                  OptRow(
+                    icon: 'table',
+                    title: 'Excel للجدول',
+                    sub: 'نفس عنوان الجدول وأعمدته، يُخرج الآن من بيانات الطلب ويقبل إضافة سطور وأعمدة',
+                    onTap: () => openRefundExcel(context, def, r.values, r.title),
+                  ),
+                  OBtn('مشاركة Excel', icon: 'export', onTap: () => openRefundExcel(context, def, r.values, r.title, share: true)),
+                  const Gap(6),
                 ],
                 if (pdf != null || word != null) ...[
                   const Gap(6),

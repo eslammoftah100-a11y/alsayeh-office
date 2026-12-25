@@ -4,6 +4,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'arabic_words.dart';
 import 'form_dsl.dart';
 import 'form_paint.dart';
 
@@ -34,6 +35,11 @@ String _digits(int n, String pattern) {
   return '$b'.substring(0, n);
 }
 
+/// المبلغ الذي تأخذ كتابته بالحروف أطول نص ضمن [n] حرفاً، وبحد 999999999.99.
+String longestAmount(int n) => [
+  for (final d in ['8', '7', '4']) ...[d * math.min(n, 9), if (n > 3) '${d * math.min(n - 3, 9)}.${d * 2}'],
+].reduce((a, b) => amountText(b).length > amountText(a).length ? b : a);
+
 /// قيم طلب تجربة للقالب [def]. [base] بيانات الملف (الملء التلقائي)، و[variant] يغيّر الاختيارات بين الطلبات.
 FValues demoValues(FormDef def, Map<String, int> limits, FValues base, int variant) {
   final v = <String, dynamic>{};
@@ -63,7 +69,8 @@ FValues demoValues(FormDef def, Map<String, int> limits, FValues base, int varia
       case FKind.regNo:
         v[i.key] = '123456789';
       case FKind.amount:
-        v[i.key] = _digits(math.min(lim ?? 9, 12), '9876543210');
+        // الموسوعة: خانة لها «المبلغ بالحروف» تُجرَّب بأطول مبلغ مكتوب تقبله
+        v[i.key] = def.amountWords.any((w) => w.amountKey == i.key) ? longestAmount(math.min(lim ?? 9, 15)) : _digits(math.min(lim ?? 9, 12), '9876543210');
       case FKind.number:
         v[i.key] = _digits(math.min(lim ?? 3, 6), '123456789');
       case FKind.long:

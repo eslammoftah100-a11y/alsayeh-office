@@ -74,9 +74,14 @@ void main() {
       final xml = _docXml(bytes);
       expect(xml, isNot(contains('txbx')), reason: d.id);
       expect(xml, isNot(contains('AlternateContent')), reason: d.id);
-      expect(xml, isNot(contains('wp:anchor')), reason: d.id);
+      // نماذج الموسوعة: الأشكال المستديرة (خاتم، إطار بأركان مدورة) صورة خلف الكلام لا مربع نص؛ قوالب السايح بلا أي صورة عائمة
+      if (!d.dense) expect(xml, isNot(contains('wp:anchor')), reason: d.id);
+      for (final m in RegExp(r'<wp:anchor [^>]*>').allMatches(xml)) {
+        expect(m[0], contains('behindDoc="1"'), reason: d.id);
+      }
       expect(xml, contains('<w:tbl>'), reason: d.id);
-      expect(xml, contains('wp:inline'), reason: d.id); // الشعار داخل السطر
+      // الشعار داخل السطر (نماذج الموسوعة بلا شعار في أصلها، مثل رد الضريبة، بلا صورة)
+      if (d.pages.expand((p) => p).any((e) => e is FEmblem)) expect(xml, contains('wp:inline'), reason: d.id);
       expect(a.findFile('word/fonts/font1.odttf'), isNotNull, reason: d.id);
       // كل جدول يتبعه فقرة أو نهاية خلية/صف (لا جدولان متلاصقان يدمجهما Word)
       expect(xml, isNot(contains('</w:tbl><w:tbl>')), reason: d.id);
