@@ -201,14 +201,14 @@ class TaxLinkBadge extends StatelessWidget {
     }
     if (icon.startsWith(kTaxAssetPrefix)) {
       // أيقونة التطبيق الأصلية، بلا كلمة تحتها.
-      return ClipRRect(
-        borderRadius: r,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Image.asset('assets/images/apps/${icon.substring(kTaxAssetPrefix.length)}.png', fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => TaxLinkBadge(icon: 'link', size: size)),
-        ),
+      // خلفية بيضاء موحدة بإطار رفيع يُظهرها في كل المظاهر.
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(borderRadius: r, color: Colors.white, border: Border.all(color: const Color(0xFFD9DEE6))),
+        clipBehavior: Clip.antiAlias,
+        child: Image.asset('assets/images/apps/${icon.substring(kTaxAssetPrefix.length)}.png', fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => TaxLinkBadge(icon: 'link', size: size)),
       );
     }
     final d = kTaxLinkIcons[icon] ?? kTaxLinkIcons['link']!;

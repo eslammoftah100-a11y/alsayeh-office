@@ -185,7 +185,11 @@ class MainShellState extends State<MainShell> {
                 ),
               ),
             Container(
-              color: p.navBg,
+              // الشريط الفاتح («هوية المصلحة» النهاري) بخط رفيع فوقه يفصله عن الصفحة.
+              decoration: BoxDecoration(
+                color: p.navBg,
+                border: p.navBg.computeLuminance() > 0.5 ? Border(top: BorderSide(color: p.line)) : null,
+              ),
               padding: EdgeInsets.fromLTRB(
                 6,
                 6,
@@ -226,7 +230,7 @@ class MainShellState extends State<MainShell> {
                                   alignment: Alignment.center,
                                   child: AppIcon(
                                     _items[i].$1,
-                                    color: i == index ? p.gold : p.onch2,
+                                    color: i == index ? p.gold : p.navMut,
                                     size: 21,
                                     weight: i == index ? 2 : 1.8,
                                   ),
@@ -236,7 +240,7 @@ class MainShellState extends State<MainShell> {
                                   _items[i].$2,
                                   style: txt(
                                     FS.cap,
-                                    i == index ? p.gold : p.onch2,
+                                    i == index ? p.gold : p.navMut,
                                     w: i == index
                                         ? FontWeight.w700
                                         : FontWeight.w400,

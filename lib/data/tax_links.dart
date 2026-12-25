@@ -273,7 +273,7 @@ TaxLink _app(String id, String type, String icon, String caption, String title, 
 
 /// تطبيقات الموبايل (من صفحاتها على Google Play، 25 ديسمبر 2026). «مساعد»: صفحته تقول إنه غير حكومي.
 final List<TaxLink> _apps = [
-  _app('app-einvoicing', kAppOfficial, 'eta', '', 'الفاتورة الإلكترونية المصرية', 'eg.gov.eta.einvoicing',
+  _app('app-einvoicing', kAppOfficial, 'asset:einvoice', '', 'الفاتورة الإلكترونية المصرية', 'eg.gov.eta.einvoicing',
       'عرض الفواتير والإشعارات الدائنة والمدينة والبحث فيها وإلغاؤها، والاستعلام عن الأكواد.'),
   _app('app-real-estate-taxes', kAppOfficial, 'asset:real_estate_taxes', '', 'الضرائب العقارية المصرية', 'com.etax.realestatetaxes',
       'الاستعلام عن الضريبة العقارية المستحقة، وتقديم الإقرارات والسداد ومتابعة الطلبات.'),

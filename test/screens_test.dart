@@ -260,6 +260,31 @@ void main() {
       theme: 'blue_night',
     ),
   );
+  // 1.34: «هوية المصلحة» نهاري وليلي، وشاشة المظاهر أزواجاً.
+  testWidgets(
+    '26b home eta day',
+    (t) => shot(t, '26b_home_eta_day', () => const MainShell(), theme: 'eta_day'),
+  );
+  testWidgets(
+    '26c home eta night',
+    (t) => shot(t, '26c_home_eta_night', () => const MainShell(), theme: 'eta_night'),
+  );
+  testWidgets('26d themes in day/night pairs, eta theme included', (t) async {
+    await shot(t, '26d_themes_pairs', () => const ThemesScreen(), theme: 'eta_day', act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      final ids = AppPalette.all.map((p) => p.id).toList();
+      expect(ids, ['charcoal_day', 'charcoal_night', 'blue_day', 'blue_night', 'green_day', 'green_night', 'eta_day', 'eta_night']);
+      expect(find.text('هوية المصلحة · نهاري'), findsWidgets); // في الرأس وفي القائمة
+      // النهاري يميناً وجنبه الليلي في نفس السطر
+      final d = t.getCenter(find.text('فحمي · نهاري'));
+      final n = t.getCenter(find.text('فحمي · ليلي'));
+      expect(d.dy, n.dy);
+      expect(d.dx > n.dx, isTrue);
+      await t.scrollUntilVisible(find.text('هوية المصلحة · ليلي'), 200, scrollable: find.byType(Scrollable).first);
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
   testWidgets(
     '27 reports',
     (t) => shot(t, '27_reports', () => const ReportsScreen()),

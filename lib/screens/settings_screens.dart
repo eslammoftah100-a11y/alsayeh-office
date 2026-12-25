@@ -33,7 +33,7 @@ class ThemesScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  'الذهبي ثابت في كل الثيمات للتفاعل فقط. العداد الدائري أحمر وبرتقالي وأخضر حسب قرب الميعاد.',
+                  'كل مظهر في سطر: النهاري يميناً وبجواره الليلي. الذهبي للتفاعل في كل المظاهر، وفي «هوية المصلحة» الأخضر مكانه بألوان شعار مصلحة الضرائب. العداد الدائري أحمر وبرتقالي وأخضر حسب قرب الميعاد.',
                   style: txt(FS.meta, p.mut, height: 1.6),
                 ),
                 const Gap(12),
@@ -276,7 +276,7 @@ class _ThemeMini extends StatelessWidget {
                             width: 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: i == 0 ? t.gold : t.mut,
+                              color: i == 0 ? t.gold : t.navMut,
                               shape: BoxShape.circle,
                             ),
                           ),

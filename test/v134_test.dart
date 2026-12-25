@@ -146,10 +146,10 @@ void main() {
       final real = l.icon == 'eta' || l.icon.startsWith(kTaxAssetPrefix);
       expect(real ? l.caption.isEmpty : l.caption.isNotEmpty, isTrue, reason: l.id);
     }
-    // التطبيقات بأيقوناتها الأصلية، والفاتورة الإلكترونية بشعار المصلحة
+    // التطبيقات بأيقوناتها الأصلية على خلفية بيضاء، والفاتورة الإلكترونية بشعار المصلحة
     final apps = kDefaultTaxLinks.where((l) => l.group == kTaxAppsGroup).toList();
-    expect(apps.firstWhere((l) => l.id == 'app-einvoicing').icon, 'eta');
-    for (final l in apps.where((l) => l.id != 'app-einvoicing')) {
+    expect(apps.firstWhere((l) => l.id == 'app-einvoicing').icon, 'asset:einvoice');
+    for (final l in apps) {
       expect(l.icon.startsWith(kTaxAssetPrefix), isTrue, reason: l.id);
       expect(File('assets/images/apps/${l.icon.substring(kTaxAssetPrefix.length)}.png').existsSync(), isTrue, reason: l.id);
     }
