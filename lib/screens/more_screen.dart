@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'request_screens.dart';
 import 'dart:io';
 
@@ -415,6 +416,8 @@ class MoreScreen extends StatelessWidget {
               ],
             ),
           ),
+          // 1.33: «يوجد تحديث جديد» أعلى الخيارات حتى يُثبَّت التحديث.
+          const UpdateAvailableCard(),
           for (final g in groups)
             if (g.$2.isNotEmpty) ...[
               const Gap(16),
@@ -1154,22 +1157,55 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
   @override
   void initState() {
     super.initState();
-    if (UpdateController.I.stage == UpdStage.idle) UpdateController.I.restore();
+    final c = UpdateController.I;
+    // 1.33: «يوجد تحديث جديد» تظهر عند كل فتح للشاشة حتى يُثبَّت التحديث.
+    _sync();
+    c.addListener(_sync);
+    if (c.stage == UpdStage.idle) {
+      c.restore();
+    } else {
+      c.loadAvailable();
+    }
     UpdateService.current().then(
       (v) => mounted ? setState(() => version = shortVersion(v.version)) : null,
     );
   }
 
+  @override
+  void dispose() {
+    UpdateController.I.removeListener(_sync);
+    super.dispose();
+  }
+
+  void _sync() {
+    final a = UpdateController.I.available;
+    if (a == null || update?.build == a.build) return;
+    void set() {
+      update = a;
+      status = 'يوجد تحديث جديد ${shortVersion(a.version)}';
+      ok = false;
+    }
+    if (mounted && context.mounted) {
+      setState(set);
+    } else {
+      set();
+    }
+  }
+
   Future<void> _check() async {
     setState(() => busy = true);
     try {
-      update = await UpdateService.check();
+      update = await UpdateController.I.check();
       status = update == null
           ? 'أنت تستخدم أحدث إصدار'
-          : 'يوجد إصدار أحدث ${update!.version}';
+          : 'يوجد تحديث جديد ${shortVersion(update!.version)}';
       ok = update == null;
     } catch (_) {
-      status = 'تعذّر التحقق، تأكد من الإنترنت';
+      // فشل التحقق لا يمسح التحديث المعروف من قبل.
+      update = UpdateController.I.available;
+      status = update != null
+          ? 'يوجد تحديث جديد ${shortVersion(update!.version)}'
+          : 'تعذّر التحقق، تأكد من الإنترنت';
       ok = false;
     }
     checkedAt = DateTime.now();
@@ -1406,6 +1442,81 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 1.33: بطاقة «يوجد تحديث جديد» أعلى «الخيارات». تظهر بعد أي تحقق وجد نسخة أحدث، وتبقى حتى التثبيت.
+/// الضغط يبدأ التحديث ويفتح نافذته، وأثناء التنزيل وبعده تعكس الحالة بلا مؤشر ثانٍ (1.16).
+class UpdateAvailableCard extends StatelessWidget {
+  const UpdateAvailableCard({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final c = UpdateController.I;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final p = AppPalette.of(context);
+        final info = c.ready || c.downloading ? (c.info ?? c.available) : c.available;
+        if (info == null) return const SizedBox.shrink();
+        final v = shortVersion(info.version);
+        final (title, sub) = c.ready
+            ? ('التحديث جاهز للتثبيت', 'الإصدار $v · اضغط للتثبيت')
+            : c.downloading
+                ? ('جاري تنزيل التحديث', 'الإصدار $v · اضغط للمتابعة')
+                : ('يوجد تحديث جديد', 'الإصدار $v · اضغط للتحديث الآن');
+        return Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Material(
+            color: p.grn,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              key: const Key('update-available-card'),
+              borderRadius: BorderRadius.circular(20),
+              onTap: () async {
+                if (c.ready) {
+                  final ok = await c.install();
+                  if (!ok && context.mounted) {
+                    toast(context, 'تعذّر فتح التثبيت. أعد المحاولة، ولو تكرر أبلغ الدعم الفني.');
+                  }
+                  return;
+                }
+                if (!c.downloading) unawaited(c.start(info));
+                if (context.mounted) await showUpdateSheet(context, info);
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.center,
+                      child: const AppIcon('download', color: Colors.white, size: 19),
+                    ),
+                    const Gap(12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: txt(FS.data, Colors.white, w: FontWeight.w700)),
+                          Text(sub, style: txt(FS.cap, Colors.white.withValues(alpha: 0.85))),
+                        ],
+                      ),
+                    ),
+                    // لا نسبة تنزيل هنا (1.16): المؤشر واحد، في النافذة أو الشريط السفلي.
+                    const AppIcon('chev', color: Colors.white, size: 16),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

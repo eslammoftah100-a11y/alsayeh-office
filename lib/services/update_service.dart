@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// زر التحديث مثل التطبيقات السابقة: latest.json في المستودع يحدد آخر نسخة ورابطها.
 class UpdateInfo {
@@ -36,8 +37,8 @@ class UpdateInfo {
   );
 }
 
-const kFallbackVersion = '1.32.0';
-const kFallbackBuild = 32;
+const kFallbackVersion = '1.33.0';
+const kFallbackBuild = 33;
 
 class UpdateService {
   static const latestUrl =
@@ -105,10 +106,69 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _observing = false;
 
+  /// 1.33: «يوجد تحديث جديد» محفوظة على الجهاز للتطبيق كله: يضبطها أي تحقق (عند الفتح، وعند الرجوع
+  /// للتطبيق، و«التحقق من التحديث»)، وتبقى ولو أُغلق التطبيق، ولا تُمسح إلا بعد تثبيت نفس النسخة أو أحدث.
+  /// فشل التحقق (بلا إنترنت) لا يمسحها.
+  static const availKey = 'updAvailable';
+  UpdateInfo? available;
+  DateTime? lastCheck;
+
+  /// يقرأ الحالة المحفوظة، ويمسحها لو النسخة المثبتة بنفس رقمها أو أحدث.
+  Future<void> loadAvailable() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(availKey);
+      UpdateInfo? i;
+      if (raw != null) {
+        i = UpdateInfo.fromMap(jsonDecode(raw) as Map<String, dynamic>);
+        if (i.build <= (await UpdateService.current()).build) {
+          await prefs.remove(availKey);
+          i = null;
+        }
+      }
+      if (available?.build != i?.build) {
+        available = i;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  /// تحقق من latest.json: نسخة أحدث تُحفظ وتظهر في كل مكان. يرمي الخطأ لو تعذّر الاتصال، والحالة كما هي.
+  Future<UpdateInfo?> check() async {
+    _observe();
+    lastCheck = DateTime.now();
+    final i = await UpdateService.check();
+    if (i != null) {
+      available = i;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(availKey, jsonEncode(i.toMap()));
+      } catch (_) {}
+      notifyListeners();
+    } else {
+      await loadAvailable();
+    }
+    return available;
+  }
+
+  /// التحقق التلقائي عند الرجوع للتطبيق (كل 30 دقيقة على الأكثر)، بعد أول تحقق عند الفتح.
+  void _resumeCheck() {
+    if (!UpdateService.autoChecked || downloading) return;
+    if (lastCheck != null && DateTime.now().difference(lastCheck!).inMinutes < 30) return;
+    unawaited(check().then((_) {}, onError: (_) {}));
+  }
+
   bool get downloading => stage == UpdStage.downloading;
   bool get ready => stage == UpdStage.ready;
   double? get frac => total > 0 ? (got / total).clamp(0.0, 1.0) : null;
   int get percent => ((frac ?? 0) * 100).round();
+
+  /// للاختبارات: تحديث متاح مصطنع بلا شبكة.
+  @visibleForTesting
+  void debugSetAvailable(UpdateInfo? i) {
+    available = i;
+    notifyListeners();
+  }
 
   /// للاختبارات: حالة مصطنعة بلا شبكة.
   @visibleForTesting
@@ -137,8 +197,9 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && ready && promptReady)
-      notifyListeners();
+    if (state != AppLifecycleState.resumed) return;
+    if (ready && promptReady) notifyListeners();
+    _resumeCheck();
   }
 
   /// عند فتح التطبيق: نسخة منزّلة كاملة = «جاهز للتثبيت»، وتنزيل لم يكتمل يُستكمل تلقائياً
@@ -146,6 +207,7 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> restore() async {
     try {
       _observe();
+      await loadAvailable();
       final cur = (await UpdateService.current()).build;
       final dir = await _dir();
       UpdateInfo? meta;

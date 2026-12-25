@@ -3408,4 +3408,30 @@ void main() {
       },
     ),
   );
+  // ---------- 1.33: «يوجد تحديث جديد» تبقى حتى التثبيت ----------
+  final upd133 = UpdateInfo(version: '1.34.0', build: 34, url: 'https://example.invalid/a.apk', notes: ['تجربة']);
+  testWidgets('156 more: update card at the top while an update is available', (t) async {
+    addTearDown(() => UpdateController.I.debugSetAvailable(null));
+    await shot(t, '156_more_update', () => const MoreScreen(), act: (t) async {
+      UpdateController.I.debugSetAvailable(upd133);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('update-available-card')), findsOneWidget);
+      expect(find.text('يوجد تحديث جديد'), findsOneWidget);
+      expect(find.textContaining('الإصدار 1.34'), findsWidgets);
+    });
+  });
+  testWidgets('157 about app: «يوجد تحديث جديد» shown on opening while an update is available', (t) async {
+    addTearDown(() => UpdateController.I.debugSetAvailable(null));
+    await shot(t, '157_aboutapp_update', () => const AboutAppScreen(), act: (t) async {
+      UpdateController.I.debugSetAvailable(upd133);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('يوجد تحديث جديد 1.34'), findsOneWidget);
+      expect(find.text('تحديث الآن'), findsOneWidget);
+    });
+  });
+  testWidgets('158 more: no update card when none is available', (t) async {
+    await shot(t, '158_more_noupdate', () => const MoreScreen(), act: (t) async {
+      expect(find.byKey(const Key('update-available-card')), findsNothing);
+    });
+  });
 }
