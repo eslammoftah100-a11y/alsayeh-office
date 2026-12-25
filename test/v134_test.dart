@@ -5,6 +5,7 @@ import 'package:alsayeh_office/data/local_repository.dart';
 import 'package:alsayeh_office/data/models.dart';
 import 'package:alsayeh_office/data/permissions.dart';
 import 'package:alsayeh_office/data/repository.dart';
+import 'package:alsayeh_office/data/tax_links.dart';
 import 'package:alsayeh_office/data/vault.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -54,7 +55,6 @@ void main() {
     expect(await s.setVaultPin('12'), isNotNull);
     expect(await s.setVaultPin('2468'), isNull);
     expect(s.vaultUnlocked, isTrue);
-    expect(s.vaultLinks.length, kDefaultLinks.length);
     final f = s.files.firstWhere((x) => x.kind == FileKind.tax);
     final a = VaultItem(id: 'acc-1', kind: VaultKind.acct, fileId: f.id, system: kSysNew);
     await s.saveVaultAccount(a, VaultSecret(username: 'user_test', password: 'Pa55-تجربة', notes: 'ملاحظة وهمية'));
@@ -128,10 +128,47 @@ void main() {
     final staff = o.members.firstWhere((m) => m.role == Role.staff);
     final st = await _state(staff.id, fresh: false);
     expect(st.vaultAccounts, isEmpty);
-    expect(st.vaultLinks, isEmpty);
+    expect(st.taxLinks.length, kDefaultTaxLinks.length); // دليل المصلحة للجميع
     st.me!.perms = {...effectivePerms(st.me!), 'vault.view', 'taxFiles.view'}.toList();
     expect(st.vaultAccounts.map((x) => x.id), ['a-open']);
     // بلا الأرقام الأربعة لا يقرأ شيئاً
     expect(st.vaultSecretOf(st.vaultAccounts.single), isNull);
+  });
+
+  test('1.34: دليل مصلحة الضرائب: التعديل والإضافة والحذف للمالك والمدير فقط، والمحذوف الجاهز لا يعود', () async {
+    final o = await _state('m1');
+    expect(o.taxLinks.first.id, 'link-eta-portal');
+    expect(o.taxLinks.first.icon, 'eta');
+    expect(o.taxLinks.map((l) => l.group).toSet(), kTaxLinkGroups.toSet());
+    // روابط رسمية https فقط، ولكل رابط وصف ورمز معروف
+    for (final l in kDefaultTaxLinks) {
+      expect(Uri.parse(l.url).isScheme('https'), isTrue, reason: l.id);
+      expect(l.desc, isNotEmpty, reason: l.id);
+      expect(kTaxLinkIcons.containsKey(l.icon), isTrue, reason: l.id);
+    }
+    expect(kDefaultTaxLinks.map((l) => l.id).toSet().length, kDefaultTaxLinks.length);
+    // تعديل رابط جاهز يبقى في مكانه
+    final first = o.taxLinks.first.copy()..desc = 'وصف معدّل';
+    await o.saveTaxLink(first);
+    expect(o.taxLinks.first.desc, 'وصف معدّل');
+    expect(o.taxLinks.length, kDefaultTaxLinks.length);
+    // إضافة رابط بصورة ورمز في قسم «المراجع»
+    await o.saveTaxLink(TaxLink(id: 'my-link', group: 'المراجع', title: 'موقع تجريبي', url: 'https://example.com/', desc: 'وصف', icon: 'book'));
+    expect(o.taxLinks.where((l) => l.group == 'المراجع').last.id, 'my-link');
+    // حذف الجاهز يخفيه بسجل، وحذف المضاف يمسحه
+    final old = o.taxLinks.firstWhere((l) => l.id == 'link-mof-laws');
+    await o.deleteTaxLink(old);
+    expect(o.taxLinks.any((l) => l.id == 'link-mof-laws'), isFalse);
+    expect(o.taxLinkRecords.firstWhere((r) => r.id == 'link-mof-laws').hidden, isTrue);
+    await o.deleteTaxLink(o.taxLinks.firstWhere((l) => l.id == 'my-link'));
+    expect(o.taxLinkRecords.any((r) => r.id == 'my-link'), isFalse);
+    // العضو يرى ولا يعدّل
+    final staff = o.members.firstWhere((m) => m.role == Role.staff);
+    final st = await _state(staff.id, fresh: false);
+    expect(st.canEditTaxLinks, isFalse);
+    expect(st.taxLinks.any((l) => l.id == 'link-mof-laws'), isFalse);
+    expect(st.taxLinks.first.desc, 'وصف معدّل');
+    await st.saveTaxLink(TaxLink(id: 'x', title: 'x', url: 'https://x.y/'));
+    expect(st.taxLinks.any((l) => l.id == 'x'), isFalse);
   });
 }

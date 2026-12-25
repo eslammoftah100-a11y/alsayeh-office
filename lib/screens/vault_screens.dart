@@ -81,7 +81,6 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
   bool busy = true;
   bool _authing = false; // نافذة البصمة أو قفل الهاتف نفسها قد تُخرج التطبيق مؤقتاً
   bool _away = false;
-  String tab = 'الحسابات';
   final q = TextEditingController();
 
   @override
@@ -153,21 +152,12 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       title: kVaultTitle,
       sub: f != null ? 'ملف ${f.codeLabel} · ${f.title}' : kVaultSub,
       titleLines: 2,
-      extra: checked && s.vaultReady && s.vaultUnlocked
-          ? FilterChips(
-              options: const ['الحسابات', 'روابط هامة'],
-              selected: tab,
-              onChanged: (t) => setState(() => tab = t),
-            )
-          : null,
       right: [
         if (checked && s.vaultUnlocked && s.can('vault.add'))
           HBtn(
             icon: 'plus',
-            label: tab == 'روابط هامة' ? 'رابط جديد' : 'حساب جديد',
-            onTap: () => tab == 'روابط هامة'
-                ? editVaultLink(context)
-                : _newAccount(context, s),
+            label: 'حساب جديد',
+            onTap: () => _newAccount(context, s),
           ),
         if (checked && s.vaultUnlocked && s.isOwner)
           OptionsBtn(
@@ -188,12 +178,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     } else if (!s.vaultUnlocked) {
       body = const VaultUnlockForm();
     } else {
-      body = SwipeSections(
-        tabs: const ['الحسابات', 'روابط هامة'],
-        selected: tab,
-        onChanged: (t) => setState(() => tab = t),
-        builder: (c, t) => t == 'الحسابات' ? _accounts(c, s, p) : _links(c, s, p),
-      );
+      body = _accounts(context, s, p);
     }
     return Scaffold(
       backgroundColor: p.bg,
@@ -256,16 +241,6 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _links(BuildContext c, AppState s, AppPalette p) {
-    final list = s.vaultLinks;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (list.isEmpty) const EmptyState(text: 'لا توجد روابط بعد', icon: 'link'),
-        for (final l in list) ...[VaultLinkTile(item: l), const Gap(8)],
-      ],
-    );
-  }
 }
 
 class _VaultNote extends StatelessWidget {
@@ -318,53 +293,6 @@ class VaultAccountTile extends StatelessWidget {
             ),
           ),
           AppIcon('chev', color: p.mut, size: 16),
-        ],
-      ),
-    );
-  }
-}
-
-class VaultLinkTile extends StatelessWidget {
-  const VaultLinkTile({super.key, required this.item});
-  final VaultItem item;
-  @override
-  Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    final s = context.watch<AppState>();
-    return AppCard(
-      onTap: () => openVaultUrl(context, item.url),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(padding: const EdgeInsets.only(top: 2), child: AppIcon('link', color: p.gold, size: 18)),
-          const Gap(10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(item.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                if (item.desc.isNotEmpty) ...[
-                  const Gap(2),
-                  Text(item.desc, style: txt(FS.cap, p.mut, height: 1.5)),
-                ],
-                const Gap(2),
-                Text(item.url, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, style: txt(FS.cap, p.gold)),
-              ],
-            ),
-          ),
-          if (s.can('vault.edit') || s.can('vault.delete'))
-            CardOptionsBtn(
-              title: item.title,
-              actions: () => [
-                if (s.can('vault.edit')) MenuAction('edit', 'تعديل الرابط', '', () => editVaultLink(context, item: item)),
-                if (s.can('vault.delete'))
-                  MenuAction('trash', 'حذف الرابط', '', () async {
-                    if (await confirm(context, 'حذف الرابط؟', '«${item.title}» يُحذف من الروابط الهامة.', yes: 'حذف', danger: true)) {
-                      await s.deleteVaultItem(item);
-                    }
-                  }, danger: true),
-              ],
-            ),
         ],
       ),
     );
@@ -688,47 +616,6 @@ Future<String?> addVaultSystemSheet(BuildContext context) async {
   );
   if (ok != true) return null;
   return s.addVaultSystem(name.text, url.text);
-}
-
-/// إضافة رابط هام أو تعديله: الاسم، والرابط، والوصف تحته.
-Future<void> editVaultLink(BuildContext context, {VaultItem? item}) async {
-  final s = context.read<AppState>();
-  final t = TextEditingController(text: item?.title), u = TextEditingController(text: item?.url ?? 'https://'), d = TextEditingController(text: item?.desc);
-  String? e1, e2;
-  final ok = await showAppSheet<bool>(
-    context,
-    title: item == null ? 'رابط جديد' : 'تعديل الرابط',
-    children: (c) => [
-      StatefulBuilder(
-        builder: (c, set) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppField(label: 'اسم الرابط', controller: t, error: e1, required: true, placeholder: 'مثلاً: الدخول على بوابة الممول'),
-            const Gap(10),
-            AppField(label: 'الرابط', controller: u, error: e2, mic: false, ltr: true, required: true, keyboard: TextInputType.url),
-            const Gap(10),
-            AppField(label: 'الوصف', controller: d, multiline: true, minLines: 2),
-            const Gap(14),
-            PBtn('حفظ', icon: 'check', onTap: () {
-              final uri = Uri.tryParse(u.text.trim());
-              set(() {
-                e1 = t.text.trim().isEmpty ? 'اكتب اسم الرابط' : null;
-                e2 = uri == null || !(uri.isScheme('https') || uri.isScheme('http')) || uri.host.isEmpty ? 'اكتب رابطاً يبدأ بـ https://' : null;
-              });
-              if (e1 == null && e2 == null) popSelf(c, true);
-            }),
-          ],
-        ),
-      ),
-    ],
-  );
-  if (ok != true) return;
-  final l = item ?? VaultItem(id: newId(), kind: VaultKind.link);
-  l
-    ..title = t.text.trim()
-    ..url = u.text.trim()
-    ..desc = d.text.trim();
-  await s.saveVaultLink(l);
 }
 
 /// إدخال كلمة سر الخزنة على جهاز لأول مرة.

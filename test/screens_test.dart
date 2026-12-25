@@ -20,7 +20,7 @@ import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
 import 'package:alsayeh_office/widgets/ui.dart'
-    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField;
+    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField, HBtn;
 import 'package:alsayeh_office/core/icons.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
@@ -43,6 +43,7 @@ import 'package:alsayeh_office/data/permissions.dart';
 import 'package:alsayeh_office/screens/welcome_screen.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:alsayeh_office/screens/vault_screens.dart';
+import 'package:alsayeh_office/screens/tax_guide_screen.dart';
 import 'package:alsayeh_office/data/vault.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:alsayeh_office/logic/dates.dart' show today;
@@ -3495,13 +3496,56 @@ void main() {
       expect(state.logEntries.first.action, contains('إظهار كلمة المرور'));
     });
   });
-  testWidgets('163 vault: important links tab', (t) async {
-    vaultPrep();
-    await shot(t, '163_vault_links', () => const VaultScreen(), act: (t) async {
-      await vaultSeed(t, accounts: false);
-      await t.tap(find.text('روابط هامة'));
+  testWidgets('163 tax guide: links grouped with logo, name and description', (t) async {
+    await shot(t, '163_tax_guide_links', () => const TaxGuideScreen(), act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TaxLinkTile), findsWidgets);
+      expect(find.text('بوابة الممول (المنظومة الجديدة)'), findsOneWidget);
+      expect(find.textContaining('https://'), findsNothing); // الرابط في الخلفية فقط
+    });
+  });
+  testWidgets('163b tax guide: invoices section after scrolling', (t) async {
+    await shot(t, '163b_tax_guide_invoice', () => const TaxGuideScreen(), act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      await t.drag(find.byType(ListView).first, const Offset(0, -1250));
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('163c tax guide: search by name, never by address', (t) async {
+    await shot(t, '163c_tax_guide_search', () => const TaxGuideScreen(), act: (t) async {
+      await t.enterText(find.byType(TextField).first, 'الإيصال');
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('الإيصال'), findsWidgets);
+      await t.enterText(find.byType(TextField).first, 'workspace');
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TaxLinkTile), findsNothing);
+      await t.enterText(find.byType(TextField).first, 'الإيصال');
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('163d tax guide: contact tab', (t) async {
+    await shot(t, '163d_tax_guide_contact', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('الاتصال').first);
       await t.pumpAndSettle();
-      expect(find.byType(VaultLinkTile), findsWidgets);
+      expect(find.byKey(const Key('tax-hotline')), findsOneWidget);
+    });
+  });
+  testWidgets('163e tax guide: new link with description, section and logo', (t) async {
+    await shot(t, '163e_tax_guide_new', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'));
+      await t.pumpAndSettle();
+      expect(find.text('الوصف'), findsWidgets);
+      expect(find.byKey(const Key('taxicon-invoice')), findsOneWidget);
+      await t.tap(find.byKey(const Key('taxicon-invoice')));
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('163f tax guide: staff see links without edit buttons', (t) async {
+    await shot(t, '163f_tax_guide_staff', () => const TaxGuideScreen(), user: 'm3', act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TaxLinkTile), findsWidgets);
+      expect(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'), findsNothing);
+      expect(find.text('خيارات'), findsNothing);
     });
   });
   testWidgets('164 vault: new account form', (t) async {

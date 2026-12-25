@@ -9,7 +9,7 @@
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
-var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections', 'requests', 'reqTemplates', 'vault'];
+var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections', 'requests', 'reqTemplates', 'vault', 'taxLinks'];
 var MAX_CELL = 49000;
 
 function doGet() { return out({ ok: true, service: 'alsayeh-sync' }); }
@@ -374,11 +374,14 @@ function allowed(ctx, c, id, isDel, old, nw, idx, hid) {
       if (isNew) return can(ctx, 'collection.add') || can(ctx, 'trash.restore');
       return can(ctx, 'collection.edit');
     case 'vault':
-      // 1.34: بيانات الخزنة (كلمة السر) للمالك فقط، والحسابات والروابط بصلاحياتها.
+      // 1.34: بيانات الخزنة (كلمة السر) للمالك فقط، والحسابات بصلاحياتها.
       if (rec.kind === 'meta') return false;
       if (isDel) return can(ctx, 'vault.delete');
       if (isNew) return can(ctx, 'vault.add');
       return can(ctx, 'vault.edit');
+    case 'taxLinks':
+      // 1.34: روابط «دليل مصلحة الضرائب» عامة يراها الجميع، ويعدّلها المالك ومدير المكتب فقط.
+      return ctx.manager;
     case 'requests':
       // 1.23: الطلبات المقدمة من قوالب الطلبات.
       if (isDel) return can(ctx, 'requests.delete') || parentDel();

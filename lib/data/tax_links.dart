@@ -1,0 +1,173 @@
+/// 1.34: «دليل مصلحة الضرائب»: روابط المصلحة الرسمية العامة بأقسامها، والاتصال.
+/// روابط عامة غير مشفرة، يراها كل الأعضاء، ويعدّلها المالك ومدير المكتب.
+/// الجاهز منها في الكود (كل رابط تحقّقتُ من صفحته)، والسجلات تحمل الإضافات وتعديل الجاهز أو إخفاءه.
+library;
+
+const kTaxLinkGroups = ['الدخول', 'الفاتورة والإيصال', 'المراجع', 'الدعم'];
+
+const kTaxHotline = '16395';
+const kTaxContactUrl = 'https://eta.gov.eg/ar/content/atsl-bna';
+const kTaxComplaintUrl = 'https://portal-complaint.eta.gov.eg/';
+
+class TaxLink {
+  TaxLink({
+    required this.id,
+    this.group = 'الدخول',
+    this.title = '',
+    this.url = '',
+    this.desc = '',
+    this.icon = 'portal',
+    this.img = '',
+    this.hidden = false,
+    this.builtIn = false,
+    this.createdBy = '',
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) : createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? DateTime.now();
+
+  String id;
+  String group;
+  String title;
+  String url;
+  String desc;
+
+  /// رمز من مجموعة الرموز الجاهزة ([kTaxLinkIcons]).
+  String icon;
+
+  /// صورة من الهاتف (صغيرة، base64)؛ تغلب الرمز إن وُجدت.
+  String img;
+
+  /// رابط جاهز حذفه المالك أو المدير: يبقى سجله مخفياً حتى لا يعود.
+  bool hidden;
+
+  /// من الروابط الجاهزة في الكود (لا يُحفظ).
+  bool builtIn;
+  String createdBy;
+  DateTime createdAt;
+  DateTime updatedAt;
+
+  TaxLink copy() => TaxLink(
+    id: id,
+    group: group,
+    title: title,
+    url: url,
+    desc: desc,
+    icon: icon,
+    img: img,
+    hidden: hidden,
+    builtIn: builtIn,
+    createdBy: createdBy,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'group': group,
+    'title': title,
+    'url': url,
+    'desc': desc,
+    'icon': icon,
+    'img': img,
+    'hidden': hidden,
+    'createdBy': createdBy,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+  };
+
+  factory TaxLink.fromMap(Map<String, dynamic> m) => TaxLink(
+    id: '${m['id'] ?? ''}',
+    group: kTaxLinkGroups.contains(m['group']) ? '${m['group']}' : kTaxLinkGroups.first,
+    title: '${m['title'] ?? ''}',
+    url: '${m['url'] ?? ''}',
+    desc: '${m['desc'] ?? ''}',
+    icon: kTaxLinkIcons.containsKey(m['icon']) ? '${m['icon']}' : 'portal',
+    img: '${m['img'] ?? ''}',
+    hidden: m['hidden'] == true || m['hidden'] == 'true',
+    createdBy: '${m['createdBy'] ?? ''}',
+    createdAt: DateTime.tryParse('${m['createdAt'] ?? ''}'),
+    updatedAt: DateTime.tryParse('${m['updatedAt'] ?? ''}'),
+  );
+}
+
+/// الرموز الجاهزة: (رمز الأيقونة، اللون، الوصف). «eta» شعار المصلحة (الدائرة فقط).
+const kTaxLinkIcons = <String, (String, int, String)>{
+  'eta': ('', 0xFF1B3F8F, 'شعار المصلحة'),
+  'portal': ('globe', 0xFF1F5FBF, 'بوابة'),
+  'old': ('doc', 0xFF5B6B82, 'منظومة قديمة'),
+  'user': ('useradd', 0xFF138A7E, 'تسجيل'),
+  'key': ('lock', 0xFFC27C0E, 'كلمة المرور'),
+  'invoice': ('reqform', 0xFF2E8B3E, 'فاتورة'),
+  'receipt': ('money', 0xFFD9661F, 'إيصال'),
+  'code': ('grid', 0xFF7A4FBF, 'تكويد'),
+  'sign': ('edit', 0xFF3F51B5, 'توقيع'),
+  'brief': ('brief', 0xFF8D5A3B, 'شركات'),
+  'law': ('law', 0xFFB23A48, 'قرارات'),
+  'search': ('search', 0xFF0E8FA8, 'استعلام'),
+  'info': ('info', 0xFF2A6FB0, 'دليل'),
+  'book': ('folder', 0xFF2B8C8C, 'كتب'),
+  'list': ('list', 0xFF4E5D6C, 'تعليمات'),
+  'scale': ('scale', 0xFF6D4C41, 'قوانين'),
+  'home': ('home', 0xFF7B8B2E, 'عقارات'),
+  'map': ('map', 0xFF2F8F4E, 'مأموريات'),
+  'phone': ('phone', 0xFFC0392B, 'اتصال'),
+  'link': ('link', 0xFF8A6D1E, 'رابط'),
+};
+
+TaxLink _l(String id, String group, String icon, String title, String url, String desc) =>
+    TaxLink(id: id, group: group, icon: icon, title: title, url: url, desc: desc, builtIn: true, createdAt: DateTime(2026, 12, 25));
+
+/// الروابط الجاهزة بترتيب العرض داخل كل قسم.
+final List<TaxLink> kDefaultTaxLinks = [
+  // الدخول
+  _l('link-eta-portal', 'الدخول', 'eta', 'بوابة الممول (المنظومة الجديدة)', 'https://workspace.eta.gov.eg/',
+      'الدخول للمنظومة الضريبية الجديدة: الإقرارات والطعون والمدفوعات وطلبات الممول.'),
+  _l('link-etax-login', 'الدخول', 'old', 'منظومة الإقرارات القديمة', 'https://eservice.incometax.gov.eg/ETax/Account/Login',
+      'البوابة الإلكترونية للخدمات الضريبية: الدخول باسم المستخدم وكلمة المرور ورمز التحقق بالصورة.'),
+  _l('link-etax-taxpayer-reg', 'الدخول', 'user', 'التسجيل كممول على المنظومة القديمة', 'https://eservice.incometax.gov.eg/ETax/TaxpayerRegistration/AddTaxpayer',
+      'إنشاء حساب ممول جديد على البوابة الإلكترونية للخدمات الضريبية.'),
+  _l('link-etax-accountant-reg', 'الدخول', 'user', 'التسجيل كمحاسب على المنظومة القديمة', 'https://eservice.incometax.gov.eg/ETax/AddAccountant/AccountantRegister',
+      'إنشاء حساب محاسب يقدّم الإقرارات عن عملائه.'),
+  _l('link-etax-reset', 'الدخول', 'key', 'استعادة كلمة المرور للمنظومة القديمة', 'https://eservice.incometax.gov.eg/ETax/ResetPasswordViaMail/ResetPasswordViaMail',
+      'إعادة تعيين كلمة المرور برسالة على البريد المسجل.'),
+  _l('link-einvoice-portal', 'الدخول', 'invoice', 'بوابة الفاتورة الإلكترونية', 'https://invoicing.eta.gov.eg/index',
+      'الدخول لمنظومة الفاتورة الإلكترونية على موقع المصلحة.'),
+  _l('link-ret-tax', 'الدخول', 'home', 'منظومة ضريبة التصرفات العقارية', 'https://ret-tax.eta.gov.eg/',
+      'المنظومة الإلكترونية لضريبة التصرفات العقارية.'),
+  // الفاتورة والإيصال
+  _l('link-einvoice-guide', 'الفاتورة والإيصال', 'invoice', 'دليل منظومة الفاتورة الإلكترونية', 'https://eta.gov.eg/ar/content/e-invoice-services',
+      'دليل المصلحة للتعامل مع الفاتورة الإلكترونية: التسجيل والربط والتوقيع الإلكتروني.'),
+  _l('link-ereceipt-guide', 'الفاتورة والإيصال', 'receipt', 'دليل منظومة الإيصال الإلكتروني', 'https://eta.gov.eg/ar/content/e-receipt-services',
+      'دليل الإيصال الإلكتروني: تسجيل أجهزة نقاط البيع والربط والنماذج وأرقام الدعم.'),
+  _l('link-coding', 'الفاتورة والإيصال', 'code', 'التكويد', 'https://www.eta.gov.eg/ar/content/altkwyd',
+      'إجراءات تكويد السلع والخدمات في الفاتورة الإلكترونية وأدلة التحديث وورش العمل.'),
+  _l('link-esign', 'الفاتورة والإيصال', 'sign', 'التوقيع الإلكتروني', 'https://www.eta.gov.eg/ar/content/altwqy-alalktrwny',
+      'أدلة وروابط التوقيع الإلكتروني المطلوب لمنظومة الفاتورة الإلكترونية.'),
+  _l('link-einvoice-providers', 'الفاتورة والإيصال', 'brief', 'مقدمو الخدمة لمنظومة الفاتورة الإلكترونية', 'https://eta.gov.eg/ar/einvoice-servicepro',
+      'الشركات المعتمدة من المصلحة لتقديم خدمة الفاتورة الإلكترونية.'),
+  _l('link-einvoice-decisions', 'الفاتورة والإيصال', 'law', 'قرارات الإلزام بالفاتورة الإلكترونية', 'https://www.eta.gov.eg/ar/content/qrarat-alalzam-bmnzwmt-alfatwrt-alalktrwnyt',
+      'قرارات إلزام الممولين بمنظومة الفاتورة الإلكترونية بمراحلها.'),
+  _l('link-ereceipt-decisions', 'الفاتورة والإيصال', 'law', 'قرارات الإلزام بالإيصال الإلكتروني', 'https://www.eta.gov.eg/ar/content/qrarat-alalzam-baltaml-balaysal-alalktrwny',
+      'قرارات إلزام الممولين بإصدار الإيصال الإلكتروني.'),
+  _l('link-einvoice-inquiry', 'الفاتورة والإيصال', 'search', 'الاستعلام عن الإلزام بالفاتورة الإلكترونية', 'https://eta.gov.eg/ar/einvoice-inquiry',
+      'الممولون الصادر لهم قرارات الإلزام بمنظومة الفاتورة الإلكترونية.'),
+  _l('link-ereceipt-inquiry', 'الفاتورة والإيصال', 'search', 'الاستعلام عن الإلزام بالإيصال الإلكتروني', 'https://eta.gov.eg/ar/ereceipt-inquiry',
+      'الممولون الصادر لهم قرارات الإلزام بمنظومة الإيصال الإلكتروني.'),
+  // المراجع
+  _l('link-eta-guide', 'المراجع', 'info', 'دليل التعامل مع المنظومة الجديدة', 'https://eta.gov.eg/ar/your_guide_for_ETA_portal',
+      'أدلة المصلحة وفيديوهات التسجيل وتقديم النماذج على بوابة الممول.'),
+  _l('link-periodic-books', 'المراجع', 'book', 'الكتب الدورية', 'https://www.eta.gov.eg/ar/periodic-books-instruction/periodical-books',
+      'الكتب الدورية للمصلحة بأرقامها وسنواتها وموضوعاتها للتنزيل.'),
+  _l('link-instructions', 'المراجع', 'list', 'التعليمات التنفيذية', 'https://eta.gov.eg/ar/periodic-books-instruction/procedural-instructions',
+      'التعليمات التنفيذية للمصلحة للتنزيل.'),
+  _l('link-mof-laws', 'المراجع', 'scale', 'القوانين على موقع وزارة المالية', 'https://mof.gov.eg/ar/legislation/laws',
+      'القوانين المنشورة على موقع وزارة المالية.'),
+  _l('link-refund-forms', 'المراجع', 'receipt', 'نماذج رد الضريبة', 'https://eta.gov.eg/ar/content/nmadhj-rd-aldrybt',
+      'نماذج رد ضريبة القيمة المضافة ومستنداتها وفق الإجراءات الموحدة.'),
+  // الدعم
+  _l('link-tax-districts', 'الدعم', 'map', 'عناوين المأموريات الضريبية', 'https://eta.gov.eg/ar/taxation-districts',
+      'دليل المصلحة لمأموريات الجمهورية بالمنطقة والعنوان والخريطة، مع البحث بالمحافظة.'),
+  _l('link-contact', 'الدعم', 'phone', 'اتصل بنا (الخط الساخن 16395)', kTaxContactUrl,
+      'مركز الاتصالات المتكامل للمصلحة وروابط الشكاوى.'),
+];

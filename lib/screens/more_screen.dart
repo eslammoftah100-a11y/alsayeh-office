@@ -22,6 +22,8 @@ import 'permissions_screen.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
+import '../data/tax_links.dart';
+import 'tax_guide_screen.dart';
 import 'vault_screens.dart';
 import 'library_screen.dart';
 import 'mail_screen.dart';
@@ -121,6 +123,13 @@ class MoreScreen extends StatelessWidget {
               kVaultSub,
               () => push(context, const VaultScreen()),
             ).item,
+          // 1.34: دليل مصلحة الضرائب (للجميع): الروابط الرسمية بأقسامها، والاتصال.
+          (
+            'globe',
+            kTaxGuideTitle,
+            '${s.taxLinks.length} رابطاً · الخط الساخن $kTaxHotline',
+            () => push(context, const TaxGuideScreen()),
+          ).item,
           if (s.can('library.view'))
             (
               'folder',

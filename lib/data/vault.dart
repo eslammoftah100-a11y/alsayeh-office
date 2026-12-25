@@ -4,7 +4,7 @@
 ///   تُشفَّر على الجهاز قبل الحفظ والرفع بـ AES-256-GCM، فلا تصل للشيت ولا للنسخ الاحتياطي إلا مشفرة.
 /// - مفتاح التشفير يُشتق (PBKDF2-SHA256) من كلمة سر الخزنة (4 أرقام يضعها المالك) مع سر محفوظ على
 ///   الخادم (Script Properties) لا يُرسل إلا لمن له صلاحية العرض، فالأرقام الأربعة وحدها لا تكفي لفك البيانات.
-/// - الروابط الهامة والمنظومات المضافة ليست سرية فتُحفظ كما هي.
+/// - المنظومات المضافة ليست سرية فتُحفظ كما هي (الروابط الهامة في «دليل مصلحة الضرائب»).
 library;
 
 import 'dart:convert';
@@ -41,34 +41,6 @@ const kSysOld = 'eta-old';
 const kBuiltInSystems = [
   VaultSystemDef(kSysNew, 'المنظومة الجديدة (بوابة الممول)', 'https://workspace.eta.gov.eg/'),
   VaultSystemDef(kSysOld, 'المنظومة القديمة (الإقرارات الإلكترونية)', 'https://eservice.incometax.gov.eg/ETax/Account/Login'),
-];
-
-class VaultLinkDef {
-  const VaultLinkDef(this.id, this.title, this.url, this.desc);
-  final String id;
-  final String title;
-  final String url;
-  final String desc;
-}
-
-/// الروابط الهامة الجاهزة (تُضاف مرة واحدة، وتُعدَّل وتُحذف كغيرها).
-const kDefaultLinks = [
-  VaultLinkDef('link-eta-portal', 'الدخول على بوابة الممول (المنظومة الجديدة)', 'https://workspace.eta.gov.eg/',
-      'تسجيل الدخول للمنظومة الضريبية الرئيسية الجديدة: الإقرارات والطعون والمدفوعات وطلبات الممول.'),
-  VaultLinkDef('link-etax-login', 'الدخول على منظومة الإقرارات القديمة', 'https://eservice.incometax.gov.eg/ETax/Account/Login',
-      'البوابة الإلكترونية للخدمات الضريبية: الدخول باسم المستخدم وكلمة المرور ورمز التحقق بالصورة.'),
-  VaultLinkDef('link-etax-taxpayer-reg', 'التسجيل كممول على المنظومة القديمة', 'https://eservice.incometax.gov.eg/ETax/TaxpayerRegistration/AddTaxpayer',
-      'إنشاء حساب ممول جديد على البوابة الإلكترونية للخدمات الضريبية.'),
-  VaultLinkDef('link-etax-accountant-reg', 'التسجيل كمحاسب على المنظومة القديمة', 'https://eservice.incometax.gov.eg/ETax/AddAccountant/AccountantRegister',
-      'إنشاء حساب محاسب يقدّم الإقرارات عن عملائه.'),
-  VaultLinkDef('link-etax-reset', 'استعادة كلمة المرور للمنظومة القديمة', 'https://eservice.incometax.gov.eg/ETax/ResetPasswordViaMail/ResetPasswordViaMail',
-      'إعادة تعيين كلمة المرور برسالة على البريد المسجل.'),
-  VaultLinkDef('link-eta-guide', 'دليل التعامل مع المنظومة الجديدة', 'https://eta.gov.eg/ar/your_guide_for_ETA_portal',
-      'أدلة المصلحة وفيديوهات التسجيل وتقديم النماذج على البوابة.'),
-  VaultLinkDef('link-einvoice-inquiry', 'الاستعلام عن الإلزام بالفاتورة الإلكترونية', 'https://eta.gov.eg/ar/einvoice-inquiry',
-      'الممولون الصادر لهم قرارات الإلزام بمنظومة الفاتورة الإلكترونية.'),
-  VaultLinkDef('link-ereceipt-inquiry', 'الاستعلام عن الإلزام بالإيصال الإلكتروني', 'https://eta.gov.eg/ar/ereceipt-inquiry',
-      'الممولون الصادر لهم قرارات الإلزام بمنظومة الإيصال الإلكتروني.'),
 ];
 
 const kVaultRoles = ['صاحب الحساب', 'وكيل', 'محاسب'];

@@ -21,6 +21,7 @@ import '../data/tax_offices.dart';
 import '../data/releases.dart';
 import '../data/repository.dart';
 import '../data/requests.dart';
+import '../data/tax_links.dart';
 import '../data/vault.dart';
 import '../forms/forms.dart';
 import '../data/sync_transport.dart';
@@ -128,7 +129,8 @@ class AppState extends ChangeNotifier {
   List<LogEntry> logEntries = [];
   List<ContactLog> contacts = []; // 1.21
   List<DebtCase> debts = []; // 1.21
-  List<VaultItem> vaultItems = []; // 1.34: حسابات منظومات الضرائب والروابط الهامة
+  List<VaultItem> vaultItems = []; // 1.34: حسابات منظومات الضرائب
+  List<TaxLink> taxLinkRecords = []; // 1.34: إضافات وتعديلات «دليل مصلحة الضرائب»
   List<OfficeRequest> requests = []; // 1.23: الطلبات المقدمة
   Map<String, Map<String, dynamic>> reqTpl = {}; // 1.23: إعدادات القوالب والقوالب المضافة
   List<String> jobs = [];
@@ -232,6 +234,7 @@ class AppState extends ChangeNotifier {
     debts = (d[Col.collections] ?? []).map(DebtCase.fromMap).toList();
     requests = (d[Col.requests] ?? []).map(OfficeRequest.fromMap).toList();
     vaultItems = (d[Col.vault] ?? []).map(VaultItem.fromMap).toList();
+    taxLinkRecords = (d[Col.taxLinks] ?? []).map(TaxLink.fromMap).toList();
     reqTpl = {
       for (final x in d[Col.reqTemplates] ?? <Map<String, dynamic>>[])
         '${x['id']}': Map<String, dynamic>.from(x),
@@ -3287,11 +3290,6 @@ class AppState extends ChangeNotifier {
   List<VaultItem> vaultAccountsOf(String fileId) =>
       vaultAccounts.where((x) => x.fileId == fileId).toList();
 
-  List<VaultItem> get vaultLinks => !can('vault.view')
-      ? const []
-      : (vaultItems.where((x) => x.kind == VaultKind.link).toList()
-          ..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
-
   List<VaultSystemDef> get vaultSystems => [
     ...kBuiltInSystems,
     for (final x in vaultItems.where((x) => x.kind == VaultKind.system))
@@ -3447,15 +3445,6 @@ class AppState extends ChangeNotifier {
         ..updatedAt = DateTime.now();
       ups.add(e.key.toMap());
     }
-    // الروابط الهامة الجاهزة مرة واحدة عند أول إعداد.
-    if (old == null) {
-      for (final l in kDefaultLinks) {
-        if (vaultItems.any((x) => x.id == l.id)) continue;
-        final it = VaultItem(id: l.id, kind: VaultKind.link, title: l.title, url: l.url, desc: l.desc, createdBy: me!.id);
-        vaultItems.add(it);
-        ups.add(it.toMap());
-      }
-    }
     _vaultKey = k;
     await repo.upsertMany(Col.vault, ups);
     try {
@@ -3500,18 +3489,75 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  Future<void> saveVaultLink(VaultItem l) async {
-    final isNew = !vaultItems.any((x) => x.id == l.id);
-    if (!can(isNew ? 'vault.add' : 'vault.edit')) return;
-    l.updatedAt = DateTime.now();
-    if (isNew) {
-      l.createdBy = me?.id ?? '';
-      vaultItems.add(l);
+  // ---------- 1.34: دليل مصلحة الضرائب ----------
+
+  /// الروابط كما تُعرض: الجاهزة بتعديلاتها (والمحذوف منها مخفي)، ثم المضافة، بترتيب الأقسام.
+  List<TaxLink> get taxLinks {
+    final rec = {for (final r in taxLinkRecords) r.id: r};
+    final out = <TaxLink>[];
+    for (final d in kDefaultTaxLinks) {
+      final r = rec.remove(d.id);
+      if (r == null) {
+        out.add(d);
+      } else if (!r.hidden) {
+        out.add(r.copy()..builtIn = true);
+      }
+    }
+    final added = rec.values.where((r) => !r.hidden).toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    out.addAll(added);
+    final order = {for (var i = 0; i < kTaxLinkGroups.length; i++) kTaxLinkGroups[i]: i};
+    // ترتيب مستقر: القسم أولاً، ثم ترتيب الإدخال داخله.
+    final idx = {for (var i = 0; i < out.length; i++) out[i].id: i};
+    out.sort((a, b) {
+      final g = (order[a.group] ?? 99).compareTo(order[b.group] ?? 99);
+      return g != 0 ? g : idx[a.id]!.compareTo(idx[b.id]!);
+    });
+    return out;
+  }
+
+  /// إضافة الروابط وتعديلها وحذفها للمالك ومدير المكتب.
+  bool get canEditTaxLinks => canManage;
+
+  Future<void> saveTaxLink(TaxLink l) async {
+    if (!canEditTaxLinks) return;
+    final i = taxLinkRecords.indexWhere((x) => x.id == l.id);
+    final isNew = i < 0 && !kDefaultTaxLinks.any((d) => d.id == l.id);
+    final rec = l.copy()
+      ..builtIn = false
+      ..hidden = false
+      ..updatedAt = DateTime.now();
+    if (isNew) rec.createdBy = me?.id ?? '';
+    if (i >= 0) {
+      taxLinkRecords[i] = rec;
+    } else {
+      taxLinkRecords.add(rec);
     }
     notifyListeners();
-    await repo.upsert(Col.vault, l.toMap());
-    log('${isNew ? 'إضافة' : 'تعديل'} رابط هام: ${l.title}');
+    await repo.upsert(Col.taxLinks, rec.toMap());
+    log('${isNew ? 'إضافة' : 'تعديل'} رابط في دليل مصلحة الضرائب: ${rec.title}');
     _done(isNew ? 'تمت إضافة الرابط' : 'تم حفظ التعديل');
+  }
+
+  /// الجاهز يُخفى بسجل حتى لا يعود، والمضاف يُحذف نهائياً.
+  Future<void> deleteTaxLink(TaxLink l) async {
+    if (!canEditTaxLinks) return;
+    final builtIn = kDefaultTaxLinks.any((d) => d.id == l.id);
+    taxLinkRecords.removeWhere((x) => x.id == l.id);
+    if (builtIn) {
+      final h = l.copy()
+        ..builtIn = false
+        ..hidden = true
+        ..updatedAt = DateTime.now();
+      taxLinkRecords.add(h);
+      notifyListeners();
+      await repo.upsert(Col.taxLinks, h.toMap());
+    } else {
+      notifyListeners();
+      await repo.remove(Col.taxLinks, l.id);
+    }
+    log('حذف رابط من دليل مصلحة الضرائب: ${l.title}');
+    _done('تم حذف الرابط');
   }
 
   /// منظومة أخرى تُحفظ في القائمة لكل الحسابات.
@@ -3531,8 +3577,8 @@ class AppState extends ChangeNotifier {
     vaultItems.removeWhere((y) => y.id == x.id);
     notifyListeners();
     await repo.remove(Col.vault, x.id);
-    log(x.kind == VaultKind.acct ? 'حذف حساب منظومة: ${vaultLabel(x)}' : 'حذف رابط هام: ${x.title}');
-    _done(x.kind == VaultKind.acct ? 'تم حذف الحساب' : 'تم حذف الرابط');
+    log('حذف حساب منظومة: ${vaultLabel(x)}');
+    _done('تم حذف الحساب');
   }
 
   /// سجل لكل إظهار أو نسخ لكلمة مرور أو بيانات حساب.

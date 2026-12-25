@@ -106,16 +106,15 @@ ok(G.COLS.indexOf('requests')>=0 && G.COLS.indexOf('reqTemplates')>=0,'1.23: ا�
 put('vault',{id:'vault-meta',kind:'meta',salt:'s',check:'c'});
 put('vault',{id:'va1',kind:'acct',fileId:'f9',system:'eta-new',enc:'xx'});
 put('vault',{id:'va2',kind:'acct',fileId:'f2',system:'eta-new',enc:'yy'});
-put('vault',{id:'vl1',kind:'link',title:'رابط',url:'https://eta.gov.eg/'});
 r = G.pull({since:0}, C(lawyer)); ok(!r.recs.some(x=>x.c==='vault'),'1.34: العضو بلا صلاحية لا يستلم أي حساب ولا رابط');
-r = G.pull({since:0}, C(mgr)); ok(r.recs.filter(x=>x.c==='vault').length===4,'1.34: المدير يستلم الحسابات افتراضياً');
+r = G.pull({since:0}, C(mgr)); ok(r.recs.filter(x=>x.c==='vault').length===3,'1.34: المدير يستلم الحسابات افتراضياً');
 const mgr2={id:'m8',role:'manager',phone:'8',passwordHash:'h',perms:['clients.view','taxFiles.view']};
 ok(G.can(C(mgr2),'vault.view') && G.can(C(mgr2),'vault.delete'),'1.34: مدير محفوظة صلاحياته قبل 1.34 يأخذ الحسابات افتراضياً');
 const mgr3={id:'m9',role:'manager',phone:'9',passwordHash:'h',perms:['clients.view','vault.off']};
 ok(!G.can(C(mgr3),'vault.view'),'1.34: مدير سُحبت منه الحسابات لا يراها');
 const vv={id:'m10',role:'staff',phone:'10',passwordHash:'h',perms:['taxFiles.view','vault.view']};
 r = G.pull({since:0}, C(vv)); const vids=r.recs.filter(x=>x.c==='vault').map(x=>x.id);
-ok(vids.includes('va1') && !vids.includes('va2') && vids.includes('vl1'),'1.34: من أُعطي الاطلاع يرى حسابات الملفات غير السرية والروابط فقط');
+ok(vids.includes('va1') && !vids.includes('va2'),'1.34: من أُعطي الاطلاع يرى حسابات الملفات غير السرية فقط');
 r = push(vv,[op('vault',{id:'va3',kind:'acct',fileId:'f9',enc:'z'})]); ok(r.denied.length===1,'1.34: الاطلاع وحده لا يضيف حساباً');
 r = push(mgr,[op('vault',{id:'va3',kind:'acct',fileId:'f9',enc:'z'})]); ok(r.denied.length===0,'1.34: المدير يضيف حساباً');
 r = push(mgr,[op('vault',{id:'vault-meta',kind:'meta',salt:'s2',check:'c2'})]); ok(r.denied.length===1,'1.34: كلمة سر الخزنة لا يغيّرها إلا المالك');
@@ -126,5 +125,11 @@ let vt=false; try { G.vaultKey(C(lawyer)); } catch(e){ vt = String(e.message)===
 ok(vt,'1.34: سر التشفير لا يُعطى لمن لا يملك الاطلاع');
 ok(G.vaultKey(C(vv)).secret==='uuiduuid' && G.vaultKey(C(mgr)).secret==='uuiduuid','1.34: سر التشفير واحد ثابت لمن له الاطلاع');
 ok(G.COLS.indexOf('vault')>=0,'1.34: ورقة الحسابات ضمن المزامنة');
+// 1.34: دليل مصلحة الضرائب
+put('taxLinks',{id:'link-x',group:'الدخول',title:'رابط',url:'https://eta.gov.eg/'});
+r = G.pull({since:0}, C(lawyer)); ok(r.recs.some(x=>x.c==='taxLinks'),'1.34: روابط دليل المصلحة تصل لكل الأعضاء');
+r = push(lawyer,[op('taxLinks',{id:'link-y',group:'الدخول',title:'ر',url:'https://a.b/'})]); ok(r.denied.length===1,'1.34: العضو لا يضيف رابطاً في دليل المصلحة');
+r = push(mgr,[op('taxLinks',{id:'link-y',group:'الدخول',title:'ر',url:'https://a.b/'})]); ok(r.denied.length===0,'1.34: المدير يضيف رابطاً في دليل المصلحة');
+ok(G.COLS.indexOf('taxLinks')>=0,'1.34: ورقة روابط دليل المصلحة ضمن المزامنة');
 console.log(fails? fails+' FAILED':'ALL OK');
 process.exit(fails?1:0);
