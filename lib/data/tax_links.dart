@@ -5,9 +5,10 @@ library;
 
 const kTaxLinkGroups = ['الدخول', 'الفاتورة والإيصال', 'المراجع', 'الدعم'];
 
+/// قسم تبويب «الاتصال»: الأرقام (tel:) والبريد (mailto:) والصفحات.
+const kTaxContactGroup = 'الاتصال';
+
 const kTaxHotline = '16395';
-const kTaxContactUrl = 'https://eta.gov.eg/ar/content/atsl-bna';
-const kTaxComplaintUrl = 'https://portal-complaint.eta.gov.eg/';
 
 class TaxLink {
   TaxLink({
@@ -18,6 +19,7 @@ class TaxLink {
     this.desc = '',
     this.icon = 'portal',
     this.img = '',
+    this.caption = '',
     this.hidden = false,
     this.builtIn = false,
     this.createdBy = '',
@@ -38,6 +40,9 @@ class TaxLink {
   /// صورة من الهاتف (صغيرة، base64)؛ تغلب الرمز إن وُجدت.
   String img;
 
+  /// كلمة صغيرة تحت الرمز تميّز الموقع (اختيارية).
+  String caption;
+
   /// رابط جاهز حذفه المالك أو المدير: يبقى سجله مخفياً حتى لا يعود.
   bool hidden;
 
@@ -55,6 +60,7 @@ class TaxLink {
     desc: desc,
     icon: icon,
     img: img,
+    caption: caption,
     hidden: hidden,
     builtIn: builtIn,
     createdBy: createdBy,
@@ -70,6 +76,7 @@ class TaxLink {
     'desc': desc,
     'icon': icon,
     'img': img,
+    'caption': caption,
     'hidden': hidden,
     'createdBy': createdBy,
     'createdAt': createdAt.toIso8601String(),
@@ -78,12 +85,13 @@ class TaxLink {
 
   factory TaxLink.fromMap(Map<String, dynamic> m) => TaxLink(
     id: '${m['id'] ?? ''}',
-    group: kTaxLinkGroups.contains(m['group']) ? '${m['group']}' : kTaxLinkGroups.first,
+    group: kTaxLinkGroups.contains(m['group']) || m['group'] == kTaxContactGroup ? '${m['group']}' : kTaxLinkGroups.first,
     title: '${m['title'] ?? ''}',
     url: '${m['url'] ?? ''}',
     desc: '${m['desc'] ?? ''}',
     icon: kTaxLinkIcons.containsKey(m['icon']) ? '${m['icon']}' : 'portal',
     img: '${m['img'] ?? ''}',
+    caption: '${m['caption'] ?? ''}',
     hidden: m['hidden'] == true || m['hidden'] == 'true',
     createdBy: '${m['createdBy'] ?? ''}',
     createdAt: DateTime.tryParse('${m['createdAt'] ?? ''}'),
@@ -112,14 +120,45 @@ const kTaxLinkIcons = <String, (String, int, String)>{
   'home': ('home', 0xFF7B8B2E, 'عقارات'),
   'map': ('map', 0xFF2F8F4E, 'مأموريات'),
   'phone': ('phone', 0xFFC0392B, 'اتصال'),
+  'mail': ('mail', 0xFF2D6A9F, 'بريد'),
   'link': ('link', 0xFF8A6D1E, 'رابط'),
 };
 
-TaxLink _l(String id, String group, String icon, String title, String url, String desc) =>
-    TaxLink(id: id, group: group, icon: icon, title: title, url: url, desc: desc, builtIn: true, createdAt: DateTime(2026, 12, 25));
+TaxLink _l(String id, String group, String icon, String title, String url, String desc, [String caption = '']) =>
+    TaxLink(id: id, group: group, icon: icon, caption: caption, title: title, url: url, desc: desc, builtIn: true, createdAt: DateTime(2026, 12, 25));
 
-/// الروابط الجاهزة بترتيب العرض داخل كل قسم.
+/// الكلمة الصغيرة تحت رمز كل رابط جاهز (شعار المصلحة بلا كلمة).
+const _captions = {
+  'link-etax-login': 'الإقرارات',
+  'link-etax-taxpayer-reg': 'ممول',
+  'link-etax-accountant-reg': 'محاسب',
+  'link-etax-reset': 'استعادة',
+  'link-einvoice-portal': 'فاتورة',
+  'link-ret-tax': 'عقارات',
+  'link-einvoice-guide': 'فاتورة',
+  'link-ereceipt-guide': 'إيصال',
+  'link-coding': 'تكويد',
+  'link-esign': 'توقيع',
+  'link-einvoice-providers': 'مقدمو الخدمة',
+  'link-einvoice-decisions': 'قرارات',
+  'link-ereceipt-decisions': 'قرارات',
+  'link-einvoice-inquiry': 'استعلام',
+  'link-ereceipt-inquiry': 'استعلام',
+  'link-eta-guide': 'دليل',
+  'link-periodic-books': 'كتب دورية',
+  'link-instructions': 'تعليمات',
+  'link-mof-laws': 'قوانين',
+  'link-refund-forms': 'رد الضريبة',
+  'link-tax-districts': 'مأموريات',
+};
+
+/// الروابط الجاهزة بترتيب العرض داخل كل قسم، ثم أرقام «الاتصال».
 final List<TaxLink> kDefaultTaxLinks = [
+  for (final l in _links) l..caption = _captions[l.id] ?? '',
+  ..._contacts,
+];
+
+final List<TaxLink> _links = [
   // الدخول
   _l('link-eta-portal', 'الدخول', 'eta', 'بوابة الممول (المنظومة الجديدة)', 'https://workspace.eta.gov.eg/',
       'الدخول للمنظومة الضريبية الجديدة: الإقرارات والطعون والمدفوعات وطلبات الممول.'),
@@ -168,6 +207,22 @@ final List<TaxLink> kDefaultTaxLinks = [
   // الدعم
   _l('link-tax-districts', 'الدعم', 'map', 'عناوين المأموريات الضريبية', 'https://eta.gov.eg/ar/taxation-districts',
       'دليل المصلحة لمأموريات الجمهورية بالمنطقة والعنوان والخريطة، مع البحث بالمحافظة.'),
-  _l('link-contact', 'الدعم', 'phone', 'اتصل بنا (الخط الساخن 16395)', kTaxContactUrl,
+  _l('link-contact', 'الدعم', 'eta', 'اتصل بنا (الخط الساخن 16395)', 'https://eta.gov.eg/ar/content/atsl-bna',
       'مركز الاتصالات المتكامل للمصلحة وروابط الشكاوى.'),
+];
+
+/// أرقام وبريد الاتصال (من صفحات المصلحة ومجلس الوزراء الرسمية؛ تحقّقتُ منها 25 ديسمبر 2026).
+final List<TaxLink> _contacts = [
+  _l('c-hotline', kTaxContactGroup, 'phone', 'الخط الساخن $kTaxHotline', 'tel:$kTaxHotline',
+      'مركز الاتصالات المتكامل لمصلحة الضرائب، ومنه دعم منظومة الفاتورة الإلكترونية.', 'اتصال'),
+  _l('c-evasion', kTaxContactGroup, 'law', 'الإبلاغ عن التهرب الضريبي 16189', 'tel:16189',
+      'خط المصلحة للإبلاغ عن التهرب الضريبي، أيام العمل من 9 صباحاً حتى 4 عصراً عدا الجمعة والسبت.', 'إبلاغ'),
+  _l('c-gov-complaints', kTaxContactGroup, 'phone', 'منظومة الشكاوى الحكومية 16528', 'tel:16528',
+      'منظومة الشكاوى الحكومية الموحدة بمجلس الوزراء، لأي جهة حكومية.', 'شكاوى'),
+  _l('c-einvoice-mail', kTaxContactGroup, 'mail', 'بريد دعم الفاتورة الإلكترونية', 'mailto:einvoice_support@efinance.com.eg',
+      'للاستفسارات والدعم الفني: einvoice_support@efinance.com.eg', 'بريد'),
+  _l('c-incentive-complaint', kTaxContactGroup, 'law', 'تسجيل شكوى على منظومة التحفيز', 'https://portal-complaint.eta.gov.eg/',
+      'بوابة شكاوى المصلحة الخاصة بمنظومة التحفيز.', 'شكوى'),
+  _l('c-contact-page', kTaxContactGroup, 'eta', 'صفحة «اتصل بنا»', 'https://eta.gov.eg/ar/content/atsl-bna',
+      'كل وسائل التواصل مع المصلحة وروابط الشكاوى على موقعها.'),
 ];

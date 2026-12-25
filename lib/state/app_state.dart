@@ -3506,7 +3506,7 @@ class AppState extends ChangeNotifier {
     final added = rec.values.where((r) => !r.hidden).toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     out.addAll(added);
-    final order = {for (var i = 0; i < kTaxLinkGroups.length; i++) kTaxLinkGroups[i]: i};
+    final order = {for (var i = 0; i < kTaxLinkGroups.length; i++) kTaxLinkGroups[i]: i, kTaxContactGroup: 90};
     // ترتيب مستقر: القسم أولاً، ثم ترتيب الإدخال داخله.
     final idx = {for (var i = 0; i < out.length; i++) out[i].id: i};
     out.sort((a, b) {

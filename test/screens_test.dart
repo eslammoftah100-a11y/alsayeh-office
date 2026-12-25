@@ -3503,6 +3503,7 @@ void main() {
       expect(find.byType(TaxLinkTile), findsWidgets);
       expect(find.text('بوابة الممول (المنظومة الجديدة)'), findsOneWidget);
       expect(find.textContaining('https://'), findsNothing); // الرابط في الخلفية فقط
+      expect(find.text('الإقرارات'), findsOneWidget); // الكلمة تحت رمز المنظومة القديمة
     });
   });
   testWidgets('163b tax guide: invoices section after scrolling', (t) async {
@@ -3528,7 +3529,10 @@ void main() {
     await shot(t, '163d_tax_guide_contact', () => const TaxGuideScreen(), act: (t) async {
       await t.tap(find.text('الاتصال').first);
       await t.pumpAndSettle();
-      expect(find.byKey(const Key('tax-hotline')), findsOneWidget);
+      expect(find.byKey(const Key('tax-c-hotline')), findsOneWidget);
+      expect(find.textContaining('16189'), findsOneWidget);
+      expect(find.textContaining('16528'), findsOneWidget);
+      expect(find.textContaining('einvoice_support@efinance.com.eg'), findsOneWidget);
     });
   });
   testWidgets('163e tax guide: new link with description, section and logo', (t) async {
@@ -3548,20 +3552,26 @@ void main() {
         padding: const EdgeInsets.all(16),
         children: [
           const SizedBox(height: 40),
-          TaxLinkTile(link: l('link-einvoice-portal'), caption: 'فاتورة', badgeSize: 56),
+          TaxLinkTile(link: l('link-einvoice-portal'), badgeSize: 56),
           const SizedBox(height: 8),
-          TaxLinkTile(link: l('link-ereceipt-guide'), caption: 'إيصال', badgeSize: 56),
+          TaxLinkTile(link: l('link-ereceipt-guide'), badgeSize: 56),
           const SizedBox(height: 8),
-          TaxLinkTile(link: l('link-etax-login'), caption: 'الإقرارات', badgeSize: 56),
-          const SizedBox(height: 24),
-          const Text('للمقارنة، بالشكل الحالي بلا كلمة:'),
-          const SizedBox(height: 8),
-          TaxLinkTile(link: l('link-einvoice-portal')),
+          TaxLinkTile(link: l('link-etax-login'), badgeSize: 56),
         ],
       ),
     ), user: 'm3', act: (t) async {
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('فاتورة'), findsOneWidget);
+      expect(find.text('الإقرارات'), findsOneWidget);
+    });
+  });
+  testWidgets('163h tax guide: new contact number', (t) async {
+    await shot(t, '163h_tax_guide_new_contact', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('الاتصال').first);
+      await t.pumpAndSettle();
+      await t.tap(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('الرقم أو البريد أو الرابط'), findsWidgets);
     });
   });
   testWidgets('163f tax guide: staff see links without edit buttons', (t) async {

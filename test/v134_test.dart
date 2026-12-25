@@ -139,10 +139,18 @@ void main() {
     final o = await _state('m1');
     expect(o.taxLinks.first.id, 'link-eta-portal');
     expect(o.taxLinks.first.icon, 'eta');
-    expect(o.taxLinks.map((l) => l.group).toSet(), kTaxLinkGroups.toSet());
+    expect(o.taxLinks.map((l) => l.group).toSet(), {...kTaxLinkGroups, kTaxContactGroup});
+    // الكلمة الصغيرة تحت كل رمز ما عدا شعار المصلحة
+    for (final l in kDefaultTaxLinks) {
+      expect(l.icon == 'eta' ? l.caption.isEmpty : l.caption.isNotEmpty, isTrue, reason: l.id);
+    }
+    expect(kDefaultTaxLinks.firstWhere((l) => l.id == 'link-etax-login').caption, 'الإقرارات');
+    final tels = kDefaultTaxLinks.where((l) => l.url.startsWith('tel:')).map((l) => l.url).toSet();
+    expect(tels, {'tel:16395', 'tel:16189', 'tel:16528'});
     // روابط رسمية https فقط، ولكل رابط وصف ورمز معروف
     for (final l in kDefaultTaxLinks) {
-      expect(Uri.parse(l.url).isScheme('https'), isTrue, reason: l.id);
+      final u = Uri.parse(l.url);
+      expect(u.isScheme('https') || u.isScheme('tel') || u.isScheme('mailto'), isTrue, reason: l.id);
       expect(l.desc, isNotEmpty, reason: l.id);
       expect(kTaxLinkIcons.containsKey(l.icon), isTrue, reason: l.id);
     }

@@ -68,8 +68,12 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
               onChanged: (t) => setState(() => tab = t),
             ),
             right: [
-              if (s.canEditTaxLinks && tab == 'الروابط')
-                HBtn(icon: 'plus', label: 'رابط جديد', onTap: () => editTaxLink(context)),
+              if (s.canEditTaxLinks)
+                HBtn(
+                  icon: 'plus',
+                  label: tab == 'الروابط' ? 'رابط جديد' : 'وسيلة اتصال',
+                  onTap: () => editTaxLink(context, contact: tab != 'الروابط'),
+                ),
             ],
           ),
           Expanded(
@@ -89,7 +93,8 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
     final text = q.text.trim();
     // البحث بالاسم والوصف والقسم فقط، لا بعنوان الرابط.
     final list = s.taxLinks
-        .where((l) => text.isEmpty || textMatches(l.title, text) || textMatches(l.desc, text) || textMatches(l.group, text))
+        .where((l) => l.group != kTaxContactGroup)
+        .where((l) => text.isEmpty || textMatches(l.title, text) || textMatches(l.desc, text) || textMatches(l.group, text) || textMatches(l.caption, text))
         .toList();
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -186,9 +191,10 @@ class TaxLinkBadge extends StatelessWidget {
 
 /// بطاقة الرابط: الاسم والوصف يميناً والصورة يساراً، والضغط يفتح الموقع.
 class TaxLinkTile extends StatelessWidget {
-  const TaxLinkTile({super.key, required this.link, this.caption = '', this.badgeSize = 46});
+  const TaxLinkTile({super.key, required this.link, this.caption, this.badgeSize = 56});
   final TaxLink link;
-  final String caption;
+  /// للعينات فقط: كلمة غير كلمة الرابط.
+  final String? caption;
   final double badgeSize;
   @override
   Widget build(BuildContext context) {
@@ -211,13 +217,13 @@ class TaxLinkTile extends StatelessWidget {
             ),
           ),
           const Gap(10),
-          TaxLinkBadge(icon: link.icon, img: link.img, caption: caption, size: badgeSize),
+          TaxLinkBadge(icon: link.icon, img: link.img, caption: caption ?? link.caption, size: badgeSize),
           if (s.canEditTaxLinks) ...[
             const Gap(8),
             CardOptionsBtn(
               title: link.title,
               actions: () => [
-                MenuAction('edit', 'تعديل الرابط', '', () => editTaxLink(context, link: link)),
+                MenuAction('edit', 'تعديل الرابط', '', () => editTaxLink(context, link: link, contact: link.group == kTaxContactGroup)),
                 MenuAction('trash', 'حذف الرابط', '', () => deleteTaxLinkFlow(context, link), danger: true),
               ],
             ),
@@ -241,19 +247,31 @@ Future<void> deleteTaxLinkFlow(BuildContext context, TaxLink link) async {
 }
 
 /// إضافة رابط أو تعديله: الاسم، والرابط (يظهر هنا فقط)، والوصف، والقسم، والصورة أو الرمز.
-Future<void> editTaxLink(BuildContext context, {TaxLink? link}) async {
+Future<void> editTaxLink(BuildContext context, {TaxLink? link, bool contact = false}) async {
   final s = context.read<AppState>();
   if (!s.canEditTaxLinks) return;
+  String plain(String u) => u.replaceFirst(RegExp('^(tel|mailto):'), '');
   final t = TextEditingController(text: link?.title);
-  final u = TextEditingController(text: link?.url ?? 'https://');
+  final u = TextEditingController(text: link == null ? (contact ? '' : 'https://') : plain(link.url));
   final d = TextEditingController(text: link?.desc);
-  var group = link?.group ?? kTaxLinkGroups.first;
-  var icon = link?.icon ?? 'link';
+  final cap = TextEditingController(text: link?.caption);
+  var group = contact ? kTaxContactGroup : (link?.group ?? kTaxLinkGroups.first);
+  var icon = link?.icon ?? (contact ? 'phone' : 'link');
   var img = link?.img ?? '';
+  /// للاتصال: رقم ← tel:، وبريد ← mailto:، وإلا رابط https.
+  String? target(String v) {
+    v = v.trim();
+    if (contact && RegExp(r'^[0-9+ ]{3,15}$').hasMatch(v)) return 'tel:${v.replaceAll(' ', '')}';
+    if (contact && RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)) return 'mailto:$v';
+    final uri = Uri.tryParse(v);
+    if (uri == null || !(uri.isScheme('https') || uri.isScheme('http')) || uri.host.isEmpty) return null;
+    return v;
+  }
+
   String? e1, e2;
   final ok = await showAppSheet<bool>(
     context,
-    title: link == null ? 'رابط جديد' : 'تعديل الرابط',
+    title: link == null ? (contact ? 'وسيلة اتصال جديدة' : 'رابط جديد') : (contact ? 'تعديل وسيلة الاتصال' : 'تعديل الرابط'),
     children: (c) => [
       StatefulBuilder(
         builder: (c, set) {
@@ -261,23 +279,42 @@ Future<void> editTaxLink(BuildContext context, {TaxLink? link}) async {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppField(label: 'اسم الموقع', controller: t, error: e1, required: true, placeholder: 'مثلاً: بوابة الممول'),
+              AppField(
+                label: contact ? 'الاسم' : 'اسم الموقع',
+                controller: t,
+                error: e1,
+                required: true,
+                placeholder: contact ? 'مثلاً: الخط الساخن 16395' : 'مثلاً: بوابة الممول',
+              ),
               const Gap(10),
-              AppField(label: 'الرابط', controller: u, error: e2, mic: false, ltr: true, required: true, keyboard: TextInputType.url),
+              AppField(
+                label: contact ? 'الرقم أو البريد أو الرابط' : 'الرابط',
+                controller: u,
+                error: e2,
+                mic: false,
+                ltr: true,
+                required: true,
+                keyboard: contact ? TextInputType.text : TextInputType.url,
+              ),
               const Gap(4),
-              Text('الرابط لا يظهر في القائمة؛ يظهر اسم الموقع فقط.', style: txt(FS.cap, p.mut)),
+              Text(
+                contact ? 'الضغط على البطاقة يتصل بالرقم أو يفتح البريد أو الرابط.' : 'الرابط لا يظهر في القائمة؛ يظهر اسم الموقع فقط.',
+                style: txt(FS.cap, p.mut),
+              ),
               const Gap(10),
               AppField(label: 'الوصف', controller: d, multiline: true, minLines: 2),
-              const Gap(12),
-              Text('القسم', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
-              const Gap(6),
-              FilterChips(options: kTaxLinkGroups, selected: group, onHeader: false, onChanged: (g) => set(() => group = g)),
+              if (!contact) ...[
+                const Gap(12),
+                Text('القسم', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
+                const Gap(6),
+                FilterChips(options: kTaxLinkGroups, selected: group, onHeader: false, onChanged: (g) => set(() => group = g)),
+              ],
               const Gap(12),
               Text('الصورة أو الرمز', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
               const Gap(8),
               Row(
                 children: [
-                  TaxLinkBadge(icon: icon, img: img, size: 54),
+                  TaxLinkBadge(icon: icon, img: img, size: 56, caption: icon == 'eta' ? '' : cap.text.trim()),
                   const Gap(12),
                   Expanded(
                     child: OBtn('صورة من الهاتف', icon: 'image', onTap: () async {
@@ -297,6 +334,14 @@ Future<void> editTaxLink(BuildContext context, {TaxLink? link}) async {
                 const Gap(6),
                 LinkText('إزالة الصورة واستخدام رمز', icon: 'x', onTap: () => set(() => img = '')),
               ],
+              const Gap(10),
+              AppField(
+                label: 'كلمة تحت الرمز (اختيارية)',
+                controller: cap,
+                maxLength: 12,
+                placeholder: 'مثلاً: فاتورة',
+                onChanged: (_) => set(() {}),
+              ),
               const Gap(10),
               Wrap(
                 spacing: 8,
@@ -322,10 +367,9 @@ Future<void> editTaxLink(BuildContext context, {TaxLink? link}) async {
               ),
               const Gap(14),
               PBtn('حفظ', icon: 'check', onTap: () {
-                final uri = Uri.tryParse(u.text.trim());
                 set(() {
-                  e1 = t.text.trim().isEmpty ? 'اكتب اسم الموقع' : null;
-                  e2 = uri == null || !(uri.isScheme('https') || uri.isScheme('http')) || uri.host.isEmpty ? 'اكتب رابطاً يبدأ بـ https://' : null;
+                  e1 = t.text.trim().isEmpty ? (contact ? 'اكتب الاسم' : 'اكتب اسم الموقع') : null;
+                  e2 = target(u.text) == null ? (contact ? 'اكتب رقماً أو بريداً أو رابطاً يبدأ بـ https://' : 'اكتب رابطاً يبدأ بـ https://') : null;
                 });
                 if (e1 == null && e2 == null) popSelf(c, true);
               }),
@@ -338,52 +382,27 @@ Future<void> editTaxLink(BuildContext context, {TaxLink? link}) async {
   if (ok != true) return;
   final l = (link?.copy() ?? TaxLink(id: newId()))
     ..title = t.text.trim()
-    ..url = u.text.trim()
+    ..url = target(u.text)!
     ..desc = d.text.trim()
+    ..caption = cap.text.trim()
     ..group = group
     ..icon = icon
     ..img = img;
   await s.saveTaxLink(l);
 }
 
-/// الاتصال بالمصلحة: الخط الساخن والشكاوى وصفحة «اتصل بنا» (من صفحة المصلحة الرسمية).
+/// الاتصال بالمصلحة: الأرقام والبريد والصفحات، بنفس أسلوب الروابط (يضيفها ويعدّلها المالك ومدير المكتب).
 class _Contact extends StatelessWidget {
   const _Contact();
   @override
   Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    Widget item(String icon, String title, String desc, VoidCallback onTap, {Key? key}) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: AppCard(
-        key: key,
-        onTap: onTap,
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                  const Gap(3),
-                  Text(desc, style: txt(FS.cap, p.mut, height: 1.5)),
-                ],
-              ),
-            ),
-            const Gap(8),
-            TaxLinkBadge(icon: icon),
-          ],
-        ),
-      ),
-    );
+    final s = context.watch<AppState>();
+    final list = s.taxLinks.where((l) => l.group == kTaxContactGroup).toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        item('phone', 'الخط الساخن $kTaxHotline', 'مركز الاتصالات المتكامل لمصلحة الضرائب. اضغط للاتصال.',
-            () => launchUrl(Uri(scheme: 'tel', path: kTaxHotline)), key: const Key('tax-hotline')),
-        item('law', 'تسجيل شكوى على منظومة التحفيز', 'بوابة شكاوى المصلحة الخاصة بمنظومة التحفيز.',
-            () => openTaxLink(context, kTaxComplaintUrl)),
-        item('eta', 'صفحة «اتصل بنا»', 'كل وسائل التواصل مع المصلحة وروابط الشكاوى على موقعها.',
-            () => openTaxLink(context, kTaxContactUrl)),
+        if (list.isEmpty) const EmptyState(text: 'لا توجد وسائل اتصال', icon: 'phone'),
+        for (final l in list) ...[TaxLinkTile(key: Key('tax-${l.id}'), link: l), const Gap(8)],
       ],
     );
   }
