@@ -127,7 +127,7 @@ class MoreScreen extends StatelessWidget {
           (
             'globe',
             kTaxGuideTitle,
-            '${s.taxLinks.length} رابطاً · الخط الساخن $kTaxHotline',
+            'روابط المصلحة والاتصال',
             () => push(context, const TaxGuideScreen()),
           ).item,
           if (s.can('library.view'))
