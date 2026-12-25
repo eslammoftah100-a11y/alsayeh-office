@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// ألوان الهوية المعتمدة (التصور v2). الذهبي للتفاعل في كل الثيمات، ما عدا «هوية المصلحة» فالأخضر مكانه.
+/// ألوان الهوية المعتمدة (التصور v2). الذهبي للتفاعل في كل الثيمات، ما عدا «أزرق وأخضر» فالأخضر مكانه.
 @immutable
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
@@ -62,7 +62,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color redSoft;
   final Color navBg;
 
-  /// 1.34: لون أيقونات الشريط السفلي غير المختارة (يختلف لو الشريط فاتح، كما في «هوية المصلحة» النهاري).
+  /// 1.34: لون أيقونات الشريط السفلي غير المختارة (يختلف لو الشريط فاتح، كما في «أزرق وأخضر» النهاري).
   final Color navMut;
 
   static AppPalette of(BuildContext context) =>
@@ -261,10 +261,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
       nav: const Color(0xFF0F231B),
       chip: const Color(0xFF1F3A2E),
     ),
-    // 1.34: «هوية المصلحة» بألوان تطبيق موسوعة النماذج الضريبية (deep وdeepNight)، والأخضر بدل الذهبي.
+    // 1.34: «أزرق وأخضر» بألوان تطبيق موسوعة النماذج الضريبية (deep وdeepNight)، والأخضر بدل الذهبي.
     const AppPalette(
       id: 'eta_day',
-      name: 'هوية المصلحة · نهاري',
+      name: 'أزرق وأخضر · نهاري',
       dark: false,
       deep: Color(0xFF00255A),
       ch: Color(0xFF00408F),
@@ -294,7 +294,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     ),
     const AppPalette(
       id: 'eta_night',
-      name: 'هوية المصلحة · ليلي',
+      name: 'أزرق وأخضر · ليلي',
       dark: true,
       deep: Color(0xFF051026),
       ch: Color(0xFF0B357A),

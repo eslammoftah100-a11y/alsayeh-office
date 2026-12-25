@@ -185,7 +185,7 @@ class MainShellState extends State<MainShell> {
                 ),
               ),
             Container(
-              // الشريط الفاتح («هوية المصلحة» النهاري) بخط رفيع فوقه يفصله عن الصفحة.
+              // الشريط الفاتح («أزرق وأخضر» النهاري) بخط رفيع فوقه يفصله عن الصفحة.
               decoration: BoxDecoration(
                 color: p.navBg,
                 border: p.navBg.computeLuminance() > 0.5 ? Border(top: BorderSide(color: p.line)) : null,

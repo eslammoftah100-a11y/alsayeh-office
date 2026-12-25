@@ -260,7 +260,7 @@ void main() {
       theme: 'blue_night',
     ),
   );
-  // 1.34: «هوية المصلحة» نهاري وليلي، وشاشة المظاهر أزواجاً.
+  // 1.34: «أزرق وأخضر» نهاري وليلي، وشاشة المظاهر أزواجاً.
   testWidgets(
     '26b home eta day',
     (t) => shot(t, '26b_home_eta_day', () => const MainShell(), theme: 'eta_day'),
@@ -274,13 +274,13 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
       final ids = AppPalette.all.map((p) => p.id).toList();
       expect(ids, ['charcoal_day', 'charcoal_night', 'blue_day', 'blue_night', 'green_day', 'green_night', 'eta_day', 'eta_night']);
-      expect(find.text('هوية المصلحة · نهاري'), findsWidgets); // في الرأس وفي القائمة
+      expect(find.text('أزرق وأخضر · نهاري'), findsWidgets); // في الرأس وفي القائمة
       // النهاري يميناً وجنبه الليلي في نفس السطر
       final d = t.getCenter(find.text('فحمي · نهاري'));
       final n = t.getCenter(find.text('فحمي · ليلي'));
       expect(d.dy, n.dy);
       expect(d.dx > n.dx, isTrue);
-      await t.scrollUntilVisible(find.text('هوية المصلحة · ليلي'), 200, scrollable: find.byType(Scrollable).first);
+      await t.scrollUntilVisible(find.text('أزرق وأخضر · ليلي'), 200, scrollable: find.byType(Scrollable).first);
       await t.drag(find.byType(Scrollable).first, const Offset(0, -400));
       await t.pump(const Duration(milliseconds: 300));
     });
@@ -3611,8 +3611,15 @@ void main() {
       expect(find.textContaining('16189'), findsOneWidget);
       expect(find.textContaining('16528'), findsOneWidget);
       expect(find.textContaining('einvoice_support@efinance.com.eg'), findsOneWidget);
-      // زر «اتصال» بجوار كل رقم
+      // زر «اتصال» أسفل كل رقم هو وحده الذي يتصل، والرمز وبطاقة الرقم لا يفتحان شيئاً
       expect(find.widgetWithText(ActionPill, 'اتصال'), findsNWidgets(3));
+      expect(find.text('اتصال'), findsNWidgets(3));
+      await t.tap(find.text('الساخن'));
+      await t.pumpAndSettle();
+      expect(find.text('سيتم الاتصال'), findsNothing);
+      await t.tap(find.textContaining('مركز الاتصالات المتكامل'));
+      await t.pumpAndSettle();
+      expect(find.text('سيتم الاتصال'), findsNothing);
     });
   });
   testWidgets('163k tax guide: call choices for a short number', (t) async {

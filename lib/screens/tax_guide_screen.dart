@@ -268,7 +268,8 @@ class TaxLinkTile extends StatelessWidget {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     return AppCard(
-      onTap: () => openTaxLink(context, link.url, title: link.title),
+      // الأرقام: زر «اتصال» السفلي وحده يتصل، والبطاقة ورمزها للعرض فقط.
+      onTap: link.url.startsWith('tel:') ? null : () => openTaxLink(context, link.url, title: link.title),
       child: Row(
         children: [
           Expanded(
