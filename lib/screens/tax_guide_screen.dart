@@ -170,7 +170,14 @@ class TaxLinkBadge extends StatelessWidget {
               children: [
                 AppIcon(d.$1, color: c, size: size * 0.40),
                 SizedBox(height: size * 0.04),
-                Text(caption, maxLines: 1, style: TextStyle(fontFamily: 'IBMPlexSansArabic', fontSize: size * 0.19, height: 1.1, fontWeight: FontWeight.w700, color: c)),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: size * 0.06),
+                  // الكلمة تصغر لتسع المربع ولا تُقص.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(caption, maxLines: 1, style: TextStyle(fontFamily: 'IBMPlexSansArabic', fontSize: size * 0.19, height: 1.1, fontWeight: FontWeight.w700, color: c)),
+                  ),
+                ),
               ],
             ),
     );

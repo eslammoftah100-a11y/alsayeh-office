@@ -3552,7 +3552,7 @@ void main() {
           const SizedBox(height: 8),
           TaxLinkTile(link: l('link-ereceipt-guide'), caption: 'إيصال', badgeSize: 56),
           const SizedBox(height: 8),
-          TaxLinkTile(link: l('link-etax-login'), caption: 'القديمة', badgeSize: 56),
+          TaxLinkTile(link: l('link-etax-login'), caption: 'الإقرارات', badgeSize: 56),
           const SizedBox(height: 24),
           const Text('للمقارنة، بالشكل الحالي بلا كلمة:'),
           const SizedBox(height: 8),
