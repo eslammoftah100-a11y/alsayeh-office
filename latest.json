@@ -1,10 +1,11 @@
 {
-  "version": "1.30",
-  "build": 30,
-  "tag": "v1.30",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.30/alsayeh-v1.30-all-phones.apk",
+  "version": "1.31",
+  "build": 31,
+  "tag": "v1.31",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.31/alsayeh-v1.31-all-phones.apk",
   "notes": [
-    "ملفات Word للطلبات: البيانات المكتوبة بنفس حجمها في PDF",
-    "البحث الشامل: الأقسام وأسماء الإقرارات بالعربي"
+    "قوالب جديدة: رد ضريبة القيمة المضافة، والدفعات المقدمة، والإيصال الإلكتروني",
+    "بيانات رد الضريبة سطراً سطراً وتُستخرج Excel",
+    "صحيفة الطعن بشكلها المعتمد، والطعون المحفوظة تنتقل إليها كاملة"
   ]
 }
