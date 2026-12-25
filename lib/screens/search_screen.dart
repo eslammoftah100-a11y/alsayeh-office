@@ -15,6 +15,8 @@ import 'clients_screen.dart';
 import 'docs_screen.dart';
 import 'file_screen.dart';
 import 'forms_screen.dart';
+import 'request_screens.dart' show RequestDetailScreen, requestSummary, requestTypeName;
+import '../data/requests.dart' show ReqStatus;
 import 'tasks_screen.dart';
 
 class SearchHit {
@@ -30,7 +32,7 @@ String regText(OfficeFile f) => f.regNo.length == 9
     ? '${f.regNo.substring(0, 3)}-${f.regNo.substring(3, 6)}-${f.regNo.substring(6)}'
     : f.regNo;
 
-/// بحث شامل: عملاء، ملفات، نماذج وقرارات وأحكام، إقرارات، مهام. يبحث أثناء الكتابة.
+/// بحث شامل: عملاء، ملفات، نماذج وقرارات وأحكام، إقرارات، طلبات مقدمة، مهام. يبحث أثناء الكتابة.
 List<SearchHit> runGlobalSearch(AppState s, String q) {
   final out = <SearchHit>[];
   if (q.trim().isEmpty) return out;
@@ -139,6 +141,33 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
         ),
       );
     }
+  }
+  // 1.33: الطلبات المقدمة، لمن يرى «قوالب الطلبات»، والملف السري لمن يراه فقط (visibleRequests)
+  for (final r in s.visibleRequests) {
+    final f = vis[r.fileId];
+    if (f == null) continue;
+    String v(String k) => '${r.values[k] ?? ''}';
+    final type = requestTypeName(s, r);
+    final hit =
+        t(r.title) ||
+        t(type) ||
+        t(v('taxpayer')) ||
+        t(f.title) ||
+        t(ReqStatus.label(r.status)) ||
+        t(r.notes) ||
+        d(v('regNo')) ||
+        d(f.regNo) ||
+        d(v('fileNo'));
+    if (!hit) continue;
+    out.add(
+      SearchHit(
+        'الطلبات المقدمة',
+        'reqform',
+        r.title.isEmpty ? type : r.title,
+        '${requestSummary(s, r)} · ${ReqStatus.label(r.status)}',
+        (ctx) => push(ctx, RequestDetailScreen(requestId: r.id)),
+      ),
+    );
   }
   for (final a in s.attachments) {
     if (a.isLibrary) {

@@ -78,7 +78,8 @@ class _HomeScreenState extends State<HomeScreen> {
     await c.restore();
     if (c.ready || c.downloading) return;
     try {
-      final info = await UpdateService.check();
+      // 1.33: التحقق يحفظ «يوجد تحديث جديد» حتى التثبيت، وتظهر في «الخيارات» و«عن التطبيق».
+      final info = await c.check();
       if (info != null && mounted && !c.downloading && !c.ready) {
         await showUpdateSheet(context, info);
       }
