@@ -8,6 +8,12 @@ const kTaxLinkGroups = ['الدخول', 'الفاتورة والإيصال', 'ا
 /// قسم تبويب «الاتصال»: الأرقام (tel:) والبريد (mailto:) والصفحات.
 const kTaxContactGroup = 'الاتصال';
 
+/// قسم تبويب «التطبيقات»: تطبيقات الموبايل بروابط تحميلها، ولكل منها تصنيف.
+const kTaxAppsGroup = 'التطبيقات';
+const kAppOfficial = 'رسمي';
+const kAppHelper = 'مساعد';
+const kAppTypes = [kAppOfficial, kAppHelper];
+
 const kTaxHotline = '16395';
 
 class TaxLink {
@@ -21,6 +27,7 @@ class TaxLink {
     this.img = '',
     this.caption = '',
     this.system = false,
+    this.appType = '',
     this.hidden = false,
     this.builtIn = false,
     this.createdBy = '',
@@ -47,6 +54,9 @@ class TaxLink {
   /// منظومة تظهر في اختيار المنظومة عند إضافة حساب في «مدير الحسابات».
   bool system;
 
+  /// للتطبيقات: «رسمي» أو «مساعد»، ويظهر تحت التطبيق بين قوسين.
+  String appType;
+
   /// رابط جاهز حذفه المالك أو المدير: يبقى سجله مخفياً حتى لا يعود.
   bool hidden;
 
@@ -66,6 +76,7 @@ class TaxLink {
     img: img,
     caption: caption,
     system: system,
+    appType: appType,
     hidden: hidden,
     builtIn: builtIn,
     createdBy: createdBy,
@@ -83,6 +94,7 @@ class TaxLink {
     'img': img,
     'caption': caption,
     'system': system,
+    'appType': appType,
     'hidden': hidden,
     'createdBy': createdBy,
     'createdAt': createdAt.toIso8601String(),
@@ -91,7 +103,7 @@ class TaxLink {
 
   factory TaxLink.fromMap(Map<String, dynamic> m) => TaxLink(
     id: '${m['id'] ?? ''}',
-    group: kTaxLinkGroups.contains(m['group']) || m['group'] == kTaxContactGroup ? '${m['group']}' : kTaxLinkGroups.first,
+    group: kTaxLinkGroups.contains(m['group']) || m['group'] == kTaxContactGroup || m['group'] == kTaxAppsGroup ? '${m['group']}' : kTaxLinkGroups.first,
     title: '${m['title'] ?? ''}',
     url: '${m['url'] ?? ''}',
     desc: '${m['desc'] ?? ''}',
@@ -99,6 +111,7 @@ class TaxLink {
     img: '${m['img'] ?? ''}',
     caption: '${m['caption'] ?? ''}',
     system: m['system'] == true || m['system'] == 'true',
+    appType: kAppTypes.contains(m['appType']) ? '${m['appType']}' : '',
     hidden: m['hidden'] == true || m['hidden'] == 'true',
     createdBy: '${m['createdBy'] ?? ''}',
     createdAt: DateTime.tryParse('${m['createdAt'] ?? ''}'),
@@ -128,6 +141,7 @@ const kTaxLinkIcons = <String, (String, int, String)>{
   'map': ('map', 0xFF2F8F4E, 'مأموريات'),
   'phone': ('phone', 0xFFC0392B, 'اتصال'),
   'mail': ('mail', 0xFF2D6A9F, 'بريد'),
+  'calc': ('chart', 0xFF00897B, 'حاسبة'),
   'link': ('link', 0xFF8A6D1E, 'رابط'),
 };
 
@@ -169,6 +183,7 @@ final List<TaxLink> kDefaultTaxLinks = [
       ..caption = _captions[l.id] ?? ''
       ..system = _systems.contains(l.id),
   ..._contacts,
+  ..._apps,
 ];
 
 final List<TaxLink> _links = [
@@ -238,4 +253,31 @@ final List<TaxLink> _contacts = [
       'بوابة شكاوى المصلحة الخاصة بمنظومة التحفيز.', 'شكوى'),
   _l('c-contact-page', kTaxContactGroup, 'eta', 'صفحة «اتصل بنا»', 'https://eta.gov.eg/ar/content/atsl-bna',
       'كل وسائل التواصل مع المصلحة وروابط الشكاوى على موقعها.'),
+];
+
+TaxLink _app(String id, String type, String icon, String caption, String title, String pkg, String desc) => TaxLink(
+  id: id,
+  group: kTaxAppsGroup,
+  appType: type,
+  icon: icon,
+  caption: caption,
+  title: title,
+  url: 'https://play.google.com/store/apps/details?id=$pkg',
+  desc: desc,
+  builtIn: true,
+  createdAt: DateTime(2026, 12, 25),
+);
+
+/// تطبيقات الموبايل (من صفحاتها على Google Play، 25 ديسمبر 2026). «مساعد»: صفحته تقول إنه غير حكومي.
+final List<TaxLink> _apps = [
+  _app('app-einvoicing', kAppOfficial, 'invoice', 'فاتورة', 'الفاتورة الإلكترونية المصرية', 'eg.gov.eta.einvoicing',
+      'عرض الفواتير والإشعارات الدائنة والمدينة والبحث فيها وإلغاؤها، والاستعلام عن الأكواد.'),
+  _app('app-real-estate-taxes', kAppOfficial, 'home', 'عقارية', 'الضرائب العقارية المصرية', 'com.etax.realestatetaxes',
+      'الاستعلام عن الضريبة العقارية المستحقة، وتقديم الإقرارات والسداد ومتابعة الطلبات.'),
+  _app('app-real-estate-transactions', kAppOfficial, 'brief', 'تصرفات', 'منصة التصرفات العقارية', 'com.etax.egyptianrealestatetransactionstax',
+      'تقديم عقود البيع ونقل الملكية إلكترونياً، وحساب ضريبة التصرفات العقارية وسدادها.'),
+  _app('app-taxapp', kAppHelper, 'calc', 'حاسبة', 'TaXapp', 'com.asb.taxapp',
+      'حاسبة ضرائب للمعلومات فقط، وصفحته تقول إنه غير تابع لأي جهة حكومية.'),
+  _app('app-my-tax', kAppHelper, 'book', 'مرجع', 'ضريبتي - الضرائب المصرية', 'com.egypttax.guide',
+      'مرجع وحاسبات للضرائب المصرية بلا إنترنت، وصفحته تقول إنه ليس تطبيقاً حكومياً.'),
 ];

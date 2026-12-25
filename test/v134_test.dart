@@ -139,7 +139,7 @@ void main() {
     final o = await _state('m1');
     expect(o.taxLinks.first.id, 'link-eta-portal');
     expect(o.taxLinks.first.icon, 'eta');
-    expect(o.taxLinks.map((l) => l.group).toSet(), {...kTaxLinkGroups, kTaxContactGroup});
+    expect(o.taxLinks.map((l) => l.group).toSet(), {...kTaxLinkGroups, kTaxContactGroup, kTaxAppsGroup});
     // الكلمة الصغيرة تحت كل رمز ما عدا شعار المصلحة
     for (final l in kDefaultTaxLinks) {
       expect(l.icon == 'eta' ? l.caption.isEmpty : l.caption.isNotEmpty, isTrue, reason: l.id);
@@ -219,5 +219,29 @@ void main() {
     expect(await st.saveTaxLink(TaxLink(id: 'sys-y', group: 'الدخول', system: true, title: 'y', url: 'https://y.z/')), isTrue);
     expect(await st.saveTaxLink(TaxLink(id: 'lnk-y', group: 'المراجع', title: 'y', url: 'https://y.z/')), isFalse);
     expect(await st.saveTaxLink(st.taxLinks.firstWhere((x) => x.id == kSysNew).copy()..title = 'تغيير'), isFalse);
+  });
+
+  test('1.34: تطبيقات دليل المصلحة: رسمية ومساعدة في مكان واحد، والإضافة بالتصنيف للمالك والمدير', () async {
+    final o = await _state('m1');
+    final apps = o.taxLinks.where((l) => l.group == kTaxAppsGroup).toList();
+    expect(apps.map((a) => Uri.parse(a.url).queryParameters['id']), [
+      'eg.gov.eta.einvoicing',
+      'com.etax.realestatetaxes',
+      'com.etax.egyptianrealestatetransactionstax',
+      'com.asb.taxapp',
+      'com.egypttax.guide',
+    ]);
+    expect(apps.where((a) => a.appType == kAppOfficial).length, 3);
+    expect(apps.where((a) => a.appType == kAppHelper).length, 2);
+    expect(apps.every((a) => a.url.startsWith('https://play.google.com/store/apps/details?id=')), isTrue);
+    await o.saveTaxLink(TaxLink(id: 'app-x', group: kTaxAppsGroup, appType: kAppHelper, title: 'تطبيق تجريبي', url: 'https://play.google.com/store/apps/details?id=x.y'));
+    final x = o.taxLinks.firstWhere((l) => l.id == 'app-x');
+    expect(x.appType, kAppHelper);
+    expect(TaxLink.fromMap(x.toMap()).appType, kAppHelper);
+    expect(TaxLink.fromMap(x.toMap()).group, kTaxAppsGroup);
+    final staff = o.members.firstWhere((m) => m.role == Role.staff);
+    final st = await _state(staff.id, fresh: false);
+    expect(st.taxLinks.where((l) => l.group == kTaxAppsGroup).length, 6);
+    expect(await st.saveTaxLink(TaxLink(id: 'app-y', group: kTaxAppsGroup, appType: kAppOfficial, title: 'y', url: 'https://y.z/')), isFalse);
   });
 }

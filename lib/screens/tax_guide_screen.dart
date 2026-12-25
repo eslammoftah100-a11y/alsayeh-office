@@ -63,7 +63,7 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
             title: kTaxGuideTitle,
             sub: kTaxGuideSub,
             extra: FilterChips(
-              options: const ['الروابط', 'الاتصال'],
+              options: const ['الروابط', 'التطبيقات', 'الاتصال'],
               selected: tab,
               onChanged: (t) => setState(() => tab = t),
             ),
@@ -71,17 +71,19 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
               if (s.canEditTaxLinks)
                 HBtn(
                   icon: 'plus',
-                  label: tab == 'الروابط' ? 'رابط جديد' : 'وسيلة اتصال',
-                  onTap: () => editTaxLink(context, contact: tab != 'الروابط'),
+                  label: tab == 'الروابط' ? 'رابط جديد' : tab == 'التطبيقات' ? 'تطبيق جديد' : 'وسيلة اتصال',
+                  onTap: () => editTaxLink(context, contact: tab == 'الاتصال', app: tab == 'التطبيقات'),
                 ),
             ],
           ),
           Expanded(
             child: SwipeSections(
-              tabs: const ['الروابط', 'الاتصال'],
+              tabs: const ['الروابط', 'التطبيقات', 'الاتصال'],
               selected: tab,
               onChanged: (t) => setState(() => tab = t),
-              builder: (c, t) => t == 'الروابط' ? _links(c, s, p) : const _Contact(),
+              builder: (c, t) => t == 'الروابط'
+                  ? _links(c, s, p)
+                  : _Group(group: t == 'التطبيقات' ? kTaxAppsGroup : kTaxContactGroup),
             ),
           ),
         ],
@@ -93,7 +95,7 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
     final text = q.text.trim();
     // البحث بالاسم والوصف والقسم فقط، لا بعنوان الرابط.
     final list = s.taxLinks
-        .where((l) => l.group != kTaxContactGroup)
+        .where((l) => kTaxLinkGroups.contains(l.group))
         .where((l) => text.isEmpty || textMatches(l.title, text) || textMatches(l.desc, text) || textMatches(l.group, text) || textMatches(l.caption, text))
         .toList();
     return ListView(
@@ -213,6 +215,20 @@ class TaxLinkTile extends StatelessWidget {
                   const Gap(3),
                   Text(link.desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut, height: 1.5)),
                 ],
+                if (link.group == kTaxAppsGroup) ...[
+                  if (link.appType.isNotEmpty) ...[
+                    const Gap(2),
+                    Text('(تطبيق ${link.appType})', style: txt(FS.cap, link.appType == kAppOfficial ? p.gold : p.mut, w: FontWeight.w600)),
+                  ],
+                  const Gap(4),
+                  Row(
+                    children: [
+                      AppIcon('download', color: p.gold, size: 15),
+                      const Gap(4),
+                      Text('اضغط لتحميل التطبيق', style: txt(FS.cap, p.gold, w: FontWeight.w600)),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -223,7 +239,7 @@ class TaxLinkTile extends StatelessWidget {
             CardOptionsBtn(
               title: link.title,
               actions: () => [
-                MenuAction('edit', 'تعديل الرابط', '', () => editTaxLink(context, link: link, contact: link.group == kTaxContactGroup)),
+                MenuAction('edit', 'تعديل الرابط', '', () => editTaxLink(context, link: link, contact: link.group == kTaxContactGroup, app: link.group == kTaxAppsGroup)),
                 MenuAction('trash', 'حذف الرابط', '', () => deleteTaxLinkFlow(context, link), danger: true),
               ],
             ),
@@ -250,7 +266,7 @@ Future<void> deleteTaxLinkFlow(BuildContext context, TaxLink link) async {
 
 /// إضافة رابط أو تعديله: الاسم، والرابط (يظهر هنا فقط)، والوصف، والقسم، والصورة أو الرمز.
 /// [system]: منظومة جديدة من شاشة الحساب، تُضاف في قسم «الدخول» وتظهر في اختيار المنظومات. يرجع معرّفها.
-Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact = false, bool system = false}) async {
+Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact = false, bool system = false, bool app = false}) async {
   final s = context.read<AppState>();
   if (!(s.canEditTaxLinks || (system && link == null && s.canAddVaultSystem))) return null;
   var isSystem = system || (link?.system ?? false);
@@ -259,8 +275,9 @@ Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact =
   final u = TextEditingController(text: link == null ? (contact ? '' : 'https://') : plain(link.url));
   final d = TextEditingController(text: link?.desc);
   final cap = TextEditingController(text: link?.caption);
-  var group = contact ? kTaxContactGroup : (link?.group ?? kTaxLinkGroups.first);
+  var group = contact ? kTaxContactGroup : app ? kTaxAppsGroup : (link?.group ?? kTaxLinkGroups.first);
   var icon = link?.icon ?? (contact ? 'phone' : 'link');
+  var appType = link?.appType.isNotEmpty == true ? link!.appType : kAppOfficial;
   var img = link?.img ?? '';
   /// للاتصال: رقم ← tel:، وبريد ← mailto:، وإلا رابط https.
   String? target(String v) {
@@ -275,7 +292,13 @@ Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact =
   String? e1, e2;
   final ok = await showAppSheet<bool>(
     context,
-    title: system ? 'منظومة جديدة' : link == null ? (contact ? 'وسيلة اتصال جديدة' : 'رابط جديد') : (contact ? 'تعديل وسيلة الاتصال' : 'تعديل الرابط'),
+    title: system
+        ? 'منظومة جديدة'
+        : app
+        ? (link == null ? 'تطبيق جديد' : 'تعديل التطبيق')
+        : link == null
+        ? (contact ? 'وسيلة اتصال جديدة' : 'رابط جديد')
+        : (contact ? 'تعديل وسيلة الاتصال' : 'تعديل الرابط'),
     sub: system ? 'تُضاف لدليل مصلحة الضرائب في قسم «الدخول»، وتظهر لكل الحسابات' : null,
     children: (c) => [
       StatefulBuilder(
@@ -285,15 +308,15 @@ Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact =
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AppField(
-                label: contact ? 'الاسم' : system ? 'اسم المنظومة' : 'اسم الموقع',
+                label: contact ? 'الاسم' : system ? 'اسم المنظومة' : app ? 'اسم التطبيق' : 'اسم الموقع',
                 controller: t,
                 error: e1,
                 required: true,
-                placeholder: contact ? 'مثلاً: الخط الساخن 16395' : 'مثلاً: بوابة الممول',
+                placeholder: contact ? 'مثلاً: الخط الساخن 16395' : app ? 'مثلاً: الفاتورة الإلكترونية' : 'مثلاً: بوابة الممول',
               ),
               const Gap(10),
               AppField(
-                label: contact ? 'الرقم أو البريد أو الرابط' : 'الرابط',
+                label: contact ? 'الرقم أو البريد أو الرابط' : app ? 'رابط التحميل (Google Play)' : 'الرابط',
                 controller: u,
                 error: e2,
                 mic: false,
@@ -303,12 +326,24 @@ Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact =
               ),
               const Gap(4),
               Text(
-                contact ? 'الضغط على البطاقة يتصل بالرقم أو يفتح البريد أو الرابط.' : 'الرابط لا يظهر في القائمة؛ يظهر اسم الموقع فقط.',
+                contact ? 'الضغط على البطاقة يتصل بالرقم أو يفتح البريد أو الرابط.' : app ? 'الرابط لا يظهر؛ يظهر «اضغط لتحميل التطبيق» تحت اسمه.' : 'الرابط لا يظهر في القائمة؛ يظهر اسم الموقع فقط.',
                 style: txt(FS.cap, p.mut),
               ),
               const Gap(10),
               AppField(label: 'الوصف', controller: d, multiline: true, minLines: 2),
-              if (!contact && !system) ...[
+              if (app) ...[
+                const Gap(12),
+                Text('التصنيف', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
+                const Gap(6),
+                FilterChips(
+                  key: const Key('app-type'),
+                  options: const ['تطبيق رسمي', 'تطبيق مساعد'],
+                  selected: 'تطبيق $appType',
+                  onHeader: false,
+                  onChanged: (v) => set(() => appType = v.replaceFirst('تطبيق ', '')),
+                ),
+              ],
+              if (!contact && !system && !app) ...[
                 const Gap(12),
                 Text('القسم', style: txt(FS.meta, p.mut, w: FontWeight.w600)),
                 const Gap(6),
@@ -408,23 +443,26 @@ Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact =
     ..desc = d.text.trim()
     ..caption = cap.text.trim()
     ..group = system ? kTaxLinkGroups.first : group
-    ..system = !contact && (system || (isSystem && group == kTaxLinkGroups.first))
+    ..system = !contact && !app && (system || (isSystem && group == kTaxLinkGroups.first))
+    ..appType = app ? appType : ''
     ..icon = icon
     ..img = img;
   return await s.saveTaxLink(l) ? l.id : null;
 }
 
-/// الاتصال بالمصلحة: الأرقام والبريد والصفحات، بنفس أسلوب الروابط (يضيفها ويعدّلها المالك ومدير المكتب).
-class _Contact extends StatelessWidget {
-  const _Contact();
+/// «التطبيقات» و«الاتصال»: بنفس أسلوب الروابط (يضيفها ويعدّلها المالك ومدير المكتب).
+class _Group extends StatelessWidget {
+  const _Group({required this.group});
+  final String group;
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final list = s.taxLinks.where((l) => l.group == kTaxContactGroup).toList();
+    final list = s.taxLinks.where((l) => l.group == group).toList();
+    final apps = group == kTaxAppsGroup;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (list.isEmpty) const EmptyState(text: 'لا توجد وسائل اتصال', icon: 'phone'),
+        if (list.isEmpty) EmptyState(text: apps ? 'لا توجد تطبيقات' : 'لا توجد وسائل اتصال', icon: apps ? 'download' : 'phone'),
         for (final l in list) ...[TaxLinkTile(key: Key('tax-${l.id}'), link: l), const Gap(8)],
       ],
     );

@@ -3617,6 +3617,28 @@ void main() {
       expect(find.textContaining('الرقم أو البريد أو الرابط'), findsWidgets);
     });
   });
+  testWidgets('163i tax guide: apps tab, official and helper in one place', (t) async {
+    await shot(t, '163i_tax_guide_apps', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('التطبيقات').first);
+      await t.pumpAndSettle();
+      expect(find.text('منصة التصرفات العقارية'), findsOneWidget);
+      expect(find.text('(تطبيق رسمي)'), findsNWidgets(3));
+      expect(find.text('(تطبيق مساعد)'), findsNWidgets(2));
+      expect(find.text('اضغط لتحميل التطبيق'), findsNWidgets(5));
+      expect(find.textContaining('play.google.com'), findsNothing);
+    });
+  });
+  testWidgets('163j tax guide: new app with its classification', (t) async {
+    await shot(t, '163j_tax_guide_new_app', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('التطبيقات').first);
+      await t.pumpAndSettle();
+      await t.tap(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'));
+      await t.pumpAndSettle();
+      expect(find.text('تطبيق رسمي'), findsOneWidget);
+      expect(find.text('تطبيق مساعد'), findsOneWidget);
+      expect(find.textContaining('Google Play'), findsWidgets);
+    });
+  });
   testWidgets('163f tax guide: staff see links without edit buttons', (t) async {
     await shot(t, '163f_tax_guide_staff', () => const TaxGuideScreen(), user: 'm3', act: (t) async {
       await t.pump(const Duration(milliseconds: 300));
