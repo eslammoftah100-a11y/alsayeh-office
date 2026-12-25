@@ -44,6 +44,7 @@ import 'package:alsayeh_office/screens/welcome_screen.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:alsayeh_office/screens/vault_screens.dart';
 import 'package:alsayeh_office/screens/tax_guide_screen.dart';
+import 'package:alsayeh_office/data/tax_links.dart';
 import 'package:alsayeh_office/data/vault.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:alsayeh_office/logic/dates.dart' show today;
@@ -3538,6 +3539,29 @@ void main() {
       expect(find.byKey(const Key('taxicon-invoice')), findsOneWidget);
       await t.tap(find.byKey(const Key('taxicon-invoice')));
       await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('163g tax guide: sample icons with a small word', (t) async {
+    TaxLink l(String id) => kDefaultTaxLinks.firstWhere((x) => x.id == id);
+    await shot(t, '163g_tax_icon_sample', () => Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const SizedBox(height: 40),
+          TaxLinkTile(link: l('link-einvoice-portal'), caption: 'فاتورة', badgeSize: 56),
+          const SizedBox(height: 8),
+          TaxLinkTile(link: l('link-ereceipt-guide'), caption: 'إيصال', badgeSize: 56),
+          const SizedBox(height: 8),
+          TaxLinkTile(link: l('link-etax-login'), caption: 'القديمة', badgeSize: 56),
+          const SizedBox(height: 24),
+          const Text('للمقارنة، بالشكل الحالي بلا كلمة:'),
+          const SizedBox(height: 8),
+          TaxLinkTile(link: l('link-einvoice-portal')),
+        ],
+      ),
+    ), user: 'm3', act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('فاتورة'), findsOneWidget);
     });
   });
   testWidgets('163f tax guide: staff see links without edit buttons', (t) async {

@@ -22,7 +22,6 @@ import 'permissions_screen.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
-import '../data/tax_links.dart';
 import 'tax_guide_screen.dart';
 import 'vault_screens.dart';
 import 'library_screen.dart';

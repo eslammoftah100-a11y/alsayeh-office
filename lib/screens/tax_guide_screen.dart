@@ -117,10 +117,13 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
 
 /// صورة الرابط: صورة من الهاتف، أو شعار المصلحة، أو رمز ملون.
 class TaxLinkBadge extends StatelessWidget {
-  const TaxLinkBadge({super.key, required this.icon, this.img = '', this.size = 46});
+  const TaxLinkBadge({super.key, required this.icon, this.img = '', this.size = 46, this.caption = ''});
   final String icon;
   final String img;
   final double size;
+
+  /// كلمة صغيرة تحت الرمز تميّز المنظومة («فاتورة»، «إيصال»، «القديمة»).
+  final String caption;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -160,15 +163,26 @@ class TaxLinkBadge extends StatelessWidget {
         border: Border.all(color: c.withValues(alpha: 0.30)),
       ),
       alignment: Alignment.center,
-      child: AppIcon(d.$1, color: c, size: size * 0.46),
+      child: caption.isEmpty
+          ? AppIcon(d.$1, color: c, size: size * 0.46)
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon(d.$1, color: c, size: size * 0.40),
+                SizedBox(height: size * 0.04),
+                Text(caption, maxLines: 1, style: TextStyle(fontFamily: 'IBMPlexSansArabic', fontSize: size * 0.19, height: 1.1, fontWeight: FontWeight.w700, color: c)),
+              ],
+            ),
     );
   }
 }
 
 /// بطاقة الرابط: الاسم والوصف يميناً والصورة يساراً، والضغط يفتح الموقع.
 class TaxLinkTile extends StatelessWidget {
-  const TaxLinkTile({super.key, required this.link});
+  const TaxLinkTile({super.key, required this.link, this.caption = '', this.badgeSize = 46});
   final TaxLink link;
+  final String caption;
+  final double badgeSize;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -190,7 +204,7 @@ class TaxLinkTile extends StatelessWidget {
             ),
           ),
           const Gap(10),
-          TaxLinkBadge(icon: link.icon, img: link.img),
+          TaxLinkBadge(icon: link.icon, img: link.img, caption: caption, size: badgeSize),
           if (s.canEditTaxLinks) ...[
             const Gap(8),
             CardOptionsBtn(
