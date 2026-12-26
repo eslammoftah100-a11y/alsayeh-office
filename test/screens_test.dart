@@ -3999,14 +3999,20 @@ void main() {
     ),
   );
   testWidgets(
-    '294 more screen: owner hint under office management, none for staff',
+    '294 more screen: no hint under office management (1.41, his order)',
     (t) => shot(
       t,
       '294_more_owner_hint',
       () => const MoreScreen(),
       act: (t) async {
-        await scrollTo(t, find.byKey(const Key('owner-hint')));
-        expect(find.byKey(const Key('owner-hint')), findsWidgets);
+        expect(
+          find.byKey(const Key('owner-hint'), skipOffstage: false),
+          findsNothing,
+        );
+        expect(
+          find.textContaining('تؤثر على كل المكتب', skipOffstage: false),
+          findsNothing,
+        );
       },
     ),
   );
@@ -4079,4 +4085,60 @@ void main() {
       },
     ),
   );
+  // 1.41: رسالة تفعيل البصمة (مع تنبيه حساب آخر) لا يُقص فيها زر «لاحقاً»
+  // على أي مقاس شاشة ولا مع أكبر خط.
+  for (final (name, size, scale) in [
+    ('300_finger_sheet', const Size(390, 844), 1.0),
+    ('300a_finger_sheet_small_bigfont', const Size(360, 640), 0.0),
+  ]) {
+    testWidgets(
+      '$name: «لاحقاً» fully visible',
+      (t) => shot(
+        t,
+        name,
+        () => const SizedBox(),
+        act: (t) async {
+          t.view.physicalSize = size * 2;
+          state.biometricUserId = state.members
+              .firstWhere((m) => m.id != state.me?.id && m.active)
+              .id;
+          final fs = scale == 0.0 ? AppState.fontScales.last : scale;
+          late BuildContext ctx;
+          await t.pumpWidget(
+            app(
+              Builder(
+                builder: (c) => MediaQuery(
+                  data: MediaQuery.of(c)
+                      .copyWith(textScaler: TextScaler.linear(fs)),
+                  child: Scaffold(
+                    body: Builder(
+                      builder: (c2) {
+                        ctx = c2;
+                        return const SizedBox.expand();
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          showFingerprintSheet(ctx);
+          await t.pumpAndSettle();
+          expect(find.textContaining('مفعّلة الآن لحساب'), findsOneWidget);
+          final later = find.text('لاحقاً');
+          await t.ensureVisible(later);
+          await t.pumpAndSettle();
+          final r = t.getRect(
+            find.ancestor(of: later, matching: find.byType(OutlinedButton)),
+          );
+          expect(
+            r.top >= 0 && r.bottom <= size.height,
+            isTrue,
+            reason: 'الزر داخل الشاشة: $r',
+          );
+          expect(t.takeException(), isNull);
+        },
+      ),
+    );
+  }
 }

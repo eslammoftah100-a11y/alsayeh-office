@@ -544,7 +544,7 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         const OwnerHint(
-          'الخادم يفرض هذه الصلاحيات: ما ليس للعضو «عرض» فيه لا يصل لهاتفه أصلاً، وسحب «عرض» يمسح بيانات القسم من هاتفه مع المزامنة التالية. والملف السري يصل فقط لمن تختاره.',
+          'لا يرى العضو إلا الأقسام المسموح له بها. وإذا ألغيت «عرض» قسم، تُزال بياناته من هاتفه عند المزامنة التالية. والملف السري لا يظهر إلا لمن تختاره.',
           managers: true,
           pad: EdgeInsets.only(bottom: 10),
         ),

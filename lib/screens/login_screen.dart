@@ -534,7 +534,6 @@ class _LoginButtonState extends State<_LoginButton> {
 /// تفعيل البصمة بعد أول دخول.
 Future<void> showFingerprintSetup(BuildContext context) async {
   final s = context.read<AppState>();
-  final p = AppPalette.of(context);
   bool supported = false;
   try {
     final auth = LocalAuthentication();
@@ -542,103 +541,125 @@ Future<void> showFingerprintSetup(BuildContext context) async {
   } catch (_) {}
   await s.setBiometricAsked();
   if (!supported || !context.mounted) return;
-  await showModalBottomSheet<void>(
+  await showFingerprintSheet(context);
+}
+
+/// رسالة تفعيل البصمة نفسها. 1.41: تأخذ الارتفاع الذي تحتاجه وتنزلق لو الشاشة أصغر،
+/// فلا يُقص زر «لاحقاً» على الشاشات الصغيرة أو مع الخط الكبير.
+Future<void> showFingerprintSheet(BuildContext context) {
+  final s = context.read<AppState>();
+  final p = AppPalette.of(context);
+  return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
     barrierColor: const Color(0x59000000),
-    builder: (c) => Padding(
-      padding: const EdgeInsets.fromLTRB(18, 20, 18, 26),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
-        decoration: BoxDecoration(
-          color: p.ch,
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: p.chl),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x80000000),
-              blurRadius: 40,
-              offset: Offset(0, -10),
-            ),
-          ],
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => SingleChildScrollView(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          18,
+          20,
+          18,
+          26 + MediaQuery.viewPaddingOf(c).bottom,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 88,
-                height: 88,
-                decoration: BoxDecoration(
-                  color: p.gold.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: p.gold, width: 1.5),
-                ),
-                alignment: Alignment.center,
-                child: AppIcon('finger', color: p.gold, size: 44, weight: 1.6),
-              ),
-            ),
-            const Gap(14),
-            Center(
-              child: Text(
-                'تفعيل الدخول بالبصمة؟',
-                style: head(FS.title + 2, p.onch),
-              ),
-            ),
-            const Gap(10),
-            Text(
-              'ادخل المرة الجاية ببصمتك بدل كلمة المرور. البصمة محفوظة على جهازك فقط، والتطبيق لا يحتفظ بها.',
-              textAlign: TextAlign.center,
-              style: txt(FS.body, p.onch2, height: 1.75),
-            ),
-            if (s.biometricOtherName != null) ...[
-              const Gap(8),
-              Text(
-                'البصمة على هذا الهاتف مفعّلة الآن لحساب «${s.biometricOtherName}». التفعيل ينقلها لحسابك، فلا تفتح حسابه بعد ذلك.',
-                textAlign: TextAlign.center,
-                style: txt(FS.cap, p.onch2, height: 1.6),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
+          decoration: BoxDecoration(
+            color: p.ch,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: p.chl),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x80000000),
+                blurRadius: 40,
+                offset: Offset(0, -10),
               ),
             ],
-            const Gap(18),
-            GoldBtn(
-              'تفعيل',
-              onTap: () async {
-                try {
-                  final ok = await LocalAuthentication().authenticate(
-                    localizedReason: 'تأكيد البصمة لتفعيل الدخول بها',
-                    biometricOnly: true,
-                  );
-                  if (ok) await s.setBiometric(true);
-                } catch (_) {}
-                if (c.mounted) popSelf(c);
-              },
-            ),
-            const Gap(10),
-            SizedBox(
-              height: 50,
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: p.chl),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 88,
+                  height: 88,
+                  decoration: BoxDecoration(
+                    color: p.gold.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: p.gold, width: 1.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: AppIcon(
+                    'finger',
+                    color: p.gold,
+                    size: 44,
+                    weight: 1.6,
                   ),
                 ),
-                onPressed: () => popSelf(c),
+              ),
+              const Gap(14),
+              Center(
                 child: Text(
-                  'لاحقاً',
-                  style: txt(FS.sub, p.onch, w: FontWeight.w600),
+                  'تفعيل الدخول بالبصمة؟',
+                  style: head(FS.title + 2, p.onch),
                 ),
               ),
-            ),
-            const Gap(12),
-            Center(
-              child: Text(
-                'تقدر تشغّلها أو توقفها من الخيارات',
-                style: txt(FS.cap, const Color(0xFF8F949C)),
+              const Gap(10),
+              Text(
+                'ادخل المرة الجاية ببصمتك بدل كلمة المرور. البصمة محفوظة على جهازك فقط، والتطبيق لا يحتفظ بها.',
+                textAlign: TextAlign.center,
+                style: txt(FS.body, p.onch2, height: 1.75),
               ),
-            ),
-          ],
+              if (s.biometricOtherName != null) ...[
+                const Gap(8),
+                Text(
+                  'البصمة على هذا الهاتف مفعّلة الآن لحساب «${s.biometricOtherName}». التفعيل ينقلها لحسابك، فلا تفتح حسابه بعد ذلك.',
+                  textAlign: TextAlign.center,
+                  style: txt(FS.cap, p.onch2, height: 1.6),
+                ),
+              ],
+              const Gap(18),
+              GoldBtn(
+                'تفعيل',
+                onTap: () async {
+                  try {
+                    final ok = await LocalAuthentication().authenticate(
+                      localizedReason: 'تأكيد البصمة لتفعيل الدخول بها',
+                      biometricOnly: true,
+                    );
+                    if (ok) await s.setBiometric(true);
+                  } catch (_) {}
+                  if (c.mounted) popSelf(c);
+                },
+              ),
+              const Gap(10),
+              SizedBox(
+                height: 50,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: p.chl),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  onPressed: () => popSelf(c),
+                  child: Text(
+                    'لاحقاً',
+                    style: txt(FS.sub, p.onch, w: FontWeight.w600),
+                  ),
+                ),
+              ),
+              const Gap(12),
+              Center(
+                child: Text(
+                  'تقدر تشغّلها أو توقفها من الخيارات',
+                  style: txt(FS.cap, const Color(0xFF8F949C)),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),

@@ -58,7 +58,7 @@ class TrashScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 const OwnerHint(
-                  'المحذوف يبقى هنا 30 يوماً ثم يُحذف نهائياً تلقائياً. الملف السري المحذوف يبقى سرياً هنا أيضاً. «حذف نهائي» و«تفريغ السلة» لا رجوع فيهما.',
+                  'يبقى المحذوف هنا 30 يوماً ثم يُمسح تلقائياً، والملف السري يظل سرياً. أما «حذف نهائي» و«تفريغ السلة» فلا رجوع فيهما.',
                   managers: true,
                   pad: EdgeInsets.only(bottom: 10),
                 ),

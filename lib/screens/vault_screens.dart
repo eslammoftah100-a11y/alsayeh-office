@@ -225,7 +225,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       children: [
         if (widget.fileId == null) ...[
           Text(kVaultLine, style: txt(FS.meta, p.mut)),
-          const OwnerHint('كلمة سر الخزنة 4 أرقام كما اخترت، وهي أضعف من المعتاد؛ لا تعطها إلا لمن له صلاحية الاطلاع. سر التشفير الثاني على خادم المكتب، فلا تحذف مشروع Apps Script ولا تعمل بديلاً منه، وإلا ضاعت كل كلمات المرور المحفوظة.'),
+          const OwnerHint('كلمة سر الخزنة 4 أرقام، فلا تُطلع عليها إلا من له صلاحية. ولا تحذف مشروع Apps Script الخاص بالمكتب أو تستبدله، وإلا ضاعت كلمات المرور المحفوظة.'),
           const Gap(10),
           BodySearch(controller: q, hint: 'ابحث باسم الممول أو رقم التسجيل أو المنظومة', onChanged: (_) => setState(() {})),
           const Gap(10),
