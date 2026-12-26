@@ -218,14 +218,7 @@ class MoreScreen extends StatelessWidget {
       (
         'الحساب والمظهر',
         [
-          // «صلاحياتي» للمالك ومدير المكتب فقط (قراره 2026-12-21).
-          if (s.canManage)
-            (
-              'shield',
-              'صلاحياتي',
-              s.isOwner ? 'كل الصلاحيات' : permsCountText(s.myPerms.length),
-              () => push(context, const MyPermsScreen()),
-            ).item,
+          // 1.43 (قراره 2026-12-26): بند «صلاحياتي» حُذف من «الخيارات» للجميع.
           (
             'lock',
             'تغيير كلمة المرور',
@@ -596,7 +589,7 @@ class TeamScreen extends StatelessWidget {
                 for (final m in list) ...[
                   AppCard(
                     opacity: m.active ? 1 : 0.55,
-                    onTap: s.canManage && (m.role != Role.owner || s.isOwner)
+                    onTap: s.canOpenMember(m)
                         ? () =>
                               pushFull(context, AddMemberScreen(memberId: m.id))
                         : null,
@@ -658,7 +651,7 @@ class TeamScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (s.canManage)
+          if (s.canAddMembers)
             BottomActions(
               children: [
                 PBtn(
@@ -729,6 +722,28 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
 
   Future<void> _save() async {
     final s = context.read<AppState>();
+    // 1.43: مدير المكتب بلا «إضافة عضو وتعديل بياناته» يغيّر حالة الحساب فقط (لو له «الإيقاف»).
+    final ex0 = existing;
+    if (ex0 != null && !s.canEditMemberData(ex0)) {
+      if (!s.canStopMember(ex0) || ex0.active == active) {
+        popSelf(context);
+        return;
+      }
+      if (!active &&
+          !await confirm(
+            context,
+            'إيقاف ${ex0.name}؟',
+            '${ex0.name} يتوقف حسابه: لا يدخل التطبيق ولا تصله بيانات المكتب، وتبقى مهامه وسجلاته.',
+            yes: 'إيقاف',
+            who: '${ex0.name} على هاتفه، وكل أعضاء المكتب مع المزامنة التالية',
+            undo: 'نعم: بتفعيل الحساب مرة أخرى',
+          ))
+        return;
+      ex0.active = active;
+      await s.saveMember(ex0);
+      if (mounted) popSelf(context);
+      return;
+    }
     final ph = s.normalizePhone(phone.text);
     fc.clear();
     if (name.text.trim().isEmpty)
@@ -796,7 +811,9 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
         ..photoPath = photo
         ..photoRemoteId = photoRid
         ..email = email.text.trim()
-        ..active = existing!.role == Role.owner ? true : active;
+        ..active = existing!.role == Role.owner || !s.canStopMember(existing!)
+            ? existing!.active
+            : active;
       if (pw.text.isNotEmpty) {
         existing!.passwordHash = hashPassword(pw.text);
         existing!.mustChangePassword = existing!.id != s.me?.id;
@@ -826,6 +843,14 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final isOwnerRow = existing?.role == Role.owner;
+    final ex = existing;
+    // 1.43: ما يقدر العضو الحالي يغيّره في هذا العضو.
+    final dataOk = ex == null ? s.canAddMembers : s.canEditMemberData(ex);
+    final stopOk = ex != null && s.canStopMember(ex);
+    // مدير المكتب لا يضيف مديراً ولا يجعل عضواً مديراً: هذا للمالك وحده.
+    final jobs = s.isOwner
+        ? s.jobs
+        : s.jobs.where((j) => j != 'مدير المكتب').toList();
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -838,6 +863,23 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (!dataOk) ...[
+                  NoteBox(
+                    icon: 'lock',
+                    text: stopOk
+                        ? 'تقدر توقف حساب ${ex.name} أو تفعّله، وتعديل بياناته للمالك.'
+                        : 'تعديل بيانات ${ex?.name ?? ''} للمالك.',
+                    bg: p.chip,
+                  ),
+                  const Gap(10),
+                ],
+                IgnorePointer(
+                  ignoring: !dataOk,
+                  child: Opacity(
+                    opacity: dataOk ? 1 : 0.55,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -929,7 +971,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                   ),
                 ),
                 const Gap(12),
-                if (!isOwnerRow)
+                if (!isOwnerRow && ex?.id != s.me?.id)
                   AppField(
                     label: 'الوظيفة',
                     icon: 'brief',
@@ -939,7 +981,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                       final r = await pickFromList(
                         context,
                         title: 'اختيار الوظيفة',
-                        options: s.jobs,
+                        options: jobs,
                         selected: job,
                         addLabel: 'إضافة وظيفة جديدة',
                       );
@@ -959,7 +1001,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                       }
                     },
                   ),
-                if (!isOwnerRow) ...[
+                if (!isOwnerRow && ex?.id != s.me?.id) ...[
                   const Gap(6),
                   Text(
                     job == 'مدير المكتب'
@@ -968,7 +1010,11 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                     style: txt(FS.cap, p.mut),
                   ),
                 ],
-                if (existing != null && !isOwnerRow) ...[
+                      ],
+                    ),
+                  ),
+                ),
+                if (stopOk) ...[
                   const Gap(12),
                   AppCard(
                     padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),

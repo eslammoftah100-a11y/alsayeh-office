@@ -13,6 +13,11 @@
  *  - «الإعداد الأول» من رقم المالك فقط، و«بداية جديدة للمكتب» (freshStart) للمالك حتى FRESH_START_UNTIL.
  *  - السجل الأكبر من الحد يُرفض وحده، والتوقيت البعيد في المستقبل يُصحَّح، وحد لحجم المرفق.
  *  - قفل المحاولات الخاطئة لكل جهاز، والجهاز المعروف للعضو لا يُقفل بمحاولات من أجهزة أخرى.
+ * من النسخة 1.43 (الإصدار 13 من الخادم):
+ *  - سجل النظام يحتفظ بآخر 10 أو 20 أو 30 يوماً (logKeep، يختارها المالك، الافتراضي 10)، والأقدم يُحذف تلقائياً.
+ *  - المالك يحذف السجل كله (clearLog)، و«سجل الحذف» (logPurge) يكتبه الخادم وحده: آخر حذف يدوي وآخر حذف تلقائي.
+ *  - «إدارة الأعضاء» لمدير المكتب: team.add (إضافة عضو وتعديل بياناته)، team.stop (الإيقاف والتفعيل)،
+ *    team.perms (الصلاحيات وقوالب الوظائف)، مفعّلة له افتراضياً والمالك يسحبها (team.off)، ولا يمنح صلاحية لا يملكها.
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
@@ -127,12 +132,15 @@ function handle(req) {
   var a = auth(req);
   // الإعداد الأول (لا أعضاء بعد): أول من يدخل يُنشئ حساب المالك.
   var ctx = makeCtx(a.bootstrap ? { role: 'owner' } : a.member);
+  // 1.43: حذف سجل النظام الأقدم من مدة الاحتفاظ (مرة كل ساعة على الأكثر، قبل السحب حتى لا يُرسل).
+  if (action === 'pull' || action === 'push') { try { pruneLog(false); } catch (x) {} }
   if (action === 'pull') return pull(req, ctx);
   if (action === 'push') return push(req, ctx);
   if (action === 'upload') return upload(req, ctx);
   if (action === 'download') return download(req, ctx);
   if (action === 'deleteFile') return deleteFile(req, ctx);
   if (action === 'freshStart') return freshStart(req, ctx);
+  if (action === 'clearLog') return clearLog(req, ctx);
   if (action === 'vaultKey') return vaultKey(ctx);
   if (action === 'mail') {
     if (!can(ctx, 'mail.view')) throw new Error('forbidden');
@@ -170,7 +178,9 @@ var PERM_SECTIONS = {
   holidays: ['add', 'edit', 'delete'],
   deadlines: ['edit'],
   trash: ['view', 'restore', 'empty'],
-  notices: ['deleteAll']
+  notices: ['deleteAll'],
+  // 1.43: لمدير المكتب وحده (إضافة عضو وتعديل بياناته، إيقافه وتفعيله، إدارة الصلاحيات)، مفعّلة له افتراضياً.
+  team: ['add', 'stop', 'perms']
 };
 
 function allPerms() {
@@ -227,8 +237,13 @@ function makeCtx(m) {
     // 1.34: حسابات المنظومات لمدير المكتب افتراضياً ولو حُفظت صلاحياته قبلها، إلا إذا سُحبت منه (vault.off).
     if (m.role === 'manager' && m.perms.indexOf('vault.off') < 0 && !Object.keys(perms).some(function (k) { return k.indexOf('vault.') === 0; }))
       PERM_SECTIONS.vault.forEach(function (a) { perms['vault.' + a] = true; });
+    // 1.43: «إدارة الأعضاء» لمدير المكتب افتراضياً بنفس الطريقة، إلا إذا سحبها المالك (team.off).
+    if (m.role === 'manager' && m.perms.indexOf('team.off') < 0 && !Object.keys(perms).some(function (k) { return k.indexOf('team.') === 0; }))
+      PERM_SECTIONS.team.forEach(function (a) { perms['team.' + a] = true; });
   }
   else perms = normPerms(m.role === 'manager' ? allPerms() : LEGACY_STAFF);
+  // 1.43: «إدارة الأعضاء» لا تكون إلا لمدير المكتب.
+  if (!manager) Object.keys(perms).forEach(function (k) { if (k.indexOf('team.') === 0) delete perms[k]; });
   return { me: m, id: String(m.id || ''), owner: owner, manager: manager, perms: perms };
 }
 
@@ -407,6 +422,8 @@ function allowed(ctx, c, id, isDel, old, nw, idx, hid) {
       if (id === 'taxOffices') return canAny(ctx, ['offices.add', 'offices.edit', 'offices.delete', 'taxFiles.add', 'taxFiles.edit']);
       if (id === 'mailSender' || id === 'mailViewers') return can(ctx, 'mail.settings');
       if (id === 'deletedNotices') return can(ctx, 'notices.deleteAll');
+      if (id === 'permTemplates') return ctx.manager && can(ctx, 'team.perms'); // 1.43
+      if (id === 'logKeep') return false; // 1.43: مدة الاحتفاظ بسجل النظام للمالك وحده
       return ctx.manager;
     case 'members':
       return memberAllowed(ctx, id, isDel, old, nw);
@@ -497,17 +514,53 @@ function allowed(ctx, c, id, isDel, old, nw, idx, hid) {
   return ctx.manager;
 }
 
+/** 1.43: صلاحيات العضو المحفوظة كمجموعة (عضو بلا صلاحيات محفوظة له ما كان قبل 1.19). */
+function permSet(m) {
+  if (!m) return {};
+  if (Array.isArray(m.perms)) return normPerms(m.perms);
+  return normPerms(m.role === 'manager' ? allPerms() : LEGACY_STAFF);
+}
+
+/** 1.43: مدير المكتب لا يمنح صلاحية لا يملكها هو. */
+function grantsWithin(ctx, oldM, newM) {
+  var before = permSet(oldM), after = permSet(newM);
+  var keys = Object.keys(after);
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    if (k.indexOf('team.') === 0) continue; // لا تكون لغير المدير أصلاً
+    if (!before[k] && !can(ctx, k)) return false;
+  }
+  return true;
+}
+
 function memberAllowed(ctx, id, isDel, old, nw) {
-  if (isDel || !old) return ctx.manager; // إضافة عضو أو حذفه
-  var target = old;
-  if (target.role === 'owner') return false; // المالك يعدّل نفسه فقط (يمر قبل ذلك)
-  var ch = changedKeys(old, nw);
+  // المالك يمر قبل ذلك. 1.43: مدير المكتب حسب بنود «إدارة الأعضاء» الثلاثة.
+  if (isDel) return ctx.manager && can(ctx, 'team.stop') && !!old && old.role === 'staff';
+  if (!old) {
+    if (!ctx.manager || !can(ctx, 'team.add')) return false;
+    if (!nw || nw.role !== 'staff') return false; // المالك وحده يضيف مديراً
+    return grantsWithin(ctx, null, nw);
+  }
+  if (old.role === 'owner') return false; // المالك يعدّل نفسه فقط (يمر قبل ذلك)
   if (nw && nw.role === 'owner') return false;
+  var ch = changedKeys(old, nw);
   if (id === ctx.id && !ctx.manager) return onlyIn(ch, SELF_MEMBER_KEYS);
   if (id === ctx.id) return ch.indexOf('role') < 0 && ch.indexOf('perms') < 0 && ch.indexOf('active') < 0;
   if (!ctx.manager) return false;
-  // مدير المكتب يعدّل الأعضاء، وتعديل مدير آخر للمالك وحده.
-  return target.role === 'staff' && (!nw || nw.role !== 'manager');
+  // تعديل مدير آخر أو جعل عضو مديراً للمالك وحده.
+  if (old.role !== 'staff' || (nw && nw.role !== 'staff')) return false;
+  for (var i = 0; i < ch.length; i++) {
+    var k = ch[i];
+    if (k === 'photoPath') continue; // مسار الصورة على كل هاتف مختلف، وليس تعديلاً
+    if (k === 'perms') {
+      if (!can(ctx, 'team.perms') || !grantsWithin(ctx, old, nw)) return false;
+    } else if (k === 'active') {
+      if (!can(ctx, 'team.stop')) return false;
+    } else if (!can(ctx, 'team.add')) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function pull(req, ctx) {
@@ -550,6 +603,7 @@ function push(req, ctx) {
   var hid = ctx.owner ? {} : visibility(ctx, idx).hid;
   var ep = epoch();
   var staleEpoch = ep && String(req.epoch || '') !== ep;
+  var keepChanged = false;
   Object.keys(by).forEach(function (c) {
     if (COLS.indexOf(c) < 0) throw new Error('bad collection ' + c);
     var sh = sheet(c);
@@ -558,6 +612,8 @@ function push(req, ctx) {
     var index = {};
     rows.forEach(function (r, i) { index[String(r[0])] = i; });
     by[c].forEach(function (o) {
+      // 1.43: «سجل الحذف» يكتبه الخادم وحده، فما يرسله أي هاتف (ولو من نسخة احتياطية قديمة) يُتجاهل.
+      if (c === 'settings' && SERVER_SETTINGS.indexOf(String(o.id)) >= 0) { skipped++; return; }
       var data = o.d ? '' : String(o.data || '');
       var i = index[String(o.id)];
       var oldRow = i === undefined || Number(rows[i][2]) === 1 ? null : parse(String(rows[i][3]));
@@ -599,7 +655,9 @@ function push(req, ctx) {
       }
     });
     if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows);
+    if (c === 'settings' && by[c].some(function (o) { return String(o.id) === 'logKeep'; })) keepChanged = true;
   });
+  if (keepChanged) { try { pruneLog(true); } catch (x) {} } // 1.43: المدة الجديدة تُطبَّق فوراً
   return { ok: true, applied: applied, skipped: skipped, denied: denied, epoch: ep, now: Date.now() };
 }
 
@@ -669,6 +727,93 @@ function canDeleteRemote(ctx, remoteId) {
   }
   // مرفق ملف محذوف في السلة: من يفرّغ السلة.
   return can(ctx, 'trash.empty');
+}
+
+// ---------------- 1.43: مدة الاحتفاظ بسجل النظام وحذفه ----------------
+var SERVER_SETTINGS = ['logPurge'];
+var LOG_KEEP_OPTIONS = [10, 20, 30];
+var LOG_KEEP_DEFAULT = 10;
+var LOG_PRUNE_EVERY_MS = 60 * 60 * 1000;
+
+/** قيمة إعداد محفوظ في ورقة الإعدادات (أو null). */
+function settingValue(id) {
+  var v = sheet('settings').getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]) !== id || Number(v[i][2]) === 1) continue;
+    var d = parse(String(v[i][3]));
+    return d ? d.value : null;
+  }
+  return null;
+}
+
+/** يكتب إعداداً من الخادم نفسه، فيصل لكل الهواتف مع السحب التالي. */
+function setSettingValue(id, value, stamp) {
+  var st = sheet('settings');
+  var last = st.getLastRow();
+  var rows = last > 1 ? st.getRange(2, 1, last - 1, 5).getValues() : [];
+  var row = [id, stamp, 0, JSON.stringify({ id: id, value: value }), stamp];
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]) === id) { st.getRange(i + 2, 1, 1, 5).setValues([row]); return; }
+  }
+  st.getRange(last + 1, 1, 1, 5).setValues([row]);
+}
+
+function logKeepDays() {
+  var n = Number(settingValue('logKeep'));
+  return LOG_KEEP_OPTIONS.indexOf(n) >= 0 ? n : LOG_KEEP_DEFAULT;
+}
+
+/** «سجل الحذف»: آخر حذف يدوي وآخر حذف تلقائي. */
+function logPurgeInfo() {
+  var v = settingValue('logPurge');
+  return v && typeof v === 'object' ? v : {};
+}
+
+/**
+ * يحذف من ورقة السجل ما مضى عليه أكثر من مدة الاحتفاظ (10 أو 20 أو 30 يوماً، الافتراضي 10)،
+ * ويسجّل الحذف التلقائي في «سجل الحذف». [force] يتجاهل المهلة بين مرتين (عند تغيير المدة).
+ */
+function pruneLog(force) {
+  var props = PropertiesService.getScriptProperties();
+  var now = Date.now();
+  var lastAt = Number(props.getProperty('LOG_PRUNED_AT') || 0);
+  if (!force && now - lastAt < LOG_PRUNE_EVERY_MS) return 0;
+  props.setProperty('LOG_PRUNED_AT', String(now));
+  var cut = now - logKeepDays() * 24 * 60 * 60 * 1000;
+  var sh = sheet('log');
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var rows = sh.getRange(2, 1, last - 1, 5).getValues();
+  var keep = rows.filter(function (r) { return String(r[0]) !== '' && Number(r[1]) >= cut; });
+  var gone = rows.filter(function (r) { return String(r[0]) !== ''; }).length - keep.length;
+  if (gone <= 0) return 0;
+  sh.getRange(2, 1, last - 1, 5).clearContent();
+  if (keep.length) sh.getRange(2, 1, keep.length, 5).setValues(keep);
+  var info = logPurgeInfo();
+  info.autoAt = now;
+  info.autoCount = gone;
+  setSettingValue('logPurge', info, now);
+  return gone;
+}
+
+/** حذف سجل النظام كله، للمالك وحده (التطبيق يطلب البصمة أو كلمة المرور قبله). */
+function clearLog(req, ctx) {
+  if (!ctx.owner) throw new Error('forbidden');
+  var now = Date.now();
+  var sh = sheet('log');
+  var last = sh.getLastRow();
+  var n = 0;
+  if (last >= 2) {
+    var rows = sh.getRange(2, 1, last - 1, 5).getValues();
+    n = rows.filter(function (r) { return String(r[0]) !== ''; }).length;
+    sh.getRange(2, 1, last - 1, 5).clearContent();
+  }
+  var info = logPurgeInfo();
+  info.manualAt = now;
+  info.manualBy = ctx.id;
+  info.manualCount = n;
+  setSettingValue('logPurge', info, now);
+  return { ok: true, n: n, logPurge: info, now: now };
 }
 
 /**

@@ -42,6 +42,7 @@ import 'package:alsayeh_office/data/tax_offices.dart';
 import 'package:alsayeh_office/screens/tasks_screen.dart';
 import 'package:alsayeh_office/screens/permissions_screen.dart';
 import 'package:alsayeh_office/data/permissions.dart';
+import 'package:alsayeh_office/data/repository.dart' show Col;
 import 'package:alsayeh_office/screens/welcome_screen.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:alsayeh_office/screens/vault_screens.dart';
@@ -1828,7 +1829,6 @@ void main() {
           'بريد الضرائب',
           'الدخول بالبصمة',
           'الصلاحيات ولوحة التحكم',
-          'صلاحياتي',
         ]) {
           expect(find.textContaining('الوجه'), findsNothing);
           for (var i = 0; i < 12; i++) {
@@ -2460,21 +2460,6 @@ void main() {
         expect(find.text('حذف الملف'), findsNothing);
         expect(find.text('نقل إلى الأرشيف'), findsNothing);
         expect(find.text('جعل الملف سرياً'), findsNothing);
-      },
-    ),
-  );
-  testWidgets(
-    '122 my permissions (read only) and no-access screen',
-    (t) => shot(
-      t,
-      '122_my_perms',
-      () => const MyPermsScreen(),
-      user: 'm3',
-      act: (t) async {
-        expect(find.text('صلاحياتي'), findsOneWidget);
-        await t.tap(find.byKey(const ValueKey('perm-clients.delete')));
-        await t.pumpAndSettle();
-        expect(state.can('clients.delete'), isFalse);
       },
     ),
   );
@@ -4141,4 +4126,219 @@ void main() {
       ),
     );
   }
+
+  // ================= 1.43 =================
+  testWidgets(
+    '301 more screen: «صلاحياتي» removed for owner and manager',
+    (t) => shot(
+      t,
+      '301_more_no_my_perms',
+      () => const MoreScreen(),
+      user: 'm2',
+      act: (t) async {
+        expect(find.text('صلاحياتي', skipOffstage: false), findsNothing);
+        state.me = state.member('m1');
+        await t.pumpWidget(app(KeyedSubtree(key: UniqueKey(), child: const MoreScreen())));
+        await t.pumpAndSettle();
+        expect(find.text('صلاحياتي', skipOffstage: false), findsNothing);
+      },
+    ),
+  );
+  testWidgets(
+    '302 system log: keep period 10/20/30 and old entries dropped',
+    (t) => shot(
+      t,
+      '302_log_keep',
+      () => const SystemLogScreen(),
+      act: (t) async {
+        expect(state.logKeepDays, 10);
+        expect(find.byKey(const Key('log-purge')), findsOneWidget);
+        expect(find.byKey(const Key('log-keep')), findsOneWidget);
+        expect(find.text('30 يوماً'), findsOneWidget);
+        await t.runAsync(() => state.setLogKeepDays(30));
+        await t.pumpAndSettle();
+        expect(state.logKeepDays, 30);
+        final old = LogEntry(
+          id: 'old15',
+          userId: 'm3',
+          action: 'عملية قديمة',
+          at: DateTime.now().subtract(const Duration(days: 15)),
+        );
+        await t.runAsync(() async {
+          await state.repo.upsert(Col.log, old.toMap());
+        });
+        state.logEntries.insert(0, old);
+        await t.runAsync(() => state.setLogKeepDays(10));
+        await t.pumpAndSettle();
+        expect(state.logKeepDays, 10);
+        expect(state.logEntries.any((e) => e.id == 'old15'), isFalse);
+        final saved = await t.runAsync(() => state.repo.loadAll());
+        expect(saved![Col.log]!.any((e) => e['id'] == 'old15'), isFalse);
+        expect(
+          saved[Col.settings]!.firstWhere((e) => e['id'] == 'logKeep')['value'],
+          10,
+        );
+      },
+    ),
+  );
+  testWidgets(
+    '303 system log: manual delete (owner) and the deletion record',
+    (t) => shot(
+      t,
+      '303_log_cleared',
+      () => const SystemLogScreen(),
+      act: (t) async {
+        await t.runAsync(() async {
+          state.log('عملية للتجربة');
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        });
+        state.notifyListeners();
+        await t.pumpAndSettle();
+        final n = state.logEntries.length;
+        expect(n, greaterThan(0));
+        expect(find.textContaining('لم يُحذف السجل يدوياً'), findsOneWidget);
+        await t.tap(find.byKey(const Key('log-clear')));
+        await t.pumpAndSettle();
+        expect(find.textContaining('لا يمكن التراجع'), findsWidgets);
+        await t.tap(find.text('إلغاء'));
+        await t.pumpAndSettle();
+        expect(state.logEntries.length, n);
+        final err = await t.runAsync(() => state.clearSystemLog());
+        await t.pumpAndSettle();
+        expect(err, isNull);
+        expect(state.logEntries, isEmpty);
+        expect(state.logPurge.manualBy, 'm1');
+        expect(state.logPurge.manualCount, n);
+        expect(
+          find.textContaining(state.member('m1')!.name),
+          findsWidgets,
+        );
+        expect(find.byKey(const Key('log-clear')), findsNothing);
+      },
+    ),
+  );
+  testWidgets(
+    '304 manager edits a member within his own permissions only',
+    (t) => shot(
+      t,
+      '304_mgr_perms_locked',
+      () => const SizedBox(),
+      user: 'm2',
+      act: (t) async {
+        final mgr = state.member('m2')!;
+        mgr.perms = [
+          ...kAllPerms.where((k) => k != 'clients.delete' && !isTeamPerm(k)),
+          kTeamPerms,
+        ];
+        expect(state.canEditPermsOf(state.member('m3')!), isTrue);
+        expect(state.canEditPermsOf(mgr), isFalse);
+        await t.pumpWidget(app(const MemberPermsScreen(memberId: 'm3')));
+        await t.pumpAndSettle();
+        expect(find.byKey(const ValueKey('perm-row-team')), findsNothing);
+        final before = effectivePerms(state.member('m3')!);
+        await t.tap(find.byKey(const ValueKey('perm-clients.delete')));
+        await t.pumpAndSettle();
+        expect(find.textContaining('حفظ ·'), findsNothing);
+        final fitted = state.fitPerms({...before, 'clients.delete'}, before);
+        expect(fitted.contains('clients.delete'), isFalse);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../build/screens/304_mgr_perms_locked.png'),
+        );
+      },
+    ),
+  );
+  testWidgets(
+    '305 owner sees «إدارة الأعضاء» for the manager and can take it away',
+    (t) => shot(
+      t,
+      '305_owner_team_perms',
+      () => const MemberPermsScreen(memberId: 'm2'),
+      act: (t) async {
+        await t.scrollUntilVisible(
+          find.byKey(const ValueKey('perm-row-team')),
+          300,
+        );
+        expect(find.byKey(const ValueKey('perm-team.add')), findsOneWidget);
+        final m2 = state.member('m2')!;
+        expect(effectivePerms(m2).where(isTeamPerm).length, 3);
+        await t.runAsync(
+          () => state.setMemberPerms(
+            m2,
+            effectivePerms(m2)..removeWhere(isTeamPerm),
+          ),
+        );
+        expect(m2.perms!.contains(kTeamOff), isTrue);
+        expect(effectivePerms(m2).any(isTeamPerm), isFalse);
+        state.me = m2;
+        expect(state.canAddMembers, isFalse);
+        expect(state.canEditPermsOf(state.member('m3')!), isFalse);
+        expect(state.canStopMember(state.member('m3')!), isFalse);
+        expect(state.canOpenMember(state.member('m3')!), isFalse);
+        await t.pumpWidget(app(const TeamScreen()));
+        await t.pumpAndSettle();
+        expect(find.text('إضافة عضو'), findsNothing);
+      },
+    ),
+  );
+  testWidgets(
+    '306 manager with only «stop» can deactivate but not edit data',
+    (t) => shot(
+      t,
+      '306_mgr_stop_only',
+      () => const SizedBox(),
+      user: 'm2',
+      act: (t) async {
+        state.member('m2')!.perms = [
+          ...kAllPerms.where((k) => !isTeamPerm(k)),
+          kTeamStop,
+        ];
+        await t.pumpWidget(app(const AddMemberScreen(memberId: 'm3')));
+        await t.pumpAndSettle();
+        expect(find.textContaining('تقدر توقف حساب'), findsOneWidget);
+        expect(find.text('الحساب مفعّل'), findsOneWidget);
+        await t.tap(find.byType(Switch));
+        await t.pumpAndSettle();
+        await t.tap(find.text('حفظ العضو'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('إيقاف'));
+        await t.pump();
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+        await t.pump(const Duration(milliseconds: 300));
+        expect(state.member('m3')!.active, isFalse);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../build/screens/306_mgr_stop_only.png'),
+        );
+      },
+    ),
+  );
+  testWidgets(
+    '307 permission-change notice says nothing about what changed',
+    (t) => shot(
+      t,
+      '307_perm_notice',
+      () => const SizedBox(),
+      act: (t) async {
+        final m3 = state.member('m3')!;
+        await t.runAsync(
+          () => state.setMemberPerms(m3, effectivePerms(m3)..add('clients.delete')),
+        );
+        final n = state.notices.lastWhere((x) => x.ref == 'perms:m3');
+        expect(n.title, 'تم تعديل صلاحياتك');
+        expect(n.body.contains('صلاحياتي'), isFalse);
+        expect(n.body.contains('حذف'), isFalse);
+      },
+    ),
+  );
+  test('308 «إدارة الأعضاء» defaults: manager on, team.off off, staff never', () {
+    final mgrOld = Member(id: 'x', name: 'م', phone: '0', passwordHash: '', role: Role.manager, job: 'مدير المكتب', perms: ['clients.view']);
+    expect(effectivePerms(mgrOld).where(isTeamPerm).length, 3);
+    final mgrOff = Member(id: 'y', name: 'م', phone: '0', passwordHash: '', role: Role.manager, job: 'مدير المكتب', perms: ['clients.view', kTeamOff]);
+    expect(effectivePerms(mgrOff).any(isTeamPerm), isFalse);
+    final staff = Member(id: 'z', name: 'ع', phone: '0', passwordHash: '', role: Role.staff, job: 'موظف', perms: ['clients.view', kTeamPerms]);
+    expect(effectivePerms(staff).any(isTeamPerm), isFalse);
+    expect(storedPerms(staff, {'clients.view', kTeamAdd}).any(isTeamPerm), isFalse);
+    expect(permsTotalFor(manager: true) - permsTotalFor(manager: false), 3);
+  });
 }

@@ -123,6 +123,12 @@ class AppState extends ChangeNotifier {
   List<String> bindingBases = []; // أسس ربط أضافها المكتب
   List<String> clientRoles = []; // مسميات صفة العميل المضافة من المكتب
   String mailSender = ''; // عنوان مرسل منظومة الضرائب (يعدّله المالك أو المدير)
+
+  /// 1.43: مدة الاحتفاظ بسجل النظام بالأيام (10 أو 20 أو 30، الافتراضي 10)، يختارها المالك.
+  int logKeepDays = kLogKeepDefault;
+
+  /// 1.43: «سجل الحذف»: آخر حذف يدوي وآخر حذف تلقائي لسجل النظام، يكتبه الخادم وحده.
+  LogPurgeInfo logPurge = const LogPurgeInfo();
   /// قوالب الوظائف كما عدّلها المكتب (الوظيفة ← الصلاحيات). الوظيفة غير الموجودة تأخذ القالب الافتراضي.
   Map<String, Set<String>> permTemplates = {};
   Set<String> mailViewers =
@@ -238,6 +244,7 @@ class AppState extends ChangeNotifier {
       }
     }
     _apply(data);
+    await _pruneLogLocal();
     _hydratePhotos();
     final sid = prefs.getString('sessionUserId');
     if (sid != null)
@@ -343,6 +350,11 @@ class AppState extends ChangeNotifier {
         .map((e) => '$e')
         .toList();
     mailSender = '${settings['mailSender'] ?? ''}';
+    final keep = int.tryParse('${settings['logKeep'] ?? ''}');
+    logKeepDays = kLogKeepOptions.contains(keep) ? keep! : kLogKeepDefault;
+    logPurge = LogPurgeInfo.fromMap(settings['logPurge']);
+    _dropOldLog = logEntries.where(_logExpired).map((e) => e.id).toList();
+    logEntries.removeWhere(_logExpired);
     permTemplates = {
       for (final e in (settings['permTemplates'] as Map? ?? {}).entries)
         '${e.key}': normalizePerms((e.value as List? ?? []).map((x) => '$x')),
@@ -568,6 +580,7 @@ class AppState extends ChangeNotifier {
   Future<void> _reload() async {
     final data = await repo.loadAll();
     _apply(data);
+    await _pruneLogLocal();
     _hydratePhotos();
     await _scrubOtherHashes();
     if (me != null) {
@@ -819,6 +832,71 @@ class AppState extends ChangeNotifier {
   bool get isOwner => me?.role == Role.owner;
 
   // ---------------- السجل ----------------
+  /// 1.43: سجل انتهت مدته (أقدم من مدة الاحتفاظ) أو سبق آخر حذف يدوي للسجل كله.
+  bool _logExpired(LogEntry e) {
+    final cut = DateTime.now().subtract(Duration(days: logKeepDays));
+    if (e.at.isBefore(cut)) return true;
+    // هامش دقيقتين لفرق ساعة الهاتف عن ساعة الخادم، حتى لا يختفي ما سُجّل بعد الحذف مباشرة.
+    final m = logPurge.manualAt;
+    return m != null && e.at.isBefore(m.subtract(const Duration(minutes: 2)));
+  }
+
+  List<String> _dropOldLog = const [];
+
+  /// 1.43: يحذف من هذا الهاتف ما انتهت مدته من سجل النظام (الخادم يحذفه من عنده أيضاً).
+  Future<void> _pruneLogLocal() async {
+    final more = logEntries.where(_logExpired).map((e) => e.id).toList();
+    if (more.isNotEmpty) logEntries.removeWhere(_logExpired);
+    final ids = {..._dropOldLog, ...more};
+    _dropOldLog = const [];
+    if (ids.isNotEmpty) await repo.removeLocal(Col.log, ids);
+  }
+
+  /// 1.43: المالك يختار مدة الاحتفاظ بسجل النظام.
+  Future<void> setLogKeepDays(int days) async {
+    if (!isOwner || !kLogKeepOptions.contains(days) || days == logKeepDays)
+      return;
+    logKeepDays = days;
+    await repo.upsert(Col.settings, {'id': 'logKeep', 'value': days});
+    log('تعديل مدة الاحتفاظ بسجل النظام إلى ${daysText(days)}');
+    await _pruneLogLocal();
+    notifyListeners();
+    _done('سجل النظام يحتفظ بآخر ${daysText(days)}');
+  }
+
+  /// 1.43: حذف سجل النظام كله من الخادم ومن هذا الهاتف (المالك وحده). يرجع null عند النجاح أو رسالة.
+  Future<String?> clearSystemLog() async {
+    if (!isOwner) return 'حذف سجل النظام للمالك فقط';
+    final n = logEntries.length;
+    if (repo.isRemote) {
+      try {
+        final r = await repo.serverCall({'action': 'clearLog', 'n': n});
+        logPurge = LogPurgeInfo.fromMap(r['logPurge']);
+      } on SyncException catch (e) {
+        if (e.code == 'offline')
+          return 'لا يوجد اتصال بالإنترنت، فلم يُحذف شيء. حاول وأنت متصل';
+        return 'رفض الخادم الحذف، فلم يُحذف شيء';
+      }
+    } else {
+      logPurge = LogPurgeInfo(
+        manualAt: DateTime.now(),
+        manualBy: me!.id,
+        manualCount: n,
+        autoAt: logPurge.autoAt,
+        autoCount: logPurge.autoCount,
+      );
+      await repo.upsert(Col.settings, {
+        'id': 'logPurge',
+        'value': logPurge.toMap(),
+      });
+    }
+    final ids = logEntries.map((e) => e.id).toList();
+    logEntries.clear();
+    await repo.removeLocal(Col.log, ids);
+    notifyListeners();
+    return null;
+  }
+
   void log(String action) {
     if (me == null) return;
     final e = LogEntry(id: newId(), userId: me!.id, action: action);
@@ -842,11 +920,47 @@ class AppState extends ChangeNotifier {
   bool can(String key) => me != null && (isOwner || myPerms.contains(key));
   bool canAny(Iterable<String> keys) => keys.any(can);
 
-  /// المالك يعدّل صلاحيات الجميع عدا نفسه، ومدير المكتب يعدّل صلاحيات الأعضاء (لا المالك ولا مدير آخر).
+  /// المالك يعدّل صلاحيات الجميع عدا نفسه، ومدير المكتب يعدّل صلاحيات الأعضاء (لا المالك ولا مدير آخر
+  /// ولا نفسه) إذا كان له «إدارة الصلاحيات» (1.43).
   bool canEditPermsOf(Member m) {
     if (me == null || m.role == Role.owner) return false;
     if (isOwner) return true;
-    return canManage && m.role == Role.staff;
+    return canManage && can(kTeamPerms) && m.role == Role.staff;
+  }
+
+  /// 1.43: إدارة صلاحيات الأعضاء وقوالب الوظائف (المالك، أو المدير بـ«إدارة الصلاحيات»).
+  bool get canManagePerms => isOwner || (canManage && can(kTeamPerms));
+
+  /// 1.43: إضافة عضو (المالك، أو المدير بـ«إضافة عضو وتعديل بياناته»).
+  bool get canAddMembers => isOwner || (canManage && can(kTeamAdd));
+
+  /// 1.43: تعديل بيانات العضو [m] (الاسم والرقم وكلمة المرور والوظيفة): المالك، والعضو لبياناته هو،
+  /// والمدير لعضو (لا مالك ولا مدير) إذا كان له «إضافة عضو وتعديل بياناته».
+  bool canEditMemberData(Member m) {
+    if (me == null) return false;
+    if (isOwner) return true;
+    if (m.id == me!.id) return true;
+    return canManage && can(kTeamAdd) && m.role == Role.staff;
+  }
+
+  /// 1.43: إيقاف العضو [m] أو تفعيله: المالك، والمدير لعضو إذا كان له «إيقاف عضو وتفعيله».
+  bool canStopMember(Member m) {
+    if (me == null || m.role == Role.owner || m.id == me!.id) return false;
+    if (isOwner) return true;
+    return canManage && can(kTeamStop) && m.role == Role.staff;
+  }
+
+  /// 1.43: هل يفتح [m] من «أعضاء المكتب» للتعديل؟
+  bool canOpenMember(Member m) => canEditMemberData(m) || canStopMember(m);
+
+  /// 1.43: مدير المكتب لا يمنح صلاحية لا يملكها ولا يسحب ما لا يملكه: تبقى هذه كما كانت للعضو.
+  Set<String> fitPerms(Set<String> wanted, Set<String> before) {
+    if (isOwner) return normalizePerms(wanted);
+    final mine = myPerms;
+    return normalizePerms({
+      ...wanted.where(mine.contains),
+      ...before.where((k) => !mine.contains(k)),
+    })..removeWhere(isTeamPerm);
   }
 
   /// جعل الملف سرياً واختيار من يراه: المالك ومدير المكتب.
@@ -931,16 +1045,15 @@ class AppState extends ChangeNotifier {
 
   Future<void> setMemberPerms(Member m, Set<String> perms) async {
     if (!canEditPermsOf(m)) return;
-    m.perms = storedPerms(m, perms);
+    m.perms = storedPerms(m, fitPerms(perms, effectivePerms(m)));
     await repo.upsert(Col.members, m.toMap());
     log('تعديل صلاحيات ${m.name}');
+    // 1.43 (قراره): الإشعار يقول إن الصلاحيات عُدّلت فقط، بلا بيان لما تغيّر.
     await _notify(
       m.id,
       'doc',
       'تم تعديل صلاحياتك',
-      m.role == Role.manager
-          ? 'عدّل ${me?.name ?? ''} صلاحياتك في التطبيق. تقدر تراجعها من «الخيارات» ← «صلاحياتي».'
-          : 'عدّل ${me?.name ?? ''} صلاحياتك في التطبيق.',
+      'عدّل ${me?.name ?? ''} صلاحياتك في التطبيق.',
       'perms:${m.id}',
     );
     notifyListeners();
@@ -951,8 +1064,10 @@ class AppState extends ChangeNotifier {
   Set<String> templateOf(String job) => templateFor(job, permTemplates);
 
   Future<void> setPermTemplate(String job, Set<String> perms) async {
-    if (!canManage) return;
-    permTemplates[job] = normalizePerms(perms);
+    if (!canManagePerms) return;
+    // قالب «مدير المكتب» للمالك وحده، لأن المالك وحده يضيف المديرين.
+    if (!isOwner && job.trim() == 'مدير المكتب') return;
+    permTemplates[job] = fitPerms(perms, templateOf(job));
     await repo.upsert(Col.settings, {
       'id': 'permTemplates',
       'value': {
@@ -971,7 +1086,7 @@ class AppState extends ChangeNotifier {
     for (final m in activeMembers.where(
       (m) => m.job.trim() == job.trim() && canEditPermsOf(m),
     )) {
-      m.perms = templateOf(job).toList()..sort();
+      m.perms = storedPerms(m, fitPerms(templateOf(job), effectivePerms(m)));
       await repo.upsert(Col.members, m.toMap());
       n++;
     }
@@ -2319,7 +2434,7 @@ class AppState extends ChangeNotifier {
     final isNew = !members.any((x) => x.id == m.id);
     // عضو جديد يأخذ قالب وظيفته، والمالك أو المدير يعدّله بعد ذلك.
     if (isNew && m.role == Role.staff && m.perms == null)
-      m.perms = templateOf(m.job).toList()..sort();
+      m.perms = storedPerms(m, fitPerms(templateOf(m.job), const {}));
     if (isNew) members.add(m);
     await repo.upsert(Col.members, m.toMap());
     // المالك أو المدير غيّر كلمة مروره هو من شاشة الأعضاء: تُستخدم الجديدة، والقديمة لرفع التغيير مرة.

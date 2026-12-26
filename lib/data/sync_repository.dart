@@ -268,6 +268,18 @@ class SyncRepository implements OfficeRepository {
   }
 
   @override
+  Future<void> removeLocal(String collection, Iterable<String> ids) async {
+    final gone = ids.map((e) => '$e').toList();
+    if (gone.isEmpty) return;
+    await local.removeLocal(collection, gone);
+    // ما لم يُرفع منها بعد لا يُرفع: انتهت مدته أو حُذف السجل كله.
+    for (final id in gone) {
+      _outbox.remove('$collection|$id');
+    }
+    await _saveMeta();
+  }
+
+  @override
   Future<void> remove(String collection, String id) async {
     await local.remove(collection, id);
     _enqueue(collection, id, null, true);

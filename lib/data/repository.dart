@@ -110,6 +110,9 @@ abstract class OfficeRepository {
   /// حفظ دفعة سجلات بكتابة واحدة على الجهاز (1.25: طلبات التجربة).
   Future<void> upsertMany(String collection, List<Map<String, dynamic>> items);
   Future<void> remove(String collection, String id);
+
+  /// 1.43: حذف سجلات من هذا الجهاز فقط بلا رفع حذفها للخادم (مثل سجل النظام الأقدم من مدة الاحتفاظ).
+  Future<void> removeLocal(String collection, Iterable<String> ids);
   Future<void> replaceAll(Map<String, List<Map<String, dynamic>>> data);
 
   /// يحفظ ملف مرفق ويعيد مساره. التقدم من 0 إلى 1.
