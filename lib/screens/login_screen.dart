@@ -18,7 +18,9 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-enum _Btn { idle, busy, ok }
+// 1.39: لا حالة «تم تسجيل الدخول» على هذه الشاشة: الزر يبقى «جاري تسجيل الدخول…» حتى تفتح الرئيسية،
+// والترحيب يظهر داخل التطبيق.
+enum _Btn { idle, busy }
 
 class _LoginScreenState extends State<LoginScreen>
     with TickerProviderStateMixin {
@@ -83,10 +85,7 @@ class _LoginScreenState extends State<LoginScreen>
       _fail(r.$1!);
       return;
     }
-    setState(() => _btn = _Btn.ok);
     HapticFeedback.mediumImpact();
-    await Future<void>.delayed(const Duration(milliseconds: 800));
-    if (!mounted) return;
     s.startSessionFor(r.$2!);
   }
 
@@ -111,10 +110,9 @@ class _LoginScreenState extends State<LoginScreen>
       );
       if (!mounted) return;
       if (ok) {
-        setState(() => _btn = _Btn.ok);
+        setState(() => _btn = _Btn.busy);
         HapticFeedback.mediumImpact();
-        await Future<void>.delayed(const Duration(milliseconds: 800));
-        if (mounted) s.loginAs(last);
+        s.loginAs(last);
         return;
       }
     } catch (_) {
@@ -442,7 +440,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 }
 
-/// زر الدخول: ذهبي متدرج بظل ناعم، يضغط للداخل عند اللمس، ويتحول إلى مؤشر «جاري تسجيل الدخول…» ثم علامة ✓ «تم تسجيل الدخول».
+/// زر الدخول: ذهبي متدرج بظل ناعم، يضغط للداخل عند اللمس، ويتحول إلى مؤشر «جاري تسجيل الدخول…» حتى تفتح الرئيسية.
 class _LoginButton extends StatefulWidget {
   const _LoginButton({required this.state, required this.onTap});
   final _Btn state;
@@ -459,15 +457,12 @@ class _LoginButtonState extends State<_LoginButton> {
     final p = AppPalette.of(context);
     final st = widget.state;
     const dark = Color(0xFF17191C);
-    final ok = st == _Btn.ok;
-    final colors = ok
-        ? const [Color(0xFF3FB27F), Color(0xFF2E9E6B)]
-        : [
-            Color.lerp(p.gold, Colors.white, 0.18)!,
-            p.gold,
-            Color.lerp(p.gold, Colors.black, 0.12)!,
-          ];
-    final glow = ok ? const Color(0xFF2E9E6B) : p.gold;
+    final colors = [
+      Color.lerp(p.gold, Colors.white, 0.18)!,
+      p.gold,
+      Color.lerp(p.gold, Colors.black, 0.12)!,
+    ];
+    final glow = p.gold;
     final Widget label = switch (st) {
       _Btn.idle => Row(
         key: const ValueKey('idle'),
@@ -489,18 +484,6 @@ class _LoginButtonState extends State<_LoginButton> {
           Text(
             'جاري تسجيل الدخول…',
             style: txt(FS.h2, dark, w: FontWeight.w700),
-          ),
-        ],
-      ),
-      _Btn.ok => Row(
-        key: const ValueKey('ok'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const AppIcon('check', color: Colors.white, size: 22, weight: 2.8),
-          const Gap(8),
-          Text(
-            'تم تسجيل الدخول',
-            style: txt(FS.h2, Colors.white, w: FontWeight.w700),
           ),
         ],
       ),

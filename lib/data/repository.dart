@@ -19,9 +19,11 @@ class Col {
   static const contacts = 'contacts'; // 1.21: سجل التواصل مع العملاء
   static const collections = 'collections'; // 1.21: الحجز والتحصيل
   static const requests = 'requests'; // 1.23: الطلبات المقدمة من قوالب الطلبات
-  static const reqTemplates = 'reqTemplates'; // 1.23: إعدادات القوالب والقوالب المضافة
+  static const reqTemplates =
+      'reqTemplates'; // 1.23: إعدادات القوالب والقوالب المضافة
   static const vault = 'vault'; // 1.34: حسابات منظومات الضرائب (مشفرة)
-  static const taxLinks = 'taxLinks'; // 1.34: روابط «دليل مصلحة الضرائب» (عامة للجميع)
+  static const taxLinks =
+      'taxLinks'; // 1.34: روابط «دليل مصلحة الضرائب» (عامة للجميع)
   static const all = [
     members,
     clients,
@@ -104,6 +106,7 @@ abstract class OfficeRepository {
 
   /// 1.36: بدأ المالك «بداية جديدة للمكتب» من جهاز آخر، فمُسحت بيانات هذا الجهاز.
   void Function()? onFreshStart;
+
   /// حفظ دفعة سجلات بكتابة واحدة على الجهاز (1.25: طلبات التجربة).
   Future<void> upsertMany(String collection, List<Map<String, dynamic>> items);
   Future<void> remove(String collection, String id);
@@ -141,6 +144,9 @@ abstract class OfficeRepository {
 
   /// دخول جهاز جديد أو كلمة مرور تغيّرت: يتحقق من الخادم ويجلب كل البيانات. يعيد null عند النجاح أو كود الخطأ.
   Future<String?> authenticate(String phone, String passwordHash);
+
+  /// 1.39: تحقق خفيف من كلمة المرور بالخادم بلا تنزيل البيانات (طلب رفع فارغ). null عند النجاح أو كود الخطأ.
+  Future<String?> verify(String phone, String passwordHash);
   void setCredentials(String? phone, String? passwordHash);
   Future<void> sync();
 

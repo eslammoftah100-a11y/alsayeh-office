@@ -79,7 +79,10 @@ class LocalRepository implements OfficeRepository {
   }
 
   @override
-  Future<void> upsertMany(String collection, List<Map<String, dynamic>> items) async {
+  Future<void> upsertMany(
+    String collection,
+    List<Map<String, dynamic>> items,
+  ) async {
     final list = _data.putIfAbsent(collection, () => []);
     final ix = {for (final (i, e) in list.indexed) '${e['id']}': i};
     for (final item in items) {
@@ -188,6 +191,8 @@ class LocalRepository implements OfficeRepository {
   @override
   Future<String?> authenticate(String phone, String passwordHash) async =>
       'offline';
+  @override
+  Future<String?> verify(String phone, String passwordHash) async => 'offline';
   @override
   void setCredentials(String? phone, String? passwordHash) {}
   @override

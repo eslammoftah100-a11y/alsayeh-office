@@ -121,6 +121,7 @@ class FakeServer implements SyncTransport {
     for (final r in rows['members']!.values) {
       if (r[1] == 1) continue;
       final d = jsonDecode(r[2]);
+      if (d['active'] == false) continue; // مثل الخادم: الموقوف لا يدخل
       if (d['phone'] == phone &&
           d['passwordHash'] == b['ph'] &&
           b['ph'] != '') {
@@ -137,8 +138,12 @@ class FakeServer implements SyncTransport {
 class StripServer extends FakeServer {
   bool strip = true;
 
+  /// نوع كل طلب وصل (1.39: للتأكد أن الدخول تحقق خفيف بلا تنزيل).
+  final List<String> calls = [];
+
   @override
   Future<Map<String, dynamic>> call(Map<String, dynamic> body) async {
+    calls.add('${body['action']}');
     final r = await super.call(body);
     if (!strip || body['action'] != 'pull') return r;
     for (final rec in (r['recs'] as List)) {
@@ -806,4 +811,100 @@ void main() {
       },
     );
   });
+
+  group('1.39: light login check, background sync, welcome', () {
+    const ownerPw = '123456', memberPhone = '01000000009', memberPw = 'first1';
+
+    Future<(StripServer, AppState)> sharedPhone(String name) async {
+      final s = StripServer();
+      final a = await device(s, '${name}_office');
+      await a.createOwner(
+        name: 'إسلام السايح',
+        phone: kOwnerPhone,
+        password: ownerPw,
+      );
+      await a.saveMember(
+        Member(
+          id: 'm-x',
+          name: 'أحمد محمد علي',
+          phone: memberPhone,
+          passwordHash: hashPassword(memberPw),
+          role: Role.staff,
+          job: 'محاسب',
+        ),
+      );
+      await a.saveFile(
+        OfficeFile(
+          id: 'f-secret',
+          code: 1,
+          kind: FileKind.tax,
+          clientIds: const [],
+          title: 'ملف سري',
+          confidential: true,
+        ),
+      );
+      await a.repo.sync();
+      final b = await device(s, '${name}_phone');
+      expect(await b.loginAsync(kOwnerPhone, ownerPw), isNull);
+      await settle();
+      await b.repo.sync();
+      expect(b.files.map((f) => f.id), contains('f-secret'));
+      await b.logout();
+      return (s, b);
+    }
+
+    test(
+      'member already on the phone: login checks the server without a download',
+      () async {
+        final (s, b) = await sharedPhone('l1');
+        final calls = s.calls..clear();
+        final r = await b.checkLogin(memberPhone, memberPw);
+        expect(r.$1, isNull);
+        expect(calls, ['push']); // تحقق فقط، بلا pull
+        b.startSessionFor(r.$2!);
+        // الملف السري لا يظهر للعضو حتى قبل انتهاء المزامنة في الخلفية.
+        expect(b.files.map((f) => f.id), isNot(contains('f-secret')));
+        expect(b.takeWelcome(), 'مرحباً أحمد محمد، تم تسجيل الدخول بنجاح');
+        expect(b.takeWelcome(), isNull);
+        await settle();
+        await b.repo.sync();
+        expect(calls, contains('pull')); // المزامنة بعد الفتح
+        expect(b.files.map((f) => f.id), isNot(contains('f-secret')));
+        othersBlankOf(b);
+      },
+    );
+
+    test(
+      'wrong password and deactivated member are refused by the light check',
+      () async {
+        final (s, b) = await sharedPhone('l2');
+        expect(
+          await b.loginAsync(memberPhone, 'wrong1'),
+          'كلمة المرور غير صحيحة',
+        );
+        // المالك يوقف العضو من هاتف آخر؛ هذا الهاتف لم يعرف بعد.
+        final raw = jsonDecode(s.rows['members']!['m-x']![2] as String) as Map;
+        raw['active'] = false;
+        s.rows['members']!['m-x']![2] = jsonEncode(raw);
+        expect(
+          await b.loginAsync(memberPhone, memberPw),
+          'كلمة المرور غير صحيحة',
+        );
+      },
+    );
+
+    test('new phone still downloads before opening', () async {
+      final (s, _) = await sharedPhone('l3');
+      final c = await device(s, 'l3_new');
+      expect(await c.loginAsync(memberPhone, memberPw), isNull);
+      expect(c.me!.id, 'm-x');
+      expect(c.members.length, 2);
+    });
+  });
+}
+
+void othersBlankOf(AppState p) {
+  for (final m in p.members) {
+    if (m.id != p.me!.id) expect(m.passwordHash, isEmpty, reason: m.id);
+  }
 }

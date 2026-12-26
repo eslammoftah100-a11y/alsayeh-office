@@ -153,6 +153,14 @@ class AppState extends ChangeNotifier {
   bool firstOpenDone = false;
   String? lastUserId;
 
+  /// 1.39: رسالة الترحيب بعد الدخول، تعرضها الرئيسية مرة واحدة عند فتحها.
+  String? pendingWelcome;
+  String? takeWelcome() {
+    final w = pendingWelcome;
+    pendingWelcome = null;
+    return w;
+  }
+
   /// 1.37: البصمة على الهاتف لحساب واحد: آخر حساب فعّلها عليه.
   String? biometricUserId;
 
@@ -659,20 +667,23 @@ class AppState extends ChangeNotifier {
   Future<(String?, Member?)> checkLogin(String phone, String password) async {
     var r = _findLogin(phone, password);
     if (!repo.isRemote) return r;
+    final ph = normalizePhone(phone);
+    final h = hashPassword(password);
     // 1.37: الدخول ببصمة محفوظة على الهاتف لصاحبها (لا من الخادم) يُتحقق منه بالخادم إن أمكن،
     // حتى لا تفتح كلمة مرور قديمة غيّرها صاحبها من هاتف آخر. بلا إنترنت تكفي.
     final viaDevice = r.$1 == null && r.$2!.passwordHash.isEmpty;
     if (r.$1 == null && !viaDevice) return r;
-    final a = await repo.authenticate(
-      normalizePhone(phone),
-      hashPassword(password),
-    );
+    final known = members
+        .where((x) => normalizePhone(x.phone) == ph && x.active)
+        .firstOrNull;
+    // 1.39: العضو موجود على الهاتف: تحقق خفيف من الخادم بلا تنزيل، والبيانات تتحدث بعد الفتح
+    // في الخلفية. الهاتف الجديد (العضو غير موجود عليه) يحتاج التنزيل الكامل أولاً.
+    final a = known != null
+        ? await repo.verify(ph, h)
+        : await repo.authenticate(ph, h);
     if (a == 'offline') {
       if (viaDevice) return r;
       // صاحب بصمة محفوظة هنا أخطأ في كلمة المرور: لا داعي لطلب الإنترنت.
-      final known = members
-          .where((x) => normalizePhone(x.phone) == normalizePhone(phone))
-          .firstOrNull;
       if (r.$2 == null && known != null && _deviceHashes.containsKey(known.id))
         return r;
       return (
@@ -683,12 +694,19 @@ class AppState extends ChangeNotifier {
     if (a == 'locked')
       return ('الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة', null);
     if (a == 'auth') {
-      if (viaDevice) await _forgetDeviceHash(r.$2!.id);
+      if (known != null) await _forgetDeviceHash(known.id);
       return ('كلمة المرور غير صحيحة', null);
     }
     if (a != null) return viaDevice ? r : _findLogin(phone, password);
-    await _reload();
-    return _findLogin(phone, password);
+    if (known == null) {
+      await _reload();
+      return _findLogin(phone, password);
+    }
+    // الخادم قبل كلمة المرور: تصير بصمة هذا الحساب على هاتفه (حتى لو غيّرها من هاتف آخر).
+    known.passwordHash = h;
+    await repo.upsertLocal(Col.members, known.toMap());
+    await _rememberDeviceHash(known);
+    return (null, known);
   }
 
   Future<void> _rememberDeviceHash(Member m) async {
@@ -751,6 +769,11 @@ class AppState extends ChangeNotifier {
     }
     _rememberDeviceHash(m);
     me = m;
+    // 1.39: الترحيب يظهر داخل التطبيق بعد فتح الرئيسية، لا على شاشة الدخول.
+    final nm = m.name.trim().split(RegExp(r'\s+')).take(2).join(' ');
+    pendingWelcome = nm.isEmpty
+        ? 'تم تسجيل الدخول بنجاح'
+        : 'مرحباً $nm، تم تسجيل الدخول بنجاح';
     _scrubOtherHashes();
     _restrict();
     repo.setCredentials(m.phone, m.passwordHash);
