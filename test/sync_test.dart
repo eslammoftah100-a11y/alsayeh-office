@@ -133,6 +133,26 @@ class FakeServer implements SyncTransport {
   }
 }
 
+/// 1.37: مثل الخادم 12 (stripHash): بصمة كلمة مرور غير صاحبها لا تخرج في pull.
+class StripServer extends FakeServer {
+  bool strip = true;
+
+  @override
+  Future<Map<String, dynamic>> call(Map<String, dynamic> body) async {
+    final r = await super.call(body);
+    if (!strip || body['action'] != 'pull') return r;
+    for (final rec in (r['recs'] as List)) {
+      if (rec['c'] != 'members' || rec['data'] == '') continue;
+      final d = jsonDecode(rec['data'] as String) as Map;
+      if (d['phone'] != body['phone']) {
+        d['passwordHash'] = '';
+        rec['data'] = jsonEncode(d);
+      }
+    }
+    return r;
+  }
+}
+
 Future<AppState> device(
   FakeServer s,
   String name, {
@@ -446,19 +466,37 @@ void main() {
   test('1.26: الحفظ لا ينتظر الرفع، والرفع لا يتكرر، ويُستأنف بعد إعادة فتح التطبيق، والتنزيل لا يُفتح نصفه', () async {
     final server = FakeServer();
     final dir = Directory.systemTemp.createTempSync('alsayeh_sync_bg');
-    SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'biometricAsked': true});
+    SharedPreferences.setMockInitialValues({
+      'firstOpenDone': true,
+      'biometricAsked': true,
+    });
     AppState open() => AppState(
-      repository: SyncRepository(LocalRepository(rootOverride: dir), server, autoSync: false),
+      repository: SyncRepository(
+        LocalRepository(rootOverride: dir),
+        server,
+        autoSync: false,
+      ),
       demoMode: false,
     );
     final a = open();
     await a.init();
     await a.createOwner(name: 'م', phone: kOwnerPhone, password: '123456');
-    final f = OfficeFile(id: 'f1', code: 1, kind: FileKind.tax, clientIds: const [], title: 'ملف');
+    final f = OfficeFile(
+      id: 'f1',
+      code: 1,
+      kind: FileKind.tax,
+      clientIds: const [],
+      title: 'ملف',
+    );
     await a.saveFile(f);
     // بلا إنترنت: الحفظ يتم على الجهاز فوراً، والرفع ينتظر
     server.offline = true;
-    await a.addAttachment(f: f, name: 'طلب', bytes: Uint8List.fromList([9, 8, 7]), mime: 'pdf');
+    await a.addAttachment(
+      f: f,
+      name: 'طلب',
+      bytes: Uint8List.fromList([9, 8, 7]),
+      mime: 'pdf',
+    );
     await settle();
     expect(a.attachments.single.uploaded, isFalse);
     expect(server.files, isEmpty);
@@ -474,7 +512,12 @@ void main() {
     expect(b.attachments.single.remoteId, isNotEmpty);
     // مزامنتان وحفظ في نفس اللحظة: كل ملف يُرفع مرة واحدة
     await Future.wait([
-      b.addAttachment(f: f, name: 'طلب 2', bytes: Uint8List.fromList([1]), mime: 'pdf'),
+      b.addAttachment(
+        f: f,
+        name: 'طلب 2',
+        bytes: Uint8List.fromList([1]),
+        mime: 'pdf',
+      ),
       b.repo.sync(),
       b.repo.sync(),
     ]);
@@ -485,9 +528,77 @@ void main() {
     final c = await device(server, 'c26');
     expect(await c.loginAsync(kOwnerPhone, '123456'), isNull);
     final att = c.attachments.firstWhere((x) => x.name == 'طلب');
-    final paths = await Future.wait([c.ensureAttachment(att), c.ensureAttachment(att)]);
+    final paths = await Future.wait([
+      c.ensureAttachment(att),
+      c.ensureAttachment(att),
+    ]);
     expect(paths[0], paths[1]);
     expect(File(paths[0]!).readAsBytesSync(), [9, 8, 7]);
     expect(File('${paths[0]}.part').existsSync(), isFalse);
+  });
+
+  group('1.37: two accounts on one phone (server strips other hashes)', () {
+    Future<StripServer> office({bool strip = true}) async {
+      final s = StripServer()..strip = strip;
+      final a = await device(s, 'shared_a');
+      await a.createOwner(name: 'م', phone: kOwnerPhone, password: '123456');
+      await a.saveMember(
+        Member(
+          id: 'm-x',
+          name: 'عضو',
+          phone: '01000000009',
+          passwordHash: hashPassword('first1'),
+          role: Role.staff,
+          job: 'محاسب',
+        ),
+      );
+      await a.repo.sync();
+      return s;
+    }
+
+    test('member first, then owner on the same phone', () async {
+      final s = await office();
+      final b = await device(s, 'shared_b');
+      expect(await b.loginAsync('01000000009', 'first1'), isNull);
+      await settle();
+      await b.logout();
+      expect(
+        await b.loginAsync(kOwnerPhone, 'wrong1'),
+        'كلمة المرور غير صحيحة',
+      );
+      expect(await b.loginAsync(kOwnerPhone, '123456'), isNull);
+      expect(b.me!.role, Role.owner);
+      // بصمة العضو الآخر لا تبقى على الهاتف بعد دخول المالك.
+      await settle();
+      expect(b.members.firstWhere((m) => m.id == 'm-x').passwordHash, isEmpty);
+    });
+
+    test('owner first, member, then owner again', () async {
+      final s = await office();
+      final b = await device(s, 'shared_c');
+      expect(await b.loginAsync(kOwnerPhone, '123456'), isNull);
+      await settle();
+      await b.logout();
+      expect(await b.loginAsync('01000000009', 'first1'), isNull);
+      await settle();
+      await b.repo.sync();
+      await b.logout();
+      expect(await b.loginAsync(kOwnerPhone, '123456'), isNull);
+      expect(b.me!.role, Role.owner);
+    });
+
+    test('phone upgraded from 1.35 (all hashes on it), server 12', () async {
+      final s = await office(strip: false); // الخادم 11 كان يرسل كل البصمات
+      final b = await device(s, 'shared_d');
+      expect(await b.loginAsync(kOwnerPhone, '123456'), isNull);
+      await settle();
+      s.strip = true; // نشر الخادم 12
+      await b.repo.sync(); // 1.36: المسح على الهاتف عند أول مزامنة
+      await settle();
+      expect(b.members.firstWhere((m) => m.id == 'm-x').passwordHash, isEmpty);
+      await b.logout();
+      expect(await b.loginAsync('01000000009', 'first1'), isNull);
+      expect(b.me!.id, 'm-x');
+    });
   });
 }

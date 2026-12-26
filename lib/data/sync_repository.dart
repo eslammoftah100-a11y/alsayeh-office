@@ -172,13 +172,7 @@ class SyncRepository implements OfficeRepository {
     }
     final u = _clock();
     (_stamps[c] ??= {})[id] = u;
-    _outbox['$c|$id'] = {
-      'c': c,
-      'id': id,
-      'u': u,
-      'd': deleted,
-      'data': data,
-    };
+    _outbox['$c|$id'] = {'c': c, 'id': id, 'u': u, 'd': deleted, 'data': data};
   }
 
   /// 1.36: وقت الخادم في الرد يصحح ساعة الهاتف (فرق أكثر من دقيقة).
@@ -201,7 +195,8 @@ class SyncRepository implements OfficeRepository {
     final all = await local.loadAll();
     final gone = <String>{};
     for (final x in all[Col.attachments] ?? const <Map<String, dynamic>>[]) {
-      if (!Col.keepOnFresh(Col.attachments, x)) gone.add('${x['localPath'] ?? ''}');
+      if (!Col.keepOnFresh(Col.attachments, x))
+        gone.add('${x['localPath'] ?? ''}');
     }
     await local.wipeFreshLocal();
     _outbox.removeWhere((k, _) => Col.fresh.contains(k.split('|').first));
@@ -255,7 +250,10 @@ class SyncRepository implements OfficeRepository {
   }
 
   @override
-  Future<void> upsertMany(String collection, List<Map<String, dynamic>> items) async {
+  Future<void> upsertMany(
+    String collection,
+    List<Map<String, dynamic>> items,
+  ) async {
     await local.upsertMany(collection, items);
     for (final item in items) {
       _enqueue(collection, '${item['id']}', item, false);
@@ -317,7 +315,10 @@ class SyncRepository implements OfficeRepository {
     await _saveMeta();
     if (!wait) {
       // يبدأ بعد أن يسجّل المستدعي المرفق، فيجده [onUploaded] عند اكتمال الرفع.
-      Future<void>.delayed(Duration.zero, () => _flushUploads().catchError((_) {}));
+      Future<void>.delayed(
+        Duration.zero,
+        () => _flushUploads().catchError((_) {}),
+      );
       return path;
     }
     await _flushUploads(onProgress: onProgress);
@@ -361,7 +362,8 @@ class SyncRepository implements OfficeRepository {
         onUploadFailed?.call('${u['name']}');
         continue;
       }
-      if ((_uploadFails['${u['path']}'] ?? 0) >= 3) continue; // يُعاد في فتح التطبيق التالي
+      if ((_uploadFails['${u['path']}'] ?? 0) >= 3)
+        continue; // يُعاد في فتح التطبيق التالي
       try {
         onProgress?.call(0.7);
         final r = await transport.call({
@@ -661,7 +663,9 @@ class SyncRepository implements OfficeRepository {
     }
     for (final t in all[Col.trash] ?? const <Map<String, dynamic>>[]) {
       final d = t['data'];
-      final fid = d is Map ? '${d['file'] is Map ? d['file']['id'] : d['id']}' : '';
+      final fid = d is Map
+          ? '${d['file'] is Map ? d['file']['id'] : d['id']}'
+          : '';
       if (t['kind'] == 'file' && hid.contains(fid))
         await drop(Col.trash, '${t['id']}');
     }
@@ -700,7 +704,10 @@ class SyncRepository implements OfficeRepository {
       if (s > maxS) maxS = s;
       final mine = _stamps[c]?[id] ?? 0;
       final pendingU = (_outbox['$c|$id']?['u'] as num?)?.toInt() ?? 0;
-      if (u <= mine || u <= pendingU) continue; // نسختنا أحدث أو مساوية
+      if (u <= pendingU) continue; // تعديل محلي أحدث ينتظر الرفع
+      // نسختنا أحدث أو مساوية. 1.37: إلا سجل العضو الذي وصلت فيه بصمته، فالخادم لا يرسل البصمة
+      // إلا لصاحبها، والهاتف كان قد مسحها حين دخل عليه حساب آخر (فكانت كلمة المرور الصحيحة تُرفض).
+      if (u <= mine && !_carriesHash(c, rec)) continue;
       if (rec['d'] == true) {
         await local.remove(c, id);
       } else {
@@ -735,6 +742,17 @@ class SyncRepository implements OfficeRepository {
     await _saveMeta();
     if (_needFull && !full) return await _pull(full: true) || changed;
     return changed;
+  }
+
+  /// سجل عضو فيه بصمة كلمة مرور (لا يرسلها الخادم إلا لصاحبها).
+  static bool _carriesHash(String c, Map<String, dynamic> rec) {
+    if (c != Col.members || rec['d'] == true) return false;
+    try {
+      final d = jsonDecode('${rec['data']}') as Map;
+      return '${d['passwordHash'] ?? ''}'.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<bool> _reconcile(Map<String, Set<String>> seen) async {
