@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -155,6 +156,27 @@ class StripServer extends FakeServer {
       }
     }
     return r;
+  }
+}
+
+/// 1.42: يؤخر ردود رقم معيّن (مزامنة حساب سابق ما زالت جارية) ويسجل كل طلب برقمه وكلمة مروره.
+class SlowServer extends StripServer {
+  String? slowPhone;
+  Duration slow = const Duration(milliseconds: 300);
+  final List<(String, String, String, String)> seen =
+      []; // (action, phone, ph, result)
+  @override
+  Future<Map<String, dynamic>> call(Map<String, dynamic> body) async {
+    if (body['phone'] == slowPhone) await Future<void>.delayed(slow);
+    final key = ('${body['action']}', '${body['phone']}', '${body['ph']}');
+    try {
+      final r = await super.call(body);
+      seen.add((key.$1, key.$2, key.$3, 'ok'));
+      return r;
+    } on SyncException catch (e) {
+      seen.add((key.$1, key.$2, key.$3, e.code));
+      rethrow;
+    }
   }
 }
 
@@ -900,6 +922,139 @@ void main() {
       expect(c.me!.id, 'm-x');
       expect(c.members.length, 2);
     });
+  });
+  group('1.42: switching accounts while an upload is still running', () {
+    const ownerPw = '123456', memberPhone = '01000000009', memberPw = 'first1';
+    final owner = hashPassword(ownerPw), member = hashPassword(memberPw);
+
+    Future<SlowServer> office(String name) async {
+      final s = SlowServer();
+      final a = await device(s, '${name}_office');
+      await a.createOwner(
+        name: 'إسلام السايح',
+        phone: kOwnerPhone,
+        password: ownerPw,
+      );
+      await a.saveMember(
+        Member(
+          id: 'm-x',
+          name: 'أحمد محمد علي',
+          phone: memberPhone,
+          passwordHash: member,
+          role: Role.staff,
+          job: 'محاسب',
+        ),
+      );
+      await a.repo.sync();
+      return s;
+    }
+
+    void noMixedRequests(SlowServer s) {
+      for (final (a, phone, ph, res) in s.seen) {
+        expect(res, isNot('auth'), reason: '$a $phone');
+        if (phone == kOwnerPhone) expect(ph, isNot(member), reason: a);
+        if (phone == memberPhone) expect(ph, isNot(owner), reason: a);
+      }
+    }
+
+    test(
+      'new records queued during the upload go with the new account',
+      () async {
+        final s = await office('w1');
+        final dir = Directory.systemTemp.createTempSync('alsayeh_sync_w1_repo');
+        final repo = SyncRepository(
+          LocalRepository(rootOverride: dir),
+          s,
+          autoSync: false,
+        );
+        await repo.init();
+        repo.setCredentials(memberPhone, member);
+        await repo.sync();
+        s.slowPhone = memberPhone;
+        s.seen.clear();
+        await repo.upsert(Col.log, {
+          'id': 'l1',
+          'userId': 'm-x',
+          'action': 'خروج',
+        });
+        final run = repo.sync(); // رفع العضو جارٍ
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await repo.upsert(Col.log, {
+          'id': 'l2',
+          'userId': 'm1',
+          'action': 'دخول',
+        });
+        repo.setCredentials(kOwnerPhone, owner); // المالك دخل
+        final errs = <String?>{};
+        final t = Timer.periodic(
+          const Duration(milliseconds: 20),
+          (_) => errs.add(repo.lastError),
+        );
+        repo.sync();
+        await run;
+        t.cancel();
+        expect(errs, isNot(contains('auth')));
+        expect(repo.syncAlert, isNull);
+        noMixedRequests(s);
+        expect(s.rows['log']!.keys, containsAll(['l1', 'l2'])); // لا شيء ضاع
+      },
+    );
+
+    test('owner -> member -> owner on one phone: no sync alert, no wrong-password count', () async {
+      final s = await office('w2');
+      final b = await device(s, 'w2_phone');
+      expect(await b.loginAsync(kOwnerPhone, ownerPw), isNull);
+      await settle();
+      await b.repo.sync();
+      await b.logout();
+      s.slowPhone = memberPhone;
+      s.seen.clear();
+      expect(await b.loginAsync(memberPhone, memberPw), isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await b.logout();
+      expect(await b.loginAsync(kOwnerPhone, ownerPw), isNull);
+      for (var i = 0; i < 4; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(b.repo.syncAlert, isNull);
+        await b.repo.sync();
+      }
+      expect(b.repo.syncAlert, isNull);
+      noMixedRequests(s);
+    });
+
+    test(
+      "a member's old password is never tried with the owner's number",
+      () async {
+        final s = await office('w3');
+        final dir = Directory.systemTemp.createTempSync('alsayeh_sync_w3_repo');
+        final repo = SyncRepository(
+          LocalRepository(rootOverride: dir),
+          s,
+          autoSync: false,
+        );
+        await repo.init();
+        repo.setCredentials(memberPhone, member);
+        await repo.sync();
+        // العضو غيّر كلمة مروره ولم يُرفع التغيير بعد (بلا إنترنت)، ثم دخل المالك.
+        s.offline = true;
+        final m = jsonDecode(
+          s.rows['members']!['m-x']![2] as String,
+        ) as Map<String, dynamic>;
+        m['passwordHash'] = hashPassword('second2');
+        await repo.upsert(Col.members, m);
+        repo.setCredentials(memberPhone, hashPassword('second2'));
+        await repo.sync();
+        repo.setCredentials(kOwnerPhone, owner);
+        s.offline = false;
+        s.seen.clear();
+        await repo.sync();
+        expect(repo.syncAlert, isNull);
+        noMixedRequests(s);
+        // والتغيير وصل الخادم.
+        final now = jsonDecode(s.rows['members']!['m-x']![2] as String) as Map;
+        expect(now['passwordHash'], hashPassword('second2'));
+      },
+    );
   });
 }
 

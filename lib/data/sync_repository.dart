@@ -69,6 +69,9 @@ class SyncRepository implements OfficeRepository {
   /// بصمة كلمة المرور التي يعرفها الخادم قبل تغييرها من هذا الجهاز: يُرفع سجل العضو بها مرة،
   /// وإلا رفض الخادم الرفع (لا يعرف الجديدة بعد) فتتوقف المزامنة في صمت.
   String? _prevPh;
+
+  /// 1.42: رقم صاحب كلمة المرور القديمة؛ لا تُجرَّب مع رقم حساب آخر (كانت تُحسب محاولة خاطئة عليه).
+  String? _prevPhone;
   bool _again = false;
   Timer? _timer;
   Timer? _debounce;
@@ -122,6 +125,7 @@ class SyncRepository implements OfficeRepository {
         }
         (m['fileIds'] as Map? ?? {}).forEach((k, v) => _fileIds['$k'] = '$v');
         _prevPh = m['prevPh'] as String?;
+        _prevPhone = m['prevPhone'] as String?;
         _vis = {for (final x in (m['vis'] as List? ?? [])) '$x'};
         _needFull = m['needFull'] == true;
         _offset = (m['offset'] as num?)?.toInt() ?? 0;
@@ -147,6 +151,7 @@ class SyncRepository implements OfficeRepository {
       'uploads': _uploads,
       'fileIds': _fileIds,
       if (_prevPh != null) 'prevPh': _prevPh,
+      if (_prevPhone != null) 'prevPhone': _prevPhone,
       'vis': _vis.toList(),
       if (_needFull) 'needFull': true,
       if (_offset != 0) 'offset': _offset,
@@ -463,7 +468,10 @@ class SyncRepository implements OfficeRepository {
         phone != null &&
         _phone != null &&
         _normPhone(phone) == _normPhone(_phone!)) {
-      _prevPh ??= _ph;
+      if (_prevPh == null) {
+        _prevPh = _ph;
+        _prevPhone = _phone;
+      }
       _saveMetaSafe();
     }
     _phone = phone;
@@ -575,26 +583,42 @@ class SyncRepository implements OfficeRepository {
 
   /// الرفع، وبعد تغيير كلمة المرور من هذا الجهاز يكون أولاً بالقديمة التي يعرفها الخادم.
   Future<void> _push() async {
-    final prev = _prevPh;
-    if (prev == null) return _pushWith(_ph);
+    // 1.42: الرقم وكلمة المرور يُثبَّتان معاً لكل الرفع. لو تبدّل الحساب أثناءه (خروج ثم دخول
+    // بحساب آخر) يتوقف هنا، وتكمل الدورة التالية ببيانات الحساب الجديد؛ كان يرسل رقم الحساب
+    // الجديد مع كلمة مرور السابق فيرفضه الخادم وتظهر «المزامنة متوقفة» لثوانٍ.
+    final phone = _phone;
+    final ph = _ph;
+    // كلمة مرور قديمة محفوظة من نسخة سابقة بلا رقم تُنسب للحساب الحالي كما كان يحدث.
+    final prev = _prevPh != null &&
+            (_prevPhone == null ||
+                _normPhone(_prevPhone!) == _normPhone(phone ?? ''))
+        ? _prevPh
+        : null;
+    if (prev == null) return _pushWith(phone, ph);
     try {
-      await _pushWith(prev);
+      await _pushWith(phone, prev);
     } on SyncException catch (e) {
       if (e.code != 'auth') rethrow;
-      await _pushWith(_ph); // الخادم يعرف الجديدة بالفعل
+      await _pushWith(phone, ph); // الخادم يعرف الجديدة بالفعل
     }
+    if (_phone != phone) return; // تبدّل الحساب: تبقى القديمة لحين يرجع صاحبها
     _prevPh = null;
+    _prevPhone = null;
     await _saveMeta();
   }
 
-  Future<void> _pushWith(String? ph) async {
+  Future<void> _pushWith(String? phone, String? ph) async {
     while (_outbox.isNotEmpty) {
+      if (_phone != phone) {
+        _again = true; // الدورة التالية ترفع الباقي بالحساب الحالي
+        return;
+      }
       final batch = _outbox.values
           .take(100)
           .map((o) => Map<String, dynamic>.from(o))
           .toList();
       final r = await transport.call({
-        'phone': _phone ?? '',
+        'phone': phone ?? '',
         'ph': ph ?? '',
         'dev': _dev,
         'action': 'push',
