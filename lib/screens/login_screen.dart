@@ -93,8 +93,9 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _bio() async {
     if (_btn != _Btn.idle) return;
     final s = context.read<AppState>();
-    final last = s.lastUser;
-    if (last == null || !s.biometricEnabled) {
+    // 1.37: البصمة تفتح آخر حساب فعّلها على هذا الهاتف، لا آخر من دخل.
+    final last = s.biometricUser;
+    if (last == null) {
       _fail('فعّل الدخول بالبصمة من الخيارات بعد أول دخول بكلمة المرور');
       return;
     }
@@ -608,6 +609,14 @@ Future<void> showFingerprintSetup(BuildContext context) async {
               textAlign: TextAlign.center,
               style: txt(FS.body, p.onch2, height: 1.75),
             ),
+            if (s.biometricOtherName != null) ...[
+              const Gap(8),
+              Text(
+                'البصمة على هذا الهاتف مفعّلة الآن لحساب «${s.biometricOtherName}». التفعيل ينقلها لحسابك، فلا تفتح حسابه بعد ذلك.',
+                textAlign: TextAlign.center,
+                style: txt(FS.cap, p.onch2, height: 1.6),
+              ),
+            ],
             const Gap(18),
             GoldBtn(
               'تفعيل',
