@@ -8,6 +8,11 @@ import '../state/app_state.dart';
 import 'ui.dart';
 import 'nav.dart';
 
+/// 1.36: نصوص «من يتأثر» المتكررة في تنبيهات الحذف والتعديلات الكبيرة.
+const kWhoAll = 'كل أعضاء المكتب على كل الهواتف، مع المزامنة التالية';
+const kWhoDevice = 'هذا الهاتف فقط';
+const kUndoNever = 'لا، الحذف نهائي ولا يدخل سلة المهملات';
+
 /// حذف حساس (عميل، ملف، مرفق، مادة مكتبة): تحذير وتأكيد، ثم البصمة، أو كلمة المرور إن لم تكن مفعّلة.
 Future<bool> confirmSecureDelete(
   BuildContext context, {
@@ -15,8 +20,18 @@ Future<bool> confirmSecureDelete(
   required String body,
   String yes = 'متابعة الحذف',
   String note = 'يُنقل إلى سلة المهملات، ويمكن استرجاعه خلال 30 يوماً',
+  String who = kWhoAll,
+  String? undo,
 }) async {
-  if (!await confirm(context, title, body, yes: yes, danger: true))
+  if (!await confirm(
+    context,
+    title,
+    body,
+    yes: yes,
+    danger: true,
+    who: who,
+    undo: undo ?? 'نعم: $note',
+  ))
     return false;
   if (!context.mounted) return false;
   return verifyIdentity(context, reason: title, note: note);

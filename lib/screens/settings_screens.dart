@@ -12,6 +12,7 @@ import '../logic/dates.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
+import '../widgets/secure_delete.dart';
 import 'mail_screen.dart';
 import 'more_screen.dart';
 import '../widgets/nav.dart';
@@ -746,14 +747,31 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   Future<void> _restore(File f) async {
+    final s = context.read<AppState>();
+    final imp = await s.backupImpact(f);
+    if (!mounted) return;
+    if (imp == null) {
+      toast(context, 'الملف ليس نسخة احتياطية لتطبيق السايح');
+      return;
+    }
+    // 1.36 (قراره): تنبيه بالآثار، ثم البصمة أو كلمة المرور.
     if (!await confirm(
       context,
       'استرجاع النسخة؟',
-      'البيانات الحالية تُستبدل بهذه النسخة، ونعمل نسخة احتياطية من الحالية قبلها.',
+      [
+        'بيانات المكتب كلها ترجع كما كانت${imp.at != null ? ' يوم ${wdmy(imp.at!)} الساعة ${hm(imp.at!)}' : ''}.',
+        if (imp.removed > 0)
+          'يُحذف ${opsCount(imp.removed)} أُضيفت بعد النسخة (عملاء وملفات ونماذج ومهام وغيرها)، ويرجع ${opsCount(imp.replaced)} لحالتها وقت النسخة.',
+        'الأعضاء وكلمات مرورهم لا يتغيرون.',
+        'قبل الاسترجاع تُعمل نسخة احتياطية من الحالية، فيمكن الرجوع إليها.',
+      ].join('\n\n'),
       yes: 'استرجاع',
       danger: true,
+      who: kWhoAll,
+      undo: 'نعم: باسترجاع النسخة التي تُعمل قبله',
     ))
       return;
+    if (!mounted || !await verifyIdentity(context, reason: 'استرجاع نسخة احتياطية')) return;
     if (!mounted) return;
     final e = await context.read<AppState>().restoreBackup(f);
     if (mounted)
@@ -785,6 +803,10 @@ class _BackupScreenState extends State<BackupScreen> {
                   fg: p.goldt,
                   text:
                       'نسخة تلقائية كل يوم الساعة 11 مساءً، ولو كان التطبيق مقفولاً وقتها تُعمل عند أول فتح بعده. يُحتفظ بآخر 15 نسخة، والأقدم تُحذف تلقائياً. القادمة ${wdm(AppState.nextBackupSlot(DateTime.now()))} 11 مساءً. ${s.repo.isRemote ? 'البيانات نفسها محفوظة على حساب المكتب، والنسخ على هذا الهاتف.' : 'تُحفظ على هذا الجهاز، فاحفظ نسخة خارجه بزر «مشاركة».'}',
+                ),
+                const OwnerHint(
+                  'النسخ محفوظة داخل التطبيق على هذا الهاتف، وتضيع لو حُذف التطبيق أو مُسحت بياناته. شارك نسخة كل أسبوع إلى مكان آمن خارج الهاتف (درايف المكتب مثلاً). النسخة فيها كل بيانات المكتب، فلا ترسلها لأحد.',
+                  managers: true,
                 ),
                 const Gap(12),
                 if (list.isEmpty)
@@ -1028,9 +1050,9 @@ class SettingsScreen extends StatelessWidget {
                     children: [
                       for (final l in const [
                         'المالك: كل الصلاحيات، والإعدادات وسجل النظام.',
-                        'مدير المكتب: إسناد المهام ومتابعتها، التقارير، النسخ الاحتياطي، إضافة الأعضاء والإجازات، حذف المرفقات.',
-                        'باقي الأعضاء: مهامهم فقط، واستعراض الملفات والمرفقات وتنزيلها، بدون تحويل المهمة لزميل.',
-                        'الملف السري يظهر للمالك ومدير المكتب ومن تُسند له مهمة عليه.',
+                        'مدير المكتب: كل الصلاحيات ما عدا الإعدادات وسجل النظام، ويرى كل الملفات السرية.',
+                        'باقي الأعضاء: ما يحدده المالك أو المدير في «الصلاحيات ولوحة التحكم».',
+                        'الملف السري يظهر للمالك ومدير المكتب ومن تختاره فقط.',
                       ])
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 3),
@@ -1042,6 +1064,14 @@ class SettingsScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                for (final h in const [
+                  'الخادم يفرض الصلاحيات: ما ليس للعضو «عرض» فيه لا يصل لهاتفه، وسحب الصلاحية يمسحه من هاتفه.',
+                  'كلمة مرور كل عضو تبقى على هاتفه هو فقط، فدخول عضو آخر على نفس الهاتف يحتاج إنترنت.',
+                  'سجل النظام لك وحدك، ويسجل كل إضافة وتعديل وحذف ومن قام به.',
+                  'لا تحذف مشروع Apps Script على حساب المكتب ولا تعمل نسخة بديلة منه: فيه سر تشفير «حسابات المنظومات»، وضياعه يعني ضياع كل كلمات المرور المحفوظة.',
+                  'قبل كل حذف أو تعديل كبير يظهر تنبيه بما سيحدث ومن يتأثر وهل يمكن التراجع، فاقرأه قبل التأكيد.',
+                ])
+                  OwnerHint(h),
                 const Gap(14),
                 OptRow(
                   icon: 'list',
@@ -1093,6 +1123,7 @@ class SettingsScreen extends StatelessWidget {
                           icon: 'refresh',
                           onTap: () async {
                             await s.repo.sync();
+                            if (!context.mounted) return;
                             doneToast(s.repo.syncSummary, context: context);
                           },
                         ),
@@ -1100,6 +1131,8 @@ class SettingsScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                const Gap(14),
+                const FreshStartCard(),
               ],
             ),
           ),
@@ -1173,4 +1206,83 @@ class SystemLogScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// 1.36: «بداية جديدة للمكتب» للمالك، 90 يوماً من التسليم (حتى 26 مارس 2027)، ثم تُقفل.
+/// تمسح بيانات العملاء والملفات وما يتبعها من الخادم ومن كل الهواتف، وتُبقي الأعضاء والمكتبة والأدلة
+/// وقوالب الطلبات والعطلات والإعدادات، ورقم الملف يرجع إلى 0001. قبلها نسخة احتياطية والبصمة أو كلمة المرور.
+class FreshStartCard extends StatelessWidget {
+  const FreshStartCard({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    if (!s.isOwner) return const SizedBox.shrink();
+    final p = AppPalette.of(context);
+    final until = DateTime(2027, 3, 26);
+    final open = s.canFreshStart;
+    return AppCard(
+      key: const Key('fresh-start'),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('بداية جديدة للمكتب', style: txt(FS.data, p.ink, w: FontWeight.w600)),
+          const Gap(4),
+          Text(
+            open
+                ? 'يمسح كل العملاء والملفات وما فيها والطلبات والمهام، لبدء العمل الفعلي بعد التجربة. متاح حتى ${wdmy(until)}.'
+                : 'انتهت مدته يوم ${wdmy(until)}، ولم يعد متاحاً.',
+            style: txt(FS.meta, p.mut, height: 1.6),
+          ),
+          const OwnerHint('يُمسح: العملاء، والملفات بنماذجها وقراراتها وأحكامها ومستنداتها، والطلبات، والمهام، والإقرارات، والحجز والتحصيل، وحسابات منظومات الممولين، وسجل التواصل، والإشعارات، وسجل النظام، والسلة. ورقم الملف يرجع إلى 0001.'),
+          const OwnerHint('يبقى: الأعضاء وصلاحياتهم، والمكتبة، ودليل المأموريات ودليل مصلحة الضرائب، وقوالب الطلبات، والإجازات، والإعدادات. الأعضاء التجريبيون يُحذفون يدوياً.'),
+          const OwnerHint('حدّث كل هواتف المكتب للنسخة الجديدة قبل الضغط، فالهاتف بنسخة أقدم يبقى عليه القديم حتى يُحدَّث.'),
+          if (open) ...[
+            const Gap(10),
+            OBtn(
+              'بداية جديدة للمكتب',
+              key: const Key('fresh-start-btn'),
+              icon: 'trash',
+              color: p.red,
+              onTap: () => freshStartFlow(context),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> freshStartFlow(BuildContext context) async {
+  final s = context.read<AppState>();
+  final imp = s.freshStartImpact();
+  final what = imp.isEmpty
+      ? 'لا توجد بيانات عملاء أو ملفات لمسحها.'
+      : imp.map((x) => '• ${x.$1}: ${x.$2}').join('\n');
+  if (!await confirm(
+    context,
+    'بداية جديدة للمكتب؟',
+    'يُمسح من الخادم ومن كل الهواتف:\n$what\n\nورقم الملف يرجع إلى 0001. الأعضاء والمكتبة والأدلة وقوالب الطلبات والإجازات والإعدادات تبقى. تُعمل نسخة احتياطية على هذا الهاتف قبل المسح.',
+    yes: 'متابعة',
+    danger: true,
+    who: 'كل أعضاء المكتب على كل الهواتف، فوراً مع المزامنة التالية',
+    undo: 'فقط باسترجاع النسخة الاحتياطية التي تُعمل قبل المسح، من هذا الهاتف',
+  ))
+    return;
+  if (!context.mounted) return;
+  if (!await confirm(
+    context,
+    'تأكيد أخير',
+    'هل أنت متأكد؟ هذا الإجراء يمسح بيانات المكتب كلها عند كل الأعضاء.',
+    yes: 'امسح وابدأ من جديد',
+    danger: true,
+  ))
+    return;
+  if (!context.mounted || !await verifyIdentity(context, reason: 'بداية جديدة للمكتب', note: 'يمسح بيانات العملاء والملفات عند كل الأعضاء')) return;
+  final err = await s.freshStart();
+  if (!context.mounted) return;
+  err == null
+      ? doneToast('تمت البداية الجديدة للمكتب، والنسخة الاحتياطية محفوظة', context: context)
+      : toast(context, err);
 }

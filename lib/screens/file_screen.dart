@@ -104,6 +104,8 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
       'إرجاع الملف من الأرشيف؟',
       'يعود الملف ${f.codeLabel} «${f.title}» إلى الملفات النشطة برقمه نفسه، وتعود مواعيده وتنبيهاته.',
       yes: 'إرجاع',
+      who: kWhoAll,
+      undo: 'نعم: يمكن نقله للأرشيف مرة أخرى',
     )) {
       await s.archiveFile(f, false);
       if (context.mounted)
@@ -176,6 +178,8 @@ Future<void> archiveFileFlow(BuildContext context, String fileId) async {
     'نقل الملف إلى الأرشيف؟',
     'انتهت كل إجراءات الملف ${f.codeLabel} «${f.title}». سيُنقل إلى الأرشيف برقمه نفسه، ولا يُعطى رقمه لأي ملف آخر. يبقى للعرض فقط، وتتوقف مواعيده وتنبيهاته، ويمكن إرجاعه في أي وقت.',
     yes: 'نقل إلى الأرشيف',
+    who: kWhoAll,
+    undo: 'نعم: «إرجاع من الأرشيف» في أي وقت',
   )) {
     await s.archiveFile(f, true);
     if (context.mounted)
@@ -757,8 +761,10 @@ Future<void> editTaxType(
                 if (await confirm(
                   c,
                   'حذف ${t.name} من الملف؟',
-                  'تختفي إقراراته من المواعيد.',
+                  'يُحذف النوع من الملف وتختفي إقراراته ومواعيدها. النماذج المسجلة عليه تبقى.',
                   yes: 'حذف',
+                  who: kWhoAll,
+                  undo: 'نعم: بإضافة النوع مرة أخرى للملف',
                   danger: true,
                 )) {
                   f.taxTypes.remove(t);

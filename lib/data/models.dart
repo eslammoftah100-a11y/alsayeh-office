@@ -902,6 +902,7 @@ class TaskItem {
   TaskItem({
     required this.id,
     this.fileId,
+    this.trashedFileId,
     required this.title,
     this.details = '',
     required this.assigneeId,
@@ -921,6 +922,9 @@ class TaskItem {
        updatedAt = updatedAt ?? DateTime.now();
   final String id;
   String? fileId;
+
+  /// 1.36: ملف المهمة وهو في سلة المهملات؛ يبقيها مخفية عمّن لا يرى الملف إن كان سرياً، ويرجع عند الاسترجاع.
+  String? trashedFileId;
   String title;
   String details;
   String assigneeId;
@@ -938,6 +942,7 @@ class TaskItem {
   Map<String, dynamic> toMap() => {
     'id': id,
     'fileId': fileId,
+    if (trashedFileId != null) 'trashedFileId': trashedFileId,
     'formId': formId,
     'title': title,
     'details': details,
@@ -955,6 +960,7 @@ class TaskItem {
   factory TaskItem.fromMap(Map<String, dynamic> m) => TaskItem(
     id: m['id'],
     fileId: m['fileId'],
+    trashedFileId: m['trashedFileId'],
     title: m['title'] ?? '',
     details: m['details'] ?? '',
     assigneeId: m['assigneeId'] ?? '',

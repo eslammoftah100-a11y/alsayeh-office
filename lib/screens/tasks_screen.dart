@@ -13,6 +13,7 @@ import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
 import '../widgets/ui.dart';
+import '../widgets/secure_delete.dart' show kUndoNever;
 import 'docs_screen.dart';
 import 'forms_screen.dart';
 
@@ -1123,8 +1124,10 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                           if (await confirm(
                             context,
                             'حذف المهمة؟',
-                            '«${t.title}» تُحذف نهائياً.',
+                            '«${t.title}» تُحذف نهائياً، ومعها مرفقاتها ومتابعتها.',
                             yes: 'حذف',
+                            who: 'صاحب المهمة ومن أسندها، وكل أعضاء المكتب مع المزامنة التالية',
+                            undo: kUndoNever,
                             danger: true,
                           ))
                             await s.deleteTask(t);

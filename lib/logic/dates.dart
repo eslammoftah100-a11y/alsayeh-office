@@ -27,6 +27,9 @@ const List<String> kWeekdays = [
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 DateTime today() => dayOnly(DateTime.now());
 
+/// 1.36: ساعة سجل التواصل والتواصل المعلّق؛ الاختبارات تثبّتها حتى لا تختلف صورها بالساعة.
+DateTime Function() appClock = DateTime.now;
+
 String weekday(DateTime d) => kWeekdays[d.weekday - 1];
 String dm(DateTime d) => '${d.day} ${kMonths[d.month - 1]}';
 String dmy(DateTime d) => '${d.day} ${kMonths[d.month - 1]} ${d.year}';

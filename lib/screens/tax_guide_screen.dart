@@ -504,6 +504,7 @@ Future<void> deleteTaxLinkFlow(BuildContext context, TaxLink link) async {
                   : 'حساباً'} في مدير الحسابات. تبقى الحسابات كما هي باسم المنظومة، لكن بلا رابط للوصول إليها.' : ''}',
     yes: 'حذف',
     note: 'يُحذف من دليل مصلحة الضرائب عند كل الأعضاء',
+    undo: 'لا: يُضاف من جديد فقط',
   );
   if (ok) await s.deleteTaxLink(link);
 }

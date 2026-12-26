@@ -636,6 +636,7 @@ Future<bool> deleteAttachmentFlow(BuildContext context, Attachment a) async {
     body:
         'سيُحذف «${a.name}» (${a.kindLabel}) $where، ومن حساب المكتب.\n\nالحذف نهائي ولا يُنقل إلى سلة المهملات.\n\nبعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
     note: 'الحذف النهائي لا يمكن التراجع عنه',
+    undo: kUndoNever,
   );
   if (!ok) return false;
   await s.deleteAttachment(a);

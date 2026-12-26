@@ -95,6 +95,44 @@ class LocalRepository implements OfficeRepository {
   }
 
   @override
+  Future<void> upsertLocal(String collection, Map<String, dynamic> item) =>
+      upsert(collection, item);
+
+  @override
+  Directory get dataRoot => root;
+
+  @override
+  Future<void> wipeFreshLocal() async {
+    for (final c in Col.fresh) {
+      final list = _data[c] ?? const <Map<String, dynamic>>[];
+      final keep = <Map<String, dynamic>>[];
+      for (final x in list) {
+        if (Col.keepOnFresh(c, x)) {
+          keep.add(x);
+        } else if (c == Col.attachments) {
+          final path = '${x['localPath'] ?? ''}';
+          if (path.isNotEmpty && p.isWithin(root.path, path)) {
+            try {
+              final f = File(path);
+              if (f.existsSync()) f.deleteSync();
+            } catch (_) {}
+          }
+        }
+      }
+      _data[c] = keep;
+    }
+    _data[Col.settings]?.removeWhere((x) => x['id'] == 'lastFileCode');
+    await _flush();
+  }
+
+  @override
+  void Function(String collection, String id)? onOversize;
+  @override
+  void Function(String name)? onUploadFailed;
+  @override
+  void Function()? onFreshStart;
+
+  @override
   Future<void> remove(String collection, String id) async {
     _data[collection]?.removeWhere((e) => e['id'] == id);
     await _flush();

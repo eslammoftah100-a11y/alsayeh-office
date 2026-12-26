@@ -360,7 +360,7 @@ Map<String, List<Map<String, dynamic>>> buildDemoData({bool withStaff = true}) {
       assignedById: mm('m1'),
       due: d(6),
       createdAt: d(-1),
-      updatedAt: DateTime.now().subtract(const Duration(hours: 2)),
+      updatedAt: DateTime.now().subtract(const Duration(days: 1)),
       lastUpdate: 'أُسندت',
     ),
     TaskItem(

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 /// المجموعات المحفوظة. عند ربط الخادم (جيميل/درايف/شيت يملكه المكتب)
@@ -41,7 +42,36 @@ class Col {
     vault,
     taxLinks,
   ];
+
+  /// 1.36: ما تمسحه «بداية جديدة للمكتب» (نفس FRESH_COLS في server/Code.gs). المكتبة (مرفقات
+  /// __library__) وكلمة سر الخزنة والمنظومات (كل ما ليس حساباً acct) تبقى داخل مجموعتيهما.
+  static const fresh = [
+    clients,
+    files,
+    forms,
+    returns,
+    attachments,
+    tasks,
+    notices,
+    log,
+    trash,
+    contacts,
+    collections,
+    requests,
+    vault,
+  ];
+
+  /// هل يبقى السجل بعد «بداية جديدة للمكتب»؟
+  static bool keepOnFresh(String c, Map<String, dynamic> x) =>
+      (c == attachments && x['fileId'] == '__library__') ||
+      (c == vault && x['kind'] != 'acct');
 }
+
+/// 1.36: أكبر حجم لسجل واحد يقبله الخادم (MAX_CELL في server/Code.gs) بالحروف.
+const kMaxRecordChars = 49000;
+
+/// 1.36: أكبر حجم لمرفق واحد (MAX_UPLOAD_B64 في server/Code.gs بعد base64).
+const kMaxAttachmentBytes = 20 * 1024 * 1024;
 
 /// طبقة البيانات المجردة. الشاشات لا تعرف أين تُحفظ البيانات.
 /// التنفيذ الحالي [LocalRepository] على الجهاز ببيانات تجريبية،
@@ -56,6 +86,24 @@ abstract class OfficeRepository {
   Future<void> init();
   Future<Map<String, List<Map<String, dynamic>>>> loadAll();
   Future<void> upsert(String collection, Map<String, dynamic> item);
+
+  /// 1.36: حفظ على هذا الجهاز فقط بلا رفع (مثل مسح بصمات كلمات مرور الأعضاء الآخرين من الجهاز).
+  Future<void> upsertLocal(String collection, Map<String, dynamic> item);
+
+  /// 1.36: مجلد بيانات التطبيق الدائم (النسخ الاحتياطي فيه، لا في المجلد المؤقت).
+  Directory get dataRoot;
+
+  /// 1.36: يمسح من هذا الجهاز بيانات «بداية جديدة للمكتب» (العملاء والملفات وما يتبعها) وملفاتها.
+  Future<void> wipeFreshLocal();
+
+  /// 1.36: سجل أكبر من [kMaxRecordChars] لم يُرفع للخادم (يبقى على الجهاز).
+  void Function(String collection, String id)? onOversize;
+
+  /// 1.36: مرفق لم يُرفع لأنه أكبر من المسموح (اسمه).
+  void Function(String name)? onUploadFailed;
+
+  /// 1.36: بدأ المالك «بداية جديدة للمكتب» من جهاز آخر، فمُسحت بيانات هذا الجهاز.
+  void Function()? onFreshStart;
   /// حفظ دفعة سجلات بكتابة واحدة على الجهاز (1.25: طلبات التجربة).
   Future<void> upsertMany(String collection, List<Map<String, dynamic>> items);
   Future<void> remove(String collection, String id);

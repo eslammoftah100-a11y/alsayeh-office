@@ -49,7 +49,7 @@ import 'package:alsayeh_office/screens/tax_guide_screen.dart';
 import 'package:alsayeh_office/data/tax_links.dart';
 import 'package:alsayeh_office/data/vault.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:alsayeh_office/logic/dates.dart' show today;
+import 'package:alsayeh_office/logic/dates.dart' show today, appClock;
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
@@ -102,6 +102,8 @@ Widget app(Widget home) => ChangeNotifierProvider.value(
 void main() {
   Directory('build/screens').createSync(recursive: true);
   setUpAll(() async {
+    // 1.36: ساعة سجل التواصل ثابتة (منتصف اليوم) فلا تختلف الصور بساعة التشغيل.
+    appClock = () => today().add(const Duration(hours: 13));
     await loadFonts();
   });
 
@@ -1704,13 +1706,14 @@ void main() {
           listen: false,
         );
         s.mailStatus = 'ok';
-        s.mailCheckedAt = DateTime.now();
+        final base = today().add(const Duration(hours: 13)); // ثابت طوال اليوم
+        s.mailCheckedAt = base;
         s.officeEmail = 'office@example.com';
         s.mailSender = 'sender@example.com';
         s.mailMsgs = [
           MailMsg(
             id: '1',
-            at: DateTime.now().subtract(const Duration(hours: 3)),
+            at: base.subtract(const Duration(hours: 3)),
             from: 'sender@example.com',
             to: 'info@example.com',
             subject: 'إخطار بنموذج',
@@ -1718,7 +1721,7 @@ void main() {
           ),
           MailMsg(
             id: '2',
-            at: DateTime.now().subtract(const Duration(days: 2)),
+            at: base.subtract(const Duration(days: 2)),
             from: 'sender@example.com',
             to: 'x@example.com',
             subject: 'رسالة لرقم تسجيل 345-678-912',
@@ -2402,6 +2405,16 @@ void main() {
         await t.pumpAndSettle();
         expect(find.textContaining('حفظ · تغيير واحد'), findsOneWidget);
         await t.tap(find.textContaining('حفظ · تغيير واحد'));
+        await t.pumpAndSettle();
+        // 1.36: تنبيه بالآثار قبل الحفظ (ما يُضاف ومن يتأثر وهل يمكن التراجع).
+        expect(find.text('حفظ الصلاحيات؟'), findsOneWidget);
+        expect(find.textContaining('تُضاف'), findsOneWidget);
+        expect(find.textContaining('من يتأثر'), findsOneWidget);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../build/screens/119b_perms_save_impact.png'),
+        );
+        await t.tap(find.text('حفظ').last);
         await t.pumpAndSettle();
         expect(
           effectivePerms(state.member('m4')!).contains('clients.delete'),
@@ -3908,4 +3921,159 @@ void main() {
       expect(find.text('حذف'), findsOneWidget);
     });
   });
+
+  // ---------- 1.36: بداية جديدة للمكتب، إرشادات المالك، تنبيه الآثار ----------
+  Future<void> scrollTo(WidgetTester t, Finder f) async {
+    for (var i = 0; i < 20; i++) {
+      if (f.evaluate().isNotEmpty) break;
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -300));
+      await t.pumpAndSettle();
+    }
+    await t.ensureVisible(f.first);
+    await t.pumpAndSettle();
+  }
+
+  testWidgets(
+    '291 settings: owner hints and the fresh start card',
+    (t) => shot(
+      t,
+      '291_fresh_start_card',
+      () => const SettingsScreen(),
+      act: (t) async {
+        expect(find.byKey(const Key('owner-hint')), findsWidgets);
+        await scrollTo(t, find.byKey(const Key('fresh-start-btn')));
+        expect(find.byKey(const Key('fresh-start')), findsOneWidget);
+        expect(find.textContaining('ورقم الملف يرجع إلى 0001'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '292 fresh start: impact, final confirm, cancel wipes nothing',
+    (t) => shot(
+      t,
+      '292_fresh_start_confirm',
+      () => const SettingsScreen(),
+      act: (t) async {
+        final clients = state.clients.length;
+        final files = state.files.length;
+        await scrollTo(t, find.byKey(const Key('fresh-start-btn')));
+        await t.tap(find.byKey(const Key('fresh-start-btn')));
+        await t.pumpAndSettle();
+        expect(find.text('بداية جديدة للمكتب؟'), findsOneWidget);
+        expect(find.byKey(const Key('impact')), findsOneWidget);
+        expect(find.textContaining('من يتأثر'), findsWidgets);
+        expect(find.textContaining('هل يمكن التراجع'), findsWidgets);
+        expect(find.textContaining('العملاء: $clients'), findsOneWidget);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../build/screens/292a_fresh_start_impact.png'),
+        );
+        await t.tap(find.text('متابعة'));
+        await t.pumpAndSettle();
+        expect(find.text('تأكيد أخير'), findsOneWidget);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../build/screens/292b_fresh_start_final.png'),
+        );
+        await t.tap(find.text('إلغاء'));
+        await t.pumpAndSettle();
+        expect(state.clients.length, clients);
+        expect(state.files.length, files);
+      },
+    ),
+  );
+  testWidgets(
+    '293 fresh start card: hidden from the office manager',
+    (t) => shot(
+      t,
+      '293_settings_manager',
+      () => const SettingsScreen(),
+      user: 'm2',
+      act: (t) async {
+        expect(find.byKey(const Key('fresh-start')), findsNothing);
+        expect(state.canFreshStart, isFalse);
+      },
+    ),
+  );
+  testWidgets(
+    '294 more screen: owner hint under office management, none for staff',
+    (t) => shot(
+      t,
+      '294_more_owner_hint',
+      () => const MoreScreen(),
+      act: (t) async {
+        await scrollTo(t, find.byKey(const Key('owner-hint')));
+        expect(find.byKey(const Key('owner-hint')), findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '295 more screen: staff sees no owner hint',
+    (t) => shot(
+      t,
+      '295_more_staff',
+      () => const MoreScreen(),
+      user: 'm4',
+      act: (t) async {
+        expect(find.byKey(const Key('owner-hint'), skipOffstage: false), findsNothing);
+      },
+    ),
+  );
+  testWidgets(
+    '296 backup screen: managers hint about where backups live',
+    (t) => shot(
+      t,
+      '296_backup_hint',
+      () => const BackupScreen(),
+      act: (t) async {
+        expect(find.byKey(const Key('owner-hint')), findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '297 team screen: owner hint',
+    (t) => shot(
+      t,
+      '297_team_hint',
+      () => const TeamScreen(),
+      act: (t) async {
+        expect(find.byKey(const Key('owner-hint')), findsWidgets);
+      },
+    ),
+  );
+  testWidgets(
+    '298 trash: hint, and emptying states who is affected and that it is final',
+    (t) => shot(
+      t,
+      '298_trash_hint',
+      () => const TrashScreen(),
+      act: (t) async {
+        unawaited(state.deleteClient(state.client('c3')!));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('owner-hint')), findsWidgets);
+        await t.tap(find.byTooltip('تفريغ السلة'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('من يتأثر'), findsWidgets);
+        expect(find.textContaining('لا، الحذف نهائي'), findsWidgets);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../build/screens/298a_trash_empty_impact.png'),
+        );
+        await t.tap(find.text('إلغاء'));
+        await t.pumpAndSettle();
+      },
+    ),
+  );
+  testWidgets(
+    '299 permissions panel: owner hint on the members tab',
+    (t) => shot(
+      t,
+      '299_perms_hint',
+      () => const PermissionsPanelScreen(),
+      act: (t) async {
+        expect(find.byKey(const Key('owner-hint')), findsWidgets);
+      },
+    ),
+  );
 }

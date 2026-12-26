@@ -26,6 +26,7 @@ import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
 import '../widgets/ui.dart';
+import '../widgets/secure_delete.dart' show kWhoAll, kUndoNever;
 import 'docs_screen.dart';
 import 'viewer_screen.dart';
 
@@ -452,7 +453,7 @@ Future<void> _templateActions(BuildContext context, FormDef d, {String? fileId})
           tint: AppPalette.of(context).red,
           onTap: () async {
             popSelf(c);
-            if (await confirm(context, 'حذف القالب؟', 'يُحذف «${d.title}» من قوالب الطلبات. الطلبات المحفوظة منه تبقى في ملفاتها.', yes: 'حذف', danger: true)) {
+            if (await confirm(context, 'حذف القالب؟', 'يُحذف «${d.title}» من قوالب الطلبات. الطلبات المحفوظة منه تبقى في ملفاتها.', yes: 'حذف', danger: true, who: kWhoAll, undo: kUndoNever)) {
               await s.deleteCustomTemplate(d.id);
             }
           },
@@ -1432,7 +1433,7 @@ class RequestDetailScreen extends StatelessWidget {
                     MenuAction('edit', 'تعديل الطلب', 'يُعاد إخراج PDF وWord بالبيانات الجديدة', () => pushFull(context, RequestFillScreen(templateId: r.templateId, requestId: r.id))),
                   if (s.can('requests.delete'))
                     MenuAction('trash', 'حذف الطلب', 'من «الطلبات المقدمة»، وملفا PDF وWord يبقيان في مستندات الملف', () async {
-                      if (await confirm(context, 'حذف الطلب؟', 'يُحذف «${r.title}» من الطلبات المقدمة. ملفا PDF وWord يبقيان في مستندات الملف.', yes: 'حذف', danger: true)) {
+                      if (await confirm(context, 'حذف الطلب؟', 'يُحذف «${r.title}» من الطلبات المقدمة. ملفا PDF وWord يبقيان في مستندات الملف.', yes: 'حذف', danger: true, who: kWhoAll, undo: kUndoNever)) {
                         await s.deleteRequest(r);
                         if (context.mounted) popSelf(context);
                       }
