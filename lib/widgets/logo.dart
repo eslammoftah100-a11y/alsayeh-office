@@ -25,7 +25,7 @@ class LogoPanel extends StatelessWidget {
           ],
         ),
         child: _CenteredAsset(
-          name: 'logo_light',
+          name: 'logo_light_3d', // المجسّم (قراره 2026-12-26)؛ المطبوعات تبقى بالمسطّح
           width: width,
           oldRatio: 719 / 800,
           widen: 881 / 800,
@@ -125,10 +125,11 @@ class LogoTile extends StatelessWidget {
             ]
           : null,
     ),
-    child: const AppLogo(
+    child: const _CenteredAsset(
+      name: 'mark_light_3d', // المجسّم مثل أيقونة التطبيق
       width: double.infinity,
-      part: LogoPart.mark,
-      onDark: false,
+      oldRatio: 642 / 800,
+      widen: 881 / 800,
     ),
   );
 }

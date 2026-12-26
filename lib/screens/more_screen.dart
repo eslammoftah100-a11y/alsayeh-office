@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'request_screens.dart';
+
 import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
@@ -784,7 +786,9 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
             'حفظ التعديل؟',
             changes.join('\n\n'),
             yes: 'حفظ',
-            who: self ? 'حسابك على كل هواتفك' : '${ex.name} على هاتفه، وكل أعضاء المكتب مع المزامنة التالية',
+            who: self
+                ? 'حسابك على كل هواتفك'
+                : '${ex.name} على هاتفه، وكل أعضاء المكتب مع المزامنة التالية',
             undo: 'نعم: بتعديل الحساب مرة أخرى',
           ))
         return;
@@ -1071,6 +1075,8 @@ class AboutOfficeScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
               children: [
+                const Center(child: LogoTile(size: 88)),
+                const Gap(16),
                 Center(
                   child: Container(
                     padding: const EdgeInsets.all(4),
@@ -1239,6 +1245,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
       status = 'يوجد تحديث جديد ${shortVersion(a.version)}';
       ok = false;
     }
+
     if (mounted && context.mounted) {
       setState(set);
     } else {
@@ -1511,14 +1518,16 @@ class UpdateAvailableCard extends StatelessWidget {
       listenable: c,
       builder: (context, _) {
         final p = AppPalette.of(context);
-        final info = c.ready || c.downloading ? (c.info ?? c.available) : c.available;
+        final info = c.ready || c.downloading
+            ? (c.info ?? c.available)
+            : c.available;
         if (info == null) return const SizedBox.shrink();
         final v = shortVersion(info.version);
         final (title, sub) = c.ready
             ? ('التحديث جاهز للتثبيت', 'الإصدار $v · اضغط للتثبيت')
             : c.downloading
-                ? ('جاري تنزيل التحديث', 'الإصدار $v · اضغط للمتابعة')
-                : ('يوجد تحديث جديد', 'الإصدار $v · اضغط للتحديث الآن');
+            ? ('جاري تنزيل التحديث', 'الإصدار $v · اضغط للمتابعة')
+            : ('يوجد تحديث جديد', 'الإصدار $v · اضغط للتحديث الآن');
         return Padding(
           padding: const EdgeInsets.only(top: 16),
           child: Material(
@@ -1531,7 +1540,10 @@ class UpdateAvailableCard extends StatelessWidget {
                 if (c.ready) {
                   final ok = await c.install();
                   if (!ok && context.mounted) {
-                    toast(context, 'تعذّر فتح التثبيت. أعد المحاولة، ولو تكرر أبلغ الدعم الفني.');
+                    toast(
+                      context,
+                      'تعذّر فتح التثبيت. أعد المحاولة، ولو تكرر أبلغ الدعم الفني.',
+                    );
                   }
                   return;
                 }
@@ -1550,15 +1562,32 @@ class UpdateAvailableCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       alignment: Alignment.center,
-                      child: const AppIcon('download', color: Colors.white, size: 19),
+                      child: const AppIcon(
+                        'download',
+                        color: Colors.white,
+                        size: 19,
+                      ),
                     ),
                     const Gap(12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(title, style: txt(FS.data, Colors.white, w: FontWeight.w700)),
-                          Text(sub, style: txt(FS.cap, Colors.white.withValues(alpha: 0.85))),
+                          Text(
+                            title,
+                            style: txt(
+                              FS.data,
+                              Colors.white,
+                              w: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            sub,
+                            style: txt(
+                              FS.cap,
+                              Colors.white.withValues(alpha: 0.85),
+                            ),
+                          ),
                         ],
                       ),
                     ),
