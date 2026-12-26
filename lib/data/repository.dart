@@ -19,6 +19,8 @@ class Col {
   static const collections = 'collections'; // 1.21: الحجز والتحصيل
   static const requests = 'requests'; // 1.23: الطلبات المقدمة من قوالب الطلبات
   static const reqTemplates = 'reqTemplates'; // 1.23: إعدادات القوالب والقوالب المضافة
+  static const vault = 'vault'; // 1.34: حسابات منظومات الضرائب (مشفرة)
+  static const taxLinks = 'taxLinks'; // 1.34: روابط «دليل مصلحة الضرائب» (عامة للجميع)
   static const all = [
     members,
     clients,
@@ -36,6 +38,8 @@ class Col {
     collections,
     requests,
     reqTemplates,
+    vault,
+    taxLinks,
   ];
 }
 

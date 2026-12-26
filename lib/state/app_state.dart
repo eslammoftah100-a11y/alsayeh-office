@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:math' as math;
+import 'dart:isolate';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -19,6 +21,8 @@ import '../data/tax_offices.dart';
 import '../data/releases.dart';
 import '../data/repository.dart';
 import '../data/requests.dart';
+import '../data/tax_links.dart';
+import '../data/vault.dart';
 import '../forms/forms.dart';
 import '../data/sync_transport.dart';
 import '../logic/dates.dart';
@@ -125,6 +129,8 @@ class AppState extends ChangeNotifier {
   List<LogEntry> logEntries = [];
   List<ContactLog> contacts = []; // 1.21
   List<DebtCase> debts = []; // 1.21
+  List<VaultItem> vaultItems = []; // 1.34: حسابات منظومات الضرائب
+  List<TaxLink> taxLinkRecords = []; // 1.34: إضافات وتعديلات «دليل مصلحة الضرائب»
   List<OfficeRequest> requests = []; // 1.23: الطلبات المقدمة
   Map<String, Map<String, dynamic>> reqTpl = {}; // 1.23: إعدادات القوالب والقوالب المضافة
   List<String> jobs = [];
@@ -227,6 +233,8 @@ class AppState extends ChangeNotifier {
     contacts = (d[Col.contacts] ?? []).map(ContactLog.fromMap).toList();
     debts = (d[Col.collections] ?? []).map(DebtCase.fromMap).toList();
     requests = (d[Col.requests] ?? []).map(OfficeRequest.fromMap).toList();
+    vaultItems = (d[Col.vault] ?? []).map(VaultItem.fromMap).toList();
+    taxLinkRecords = (d[Col.taxLinks] ?? []).map(TaxLink.fromMap).toList();
     reqTpl = {
       for (final x in d[Col.reqTemplates] ?? <Map<String, dynamic>>[])
         '${x['id']}': Map<String, dynamic>.from(x),
@@ -635,6 +643,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     log('تسجيل خروج');
+    await forgetVaultOnDevice();
     me = null;
     await prefs.remove('sessionUserId');
     // البيانات المخفية عن العضو الخارج ترجع في الذاكرة لمن يدخل بعده (حسب صلاحياته هو).
@@ -774,7 +783,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> setMemberPerms(Member m, Set<String> perms) async {
     if (!canEditPermsOf(m)) return;
-    m.perms = normalizePerms(perms).toList()..sort();
+    m.perms = storedPerms(m, perms);
     await repo.upsert(Col.members, m.toMap());
     log('تعديل صلاحيات ${m.name}');
     await _notify(
@@ -3252,6 +3261,368 @@ class AppState extends ChangeNotifier {
     );
     notifyListeners();
   }
+
+  // ---------------- 1.34: حسابات منظومات الضرائب (مدير الحسابات وكلمات المرور) ----------------
+  /// المفتاح بعد فتح الخزنة على هذا الجهاز (في الذاكرة فقط؛ ونسخة في التخزين الآمن للجهاز).
+  Uint8List? _vaultKey;
+  String? _vaultSecretCache;
+  static const _vaultStore = FlutterSecureStorage();
+
+  /// للاختبارات: عدد دورات اشتقاق المفتاح (أقل من الحقيقي لسرعة الاختبار).
+  @visibleForTesting
+  static int vaultIterations = kVaultIterations;
+
+  VaultItem? get vaultMeta =>
+      vaultItems.where((x) => x.kind == VaultKind.meta).firstOrNull;
+  bool get vaultReady => vaultMeta != null;
+  bool get vaultUnlocked =>
+      _vaultKey != null && vaultMeta != null && VaultCrypto.checkKey(_vaultKey!, vaultMeta!);
+
+  /// الحسابات التي يراها العضو: بصلاحية الاطلاع، وملفات سرية لمن يراها فقط.
+  List<VaultItem> get vaultAccounts {
+    if (!can('vault.view')) return const [];
+    final ids = {for (final f in visibleFiles) f.id};
+    return vaultItems
+        .where((x) => x.kind == VaultKind.acct && ids.contains(x.fileId))
+        .toList();
+  }
+
+  List<VaultItem> vaultAccountsOf(String fileId) =>
+      vaultAccounts.where((x) => x.fileId == fileId).toList();
+
+  /// المنظومات المسجلة: روابط الدليل المعلَّمة «منظومة»، ثم المضافة قبل الدليل.
+  List<VaultSystemDef> get vaultSystems => [
+    for (final l in taxLinks.where((l) => l.system))
+      VaultSystemDef(l.id, l.title, l.url, icon: l.icon, img: l.img, caption: l.caption, builtIn: l.builtIn),
+    for (final x in vaultItems.where((x) => x.kind == VaultKind.system))
+      VaultSystemDef(x.id, x.title, x.url, builtIn: false),
+  ];
+
+  /// منظومة الحساب بمعرّفها، فاسمها ورابطها يتبعان أي تعديل في الدليل.
+  /// المنظومة المحذوفة من الدليل تبقى باسمها بلا رابط، ولا يضيع الحساب.
+  VaultSystemDef vaultSystem(String id, {String fallback = ''}) {
+    final k = kSysAliases[id] ?? id;
+    final live = vaultSystems.where((x) => x.id == k).firstOrNull;
+    if (live != null) return live;
+    final def = kDefaultTaxLinks.where((l) => l.id == k).firstOrNull;
+    final rec = taxLinkRecords.where((l) => l.id == k).firstOrNull;
+    final name = rec?.title ?? def?.title ?? (fallback.isEmpty ? 'منظومة أخرى' : fallback);
+    return VaultSystemDef(k, name, '', icon: rec?.icon ?? def?.icon ?? 'link', caption: rec?.caption ?? def?.caption ?? '', builtIn: false);
+  }
+
+  /// عدد الحسابات المربوطة بمنظومة (قبل حذفها من الدليل).
+  int vaultAccountsUsing(String systemId) => vaultItems
+      .where((x) => x.kind == VaultKind.acct && (kSysAliases[x.system] ?? x.system) == systemId)
+      .length;
+
+  /// إضافة المنظومات صلاحية مستقلة، للمالك ومدير المكتب افتراضياً.
+  bool get canAddVaultSystem => can('vault.systems');
+
+  String defaultVaultSystem(OfficeFile f) => f.combined ? kSysNew : kSysOld;
+
+  Future<String> _vaultServerSecret() async {
+    if (_vaultSecretCache != null) return _vaultSecretCache!;
+    if (repo.isRemote) {
+      final r = await repo.serverCall({'action': 'vaultKey'});
+      _vaultSecretCache = '${r['secret'] ?? ''}';
+      if (_vaultSecretCache!.isEmpty) throw Exception('no secret');
+    } else {
+      // بلا خادم (التجربة على الجهاز): سر محلي.
+      var x = prefs.getString('vaultLocalSecret');
+      if (x == null) {
+        x = base64Encode(VaultCrypto.randomBytes(24));
+        await prefs.setString('vaultLocalSecret', x);
+      }
+      _vaultSecretCache = x;
+    }
+    return _vaultSecretCache!;
+  }
+
+  String get _vaultStoreKey => 'vaultKey:${me?.id}:${vaultMeta?.v}:${vaultMeta?.salt}';
+
+  /// فتح الخزنة على جهاز سبق إدخال كلمة سرها عليه. false = يلزم إدخال الأرقام الأربعة.
+  Future<bool> restoreVaultKey() async {
+    if (!can('vault.view') || vaultMeta == null) return false;
+    if (vaultUnlocked) return true;
+    try {
+      final raw = await _vaultStore.read(key: _vaultStoreKey);
+      if (raw == null) return false;
+      final k = base64Decode(raw);
+      if (!VaultCrypto.checkKey(k, vaultMeta!)) return false;
+      _vaultKey = k;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// يُلغي حفظ المفتاح على الجهاز (عند تسجيل الخروج).
+  Future<void> forgetVaultOnDevice() async {
+    _vaultKey = null;
+    _vaultSecretCache = null;
+    try {
+      final all = await _vaultStore.readAll();
+      for (final k in all.keys.where((k) => k.startsWith('vaultKey:'))) {
+        await _vaultStore.delete(key: k);
+      }
+    } catch (_) {}
+  }
+
+  void lockVault({bool notify = false}) {
+    final was = _vaultKey != null;
+    _vaultKey = null;
+    if (notify && was) notifyListeners();
+  }
+
+  Future<Uint8List> _derive(String pin, String salt, int iter) async {
+    final secret = await _vaultServerSecret();
+    return Isolate.run(() => VaultCrypto.deriveKey(pin, secret, salt, iter));
+  }
+
+  /// محاولات خاطئة: بعد 5 يُقفل الإدخال على هذا الجهاز 15 دقيقة.
+  DateTime? get vaultLockedUntil {
+    final t = DateTime.tryParse(prefs.getString('vaultLockUntil') ?? '');
+    return t != null && t.isAfter(DateTime.now()) ? t : null;
+  }
+
+  /// إدخال الأرقام الأربعة على هذا الجهاز. يعيد null عند النجاح أو رسالة الخطأ.
+  Future<String?> unlockVault(String pin) async {
+    if (!can('vault.view')) return 'ليس لك صلاحية الاطلاع على الحسابات';
+    final m = vaultMeta;
+    if (m == null) return 'لم يضع المالك كلمة سر الخزنة بعد';
+    final until = vaultLockedUntil;
+    if (until != null) return 'تم إيقاف المحاولة حتى ${hm(until)} بعد 5 محاولات خاطئة';
+    if (!validVaultPin(pin)) return 'كلمة سر الخزنة 4 أرقام';
+    final Uint8List k;
+    try {
+      k = await _derive(pin, m.salt, m.iter);
+    } catch (_) {
+      return 'تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة';
+    }
+    if (!VaultCrypto.checkKey(k, m)) {
+      final fails = (prefs.getInt('vaultFails') ?? 0) + 1;
+      log('محاولة خاطئة لفتح حسابات المنظومات');
+      if (fails >= 5) {
+        await prefs.setInt('vaultFails', 0);
+        await prefs.setString(
+          'vaultLockUntil',
+          DateTime.now().add(const Duration(minutes: 15)).toIso8601String(),
+        );
+        return 'كلمة السر غير صحيحة. تم إيقاف المحاولة 15 دقيقة';
+      }
+      await prefs.setInt('vaultFails', fails);
+      return 'كلمة السر غير صحيحة، باقي ${5 - fails} محاولات';
+    }
+    await prefs.setInt('vaultFails', 0);
+    _vaultKey = k;
+    try {
+      await _vaultStore.write(key: _vaultStoreKey, value: base64Encode(k));
+    } catch (_) {}
+    log('فتح حسابات المنظومات على جهاز جديد');
+    notifyListeners();
+    return null;
+  }
+
+  /// المالك يضع كلمة سر الخزنة أول مرة، أو يغيّرها (تُعاد تعمية كل الحسابات بالمفتاح الجديد).
+  Future<String?> setVaultPin(String pin) async {
+    if (!isOwner) return 'كلمة سر الخزنة يضعها المالك';
+    if (!validVaultPin(pin)) return 'كلمة سر الخزنة 4 أرقام فقط';
+    final old = vaultMeta;
+    if (old != null && !vaultUnlocked) return 'افتح الخزنة أولاً';
+    final salt = base64Encode(VaultCrypto.randomBytes(16));
+    final iter = vaultIterations;
+    final Uint8List k;
+    try {
+      k = await _derive(pin, salt, iter);
+    } catch (_) {
+      return 'تعذّر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة';
+    }
+    // فك الحسابات بالمفتاح القديم قبل التبديل.
+    final plain = <VaultItem, String>{};
+    if (old != null) {
+      for (final a in vaultItems.where((x) => x.kind == VaultKind.acct)) {
+        try {
+          plain[a] = VaultCrypto.decrypt(_vaultKey!, a.enc, a.id);
+        } catch (_) {}
+      }
+    }
+    final meta = old ?? VaultItem(id: kVaultMetaId, kind: VaultKind.meta, createdBy: me!.id);
+    meta
+      ..salt = salt
+      ..iter = iter
+      ..v = (old?.v ?? 0) + 1
+      ..check = VaultCrypto.encrypt(k, kVaultCheckText, kVaultMetaId)
+      ..updatedAt = DateTime.now();
+    if (old == null) vaultItems.add(meta);
+    final ups = <Map<String, dynamic>>[meta.toMap()];
+    for (final e in plain.entries) {
+      e.key
+        ..enc = VaultCrypto.encrypt(k, e.value, e.key.id)
+        ..updatedAt = DateTime.now();
+      ups.add(e.key.toMap());
+    }
+    _vaultKey = k;
+    await repo.upsertMany(Col.vault, ups);
+    try {
+      await _vaultStore.write(key: _vaultStoreKey, value: base64Encode(k));
+    } catch (_) {}
+    log(old == null ? 'وضع كلمة سر حسابات المنظومات' : 'تغيير كلمة سر حسابات المنظومات');
+    notifyListeners();
+    _done(old == null ? 'تم حفظ كلمة سر الخزنة' : 'تم تغيير كلمة سر الخزنة');
+    return null;
+  }
+
+  VaultSecret? vaultSecretOf(VaultItem a) {
+    if (!vaultUnlocked || a.enc.isEmpty) return null;
+    try {
+      return VaultSecret.fromMap(
+        jsonDecode(VaultCrypto.decrypt(_vaultKey!, a.enc, a.id)) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String vaultLabel(VaultItem a) {
+    final f = file(a.fileId);
+    return '${f?.title ?? ''} · ${vaultSystem(a.system, fallback: a.title).name}';
+  }
+
+  Future<bool> saveVaultAccount(VaultItem a, VaultSecret sec) async {
+    final isNew = !vaultItems.any((x) => x.id == a.id);
+    if (!can(isNew ? 'vault.add' : 'vault.edit') || !vaultUnlocked) return false;
+    a
+      ..system = kSysAliases[a.system] ?? a.system
+      // اسم المنظومة احتياطاً لو حُذفت من الدليل لاحقاً (ليس سرياً).
+      ..title = vaultSystem(a.system).name
+      ..enc = VaultCrypto.encrypt(_vaultKey!, jsonEncode(sec.toMap()), a.id)
+      ..updatedAt = DateTime.now();
+    if (isNew) {
+      a.createdBy = me?.id ?? '';
+      vaultItems.add(a);
+    }
+    notifyListeners();
+    await repo.upsert(Col.vault, a.toMap());
+    log('${isNew ? 'إضافة' : 'تعديل'} حساب منظومة: ${vaultLabel(a)}');
+    _done(isNew ? 'تم حفظ الحساب' : 'تم حفظ التعديل');
+    return true;
+  }
+
+  // ---------- 1.34: دليل مصلحة الضرائب ----------
+
+  /// الروابط كما تُعرض: الجاهزة بتعديلاتها (والمحذوف منها مخفي)، ثم المضافة، بترتيب الأقسام.
+  List<TaxLink> get taxLinks {
+    final rec = {for (final r in taxLinkRecords) r.id: r};
+    final out = <TaxLink>[];
+    for (final d in kDefaultTaxLinks) {
+      // الأساسي ثابت: يظهر دائماً بأصله، ولا يُؤخذ من سجله إلا الرابط الذي صحّحه المالك.
+      // فأي حذف أو تعديل قديم (من بيانات التجربة) يرجع للأصل.
+      final r = rec.remove(d.id);
+      final fixed = r?.url.trim() ?? '';
+      out.add(fixed.isEmpty || fixed == d.url ? d : (d.copy()..url = fixed));
+    }
+    final added = rec.values.where((r) => !r.hidden).toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    out.addAll(added);
+    final order = {for (var i = 0; i < kTaxLinkGroups.length; i++) kTaxLinkGroups[i]: i, kTaxContactGroup: 90, kTaxAppsGroup: 95};
+    // ترتيب مستقر: القسم أولاً، ثم ترتيب الإدخال داخله.
+    final idx = {for (var i = 0; i < out.length; i++) out[i].id: i};
+    out.sort((a, b) {
+      final g = (order[a.group] ?? 99).compareTo(order[b.group] ?? 99);
+      return g != 0 ? g : idx[a.id]!.compareTo(idx[b.id]!);
+    });
+    return out;
+  }
+
+  /// إضافة الروابط وتعديلها وحذفها للمالك ومدير المكتب.
+  bool get canEditTaxLinks => canManage;
+
+  /// الروابط والتطبيقات ووسائل الاتصال الأساسية جزء من التطبيق: لا تُحذف ولا يُعدَّل اسمها ولا وصفها ولا أيقونتها.
+  bool isBuiltInTaxLink(String id) => kDefaultTaxLinks.any((d) => d.id == id);
+
+  /// تعديل وحذف ما أضافه المكتب فقط.
+  bool canChangeTaxLink(TaxLink l) => canEditTaxLinks && !isBuiltInTaxLink(l.id);
+
+  /// تصحيح رابط الأساسي (أو رقمه) للمالك وحده، لو تغيّر عند المصلحة.
+  bool canFixTaxLinkUrl(TaxLink l) => isOwner && isBuiltInTaxLink(l.id);
+
+  /// الرابط الأصلي للأساسي، لزر «استعادة الأصلي».
+  String originalTaxLinkUrl(String id) => kDefaultTaxLinks.where((d) => d.id == id).firstOrNull?.url ?? '';
+
+  /// المالك يصحّح رابط الأساسي؛ والرابط الفارغ أو الأصلي يعيده لأصله. لا يُحفظ غير الرابط.
+  Future<bool> fixTaxLinkUrl(String id, String url) async {
+    final d = kDefaultTaxLinks.where((x) => x.id == id).firstOrNull;
+    if (d == null || !isOwner) return false;
+    final u = url.trim() == d.url ? '' : url.trim();
+    final rec = TaxLink(id: d.id, group: d.group, title: d.title, url: u, updatedAt: DateTime.now());
+    final i = taxLinkRecords.indexWhere((x) => x.id == id);
+    if (i >= 0) {
+      taxLinkRecords[i] = rec;
+    } else {
+      taxLinkRecords.add(rec);
+    }
+    notifyListeners();
+    await repo.upsert(Col.taxLinks, rec.toMap());
+    log('${u.isEmpty ? 'استعادة الرابط الأصلي' : 'تصحيح رابط'} في دليل مصلحة الضرائب: ${d.title}');
+    _done(u.isEmpty ? 'تمت استعادة الرابط الأصلي' : 'تم تصحيح الرابط');
+    return true;
+  }
+
+  Future<bool> saveTaxLink(TaxLink l) async {
+    if (isBuiltInTaxLink(l.id)) return fixTaxLinkUrl(l.id, l.url);
+    final i = taxLinkRecords.indexWhere((x) => x.id == l.id);
+    final isNew = i < 0;
+    // من مُنح «إضافة المنظومات» يضيف منظومة جديدة في «الدخول» فقط، ولا يعدّل غيرها.
+    final asSystem = isNew && l.system && l.group == kTaxLinkGroups.first && canAddVaultSystem;
+    if (!canEditTaxLinks && !asSystem) return false;
+    final rec = l.copy()
+      ..builtIn = false
+      ..hidden = false
+      ..updatedAt = DateTime.now();
+    if (isNew) rec.createdBy = me?.id ?? '';
+    if (i >= 0) {
+      taxLinkRecords[i] = rec;
+    } else {
+      taxLinkRecords.add(rec);
+    }
+    notifyListeners();
+    await repo.upsert(Col.taxLinks, rec.toMap());
+    log('${isNew ? 'إضافة' : 'تعديل'} ${rec.system ? 'منظومة' : 'رابط'} في دليل مصلحة الضرائب: ${rec.title}');
+    _done(isNew ? (rec.system ? 'تمت إضافة المنظومة' : 'تمت إضافة الرابط') : 'تم حفظ التعديل');
+    return true;
+  }
+
+  /// حذف ما أضافه المكتب نهائياً.
+  Future<void> deleteTaxLink(TaxLink l) async {
+    // الأساسي لا يُحذف من أي جهاز.
+    if (!canChangeTaxLink(l)) return;
+    taxLinkRecords.removeWhere((x) => x.id == l.id);
+    notifyListeners();
+    await repo.remove(Col.taxLinks, l.id);
+    log('حذف رابط من دليل مصلحة الضرائب: ${l.title}');
+    _done('تم حذف الرابط');
+  }
+
+  /// حذف حساب أو رابط نهائياً (لا يدخل سلة المهملات حتى لا تبقى بياناته معروضة فيها).
+  Future<void> deleteVaultItem(VaultItem x) async {
+    if (!can('vault.delete')) return;
+    vaultItems.removeWhere((y) => y.id == x.id);
+    notifyListeners();
+    await repo.remove(Col.vault, x.id);
+    log('حذف حساب منظومة: ${vaultLabel(x)}');
+    _done('تم حذف الحساب');
+  }
+
+  /// سجل لكل إظهار أو نسخ لكلمة مرور أو بيانات حساب.
+  void logVaultUse(VaultItem a, String what) => log('$what: ${vaultLabel(a)}');
+
+  @visibleForTesting
+  void debugUnlockVault(Uint8List k) {
+    _vaultKey = k;
+    notifyListeners();
+  }
+
 }
 
 enum ArchiveBlockKind { task, form, ret }
@@ -3279,6 +3650,7 @@ class SavingRow {
   final double original;
   final double finalAmount;
   double get saved => original - finalAmount;
+
 }
 
 /// حدث في الخط الزمني للملف. ref يحدد مصدره: form:ID، task:ID، doc:ID، debt:ID، returns:FILE.

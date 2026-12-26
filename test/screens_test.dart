@@ -20,7 +20,7 @@ import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
 import 'package:alsayeh_office/widgets/ui.dart'
-    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField;
+    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField, HBtn, CardOptionsBtn, ActionPill;
 import 'package:alsayeh_office/core/icons.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
@@ -42,6 +42,11 @@ import 'package:alsayeh_office/screens/permissions_screen.dart';
 import 'package:alsayeh_office/data/permissions.dart';
 import 'package:alsayeh_office/screens/welcome_screen.dart';
 import 'package:alsayeh_office/state/app_state.dart';
+import 'package:alsayeh_office/screens/vault_screens.dart';
+import 'package:alsayeh_office/screens/tax_guide_screen.dart';
+import 'package:alsayeh_office/data/tax_links.dart';
+import 'package:alsayeh_office/data/vault.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:alsayeh_office/logic/dates.dart' show today;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -255,6 +260,31 @@ void main() {
       theme: 'blue_night',
     ),
   );
+  // 1.34: «أزرق وأخضر» نهاري وليلي، وشاشة المظاهر أزواجاً.
+  testWidgets(
+    '26b home eta day',
+    (t) => shot(t, '26b_home_eta_day', () => const MainShell(), theme: 'eta_day'),
+  );
+  testWidgets(
+    '26c home eta night',
+    (t) => shot(t, '26c_home_eta_night', () => const MainShell(), theme: 'eta_night'),
+  );
+  testWidgets('26d themes in day/night pairs, eta theme included', (t) async {
+    await shot(t, '26d_themes_pairs', () => const ThemesScreen(), theme: 'eta_day', act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      final ids = AppPalette.all.map((p) => p.id).toList();
+      expect(ids, ['charcoal_day', 'charcoal_night', 'blue_day', 'blue_night', 'green_day', 'green_night', 'eta_day', 'eta_night']);
+      expect(find.text('أزرق وأخضر · نهاري'), findsWidgets); // في الرأس وفي القائمة
+      // النهاري يميناً وجنبه الليلي في نفس السطر
+      final d = t.getCenter(find.text('فحمي · نهاري'));
+      final n = t.getCenter(find.text('فحمي · ليلي'));
+      expect(d.dy, n.dy);
+      expect(d.dx > n.dx, isTrue);
+      await t.scrollUntilVisible(find.text('أزرق وأخضر · ليلي'), 200, scrollable: find.byType(Scrollable).first);
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
   testWidgets(
     '27 reports',
     (t) => shot(t, '27_reports', () => const ReportsScreen()),
@@ -3408,6 +3438,44 @@ void main() {
       },
     ),
   );
+  testWidgets('154c guide 1.34: vault and tax guide sections opened', (t) => shot(
+    t,
+    '154c_guide_134',
+    () => const GuideScreen(),
+    act: (t) async {
+      final sc = find.byType(Scrollable).first;
+      for (final (n, title) in ['مدير الحسابات وكلمات المرور', 'دليل مصلحة الضرائب'].indexed) {
+        await t.scrollUntilVisible(find.text(title), 200, scrollable: sc);
+        Scrollable.ensureVisible(t.element(find.text(title)), alignment: 0.05);
+        await t.pumpAndSettle();
+        await t.tap(find.text(title));
+        await t.pumpAndSettle();
+        Scrollable.ensureVisible(t.element(find.text(title)), alignment: 0.05);
+        await t.pumpAndSettle();
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/guide134/${n + 1}.png'));
+        await t.drag(sc, const Offset(0, -700));
+        await t.pumpAndSettle();
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/guide134/${n + 1}b.png'));
+        Scrollable.ensureVisible(t.element(find.text(title)), alignment: 0.05);
+        await t.pumpAndSettle();
+        await t.tap(find.text(title));
+        await t.pumpAndSettle();
+      }
+    },
+  ));
+  testWidgets('154d guide 1.34: staff see the tax guide without edit steps, and no vault', (t) => shot(
+    t,
+    '154d_guide_134_staff',
+    () => const GuideScreen(),
+    user: 'm3',
+    act: (t) async {
+      final secs = guideFor(state);
+      expect(secs.map((e) => e.$1.title), isNot(contains('مدير الحسابات وكلمات المرور')));
+      final g = secs.firstWhere((e) => e.$1.title == 'دليل مصلحة الضرائب').$2;
+      expect(g.any((x) => x.contains('16189')), isTrue);
+      expect(g.any((x) => x.contains('يضيف رابطاً')), isFalse);
+    },
+  ));
   // ---------- 1.33: «يوجد تحديث جديد» تبقى حتى التثبيت ----------
   final upd133 = UpdateInfo(version: '1.34.0', build: 34, url: 'https://example.invalid/a.apk', notes: ['تجربة']);
   testWidgets('156 more: update card at the top while an update is available', (t) async {
@@ -3432,6 +3500,333 @@ void main() {
   testWidgets('158 more: no update card when none is available', (t) async {
     await shot(t, '158_more_noupdate', () => const MoreScreen(), act: (t) async {
       expect(find.byKey(const Key('update-available-card')), findsNothing);
+    });
+  });
+  // ---------- 1.34: مدير الحسابات وكلمات المرور (بيانات وهمية فقط) ----------
+  Future<void> vaultSeed(WidgetTester t, {bool accounts = true}) async {
+    await t.runAsync(() async {
+      await state.setVaultPin('2468');
+      if (!accounts) return;
+      final tax = state.files.where((f) => f.isTax).toList();
+      final rows = [
+        ('vacc-1', tax[0], kSysNew, VaultSecret(username: '123456789', password: 'Demo#2026', email: 'demo1@example.com', otpPhone: '01000000000', role: 'وكيل', notes: 'حساب تجريبي وهمي')),
+        ('vacc-2', tax[0], kSysOld, VaultSecret(username: 'demo_user_old', password: 'Old@1234', role: 'صاحب الحساب')),
+        ('vacc-3', tax[1], kSysNew, VaultSecret(username: '987654321', password: 'Test-55', role: 'محاسب')),
+      ];
+      for (final r in rows) {
+        await state.saveVaultAccount(VaultItem(id: r.$1, kind: VaultKind.acct, fileId: r.$2.id, system: r.$3), r.$4);
+      }
+    });
+    await t.pump(const Duration(milliseconds: 300));
+    // صورة شعار المصلحة تُفك في الخلفية قبل اللقطة
+    for (var i = 0; i < 3; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await t.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  void vaultPrep() {
+    vaultSkipDeviceAuth = true;
+    AppState.vaultIterations = 1000;
+    FlutterSecureStorage.setMockInitialValues({});
+  }
+
+  testWidgets('159 vault: owner sets the 4-digit vault password first', (t) async {
+    vaultPrep();
+    await shot(t, '159_vault_setup', () => const VaultScreen(), act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('ضع كلمة سر الخزنة'), findsOneWidget);
+    });
+  });
+  testWidgets('160 vault: accounts list like Google Password Manager', (t) async {
+    vaultPrep();
+    await shot(t, '160_vault_accounts', () => const VaultScreen(), act: (t) async {
+      await vaultSeed(t);
+      expect(find.byType(VaultAccountTile), findsNWidgets(3));
+      expect(find.text('Demo#2026'), findsNothing); // كلمة المرور لا تظهر في القائمة
+      // النسخ مباشرة من القائمة، ويُسجَّل
+      expect(find.text('نسخ المستخدم'), findsNWidgets(3));
+      expect(find.text('نسخ كلمة المرور'), findsNWidgets(3));
+      await t.tap(find.text('نسخ كلمة المرور').first);
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(state.logEntries.first.action, contains('نسخ كلمة المرور'));
+      await t.pump(const Duration(seconds: 46)); // مسح الحافظة بعد 45 ثانية
+    });
+  });
+  testWidgets('161 vault: account details with the password hidden', (t) async {
+    vaultPrep();
+    await shot(t, '161_vault_account', () => const VaultAccountScreen(itemId: 'vacc-1'), act: (t) async {
+      await vaultSeed(t);
+      expect(find.text('123456789'), findsOneWidget);
+      expect(find.text('Demo#2026'), findsNothing);
+      expect(find.text('••••••••'), findsOneWidget);
+      expect(find.text('نسخ'), findsNWidgets(4)); // المستخدم وكلمة المرور والبريد والهاتف
+      expect(find.text('إظهار'), findsOneWidget);
+    });
+  });
+  testWidgets('162 vault: password shown after the device check', (t) async {
+    vaultPrep();
+    await shot(t, '162_vault_shown', () => const VaultAccountScreen(itemId: 'vacc-1'), act: (t) async {
+      await vaultSeed(t);
+      await t.tap(find.text('إظهار'));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Demo#2026'), findsOneWidget);
+      expect(state.logEntries.first.action, contains('إظهار كلمة المرور'));
+    });
+  });
+  testWidgets('163 tax guide: links grouped with logo, name and description', (t) async {
+    await shot(t, '163_tax_guide_links', () => const TaxGuideScreen(), act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TaxLinkTile), findsWidgets);
+      expect(find.text('بوابة الممول (المنظومة الجديدة)'), findsOneWidget);
+      expect(find.textContaining('https://'), findsNothing); // الرابط في الخلفية فقط
+      expect(find.text('الإقرارات'), findsOneWidget); // الكلمة تحت رمز المنظومة القديمة
+    });
+  });
+  testWidgets('163b tax guide: invoices section after scrolling', (t) async {
+    await shot(t, '163b_tax_guide_invoice', () => const TaxGuideScreen(), act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      await t.drag(find.byType(ListView).first, const Offset(0, -1250));
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('163c tax guide: search by name, never by address', (t) async {
+    await shot(t, '163c_tax_guide_search', () => const TaxGuideScreen(), act: (t) async {
+      await t.enterText(find.byType(TextField).first, 'الإيصال');
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('الإيصال'), findsWidgets);
+      await t.enterText(find.byType(TextField).first, 'workspace');
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TaxLinkTile), findsNothing);
+      await t.enterText(find.byType(TextField).first, 'الإيصال');
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('163d tax guide: contact tab', (t) async {
+    await shot(t, '163d_tax_guide_contact', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('الاتصال').first);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('tax-c-hotline')), findsOneWidget);
+      expect(find.textContaining('16189'), findsOneWidget);
+      expect(find.textContaining('16528'), findsOneWidget);
+      expect(find.textContaining('einvoice_support@efinance.com.eg'), findsOneWidget);
+      // زر «اتصال» بالسماعة مكان الرمز في كل رقم، بلا زر سفلي، والبطاقة نفسها لا تفتح شيئاً
+      for (final id in ['c-hotline', 'c-evasion', 'c-gov-complaints']) {
+        expect(find.byKey(Key('call-$id')), findsOneWidget);
+      }
+      expect(find.text('اتصال'), findsNWidgets(3));
+      expect(find.byType(ActionPill), findsNothing);
+      // «اتصال» و«خيارات» بنفس الارتفاع والمكان
+      final call = t.getRect(find.byKey(const Key('call-c-hotline')));
+      final opts = t.getRect(find.descendant(of: find.byKey(const Key('tax-c-hotline')), matching: find.byType(CardOptionsBtn)));
+      expect(call.height, opts.height);
+      expect(call.top, opts.top);
+      await t.tap(find.textContaining('مركز الاتصالات المتكامل'));
+      await t.pumpAndSettle();
+      expect(find.text('سيتم الاتصال'), findsNothing);
+    });
+  });
+  testWidgets('163k tax guide: call choices for a short number', (t) async {
+    await shot(t, '163k_tax_guide_call', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('الاتصال').first);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('call-c-hotline')));
+      await t.pumpAndSettle();
+      expect(find.text('سيتم الاتصال'), findsOneWidget);
+      expect(find.text('16395'), findsOneWidget);
+      expect(find.text('مكالمة من الهاتف'), findsOneWidget);
+      expect(find.text('نسخ الرقم'), findsOneWidget);
+      expect(find.text('واتساب'), findsNothing); // لا واتساب للأرقام المختصرة
+    });
+  });
+  testWidgets('163l tax guide: built-in item, owner can only fix its address', (t) async {
+    await shot(t, '163l_tax_guide_fix_url', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.byType(CardOptionsBtn).first);
+      await t.pumpAndSettle();
+      expect(find.text('تصحيح الرابط'), findsOneWidget);
+      expect(find.text('حذف الرابط'), findsNothing);
+      expect(find.text('تعديل الرابط'), findsNothing);
+      await t.tap(find.text('تصحيح الرابط'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('من أساسيات التطبيق'), findsOneWidget);
+      expect(find.textContaining('الأصلي:'), findsOneWidget);
+    });
+  });
+  testWidgets('163m tax guide: office manager sees built-in items without options', (t) async {
+    await shot(t, '163m_tax_guide_manager', () => const TaxGuideScreen(), user: 'm2', act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TaxLinkTile), findsWidgets);
+      expect(find.byType(CardOptionsBtn), findsNothing);
+      expect(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'), findsOneWidget);
+    });
+  });
+  testWidgets('163e tax guide: new link with description, section and logo', (t) async {
+    await shot(t, '163e_tax_guide_new', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'));
+      await t.pumpAndSettle();
+      expect(find.text('الوصف'), findsWidgets);
+      expect(find.byKey(const Key('taxicon-invoice')), findsOneWidget);
+      await t.tap(find.byKey(const Key('taxicon-invoice')));
+      await t.pump(const Duration(milliseconds: 300));
+    });
+  });
+  testWidgets('163g tax guide: sample icons with a small word', (t) async {
+    TaxLink l(String id) => kDefaultTaxLinks.firstWhere((x) => x.id == id);
+    await shot(t, '163g_tax_icon_sample', () => Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const SizedBox(height: 40),
+          TaxLinkTile(link: l('link-einvoice-portal'), badgeSize: 56),
+          const SizedBox(height: 8),
+          TaxLinkTile(link: l('link-ereceipt-guide'), badgeSize: 56),
+          const SizedBox(height: 8),
+          TaxLinkTile(link: l('link-etax-login'), badgeSize: 56),
+        ],
+      ),
+    ), user: 'm3', act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('فاتورة'), findsOneWidget);
+      expect(find.text('الإقرارات'), findsOneWidget);
+    });
+  });
+  testWidgets('163h tax guide: new contact number', (t) async {
+    await shot(t, '163h_tax_guide_new_contact', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('الاتصال').first);
+      await t.pumpAndSettle();
+      await t.tap(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('الرقم أو البريد أو الرابط'), findsWidgets);
+    });
+  });
+  testWidgets('163i tax guide: apps tab, official and helper in one place', (t) async {
+    await shot(t, '163i_tax_guide_apps', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('التطبيقات').first);
+      await t.pumpAndSettle();
+      await t.runAsync(() async {
+        for (final e in t.allElements.toList()) {
+          if (e.widget is Image) await precacheImage((e.widget as Image).image, e);
+        }
+      });
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('حاسبة'), findsNothing);
+      expect(find.text('منصة التصرفات العقارية'), findsOneWidget);
+      expect(find.text('(تطبيق رسمي)'), findsNWidgets(3));
+      expect(find.text('(تطبيق مساعد)'), findsNWidgets(2));
+      expect(find.text('اضغط لتحميل التطبيق'), findsNWidgets(5));
+      expect(find.textContaining('play.google.com'), findsNothing);
+    });
+  });
+  testWidgets('163j tax guide: new app with its classification', (t) async {
+    await shot(t, '163j_tax_guide_new_app', () => const TaxGuideScreen(), act: (t) async {
+      await t.tap(find.text('التطبيقات').first);
+      await t.pumpAndSettle();
+      await t.tap(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'));
+      await t.pumpAndSettle();
+      expect(find.text('تطبيق رسمي'), findsOneWidget);
+      expect(find.text('تطبيق مساعد'), findsOneWidget);
+      expect(find.textContaining('Google Play'), findsWidgets);
+    });
+  });
+  testWidgets('163f tax guide: staff see links without edit buttons', (t) async {
+    await shot(t, '163f_tax_guide_staff', () => const TaxGuideScreen(), user: 'm3', act: (t) async {
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TaxLinkTile), findsWidgets);
+      expect(find.byWidgetPredicate((w) => w is HBtn && w.icon == 'plus'), findsNothing);
+      expect(find.text('خيارات'), findsNothing);
+    });
+  });
+  testWidgets('164 vault: new account form', (t) async {
+    vaultPrep();
+    await shot(t, '164_vault_form', () => VaultAccountForm(fileId: state.files.firstWhere((f) => f.isTax).id), act: (t) async {
+      await vaultSeed(t, accounts: false);
+      expect(find.textContaining('اسم المستخدم'), findsWidgets);
+    });
+  });
+  testWidgets('165 vault: another device asks for the 4 digits once', (t) async {
+    vaultPrep();
+    await shot(t, '165_vault_unlock', () => const VaultScreen(), act: (t) async {
+      await vaultSeed(t, accounts: false);
+      await t.runAsync(() => state.forgetVaultOnDevice());
+      state.lockVault();
+      state.notifyListeners();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('كلمة سر الخزنة (4 أرقام)'), findsOneWidget);
+    });
+  });
+  testWidgets('167 vault: show needs no new device check after opening', (t) async {
+    vaultPrep();
+    await shot(t, '167_vault_shown_once', () => const VaultAccountScreen(itemId: 'vacc-1'), act: (t) async {
+      await vaultSeed(t);
+      vaultAuthCount = 0;
+      await t.tap(find.text('إظهار'));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Demo#2026'), findsOneWidget);
+      expect(vaultAuthCount, 0);
+      expect(state.logEntries.first.action, contains('إظهار كلمة المرور'));
+      expect(find.textContaining('مرة عند فتح الخزنة'), findsOneWidget);
+    });
+  });
+  testWidgets('168 vault: leaving the app locks it, coming back asks again', (t) async {
+    vaultPrep();
+    await shot(t, '168_vault_relock', () => const VaultScreen(), act: (t) async {
+      await vaultSeed(t);
+      expect(find.byType(VaultAccountTile), findsNWidgets(3));
+      await t.pump(const Duration(seconds: 1)); // تنتهي مهلة نافذة التحقق الأولى
+      vaultAuthCount = 0;
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await t.pump(const Duration(milliseconds: 100));
+      expect(state.vaultUnlocked, isFalse);
+      expect(find.byType(VaultAccountTile), findsNothing);
+      await t.runAsync(() async {
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await t.pump(const Duration(milliseconds: 300));
+      expect(vaultAuthCount, 1);
+      expect(state.vaultUnlocked, isTrue);
+      expect(find.byType(VaultAccountTile), findsNWidgets(3));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 900)));
+    });
+  });
+  testWidgets('169 vault: choose the system from the tax guide', (t) async {
+    vaultPrep();
+    await shot(t, '169_vault_pick_system', () => VaultAccountForm(fileId: state.files.firstWhere((f) => f.isTax).id), act: (t) async {
+      await vaultSeed(t, accounts: false);
+      await t.tap(find.text(state.vaultSystem(state.defaultVaultSystem(state.files.firstWhere((f) => f.isTax))).name).first);
+      await t.pumpAndSettle();
+      expect(find.text('بوابة الفاتورة الإلكترونية'), findsWidgets);
+      expect(find.text('منظومة جديدة…'), findsOneWidget);
+    });
+  });
+  testWidgets('170 vault: new system sheet adds to the tax guide', (t) async {
+    vaultPrep();
+    await shot(t, '170_vault_new_system', () => VaultAccountForm(fileId: state.files.firstWhere((f) => f.isTax).id), act: (t) async {
+      await vaultSeed(t, accounts: false);
+      await t.tap(find.text(state.vaultSystem(state.defaultVaultSystem(state.files.firstWhere((f) => f.isTax))).name).first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('منظومة جديدة…'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('اسم المنظومة'), findsWidgets);
+    });
+  });
+  testWidgets('171 vault: account opens its system from the tax guide link', (t) async {
+    vaultPrep();
+    await shot(t, '171_vault_account_system', () => const VaultAccountScreen(itemId: 'vacc-2'), act: (t) async {
+      await vaultSeed(t);
+      expect(find.text('اضغط هنا للوصول للمنظومة'), findsOneWidget);
+      expect(find.textContaining('https://'), findsNothing);
+    });
+  });
+  testWidgets('166 vault: staff without the permission see nothing', (t) async {
+    vaultPrep();
+    await shot(t, '166_vault_noaccess', () => const VaultScreen(), user: 'm3', act: (t) async {
+      expect(find.text('ليس لديك صلاحية'), findsNothing); expect(find.byType(VaultAccountTile), findsNothing); expect(find.byType(VaultUnlockForm), findsNothing);
     });
   });
 }

@@ -7,6 +7,7 @@
 library;
 
 import 'models.dart';
+import 'vault.dart' show kVaultSection, kVaultOff;
 
 class PermAction {
   const PermAction(this.key, this.label);
@@ -69,6 +70,14 @@ const List<PermSection> kPermSections = [
     _e,
     _d,
     PermAction('templates', 'إضافة نموذج وإعداد القوالب'),
+  ]),
+  // 1.34: حسابات منظومات الضرائب وكلمات المرور، للمالك ومدير المكتب افتراضياً ويُمنح لغيرهما من الجدول.
+  PermSection(kVaultSection, 'حسابات منظومات الضرائب', 'العملاء والملفات', [
+    PermAction('view', 'الاطلاع'),
+    _a,
+    _e,
+    _d,
+    PermAction('systems', 'إضافة المنظومات'),
   ]),
   PermSection('returns', 'الإقرارات', 'المواعيد', [
     _v,
@@ -279,8 +288,24 @@ Set<String> templateFor(String job, Map<String, Set<String>> custom) {
 Set<String> effectivePerms(Member m) {
   if (m.role == Role.owner) return kAllPerms.toSet();
   final p = m.perms;
-  if (p != null) return normalizePerms(p);
+  if (p != null) {
+    final out = normalizePerms(p);
+    // 1.34: حسابات المنظومات لمدير المكتب افتراضياً، ولو كانت صلاحياته محفوظة قبلها، إلا إذا سُحبت منه.
+    if (m.role == Role.manager && !p.contains(kVaultOff) && !out.any(isVaultPerm)) {
+      out.addAll(permSection(kVaultSection)!.keys);
+    }
+    return out;
+  }
   return m.role == Role.manager ? kAllPerms.toSet() : {...kLegacyStaffPerms};
+}
+
+bool isVaultPerm(String k) => k.startsWith('$kVaultSection.');
+
+/// ما يُحفظ لعضو: لمدير المكتب بلا أي صلاحية حسابات تُحفظ علامة السحب حتى لا ترجع له افتراضياً.
+List<String> storedPerms(Member m, Set<String> perms) {
+  final out = normalizePerms(perms).toList()..sort();
+  if (m.role == Role.manager && !out.any(isVaultPerm)) out.add(kVaultOff);
+  return out;
 }
 
 /// بند الملف حسب نوعه.

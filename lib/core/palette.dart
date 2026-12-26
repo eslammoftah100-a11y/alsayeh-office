@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// ألوان الهوية المعتمدة (التصور v2). الذهبي ثابت في كل الثيمات للتفاعل فقط.
+/// ألوان الهوية المعتمدة (التصور v2). الذهبي للتفاعل في كل الثيمات، ما عدا «أزرق وأخضر» فالأخضر مكانه.
 @immutable
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
@@ -31,7 +31,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.extt,
     required this.redSoft,
     required this.navBg,
-  });
+    Color? navMut,
+  }) : navMut = navMut ?? onch2;
 
   final String id;
   final String name;
@@ -60,6 +61,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color extt;
   final Color redSoft;
   final Color navBg;
+
+  /// 1.34: لون أيقونات الشريط السفلي غير المختارة (يختلف لو الشريط فاتح، كما في «أزرق وأخضر» النهاري).
+  final Color navMut;
 
   static AppPalette of(BuildContext context) =>
       Theme.of(context).extension<AppPalette>()!;
@@ -96,6 +100,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     extt: extt,
     redSoft: redSoft,
     navBg: navBg,
+    navMut: navMut,
   );
 
   @override
@@ -190,6 +195,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     );
   }
 
+  /// 1.34: كل مظهر نهاري وبجواره ليلي.
   static final List<AppPalette> all = [
     _day(
       id: 'charcoal_day',
@@ -202,26 +208,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
       chip: const Color(0xFFECECE8),
       line: const Color(0xFFE2E2DE),
     ),
-    _day(
-      id: 'blue_day',
-      name: 'أزرق ملكي · نهاري',
-      hd: const Color(0xFF1F4E9C),
-      bg: const Color(0xFFF2F5FA),
-      ink: const Color(0xFF14213D),
-      mut: const Color(0xFF52607A),
-      chip: const Color(0xFFE4EBF6),
-      line: const Color(0xFFDCE3EE),
-    ),
-    _day(
-      id: 'green_day',
-      name: 'أخضر زمردي · نهاري',
-      hd: const Color(0xFF0F6B4F),
-      bg: const Color(0xFFF1F6F3),
-      ink: const Color(0xFF10261E),
-      mut: const Color(0xFF4F6359),
-      chip: const Color(0xFFE1EEE7),
-      line: const Color(0xFFD7E5DD),
-    ),
     _night(
       id: 'charcoal_night',
       name: 'فحمي · ليلي',
@@ -232,6 +218,16 @@ class AppPalette extends ThemeExtension<AppPalette> {
       mut: const Color(0xFFA9AEB6),
       nav: const Color(0xFF1E2024),
       chip: const Color(0xFF353940),
+    ),
+    _day(
+      id: 'blue_day',
+      name: 'أزرق ملكي · نهاري',
+      hd: const Color(0xFF1F4E9C),
+      bg: const Color(0xFFF2F5FA),
+      ink: const Color(0xFF14213D),
+      mut: const Color(0xFF52607A),
+      chip: const Color(0xFFE4EBF6),
+      line: const Color(0xFFDCE3EE),
     ),
     _night(
       id: 'blue_night',
@@ -244,6 +240,16 @@ class AppPalette extends ThemeExtension<AppPalette> {
       nav: const Color(0xFF121D35),
       chip: const Color(0xFF24365A),
     ),
+    _day(
+      id: 'green_day',
+      name: 'أخضر زمردي · نهاري',
+      hd: const Color(0xFF0F6B4F),
+      bg: const Color(0xFFF1F6F3),
+      ink: const Color(0xFF10261E),
+      mut: const Color(0xFF4F6359),
+      chip: const Color(0xFFE1EEE7),
+      line: const Color(0xFFD7E5DD),
+    ),
     _night(
       id: 'green_night',
       name: 'أخضر زمردي · ليلي',
@@ -254,6 +260,66 @@ class AppPalette extends ThemeExtension<AppPalette> {
       mut: const Color(0xFF9DB5A8),
       nav: const Color(0xFF0F231B),
       chip: const Color(0xFF1F3A2E),
+    ),
+    // 1.34: «أزرق وأخضر» بألوان تطبيق موسوعة النماذج الضريبية (deep وdeepNight)، والأخضر بدل الذهبي.
+    const AppPalette(
+      id: 'eta_day',
+      name: 'أزرق وأخضر · نهاري',
+      dark: false,
+      deep: Color(0xFF00255A),
+      ch: Color(0xFF00408F),
+      ch2: Color(0xFF14508F),
+      chl: Color(0xFF2A62A3),
+      onch: Colors.white,
+      onch2: Color(0xFFC3D5EE),
+      bg: Color(0xFFF4F7FC),
+      surf: Colors.white,
+      ink: Color(0xFF0C1F3D),
+      mut: Color(0xFF55657E),
+      line: Color(0xFFD9E1EC),
+      chip: Color(0xFFF2F6FB),
+      gold: Color(0xFF00B437),
+      goldt: Color(0xFF007A26),
+      golds: Color(0xFFE6F8EB),
+      red: Color(0xFFB3261E),
+      org: Color(0xFFB45F06),
+      grn: Color(0xFF00862B),
+      wab: Color(0xFFE6F8EB),
+      wai: Color(0xFF007A26),
+      extb: Color(0xFFFFF1E0),
+      extt: Color(0xFF8A4B00),
+      redSoft: Color(0xFFFBE4E1),
+      navBg: Colors.white,
+      navMut: Color(0xFF55657E),
+    ),
+    const AppPalette(
+      id: 'eta_night',
+      name: 'أزرق وأخضر · ليلي',
+      dark: true,
+      deep: Color(0xFF051026),
+      ch: Color(0xFF0B357A),
+      ch2: Color(0xFF1A4184),
+      chl: Color(0xFF2B4F8E),
+      onch: Colors.white,
+      onch2: Color(0xFFC3D5EE),
+      bg: Color(0xFF071733),
+      surf: Color(0xFF0C2145),
+      ink: Color(0xFFEAF0FA),
+      mut: Color(0xFFAFC2E0),
+      line: Color(0xFF1E3E72),
+      chip: Color(0xFF13305F),
+      gold: Color(0xFF3CCB66),
+      goldt: Color(0xFF62DD86),
+      golds: Color(0xFF0F3D3A),
+      red: Color(0xFFFF9A8F),
+      org: Color(0xFFE89A4C),
+      grn: Color(0xFF3CCB66),
+      wab: Color(0xFF0F3D3A),
+      wai: Color(0xFF62DD86),
+      extb: Color(0xFF3A2E22),
+      extt: Color(0xFFF2B36B),
+      redSoft: Color(0xFF3A2430),
+      navBg: Color(0xFF0B357A),
     ),
   ];
 

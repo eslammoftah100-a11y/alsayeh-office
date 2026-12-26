@@ -22,6 +22,8 @@ import 'permissions_screen.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
+import 'tax_guide_screen.dart';
+import 'vault_screens.dart';
 import 'library_screen.dart';
 import 'mail_screen.dart';
 import 'profile_screen.dart';
@@ -112,6 +114,21 @@ class MoreScreen extends StatelessWidget {
               '${s.visibleRequests.length} طلب مقدَّم',
               () => push(context, const RequestTemplatesScreen()),
             ).item,
+          // 1.34: مدير الحسابات وكلمات المرور (للمالك ومدير المكتب افتراضياً، ويُمنح بالصلاحية).
+          if (s.can('vault.view'))
+            (
+              'lock',
+              kVaultTitle,
+              kVaultSub,
+              () => push(context, const VaultScreen()),
+            ).item,
+          // 1.34: دليل مصلحة الضرائب (للجميع): الروابط الرسمية بأقسامها، والاتصال.
+          (
+            'globe',
+            kTaxGuideTitle,
+            'روابط المصلحة والاتصال',
+            () => push(context, const TaxGuideScreen()),
+          ).item,
           if (s.can('library.view'))
             (
               'folder',

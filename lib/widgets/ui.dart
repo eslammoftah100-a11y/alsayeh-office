@@ -56,8 +56,16 @@ class TopHeader extends StatelessWidget {
     this.extra,
     this.showBack = true,
     this.titleLines = 1,
+    this.titleScale = 1,
+    this.fitTitle = false,
   });
   final String title;
+
+  /// حجم العنوان نسبة لحجمه العادي (مثل 0.88 لعنوان طويل).
+  final double titleScale;
+
+  /// العنوان كاملاً في سطر واحد: يصغر ليسع المساحة بدل أن يُقطع.
+  final bool fitTitle;
 
   /// عدد أسطر العنوان: 1 للعادي، وأكثر لأسماء الملفات حتى تظهر كاملة.
   final int titleLines;
@@ -98,12 +106,19 @@ class TopHeader extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      title,
-                      style: head(FS.title, p.onch),
-                      maxLines: titleLines,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    if (fitTitle)
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(title, style: head(FS.title * titleScale, p.onch), maxLines: 1),
+                      )
+                    else
+                      Text(
+                        title,
+                        style: head(FS.title * titleScale, p.onch),
+                        maxLines: titleLines,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     if (sub != null && sub!.isNotEmpty)
                       Text(
                         sub!,
@@ -875,6 +890,46 @@ class GoldBtn extends StatelessWidget {
 }
 
 /// زر دائري صغير داخل الكروت (اتصال، واتساب، تنزيل، حذف).
+/// 1.34: زر صغير واضح بأيقونة وكلمة (نسخ المستخدم، نسخ كلمة المرور، اتصال)، داخل البطاقات.
+class ActionPill extends StatelessWidget {
+  const ActionPill(this.text, {super.key, required this.icon, this.onTap, this.color});
+  final String text;
+  final String icon;
+  final VoidCallback? onTap;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final c = color ?? p.gold;
+    return Semantics(
+      button: true,
+      label: text,
+      child: Material(
+        color: c.withValues(alpha: 0.10),
+        shape: StadiumBorder(side: BorderSide(color: c.withValues(alpha: 0.45))),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon(icon, color: c, size: 16),
+                  const SizedBox(width: 6),
+                  Text(text, style: txt(FS.cap, c, w: FontWeight.w600)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class IBtn extends StatelessWidget {
   const IBtn({
     super.key,
@@ -2641,10 +2696,14 @@ class CardOptionsBtn extends StatelessWidget {
     required this.title,
     this.sub,
     required this.actions,
+    this.fill = false,
   });
   final String title;
   final String? sub;
   final List<MenuAction> Function() actions;
+
+  /// 1.34: يأخذ ارتفاع البطاقة (بجوار زر «اتصال») بدل المربع الثابت.
+  final bool fill;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -2667,7 +2726,7 @@ class CardOptionsBtn extends StatelessWidget {
           ),
           child: SizedBox(
             width: 48,
-            height: 48,
+            height: fill ? null : 48,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

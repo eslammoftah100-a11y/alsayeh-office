@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 
 import 'request_screens.dart';
 import 'v121_screens.dart';
+import 'vault_screens.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -376,6 +377,7 @@ class _TaxFileView extends StatelessWidget {
                 ],
                 FileDebtsSection(file: f),
                 FileRequestsSection(file: f),
+                FileVaultSection(file: f), // 1.34
               ],
             ),
           ),
