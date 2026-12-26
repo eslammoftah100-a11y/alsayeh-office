@@ -1,11 +1,10 @@
 {
-  "version": "1.39",
-  "build": 39,
-  "tag": "v1.39",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.39/alsayeh-v1.39-all-phones.apk",
+  "version": "1.40",
+  "build": 40,
+  "tag": "v1.40",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.40/alsayeh-v1.40-all-phones.apk",
   "notes": [
-    "دخول أسرع، وبيانات المكتب تتحدث بعد الفتح",
-    "زر «جاري تسجيل الدخول…» حتى تفتح الرئيسية",
-    "«مرحباً [الاسم]، تم تسجيل الدخول بنجاح» داخل التطبيق"
+    "أيقونة التطبيق بالشعار المجسّم (3D)",
+    "مسافة أوسع تحت الشعار في «عن التطبيق»"
   ]
 }
