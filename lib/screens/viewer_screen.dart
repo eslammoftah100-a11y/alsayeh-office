@@ -55,6 +55,48 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
     _ratios.add(_pngRatio(png));
   }
 
+  /// 1.36: الملفات الكبيرة (قوانين وكتب بمئات الصفحات): التحويل الأول بدقة صغيرة جداً لكل الصفحات
+  /// (مقاساتها ونسخة باهتة مكانها)، والصفحة تُحوَّل بالدقة الكاملة عند ظهورها فقط، ويبقى منها
+  /// [_keepHi] صفحات حول الصفحة الحالية. كان العارض يحوّل كل الصفحات بالدقة الكاملة مرة واحدة.
+  Uint8List? _bytes;
+  final Map<int, Uint8List> _hi = {};
+  final Set<int> _hiQueue = {};
+  bool _hiRunning = false;
+  static const int _keepHi = 6;
+  static const double _lowDpi = 30;
+  static const double _hiDpi = 120;
+
+  void _wantHi(int i) {
+    if (_bytes == null || _hi.containsKey(i) || _hiQueue.contains(i)) return;
+    _hiQueue.add(i);
+    _pumpHi();
+  }
+
+  Future<void> _pumpHi() async {
+    if (_hiRunning) return;
+    _hiRunning = true;
+    try {
+      while (_hiQueue.isNotEmpty && mounted) {
+        // الأقرب للصفحة الحالية أولاً
+        final i = (_hiQueue.toList()..sort((a, b) => (a - _index).abs().compareTo((b - _index).abs()))).first;
+        _hiQueue.remove(i);
+        if ((i - _index).abs() > _keepHi) continue; // مرّ عليها المستخدم
+        try {
+          await for (final page in Printing.raster(_bytes!, pages: [i], dpi: _hiDpi)) {
+            final png = await page.toPng();
+            if (!mounted) return;
+            setState(() {
+              _hi[i] = png;
+              _hi.removeWhere((k, _) => (k - _index).abs() > _keepHi);
+            });
+          }
+        } catch (_) {}
+      }
+    } finally {
+      _hiRunning = false;
+    }
+  }
+
   /// رقم الصفحة يتبع التمرير: الصفحة التي تغطي ثلث الشاشة العلوي.
   void _onScroll() {
     if (!_scroll.hasClients || _ratios.isEmpty) return;
@@ -92,10 +134,12 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
     setState(() => _loading = true);
     try {
       final bytes = await File(widget.path).readAsBytes();
-      await for (final page in Printing.raster(bytes, dpi: 120)) {
+      _bytes = bytes;
+      await for (final page in Printing.raster(bytes, dpi: _lowDpi)) {
         final png = await page.toPng();
         if (!mounted) return;
         setState(() => _addPage(png));
+        if (_pages.length <= 2) _wantHi(_pages.length - 1);
       }
       if (_pages.isEmpty) _failed = true;
     } catch (_) {
@@ -137,7 +181,18 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
           child: ColoredBox(
             key: Key('pdf-paper-$i'),
             color: Colors.white,
-            child: Image(image: MemoryImage(_pages[i]), fit: BoxFit.fill, gaplessPlayback: true),
+            child: Builder(
+              builder: (_) {
+                final hi = _hi[i];
+                if (hi == null) _wantHi(i);
+                return Image(
+                  image: MemoryImage(hi ?? _pages[i]),
+                  fit: BoxFit.fill,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                );
+              },
+            ),
           ),
         ),
       ),

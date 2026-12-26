@@ -13,6 +13,7 @@ import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
 import '../services/update_service.dart';
 import '../widgets/ui.dart';
+import '../widgets/secure_delete.dart' show kWhoAll, kUndoNever;
 import '../widgets/update_sheet.dart';
 import 'clients_screen.dart';
 import 'docs_screen.dart';
@@ -737,6 +738,8 @@ Future<void> showNotifications(BuildContext context) {
                                     'حذف كل الإشعارات؟',
                                     'تُحذف هذه الإشعارات عند كل أعضاء المكتب، ولا يمكن استرجاعها.',
                                     yes: 'حذف الكل',
+                                    who: kWhoAll,
+                                    undo: kUndoNever,
                                     danger: true,
                                   ))
                                     await s.deleteAllNoticesForAll();
@@ -772,6 +775,8 @@ Future<void> showNotifications(BuildContext context) {
                               'حذف الإشعار؟',
                               'يُحذف عند كل أعضاء المكتب، ولا يمكن استرجاعه.',
                               yes: 'حذف',
+                              who: kWhoAll,
+                              undo: kUndoNever,
                               danger: true,
                             );
                             final item = InkWell(

@@ -24,6 +24,7 @@ import '../data/requests.dart';
 import '../data/tax_links.dart';
 import '../data/vault.dart';
 import '../forms/forms.dart';
+import '../data/sync_repository.dart';
 import '../data/sync_transport.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
@@ -164,6 +165,15 @@ class AppState extends ChangeNotifier {
     await repo.init();
     repo.onRemoteChange = _reload;
     repo.onUploaded = _onUploaded;
+    repo.onOversize = (c, id) => _done(
+      'لم يُرفع سجل لأنه أكبر من المسموح (${kMaxRecordChars ~/ 1000} ألف حرف). قصّر الملاحظات أو النص الطويل فيه ثم احفظه من جديد',
+    );
+    repo.onUploadFailed = (name) => _done(
+      'لم يُرفع «$name» لأنه أكبر من ${kMaxAttachmentBytes ~/ 1048576} ميجا. صغّره أو قسّمه ثم أضفه من جديد',
+    );
+    repo.onFreshStart = () => _done(
+      'بدأ مالك المكتب «بداية جديدة للمكتب»، فمُسحت بيانات العملاء والملفات القديمة من هذا الهاتف',
+    );
     repo.onDenied = (n) => _done(
       n == 1
           ? 'رفض الخادم إجراءً لأنه خارج صلاحياتك، ورجع كما كان'
@@ -489,6 +499,7 @@ class AppState extends ChangeNotifier {
     final data = await repo.loadAll();
     _apply(data);
     _hydratePhotos();
+    await _scrubOtherHashes();
     if (me != null) {
       final id = me!.id;
       me = members.where((m) => m.id == id && m.active).firstOrNull;
@@ -626,8 +637,21 @@ class AppState extends ChangeNotifier {
 
   void loginAs(Member m) => _startSession(m);
 
+  /// 1.36: بصمة كلمة مرور كل عضو تبقى على هاتفه هو فقط. ما وصل من نسخ قديمة يُمسح من هذا الجهاز
+  /// (بلا رفع)، فالدخول بحساب آخر على نفس الهاتف يحتاج اتصالاً بالإنترنت.
+  Future<void> _scrubOtherHashes() async {
+    final mine = me?.id;
+    if (mine == null || !repo.isRemote) return;
+    for (final m in members) {
+      if (m.id == mine || m.passwordHash.isEmpty) continue;
+      m.passwordHash = '';
+      await repo.upsertLocal(Col.members, m.toMap());
+    }
+  }
+
   void _startSession(Member m) {
     me = m;
+    _scrubOtherHashes();
     _restrict();
     repo.setCredentials(m.phone, m.passwordHash);
     repo.sync();
@@ -1283,6 +1307,7 @@ class AppState extends ChangeNotifier {
     debts.removeWhere(db.contains);
     requests.removeWhere(rq.contains);
     for (final t in tk) {
+      t.trashedFileId = f.id;
       t.fileId = null;
     }
     trash.insert(0, item);
@@ -1358,6 +1383,7 @@ class AppState extends ChangeNotifier {
             .firstOrNull;
         if (t == null) continue;
         t.fileId = f.id;
+        t.trashedFileId = null;
         ups.add((Col.tasks, t.toMap()));
       }
       log('استرجاع ملف ${f.codeLabel} من سلة المهملات: ${f.title}');
@@ -1405,6 +1431,70 @@ class AppState extends ChangeNotifier {
       }
     }
     await repo.remove(Col.trash, item.id);
+  }
+
+  // ================= 1.36: بداية جديدة للمكتب =================
+
+  /// متاحة للمالك وحده حتى [kFreshStartUntil].
+  bool get canFreshStart => isOwner && DateTime.now().toUtc().isBefore(kFreshStartUntil);
+
+  /// ما سيُمسح، للتنبيه قبل التنفيذ: (الاسم، العدد) لكل نوع بيانات له سجلات.
+  List<(String, int)> freshStartImpact() {
+    final lib = attachments.where((a) => a.isLibrary).length;
+    return [
+      ('العملاء', clients.length),
+      ('الملفات', files.length),
+      ('النماذج وقرارات اللجان وأحكام المحاكم ونماذج الفحص', forms.length),
+      ('المستندات والتوكيلات ومرفقات المهام', attachments.length - lib),
+      ('الطلبات المقدمة', requests.length),
+      ('المهام', tasks.length),
+      ('سجلات الإقرارات', returnRecords.length),
+      ('الحجز والتحصيل', debts.length),
+      ('حسابات منظومات الممولين وكلمات مرورها', vaultItems.where((v) => v.kind == VaultKind.acct).length),
+      ('سجل التواصل', contacts.length),
+      ('الإشعارات', notices.length),
+      ('سجل النظام', logEntries.length),
+      ('سلة المهملات', trash.length),
+    ].where((x) => x.$2 > 0).toList();
+  }
+
+  /// يمسح بيانات العملاء والملفات وكل ما يتبعها من الخادم ومن كل الهواتف، ويُبقي الأعضاء والمكتبة
+  /// والأدلة وقوالب الطلبات والعطلات والإعدادات، ورقم الملف يرجع إلى 0001. تُعمل نسخة احتياطية قبلها.
+  /// يرجع null عند النجاح أو رسالة الخطأ.
+  Future<String?> freshStart() async {
+    if (!isOwner) return 'بداية جديدة للمكتب للمالك فقط';
+    if (!canFreshStart) return 'انتهت مدة «بداية جديدة للمكتب» (حتى 26 مارس 2027)';
+    try {
+      await backupNow();
+    } catch (_) {
+      return 'تعذّر عمل نسخة احتياطية قبل المسح، فلم يُمسح شيء';
+    }
+    if (repo.isRemote) {
+      try {
+        await repo.sync(); // ما ينتظر الرفع يُرفع أولاً، فلا يضيع شيء من الأعضاء والإعدادات
+        final r = await repo.serverCall({'action': 'freshStart'});
+        final ep = '${r['epoch'] ?? ''}';
+        if (repo is SyncRepository && ep.isNotEmpty) {
+          await (repo as SyncRepository).adoptEpoch(ep);
+        } else {
+          await repo.wipeFreshLocal();
+        }
+      } on SyncException catch (e) {
+        if (e.message.contains('freshExpired'))
+          return 'انتهت مدة «بداية جديدة للمكتب»، فلم يُمسح شيء';
+        if (e.code == 'offline')
+          return 'لا يوجد اتصال بالإنترنت، فلم يُمسح شيء. حاول وأنت متصل';
+        return 'رفض الخادم المسح، فلم يُمسح شيء';
+      }
+    } else {
+      await repo.wipeFreshLocal();
+    }
+    lastFileCode = 0;
+    await _reload();
+    log('بداية جديدة للمكتب');
+    if (repo.isRemote) repo.sync();
+    notifyListeners();
+    return null;
   }
 
   Future<void> emptyTrash() async {
@@ -1513,6 +1603,15 @@ class AppState extends ChangeNotifier {
 
   /// ملف مختار من الكاميرا أو المعرض أو الـPDF، قبل حفظه كمرفق.
   /// يعيد المرفق الذي أُنشئ (1.29)، أو null إن تعذّر الحفظ.
+  /// 1.36: حد حجم المرفق ([kMaxAttachmentBytes])؛ الأكبر لا يُضاف، ويظهر السبب.
+  bool sizeOk(String name, int bytes) {
+    if (bytes <= kMaxAttachmentBytes) return true;
+    _done(
+      '«$name» حجمه ${(bytes / 1048576).toStringAsFixed(1)} ميجا، والحد ${kMaxAttachmentBytes ~/ 1048576} ميجا. صغّره أو قسّمه ثم أضفه',
+    );
+    return false;
+  }
+
   Future<Attachment?> addAttachment({
     OfficeFile? f,
     String? fileIdOverride,
@@ -1528,6 +1627,7 @@ class AppState extends ChangeNotifier {
     bool quiet = false,
     bool background = true,
   }) async {
+    if (!sizeOk(name, bytes.length)) return null;
     final fid = f?.id ?? fileIdOverride ?? kNoFileId;
     final job = UploadJob(
       id: newId(),
@@ -1624,6 +1724,7 @@ class AppState extends ChangeNotifier {
     required String mime,
     String ext = '',
   }) async {
+    if (!sizeOk(name, bytes.length)) return;
     final path = await repo.storeFile(storageName(name, mime, ext), bytes, wait: false);
     final a = Attachment(
       id: newId(),
@@ -2333,12 +2434,23 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------- النسخ الاحتياطي ----------------
+  /// 1.36: النسخ في مجلد التطبيق الدائم (كانت في المجلد المؤقت الذي يمسحه أندرويد عند امتلاء الذاكرة).
+  /// النسخ القديمة تُنقل إليه مرة واحدة.
   Future<Directory> _backupDir() async {
-    final root = repo is LocalRepository
-        ? (repo as LocalRepository).root
-        : Directory.systemTemp;
-    final d = Directory(p.join(root.path, 'backups'));
+    final d = Directory(p.join(repo.dataRoot.path, 'backups'));
     await d.create(recursive: true);
+    final old = Directory(p.join(Directory.systemTemp.path, 'backups'));
+    if (old.path != d.path && await old.exists()) {
+      try {
+        await for (final e in old.list()) {
+          if (e is File && e.path.endsWith('.json')) {
+            final to = File(p.join(d.path, p.basename(e.path)));
+            if (!await to.exists()) await e.copy(to.path);
+            await e.delete();
+          }
+        }
+      } catch (_) {}
+    }
     return d;
   }
 
@@ -2417,6 +2529,27 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// 1.36: ما سيتغير لو استُرجعت النسخة، لرسالة التنبيه: (سجلات تُحذف، سجلات تُستبدل، تاريخ النسخة).
+  Future<({int removed, int replaced, DateTime? at})?> backupImpact(File f) async {
+    try {
+      final raw = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      if (raw['app'] != 'alsayeh-office') return null;
+      final data = raw['data'] as Map<String, dynamic>;
+      final now = await repo.loadAll();
+      var removed = 0, replaced = 0;
+      for (final c in Col.all) {
+        if (c == Col.members) continue;
+        final ids = {for (final x in (data[c] as List? ?? const [])) '${(x as Map)['id']}'};
+        for (final x in now[c] ?? const <Map<String, dynamic>>[]) {
+          ids.contains('${x['id']}') ? replaced++ : removed++;
+        }
+      }
+      return (removed: removed, replaced: replaced, at: DateTime.tryParse('${raw['at'] ?? ''}'));
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<String?> restoreBackup(File f) async {
     try {
       final raw = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
@@ -2428,6 +2561,8 @@ class AppState extends ChangeNotifier {
           (v as List).map((e) => Map<String, dynamic>.from(e)).toList(),
         ),
       );
+      // 1.36: الأعضاء وكلمات مرورهم لا ترجع مع النسخة (حتى لا يرجع عضو محذوف أو كلمة مرور قديمة).
+      data[Col.members] = members.map((m) => m.toMap()).toList();
       await backupNow(auto: true);
       await repo.replaceAll(data);
       await reload();
@@ -2452,14 +2587,14 @@ class AppState extends ChangeNotifier {
 
   void startContact(String clientId, String kind, String phone) {
     if (me == null || client(clientId) == null) return;
-    pendingContact = PendingContact(clientId, kind, phone, DateTime.now());
+    pendingContact = PendingContact(clientId, kind, phone, appClock());
   }
 
   /// التواصل المعلّق إن كان حديثاً (أقل من 6 ساعات)؛ الأقدم يُهمل بلا سؤال.
   PendingContact? takePendingContact() {
     final x = pendingContact;
     pendingContact = null;
-    if (x == null || DateTime.now().difference(x.at).inHours >= 6) return null;
+    if (x == null || appClock().difference(x.at).inHours >= 6) return null;
     return x;
   }
 
@@ -2495,7 +2630,7 @@ class AppState extends ChangeNotifier {
       kind: kind,
       phone: phone,
       note: note.trim(),
-      at: at,
+      at: at ?? appClock(),
     );
     contacts.add(x);
     notifyListeners();

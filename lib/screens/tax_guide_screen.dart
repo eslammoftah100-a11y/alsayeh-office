@@ -331,9 +331,8 @@ class TaxLinkTile extends StatelessWidget {
               TaxLinkBadge(icon: link.icon, img: link.img, caption: caption ?? link.caption, size: badgeSize),
             // ما أضافه المكتب يتعدّل ويتحذف؛ والأساسي ثابت، والمالك وحده يصحّح رابطه.
             if (s.canChangeTaxLink(link)) ...[
-              const Gap(8),
+              const Gap(4),
               CardOptionsBtn(
-                fill: tel,
                 title: link.title,
                 actions: () => [
                   MenuAction('edit', 'تعديل الرابط', '', () => editTaxLink(context, link: link, contact: link.group == kTaxContactGroup, app: link.group == kTaxAppsGroup)),
@@ -341,9 +340,8 @@ class TaxLinkTile extends StatelessWidget {
                 ],
               ),
             ] else if (fix) ...[
-              const Gap(8),
+              const Gap(4),
               CardOptionsBtn(
-                fill: tel,
                 title: link.title,
                 actions: () => [
                   MenuAction('edit', link.group == kTaxContactGroup ? 'تصحيح الرقم أو العنوان' : 'تصحيح الرابط', '', () => fixTaxLinkUrlFlow(context, link)),
@@ -504,6 +502,7 @@ Future<void> deleteTaxLinkFlow(BuildContext context, TaxLink link) async {
                   : 'حساباً'} في مدير الحسابات. تبقى الحسابات كما هي باسم المنظومة، لكن بلا رابط للوصول إليها.' : ''}',
     yes: 'حذف',
     note: 'يُحذف من دليل مصلحة الضرائب عند كل الأعضاء',
+    undo: 'لا: يُضاف من جديد فقط',
   );
   if (ok) await s.deleteTaxLink(link);
 }

@@ -10,6 +10,7 @@ import '../logic/dates.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
+import '../widgets/secure_delete.dart' show kWhoAll;
 
 /// عدد الصلاحيات «X من Y».
 String permsCountText(int n) => '$n من ${kAllPerms.length} صلاحية';
@@ -183,7 +184,9 @@ class _PermEditor extends StatefulWidget {
     this.templateOf,
     this.copyFrom,
     this.extraActions = const [],
+    this.who = 'العضو على هاتفه، مع المزامنة التالية',
   });
+  final String who;
   final String title;
   final String sub;
   final Set<String> initial;
@@ -294,6 +297,22 @@ class _PermEditorState extends State<_PermEditor> {
                   onTap: changes == 0
                       ? null
                       : () async {
+                          // 1.36 (قراره): تنبيه بالآثار قبل تغيير الصلاحيات.
+                          final add = v.difference(saved).length;
+                          final rem = saved.difference(v).length;
+                          if (!await confirm(
+                            context,
+                            'حفظ الصلاحيات؟',
+                            [
+                              if (add > 0) 'تُضاف ${add == 1 ? 'صلاحية واحدة' : '$add صلاحيات'}.',
+                              if (rem > 0)
+                                'تُسحب ${rem == 1 ? 'صلاحية واحدة' : '$rem صلاحيات'}، وما يخصها من بيانات يُمسح من الهاتف ولا يصل له بعد ذلك.',
+                            ].join(' '),
+                            yes: 'حفظ',
+                            who: widget.who,
+                            undo: 'نعم: بتعديل الصلاحيات مرة أخرى',
+                          ))
+                            return;
                           await widget.onSave(v);
                           if (mounted) setState(() => saved = {...v});
                         },
@@ -369,6 +388,7 @@ class TemplatePermsScreen extends StatelessWidget {
         .where((m) => m.job.trim() == job.trim() && s.canEditPermsOf(m))
         .length;
     return _PermEditor(
+      who: 'الأعضاء الجدد في وظيفة «$job» فقط؛ الحاليون لا يتغيرون إلا بـ«تطبيق على أعضاء الوظيفة»',
       title: 'قالب $job',
       sub: 'يُطبَّق على الأعضاء الجدد في هذه الوظيفة',
       initial: s.templateOf(job),
@@ -391,8 +411,10 @@ class TemplatePermsScreen extends StatelessWidget {
                 if (await confirm(
                   context,
                   'تطبيق القالب المحفوظ على $n؟',
-                  'تُستبدل صلاحيات كل أعضاء وظيفة «$job» بالقالب المحفوظ.',
+                  'تُستبدل صلاحيات كل أعضاء وظيفة «$job» ($n) بالقالب المحفوظ، وما لم يعد لهم يختفي من هواتفهم.',
                   yes: 'تطبيق',
+                  who: 'أعضاء وظيفة «$job» على هواتفهم، مع المزامنة التالية',
+                  undo: 'نعم: بتعديل صلاحياتهم مرة أخرى',
                 )) {
                   await s.applyTemplateToJob(job);
                 }
@@ -521,6 +543,11 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const OwnerHint(
+          'الخادم يفرض هذه الصلاحيات: ما ليس للعضو «عرض» فيه لا يصل لهاتفه أصلاً، وسحب «عرض» يمسح بيانات القسم من هاتفه مع المزامنة التالية. والملف السري يصل فقط لمن تختاره.',
+          managers: true,
+          pad: EdgeInsets.only(bottom: 10),
+        ),
         for (final m in list) ...[
           AppCard(
             onTap: s.canEditPermsOf(m)
@@ -720,7 +747,7 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
         if (list.isEmpty)
           const EmptyState(
             text:
-                'لا توجد ملفات سرية.\nاجعل الملف سرياً من «خيارات» داخل الملف.',
+                'لا توجد ملفات سرية.\nاجعل الملف سرياً من الثلاث نقاط داخل الملف.',
             icon: 'lock',
           ),
         for (final f in list) ...[
@@ -855,6 +882,20 @@ Future<void> showConfidentialSheet(BuildContext context, OfficeFile f) {
                 'حفظ',
                 icon: 'check',
                 onTap: () async {
+                  // 1.36 (قراره): تنبيه بالآثار قبل تغيير السرية.
+                  if (on != f.confidential &&
+                      !await confirm(
+                        c,
+                        on ? 'جعل الملف سرياً؟' : 'إلغاء سرية الملف؟',
+                        on
+                            ? 'الملف ${f.codeLabel} وكل ما فيه (النماذج والمستندات والطلبات والمهام) يختفي من هواتف الأعضاء الذين لا يرونه، ولا يصل لهم بعد ذلك.'
+                            : 'الملف ${f.codeLabel} وكل ما فيه يظهر لكل أعضاء المكتب حسب صلاحياتهم.',
+                        yes: on ? 'جعله سرياً' : 'إلغاء السرية',
+                        who: kWhoAll,
+                        undo: on ? 'نعم: بإلغاء السرية أو إضافة من يراه' : 'نعم: بجعله سرياً مرة أخرى',
+                      ))
+                    return;
+                  if (!c.mounted) return;
                   popSelf(c);
                   await s.setFileConfidential(f, on, chosen);
                 },

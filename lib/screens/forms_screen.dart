@@ -18,6 +18,7 @@ import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
 import '../widgets/ui.dart';
+import '../widgets/secure_delete.dart' show kWhoAll, kUndoNever;
 import 'file_screen.dart';
 import 'docs_screen.dart';
 import 'tasks_screen.dart';
@@ -551,8 +552,10 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
         if (await confirm(
           context,
           'حذف ${f.name}؟',
-          'سيُحذف من الملف والمواعيد نهائياً.',
+          'سيُحذف من الملف والمواعيد، ومعه مواعيد الطعن وتنبيهاتها. مرفقاته تبقى في مستندات الملف.',
           yes: 'حذف',
+          who: kWhoAll,
+          undo: kUndoNever,
           danger: true,
         )) {
           await s.deleteForm(f);

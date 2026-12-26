@@ -225,6 +225,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       children: [
         if (widget.fileId == null) ...[
           Text(kVaultLine, style: txt(FS.meta, p.mut)),
+          const OwnerHint('كلمة سر الخزنة 4 أرقام كما اخترت، وهي أضعف من المعتاد؛ لا تعطها إلا لمن له صلاحية الاطلاع. سر التشفير الثاني على خادم المكتب، فلا تحذف مشروع Apps Script ولا تعمل بديلاً منه، وإلا ضاعت كل كلمات المرور المحفوظة.'),
           const Gap(10),
           BodySearch(controller: q, hint: 'ابحث باسم الممول أو رقم التسجيل أو المنظومة', onChanged: (_) => setState(() {})),
           const Gap(10),
@@ -435,7 +436,7 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
                     if (s.can('vault.edit')) MenuAction('edit', 'تعديل الحساب', '', () => pushFull(context, VaultAccountForm(fileId: a.fileId, itemId: a.id))),
                     if (s.can('vault.delete'))
                       MenuAction('trash', 'حذف الحساب', 'يُحذف نهائياً', () async {
-                        if (!await confirm(context, 'حذف الحساب؟', 'حساب ${sys.name} لـ${f.title} يُحذف نهائياً ولا يدخل سلة المهملات.', yes: 'حذف', danger: true)) return;
+                        if (!await confirm(context, 'حذف الحساب؟', 'حساب ${sys.name} لـ${f.title} يُحذف باسم المستخدم وكلمة المرور.', yes: 'حذف', danger: true, who: 'كل من يرى حسابات المنظومات على كل الهواتف', undo: kUndoNever)) return;
                         if (!context.mounted || !await verifyDevice(context, 'حذف الحساب')) return;
                         await s.deleteVaultItem(a);
                         if (context.mounted) popSelf(context);
@@ -743,7 +744,7 @@ class _VaultPinFormState extends State<VaultPinForm> {
                     busy = false;
                     err = r;
                   });
-                  if (r == null && widget.change) popSelf(context);
+                  if (r == null && widget.change && context.mounted) popSelf(context);
                 },
         ),
       ],

@@ -13,6 +13,7 @@ import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
 import '../widgets/ui.dart';
+import '../widgets/secure_delete.dart' show kWhoAll, kUndoNever;
 import 'clients_screen.dart';
 import 'docs_screen.dart';
 import 'file_screen.dart';
@@ -291,6 +292,8 @@ Future<void> deleteContactAsk(BuildContext context, ContactLog x) async {
     'حذف هذا التواصل؟',
     'سيُحذف ${x.kindLabel} بتاريخ ${wdm(x.at)} من سجل التواصل ومن كل الأجهزة.',
     yes: 'حذف',
+    who: kWhoAll,
+    undo: kUndoNever,
     danger: true,
   );
   if (ok) await s.deleteContact(x);
@@ -790,8 +793,10 @@ class DebtDetailScreen extends StatelessWidget {
                         if (await confirm(
                           context,
                           'حذف المديونية؟',
-                          'تُحذف المديونية بمحاضر الحجز وجدول الأقساط نهائياً.',
+                          'تُحذف المديونية بمحاضر الحجز وجدول الأقساط وتنبيهاتها نهائياً.',
                           yes: 'حذف',
+                          who: kWhoAll,
+                          undo: kUndoNever,
                           danger: true,
                         )) {
                           await s.deleteDebt(d);

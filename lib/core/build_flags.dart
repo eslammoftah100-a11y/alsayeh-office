@@ -10,3 +10,7 @@ const String kSyncUrl = String.fromEnvironment(
   'SYNC_URL',
   defaultValue: 'https://script.google.com/macros/s/AKfycby77eawbqi6PcTG1bZgsvzpXX2rJYCRi7ERoDTSplIp7LItowMV7e9oYctVftol6mbdYQ/exec',
 );
+
+/// 1.36: «بداية جديدة للمكتب» متاحة للمالك 90 يوماً من التسليم (26 ديسمبر 2026)، حتى نهاية
+/// 26 مارس 2027 بتوقيت القاهرة، ثم تُقفل. الخادم يفرض نفس الموعد (FRESH_START_UNTIL في server/Code.gs).
+final DateTime kFreshStartUntil = DateTime.utc(2027, 3, 26, 22);

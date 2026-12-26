@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
@@ -29,6 +30,25 @@ class SyncRepository implements OfficeRepository {
   void Function()? onRemoteChange;
   @override
   void Function(String path, String remoteId)? onUploaded;
+  @override
+  void Function(String collection, String id)? onOversize;
+  @override
+  void Function(String name)? onUploadFailed;
+  @override
+  void Function()? onFreshStart;
+
+  /// 1.36: فرق ساعة الهاتف عن الخادم (يُحسب من وقت الخادم في كل رد)، فلا تغلب ساعة متقدمة غيرها.
+  int _offset = 0;
+  int _clock() => _now() + _offset;
+
+  /// 1.36: رقم دورة البيانات من الخادم، ومعرّف هذا التثبيت (لقفل المحاولات الخاطئة لكل جهاز)،
+  /// وتوقيع صلاحيات العرض (تغيّره = تحميل كامل يمسح ما لم يعد للعضو).
+  String? _epoch;
+  String _dev = '';
+  String? _pv;
+
+  /// محاولات الرفع الفاشلة لكل ملف (لا يوقف ملف واحد كل ما بعده).
+  final Map<String, int> _uploadFails = {};
 
   late File _metaFile;
   int _since = 0;
@@ -104,7 +124,16 @@ class SyncRepository implements OfficeRepository {
         _prevPh = m['prevPh'] as String?;
         _vis = {for (final x in (m['vis'] as List? ?? [])) '$x'};
         _needFull = m['needFull'] == true;
+        _offset = (m['offset'] as num?)?.toInt() ?? 0;
+        _epoch = m['epoch'] as String?;
+        _dev = '${m['dev'] ?? ''}';
+        _pv = m['pv'] as String?;
       } catch (_) {}
+    }
+    if (_dev.isEmpty) {
+      final r = Random.secure();
+      _dev = List.generate(16, (_) => r.nextInt(16).toRadixString(16)).join();
+      await _saveMeta();
     }
     if (autoSync)
       _timer = Timer.periodic(const Duration(seconds: 45), (_) => sync());
@@ -120,6 +149,10 @@ class SyncRepository implements OfficeRepository {
       if (_prevPh != null) 'prevPh': _prevPh,
       'vis': _vis.toList(),
       if (_needFull) 'needFull': true,
+      if (_offset != 0) 'offset': _offset,
+      if (_epoch != null) 'epoch': _epoch,
+      'dev': _dev,
+      if (_pv != null) 'pv': _pv,
     });
     final next = _metaQueue.then((_) async {
       final tmp = File('${_metaFile.path}.tmp');
@@ -131,15 +164,77 @@ class SyncRepository implements OfficeRepository {
   }
 
   void _enqueue(String c, String id, Map<String, dynamic>? item, bool deleted) {
-    final u = _now();
+    final data = deleted ? '' : jsonEncode(item);
+    // 1.36: السجل الأكبر من حد الخادم يبقى على الجهاز ولا يُرسل (كان يوقف رفع كل ما بعده).
+    if (data.length > kMaxRecordChars) {
+      onOversize?.call(c, id);
+      return;
+    }
+    final u = _clock();
     (_stamps[c] ??= {})[id] = u;
     _outbox['$c|$id'] = {
       'c': c,
       'id': id,
       'u': u,
       'd': deleted,
-      'data': deleted ? '' : jsonEncode(item),
+      'data': data,
     };
+  }
+
+  /// 1.36: وقت الخادم في الرد يصحح ساعة الهاتف (فرق أكثر من دقيقة).
+  void _syncClock(Map<String, dynamic> r) {
+    final sn = (r['now'] as num?)?.toInt();
+    if (sn == null) return;
+    final d = sn - _now();
+    _offset = d.abs() > 60000 ? d : 0;
+  }
+
+  @override
+  Future<void> upsertLocal(String collection, Map<String, dynamic> item) =>
+      local.upsert(collection, item);
+
+  @override
+  Directory get dataRoot => local.root;
+
+  @override
+  Future<void> wipeFreshLocal() async {
+    final all = await local.loadAll();
+    final gone = <String>{};
+    for (final x in all[Col.attachments] ?? const <Map<String, dynamic>>[]) {
+      if (!Col.keepOnFresh(Col.attachments, x)) gone.add('${x['localPath'] ?? ''}');
+    }
+    await local.wipeFreshLocal();
+    _outbox.removeWhere((k, _) => Col.fresh.contains(k.split('|').first));
+    for (final c in Col.fresh) {
+      _stamps.remove(c);
+    }
+    _stamps[Col.settings]?.remove('lastFileCode');
+    _uploads.removeWhere((u) => gone.contains('${u['path']}'));
+    _fileIds.removeWhere((k, _) => gone.contains(k));
+    _since = 0;
+    _needFull = true;
+    await _saveMeta();
+  }
+
+  /// 1.36: رقم دورة جديد من الخادم (بداية جديدة للمكتب من أي جهاز): تُمسح بيانات هذا الجهاز ويُحمَّل الجديد.
+  Future<bool> _checkEpoch(dynamic raw) async {
+    final ep = '${raw ?? ''}';
+    if (ep.isEmpty || ep == _epoch) return false;
+    final had = _epoch != null || _since > 0;
+    _epoch = ep;
+    if (had) {
+      await wipeFreshLocal();
+      onFreshStart?.call();
+      return true;
+    }
+    await _saveMeta();
+    return false;
+  }
+
+  /// يُضبط بعد «بداية جديدة للمكتب» من هذا الجهاز.
+  Future<void> adoptEpoch(String ep) async {
+    _epoch = ep;
+    await wipeFreshLocal();
   }
 
   void _kick() {
@@ -259,6 +354,14 @@ class SyncRepository implements OfficeRepository {
         _uploads.remove(u);
         continue;
       }
+      final size = f.lengthSync();
+      if (size > kMaxAttachmentBytes) {
+        _uploads.remove(u);
+        await _saveMeta();
+        onUploadFailed?.call('${u['name']}');
+        continue;
+      }
+      if ((_uploadFails['${u['path']}'] ?? 0) >= 3) continue; // يُعاد في فتح التطبيق التالي
       try {
         onProgress?.call(0.7);
         final r = await transport.call({
@@ -274,7 +377,16 @@ class SyncRepository implements OfficeRepository {
         onUploaded?.call('${u['path']}', '${r['id']}');
       } on SyncException catch (e) {
         lastError = e.code;
-        return; // نكمل لاحقاً
+        if (e.code == 'offline') return; // نكمل لاحقاً
+        if (e.message.contains('tooLarge')) {
+          _uploads.remove(u);
+          await _saveMeta();
+          onUploadFailed?.call('${u['name']}');
+          continue;
+        }
+        // 1.36: ملف فشل رفعه لا يوقف ما بعده؛ يُعاد مع المزامنة التالية (3 مرات في كل فتح).
+        _uploadFails['${u['path']}'] = (_uploadFails['${u['path']}'] ?? 0) + 1;
+        continue;
       }
     }
     await _saveMeta();
@@ -334,7 +446,11 @@ class SyncRepository implements OfficeRepository {
       transport.call({..._creds(), ...body});
 
   // ---------------- المزامنة ----------------
-  Map<String, dynamic> _creds() => {'phone': _phone ?? '', 'ph': _ph ?? ''};
+  Map<String, dynamic> _creds() => {
+    'phone': _phone ?? '',
+    'ph': _ph ?? '',
+    'dev': _dev,
+  };
 
   @override
   void setCredentials(String? phone, String? passwordHash) {
@@ -458,9 +574,12 @@ class SyncRepository implements OfficeRepository {
       final r = await transport.call({
         'phone': _phone ?? '',
         'ph': ph ?? '',
+        'dev': _dev,
         'action': 'push',
+        'epoch': _epoch ?? '',
         'ops': batch,
       });
+      _syncClock(r);
       for (final o in batch) {
         final k = '${o['c']}|${o['id']}';
         // لو تغيّر السجل أثناء الإرسال تبقى عمليته الأحدث في الطابور.
@@ -475,10 +594,17 @@ class SyncRepository implements OfficeRepository {
   Future<void> _applyDenied(dynamic raw) async {
     final list = raw is List ? raw : const [];
     if (list.isEmpty) return;
+    var perm = 0;
     for (final x in list) {
       final m = Map<String, dynamic>.from(x as Map);
       final c = '${m['c']}';
       final id = '${m['id']}';
+      final reason = '${m['reason'] ?? ''}';
+      if (reason == 'tooLarge') {
+        onOversize?.call(c, id); // يبقى على الجهاز كما هو
+        continue;
+      }
+      if (reason != 'stale') perm++;
       _stamps[c]?.remove(id);
       if (m['exists'] == true) {
         _needFull = true;
@@ -487,7 +613,7 @@ class SyncRepository implements OfficeRepository {
       }
     }
     _deniedChanged = true;
-    onDenied?.call(list.length);
+    if (perm > 0) onDenied?.call(perm);
   }
 
   bool _deniedChanged = false;
@@ -535,7 +661,8 @@ class SyncRepository implements OfficeRepository {
     }
     for (final t in all[Col.trash] ?? const <Map<String, dynamic>>[]) {
       final d = t['data'];
-      if (t['kind'] == 'file' && d is Map && hid.contains('${d['id']}'))
+      final fid = d is Map ? '${d['file'] is Map ? d['file']['id'] : d['id']}' : '';
+      if (t['kind'] == 'file' && hid.contains(fid))
         await drop(Col.trash, '${t['id']}');
     }
     return changed;
@@ -548,12 +675,26 @@ class SyncRepository implements OfficeRepository {
       'action': 'pull',
       'since': full ? 0 : _since,
     });
+    _syncClock(r);
+    // 1.36: بداية جديدة للمكتب من جهاز آخر: تُمسح بيانات هذا الجهاز ثم يُحمَّل كل شيء من جديد.
+    if (await _checkEpoch(r['epoch'])) return await _pull(full: true) || true;
+    // 1.36: تغيّر صلاحيات العرض: تحميل كامل يمسح من الجهاز ما لم يعد للعضو.
+    final pv = r['pv'];
+    if (pv is String) {
+      if (_pv != null && pv != _pv && !full) {
+        _pv = pv;
+        return await _pull(full: true);
+      }
+      _pv = pv;
+    }
     var changed = false;
+    final seen = <String, Set<String>>{};
     var maxS = _since;
     for (final raw in (r['recs'] as List? ?? const [])) {
       final rec = Map<String, dynamic>.from(raw as Map);
       final c = '${rec['c']}';
       final id = '${rec['id']}';
+      (seen[c] ??= {}).add(id);
       final u = (rec['u'] as num).toInt();
       final s = (rec['s'] as num?)?.toInt() ?? 0;
       if (s > maxS) maxS = s;
@@ -576,6 +717,9 @@ class SyncRepository implements OfficeRepository {
       changed = true;
     }
     _since = maxS;
+    // 1.36: التحميل الكامل صورة الخادم: ما على الجهاز وليس عند الخادم (ولا ينتظر الرفع) يُمسح
+    // من الجهاز فقط (بيانات قديمة، أو قسم لم يعد للعضو، أو بقايا قبل «بداية جديدة للمكتب»).
+    if (full && await _reconcile(seen)) changed = true;
     if (full) _needFull = false;
     // 1.19: الخادم يذكر الملفات السرية المخفية عن هذا العضو، فتُمسح من الجهاز إن وُجدت.
     if (await _purgeHidden({
@@ -590,6 +734,22 @@ class SyncRepository implements OfficeRepository {
     }
     await _saveMeta();
     if (_needFull && !full) return await _pull(full: true) || changed;
+    return changed;
+  }
+
+  Future<bool> _reconcile(Map<String, Set<String>> seen) async {
+    final all = await local.loadAll();
+    var changed = false;
+    for (final c in Col.all) {
+      final ids = seen[c] ?? const <String>{};
+      for (final x in all[c] ?? const <Map<String, dynamic>>[]) {
+        final id = '${x['id']}';
+        if (ids.contains(id) || _outbox.containsKey('$c|$id')) continue;
+        await local.remove(c, id);
+        _stamps[c]?.remove(id);
+        changed = true;
+      }
+    }
     return changed;
   }
 

@@ -6,11 +6,26 @@
  * من النسخة 1.19: صلاحيات لكل عضو (نفس جدول lib/data/permissions.dart). الخادم يرفض أي عملية خارج صلاحيات العضو،
  * ولا يرسل الملفات السرية وما يتبعها إلا للمالك ومدير المكتب ومن اختاره المالك أو المدير.
  * من النسخة 1.34: ورقة vault لحسابات منظومات الضرائب (مشفرة على الموبايل قبل الرفع) وسر التشفير في Script Properties.
+ * من النسخة 1.36 (مراجعة ما قبل التسليم):
+ *  - بصمة كلمة مرور العضو لا تُرسل إلا له، ولا تُمسح لو وصل سجله من جهاز آخر بلا بصمة.
+ *  - سجل النظام للمالك وحده، والملف السري المحذوف يبقى سرياً في السلة، ومهامه تبقى مخفية.
+ *  - كل قسم يُرسل لمن له «عرض» فيه فقط (العملاء، الملفات، النماذج، الإقرارات، المستندات، الحجز، الطلبات، السلة).
+ *  - «الإعداد الأول» من رقم المالك فقط، و«بداية جديدة للمكتب» (freshStart) للمالك حتى FRESH_START_UNTIL.
+ *  - السجل الأكبر من الحد يُرفض وحده، والتوقيت البعيد في المستقبل يُصحَّح، وحد لحجم المرفق.
+ *  - قفل المحاولات الخاطئة لكل جهاز، والجهاز المعروف للعضو لا يُقفل بمحاولات من أجهزة أخرى.
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
 var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections', 'requests', 'reqTemplates', 'vault', 'taxLinks'];
 var MAX_CELL = 49000;
+var OWNER_PHONE = '01111058099'; // نفس kOwnerPhone في lib/core/build_flags.dart
+// 1.36: «بداية جديدة للمكتب» متاحة للمالك 90 يوماً من التسليم (26 ديسمبر 2026) ثم تُقفل.
+// آخر يوم 26 مارس 2027، حتى منتصف الليل بتوقيت القاهرة. نفس kFreshStartUntil في التطبيق.
+var FRESH_START_UNTIL = Date.UTC(2027, 2, 26, 22, 0, 0);
+var MAX_UPLOAD_B64 = 28 * 1024 * 1024; // نحو 20 ميجا قبل base64 (نفس kMaxAttachmentBytes في التطبيق)
+var MAX_FUTURE_MS = 5 * 60 * 1000; // توقيت تعديل بعد وقت الخادم بأكثر من 5 دقائق يُصحَّح لوقت الخادم
+// الأوراق التي تمسحها «بداية جديدة للمكتب» (وتمسحها الهواتف عند تغيّر رقم الدورة).
+var FRESH_COLS = ['clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'log', 'trash', 'contacts', 'collections', 'requests', 'vault'];
 
 function doGet() { return out({ ok: true, service: 'alsayeh-sync' }); }
 
@@ -64,13 +79,25 @@ function normPhone(p) {
 function membersEmpty() { return sheet('members').getLastRow() < 2; }
 
 function auth(req) {
-  if (membersEmpty()) return { bootstrap: true };
   var phone = normPhone(req.phone);
+  if (membersEmpty()) {
+    // 1.36: الإعداد الأول (لا أعضاء) من رقم المالك وحده، حتى لا يصبح أي طلب «مالكاً».
+    if (phone !== OWNER_PHONE) throw new Error('auth');
+    return { bootstrap: true };
+  }
   var ph = String(req.ph || '');
+  var dev = String(req.dev || '').substring(0, 64);
   var cache = CacheService.getScriptCache();
-  var key = 'fail_' + phone;
-  var fails = Number(cache.get(key) || 0);
-  if (fails >= 10) throw new Error('locked');
+  var props = PropertiesService.getScriptProperties();
+  // 1.36: القفل لكل جهاز (10 محاولات)، وللرقم كله (30) على الأجهزة غير المعروفة لصاحبه فقط،
+  // فلا يُقفل المالك على موبايله لأن أحداً يجرب كلمات مرور خاطئة برقمه من جهاز آخر.
+  var devKey = 'fail_' + phone + '_' + dev;
+  var allKey = 'fail_' + phone;
+  var known = (props.getProperty('devs_' + phone) || '').split(',').filter(String);
+  var isKnown = dev && known.indexOf(dev) >= 0;
+  var devFails = Number(cache.get(devKey) || 0);
+  var allFails = Number(cache.get(allKey) || 0);
+  if (devFails >= 10 || (!isKnown && allFails >= 30)) throw new Error('locked');
   var rows = sheet('members').getDataRange().getValues();
   for (var i = 1; i < rows.length; i++) {
     if (Number(rows[i][2]) === 1) continue;
@@ -78,13 +105,21 @@ function auth(req) {
     try { d = JSON.parse(rows[i][3]); } catch (x) { continue; }
     if (d.active === false) continue;
     if (normPhone(d.phone) === phone && String(d.passwordHash) === ph && ph) {
-      cache.remove(key);
+      cache.remove(devKey);
+      if (dev && !isKnown) {
+        known.push(dev);
+        props.setProperty('devs_' + phone, known.slice(-10).join(','));
+      }
       return { member: d };
     }
   }
-  cache.put(key, String(fails + 1), 900);
+  cache.put(devKey, String(devFails + 1), 900);
+  cache.put(allKey, String(allFails + 1), 900);
   throw new Error('auth');
 }
+
+/** رقم دورة البيانات: يتغير مع كل «بداية جديدة للمكتب»، فتمسح الهواتف بياناتها القديمة. */
+function epoch() { return PropertiesService.getScriptProperties().getProperty('EPOCH') || ''; }
 
 function handle(req) {
   var action = req.action;
@@ -94,9 +129,10 @@ function handle(req) {
   var ctx = makeCtx(a.bootstrap ? { role: 'owner' } : a.member);
   if (action === 'pull') return pull(req, ctx);
   if (action === 'push') return push(req, ctx);
-  if (action === 'upload') return upload(req);
+  if (action === 'upload') return upload(req, ctx);
   if (action === 'download') return download(req, ctx);
   if (action === 'deleteFile') return deleteFile(req, ctx);
+  if (action === 'freshStart') return freshStart(req, ctx);
   if (action === 'vaultKey') return vaultKey(ctx);
   if (action === 'mail') {
     if (!can(ctx, 'mail.view')) throw new Error('forbidden');
@@ -214,15 +250,24 @@ function fileIndex() {
     var d = parse(String(v[i][3]));
     if (d) files[String(v[i][0])] = d;
   }
+  // 1.36: الملف المحذوف في السلة يبقى بسريته ومن يراه، فلا يصل هو ولا ما يتبعه لمن لا يراه.
+  var tr = sheet('trash').getDataRange().getValues();
+  for (var q = 1; q < tr.length; q++) {
+    if (Number(tr[q][2]) === 1) continue;
+    var ti = parse(String(tr[q][3]));
+    var tf = ti && ti.kind === 'file' && ti.data ? (ti.data.file || ti.data) : null;
+    if (tf && tf.id && !files[String(tf.id)]) files[String(tf.id)] = tf;
+  }
   var taskFile = {};
   var assignees = {}; // ملف ← {عضو: true} (للملفات السرية من قبل 1.19 بلا قائمة)
   var t = sheet('tasks').getDataRange().getValues();
   for (var j = 1; j < t.length; j++) {
     if (Number(t[j][2]) === 1) continue;
     var x = parse(String(t[j][3]));
-    if (!x || !x.fileId) continue;
-    taskFile[String(t[j][0])] = String(x.fileId);
-    (assignees[x.fileId] = assignees[x.fileId] || {})[String(x.assigneeId)] = true;
+    var xf = x ? String(x.fileId || x.trashedFileId || '') : '';
+    if (!xf) continue;
+    taskFile[String(t[j][0])] = xf;
+    (assignees[xf] = assignees[xf] || {})[String(x.assigneeId)] = true;
   }
   var formFile = {};
   var f = sheet('forms').getDataRange().getValues();
@@ -262,8 +307,50 @@ function recFile(c, d, idx) {
     if (r.indexOf('file:') === 0) return r.substring(5);
     return '';
   }
-  if (c === 'trash') return d.kind === 'file' && d.data ? String(d.data.id || '') : '';
-  return d.fileId ? String(d.fileId) : '';
+  // 1.36: التطبيق يحفظ الملف المحذوف في data.file (وdata.id احتياطاً لسجلات قديمة).
+  if (c === 'trash') return d.kind === 'file' && d.data ? String((d.data.file && d.data.file.id) || d.data.id || '') : '';
+  return d.fileId ? String(d.fileId) : d.trashedFileId ? String(d.trashedFileId) : '';
+}
+
+/** 1.36: هل يُرسل السجل لهذا العضو حسب صلاحية «عرض» قسمه؟ (السري يُفحص قبلها بقائمة من يراه) */
+function seesRec(ctx, c, d, idx) {
+  if (ctx.owner) return true;
+  if (!d) return true;
+  switch (c) {
+    case 'log': return false; // سجل النظام للمالك وحده (شاشته في الإعدادات للمالك)
+    case 'trash': return ctx.manager || canAny(ctx, ['trash.view', 'trash.restore', 'trash.empty']);
+    case 'clients': case 'contacts': return can(ctx, 'clients.view');
+    case 'files': return can(ctx, fileSec(d.kind) + '.view');
+    case 'forms': return can(ctx, formSec(d.category) + '.view');
+    case 'returns': return can(ctx, 'returns.view');
+    case 'attachments':
+      if (d.fileId === '__task__') return true;
+      if (d.fileId === '__library__') return can(ctx, 'library.view');
+      return can(ctx, d.isPoa ? 'poa.view' : 'docs.view');
+    case 'collections': return can(ctx, 'collection.view');
+    case 'requests': return can(ctx, 'requests.view');
+    case 'vault': return can(ctx, 'vault.view');
+    case 'tasks':
+      // مهمة ملف حُذف نهائياً من السلة: لا يُعرف هل كان سرياً، فتبقى للمدير وصاحب المهمة فقط.
+      if (d.trashedFileId && idx && !idx.files[String(d.trashedFileId)])
+        return ctx.manager || String(d.assigneeId) === ctx.id || String(d.assignedById || '') === ctx.id;
+      return true;
+  }
+  return true;
+}
+
+/** توقيع صلاحيات العرض: لو تغيّر يعيد الهاتف تحميل كل شيء ويمسح ما لم يعد له. */
+function permSig(ctx) {
+  if (ctx.owner) return 'owner';
+  return (ctx.manager ? 'm|' : 's|') + Object.keys(ctx.perms).filter(function (k) { return /\.view$/.test(k); }).sort().join(',');
+}
+
+/** بصمة كلمة المرور لا تُرسل إلا لصاحبها. */
+function stripHash(ctx, data) {
+  var d = parse(data);
+  if (!d || String(d.id) === ctx.id || !d.passwordHash) return data;
+  d.passwordHash = '';
+  return JSON.stringify(d);
 }
 
 function changedKeys(a, b) {
@@ -431,19 +518,25 @@ function pull(req, ctx) {
   var filter = Object.keys(vz.hid).length > 0;
   COLS.forEach(function (c) {
     if (c === 'vault' && !can(ctx, 'vault.view')) return; // 1.34: الحسابات لا تُرسل إلا لمن له الاطلاع
+    if (c === 'log' && !ctx.owner) return; // 1.36: سجل النظام للمالك وحده
     var v = sheet(c).getDataRange().getValues();
     for (var i = 1; i < v.length; i++) {
       var s = Number(v[i][4]);
       if (s <= since) continue;
       var data = String(v[i][3]);
-      if (filter && data) {
-        var fid = recFile(c, parse(data), idx);
-        if (fid && vz.hid[fid]) continue; // الملف السري وما يتبعه لا يُرسل لمن لا يراه
+      if (data) {
+        var rd = parse(data);
+        if (filter) {
+          var fid = recFile(c, rd, idx);
+          if (fid && vz.hid[fid]) continue; // الملف السري وما يتبعه لا يُرسل لمن لا يراه
+        }
+        if (!seesRec(ctx, c, rd, idx)) continue; // 1.36: القسم بلا «عرض» لا يُرسل
+        if (c === 'members') data = stripHash(ctx, data);
       }
       recs.push({ c: c, id: String(v[i][0]), u: Number(v[i][1]), d: Number(v[i][2]) === 1, data: data, s: s });
     }
   });
-  return { ok: true, recs: recs, hid: Object.keys(vz.hid), vis: vz.vis };
+  return { ok: true, recs: recs, hid: Object.keys(vz.hid), vis: vz.vis, pv: permSig(ctx), epoch: epoch(), now: Date.now() };
 }
 
 function push(req, ctx) {
@@ -455,6 +548,8 @@ function push(req, ctx) {
   var stamp = Date.now();
   var idx = ctx.owner ? null : fileIndex();
   var hid = ctx.owner ? {} : visibility(ctx, idx).hid;
+  var ep = epoch();
+  var staleEpoch = ep && String(req.epoch || '') !== ep;
   Object.keys(by).forEach(function (c) {
     if (COLS.indexOf(c) < 0) throw new Error('bad collection ' + c);
     var sh = sheet(c);
@@ -464,14 +559,31 @@ function push(req, ctx) {
     rows.forEach(function (r, i) { index[String(r[0])] = i; });
     by[c].forEach(function (o) {
       var data = o.d ? '' : String(o.data || '');
-      if (data.length > MAX_CELL) throw new Error('record too large ' + c + '/' + o.id);
-      var row = [String(o.id), Number(o.u), o.d ? 1 : 0, data, stamp];
       var i = index[String(o.id)];
+      var oldRow = i === undefined || Number(rows[i][2]) === 1 ? null : parse(String(rows[i][3]));
+      // 1.36: بعد «بداية جديدة للمكتب» لا يعيد جهاز قديم بيانات الدورة السابقة.
+      if (staleEpoch && FRESH_COLS.indexOf(c) >= 0) {
+        denied.push({ c: c, id: String(o.id), exists: !!oldRow, reason: 'stale' });
+        return;
+      }
+      // 1.36: السجل الأكبر من الحد يُرفض وحده بدل أن يوقف الدفعة كلها.
+      if (data.length > MAX_CELL) {
+        denied.push({ c: c, id: String(o.id), exists: !!oldRow, reason: 'tooLarge' });
+        return;
+      }
+      // 1.36: عضو وصل سجله بلا بصمة (لأن البصمة لا تُرسل لغير صاحبها) تبقى بصمته كما هي.
+      if (c === 'members' && !o.d && oldRow && oldRow.passwordHash) {
+        var nm = parse(data);
+        if (nm && !nm.passwordHash) { nm.passwordHash = oldRow.passwordHash; data = JSON.stringify(nm); }
+      }
+      // 1.36: ساعة هاتف متقدمة لا تجعل تعديله يغلب كل تعديل بعده.
+      var u = Number(o.u);
+      if (u > stamp + MAX_FUTURE_MS) u = stamp;
+      var row = [String(o.id), u, o.d ? 1 : 0, data, stamp];
       // 1.34: الأساسي في «دليل مصلحة الضرائب» يُفحص للمالك أيضاً (لا حذف ولا إخفاء).
       if (!ctx.owner || (c === 'taxLinks' && BUILTIN_TAX_LINKS.indexOf(String(o.id)) >= 0)) {
-        var oldData = i === undefined || Number(rows[i][2]) === 1 ? null : parse(String(rows[i][3]));
-        if (!allowed(ctx, c, String(o.id), !!o.d, oldData, o.d ? null : parse(data), idx, hid)) {
-          denied.push({ c: c, id: String(o.id), exists: !!oldData });
+        if (!allowed(ctx, c, String(o.id), !!o.d, oldRow, o.d ? null : parse(data), idx, hid)) {
+          denied.push({ c: c, id: String(o.id), exists: !!oldRow });
           return;
         }
       }
@@ -479,7 +591,7 @@ function push(req, ctx) {
         index[String(o.id)] = rows.length;
         rows.push(row);
         applied++;
-      } else if (Number(rows[i][1]) <= Number(o.u)) {
+      } else if (Number(rows[i][1]) <= u) {
         rows[i] = row;
         applied++;
       } else {
@@ -488,7 +600,7 @@ function push(req, ctx) {
     });
     if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows);
   });
-  return { ok: true, applied: applied, skipped: skipped, denied: denied };
+  return { ok: true, applied: applied, skipped: skipped, denied: denied, epoch: ep, now: Date.now() };
 }
 
 /**
@@ -506,7 +618,8 @@ function vaultKey(ctx) {
   return { ok: true, secret: s };
 }
 
-function upload(req) {
+function upload(req, ctx) {
+  if (String(req.b64 || '').length > MAX_UPLOAD_B64) throw new Error('tooLarge');
   var blob = Utilities.newBlob(Utilities.base64Decode(req.b64), req.mime || 'application/octet-stream', req.name || 'file');
   var f = DriveApp.getFolderById(FOLDER_ID).createFile(blob);
   return { ok: true, id: f.getId() };
@@ -534,10 +647,82 @@ function canDownload(ctx, remoteId) {
 }
 
 function deleteFile(req, ctx) {
-  if (!ctx.manager && !canAny(ctx, ['docs.delete', 'poa.delete', 'library.delete', 'library.add', 'trash.empty', 'taxFiles.delete', 'legalFiles.delete', 'clients.delete']))
-    throw new Error('forbidden');
+  if (!ctx.manager && !canDeleteRemote(ctx, String(req.id))) throw new Error('forbidden');
   DriveApp.getFileById(String(req.id)).setTrashed(true);
   return { ok: true };
+}
+
+/** 1.36: حذف ملف من Drive يتبع صلاحية حذف المرفق نفسه، لا أي صلاحية حذف. */
+function canDeleteRemote(ctx, remoteId) {
+  var v = sheet('attachments').getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    var d = parse(String(v[i][3]));
+    if (!d || String(d.remoteId) !== remoteId) continue;
+    var own = String(d.addedBy) === ctx.id;
+    if (d.fileId === '__task__') return own || canAny(ctx, ['tasks.delete', 'tasks.assign']);
+    if (d.fileId === '__library__') return own || can(ctx, 'library.delete');
+    var idx = fileIndex();
+    if (visibility(ctx, idx).hid[String(d.fileId)]) return false;
+    var pf = idx.files[String(d.fileId)];
+    return own || can(ctx, d.isPoa ? 'poa.delete' : 'docs.delete') || can(ctx, 'trash.empty') ||
+      (pf ? can(ctx, fileSec(pf.kind) + '.delete') : false);
+  }
+  // مرفق ملف محذوف في السلة: من يفرّغ السلة.
+  return can(ctx, 'trash.empty');
+}
+
+/**
+ * 1.36: «بداية جديدة للمكتب» للمالك وحده حتى FRESH_START_UNTIL. تمسح بيانات العملاء والملفات وكل ما يتبعها،
+ * وتُبقي الأعضاء والمكتبة والأدلة وقوالب الطلبات والعطلات والإعدادات، ويرجع رقم الملف إلى 0001.
+ * رقم الدورة الجديد يجعل كل هاتف يمسح بياناته القديمة ويرفض الخادم ما يرسله جهاز من الدورة السابقة.
+ */
+function freshStart(req, ctx) {
+  if (!ctx.owner) throw new Error('forbidden');
+  if (Date.now() > FRESH_START_UNTIL) throw new Error('freshExpired');
+  var stamp = Date.now();
+  var started = stamp;
+  var wiped = {};
+  var remote = [];
+  FRESH_COLS.forEach(function (c) {
+    var sh = sheet(c);
+    var last = sh.getLastRow();
+    if (last < 2) { wiped[c] = 0; return; }
+    var rows = sh.getRange(2, 1, last - 1, 5).getValues();
+    var keep = [];
+    rows.forEach(function (r) {
+      var d = Number(r[2]) === 1 ? null : parse(String(r[3]));
+      if (c === 'attachments' && d && d.fileId === '__library__') { keep.push(r); return; } // المكتبة تبقى
+      if (c === 'vault' && d && d.kind !== 'acct') { keep.push(r); return; } // كلمة سر الخزنة والمنظومات تبقى، والحسابات تُمسح
+      if (c === 'attachments' && d && d.remoteId) remote.push(String(d.remoteId));
+    });
+    wiped[c] = rows.length - keep.length;
+    sh.getRange(2, 1, last - 1, 5).clearContent();
+    if (keep.length) {
+      keep.forEach(function (r) { r[4] = stamp; });
+      sh.getRange(2, 1, keep.length, 5).setValues(keep);
+    }
+  });
+  // رقم الملف يرجع للبداية.
+  var st = sheet('settings');
+  var sl = st.getLastRow();
+  var srows = sl > 1 ? st.getRange(2, 1, sl - 1, 5).getValues() : [];
+  var sRow = ['lastFileCode', stamp, 0, JSON.stringify({ id: 'lastFileCode', value: 0 }), stamp];
+  var at = -1;
+  srows.forEach(function (r, i) { if (String(r[0]) === 'lastFileCode') at = i; });
+  if (at >= 0) srows[at] = sRow; else srows.push(sRow);
+  if (srows.length) st.getRange(2, 1, srows.length, 5).setValues(srows);
+  var ep = Utilities.getUuid();
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('EPOCH', ep);
+  props.setProperty('FRESH_AT', String(stamp));
+  sheet('log').appendRow(['fresh-' + stamp, stamp, 0, JSON.stringify({ id: 'fresh-' + stamp, userId: ctx.id, action: 'بداية جديدة للمكتب: مُسحت بيانات العملاء والملفات وما يتبعها', at: new Date(stamp).toISOString() }), stamp]);
+  // ملفات المرفقات الممسوحة إلى سلة Drive (تبقى فيها 30 يوماً)، في حدود وقت التشغيل.
+  var trashed = 0;
+  for (var k = 0; k < remote.length; k++) {
+    if (Date.now() - started > 240000) break;
+    try { DriveApp.getFileById(remote[k]).setTrashed(true); trashed++; } catch (x) {}
+  }
+  return { ok: true, epoch: ep, wiped: wiped, driveTrashed: trashed, driveLeft: remote.length - trashed, now: Date.now() };
 }
 
 /** يمسح كل البيانات ويُبقي العناوين (يُشغَّل يدوياً بأمر المالك فقط). */

@@ -43,6 +43,7 @@ class TrashScreen extends StatelessWidget {
                           'سيُحذف نهائياً كل ما في السلة (${list.length})، ومعه صور ومستندات الملفات المحذوفة. لا يمكن التراجع بعد ذلك.\n\nبعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
                       yes: 'تفريغ',
                       note: 'الحذف النهائي لا يمكن التراجع عنه',
+                      undo: kUndoNever,
                     )) {
                       await s.emptyTrash();
                       if (context.mounted)
@@ -56,6 +57,11 @@ class TrashScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                const OwnerHint(
+                  'المحذوف يبقى هنا 30 يوماً ثم يُحذف نهائياً تلقائياً. الملف السري المحذوف يبقى سرياً هنا أيضاً. «حذف نهائي» و«تفريغ السلة» لا رجوع فيهما.',
+                  managers: true,
+                  pad: EdgeInsets.only(bottom: 10),
+                ),
                 if (list.isEmpty)
                   const EmptyState(
                     text: 'لا يوجد شيء في سلة المهملات',
@@ -145,6 +151,7 @@ class TrashScreen extends StatelessWidget {
                                         yes: 'حذف نهائي',
                                         note:
                                             'الحذف النهائي لا يمكن التراجع عنه',
+                                        undo: kUndoNever,
                                       )) {
                                         await s.purgeTrash(x);
                                         if (context.mounted)

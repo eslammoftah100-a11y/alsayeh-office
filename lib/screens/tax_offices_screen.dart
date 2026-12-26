@@ -11,6 +11,7 @@ import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
+import '../widgets/secure_delete.dart' show kWhoAll;
 
 /// «دليل المأموريات الضريبية بالإسكندرية» (قرار 2026-12-19 00:44): نفس بيانات دليل مصلحة الضرائب
 /// (المأمورية، المنطقة الضريبية، العنوان، الموقع) بتصميم التطبيق، مع بحث وتصفية وتصدير Excel وPDF.
@@ -357,6 +358,8 @@ Future<void> editTaxOffice(BuildContext context, [TaxOffice? o]) async {
                           'حذف المأمورية؟',
                           'ستُحذف «${o.name}» من الدليل والقوائم. الملفات المسجلة عليها تبقى كما هي.',
                           yes: 'حذف',
+                          who: kWhoAll,
+                          undo: 'بإضافتها من جديد فقط',
                           danger: true,
                         );
                         if (!ok) return;

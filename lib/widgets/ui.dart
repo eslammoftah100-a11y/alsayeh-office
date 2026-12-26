@@ -10,6 +10,8 @@ import '../core/palette.dart';
 import '../logic/dates.dart';
 import '../services/contact.dart';
 import '../services/speech.dart';
+import '../state/app_state.dart';
+import 'package:provider/provider.dart';
 import 'nav.dart';
 
 const _shadow = [
@@ -1213,6 +1215,38 @@ class FooterCredit extends StatelessWidget {
   }
 }
 
+/// 1.36 (قراره): إرشاد بخط صغير للمالك عند الإعدادات والخيارات المهمة، سطر مستقل بعرض الشاشة
+/// (لا سطراً فرعياً تحت عنوان، حتى لا يضيّق العناوين). [managers]: يظهر لمدير المكتب أيضاً.
+class OwnerHint extends StatelessWidget {
+  const OwnerHint(this.text, {super.key, this.managers = false, this.pad = const EdgeInsets.only(top: 6)});
+  final String text;
+  final bool managers;
+  final EdgeInsetsGeometry pad;
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    if (!(s.isOwner || (managers && s.canManage))) return const SizedBox.shrink();
+    final p = AppPalette.of(context);
+    return Padding(
+      key: const Key('owner-hint'),
+      padding: pad,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: AppIcon('info', color: p.mut, size: 13),
+          ),
+          const Gap(6),
+          Expanded(
+            child: Text(text, style: txt(FS.cap, p.mut, height: 1.55)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SectionTitle extends StatelessWidget {
   const SectionTitle(
     this.text, {
@@ -2072,19 +2106,47 @@ void doneToast(String msg, {BuildContext? context}) {
     );
 }
 
+/// 1.36 (قراره): قبل كل حذف أو تعديل كبير يظهر تنبيه بالآثار: ماذا سيحدث (والعدد)، ومن يتأثر
+/// (هذا الهاتف أو كل أعضاء المكتب)، وهل يمكن التراجع. [who] و[undo] يظهران سطرين مستقلين تحت النص.
 Future<bool> confirm(
   BuildContext context,
   String title,
   String body, {
   String yes = 'تأكيد',
   bool danger = false,
+  String? who,
+  String? undo,
 }) async {
   final p = AppPalette.of(context);
+  Widget row(String label, String v, Color c) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '$label: ', style: txt(FS.meta, p.ink, w: FontWeight.w700)),
+          TextSpan(text: v, style: txt(FS.meta, c, height: 1.5)),
+        ],
+      ),
+    ),
+  );
   final r = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
       title: Text(title, style: head(FS.h2, p.ink)),
-      content: Text(body, style: txt(FS.body, p.mut, height: 1.6)),
+      content: who == null && undo == null
+          ? Text(body, style: txt(FS.body, p.mut, height: 1.6))
+          : SingleChildScrollView(
+              child: Column(
+                key: const Key('impact'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(body, style: txt(FS.body, p.mut, height: 1.6)),
+                  if (who != null) row('من يتأثر', who, p.mut),
+                  if (undo != null) row('هل يمكن التراجع', undo, danger ? p.red : p.mut),
+                ],
+              ),
+            ),
       actions: [
         TextButton(
           onPressed: () => popSelf(c, false),
@@ -2697,43 +2759,32 @@ class CardOptionsBtn extends StatelessWidget {
     this.sub,
     required this.actions,
     this.fill = false,
+    this.dots = true,
   });
   final String title;
   final String? sub;
   final List<MenuAction> Function() actions;
 
-  /// 1.34: يأخذ ارتفاع البطاقة (بجوار زر «اتصال») بدل المربع الثابت.
+  /// لم يعد يغيّر الشكل منذ 1.36 (يبقى للتوافق).
   final bool fill;
+
+  /// 1.36 (قاعدته): زر الخيارات الجانبي في كل مكان ثلاث نقاط فقط بلا إطار ولا كلمة، كالمكتبة.
+  final bool dots;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Semantics(
       button: true,
-      label: 'خيارات',
-      child: Material(
-        color: p.surf,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: p.line),
-        ),
+      label: 'خيارات $title',
+      child: Tooltip(
+        message: 'خيارات',
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => showMenuActions(
-            context,
-            title: title,
-            sub: sub,
-            actions: actions(),
-          ),
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => showMenuActions(context, title: title, sub: sub, actions: actions()),
           child: SizedBox(
-            width: 48,
-            height: fill ? null : 48,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AppIcon('more', color: p.ink, size: 18),
-                Text('خيارات', style: txt(FS.cap, p.ink, w: FontWeight.w600)),
-              ],
-            ),
+            width: 36,
+            height: 44,
+            child: Center(child: AppIcon('more', color: p.ink, size: 22)),
           ),
         ),
       ),

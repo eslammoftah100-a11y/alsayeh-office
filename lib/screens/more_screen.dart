@@ -458,6 +458,12 @@ class MoreScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              // 1.36: إرشاد المالك تحت «إدارة المكتب» سطراً مستقلاً، لا تحت عنوان بند.
+              if (g.$1 == 'إدارة المكتب')
+                const OwnerHint(
+                  'الأعضاء والصلاحيات والنسخ الاحتياطي والإعدادات تؤثر على كل المكتب. قبل كل تغيير كبير يظهر تنبيه بما سيحدث ومن يتأثر وهل يمكن التراجع.',
+                  pad: EdgeInsetsDirectional.only(start: 6, end: 6, top: 6),
+                ),
             ],
           const Gap(14),
           Material(
@@ -588,6 +594,11 @@ class TeamScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                const OwnerHint(
+                  'العضو يدخل برقم تليفونه وكلمة المرور التي تضعها، ويغيّرها عند أول دخول. لإيقاف عضو اترك سجلاته واجعله «موقوفاً» بدل حذفه. وقبل التسليم احذف الأعضاء التجريبيين.',
+                  managers: true,
+                  pad: EdgeInsets.only(bottom: 10),
+                ),
                 for (final m in list) ...[
                   AppCard(
                     opacity: m.active ? 1 : 0.55,
@@ -753,6 +764,32 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     }
     setState(() => err = null);
     if (!fc.report(context)) return;
+    // 1.36 (قراره): تنبيه بالآثار قبل التعديلات الكبيرة على عضو.
+    final ex = existing;
+    if (ex != null) {
+      final self = ex.id == s.me?.id;
+      final changes = <String>[
+        if (pw.text.isNotEmpty)
+          self
+              ? 'تتغير كلمة مرورك، وتدخل بها من الآن على كل هواتفك.'
+              : 'تتغير كلمة مرور ${ex.name}، ويُطلب منه تغييرها عند الدخول. هاتفه يتوقف عن المزامنة حتى يدخل بالجديدة.',
+        if (ex.active && !active)
+          '${ex.name} يتوقف حسابه: لا يدخل التطبيق ولا تصله بيانات المكتب، وتبقى مهامه وسجلاته.',
+        if (s.normalizePhone(ex.phone) != ph)
+          'رقم دخول ${ex.name} يصير $ph، ويدخل به من الآن.',
+      ];
+      if (changes.isNotEmpty &&
+          !await confirm(
+            context,
+            'حفظ التعديل؟',
+            changes.join('\n\n'),
+            yes: 'حفظ',
+            who: self ? 'حسابك على كل هواتفك' : '${ex.name} على هاتفه، وكل أعضاء المكتب مع المزامنة التالية',
+            undo: 'نعم: بتعديل الحساب مرة أخرى',
+          ))
+        return;
+      if (!mounted) return;
+    }
     final role = existing?.role == Role.owner
         ? Role.owner
         : (job == 'مدير المكتب' ? Role.manager : Role.staff);

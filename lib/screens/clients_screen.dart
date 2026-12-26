@@ -664,7 +664,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                       selected: c.role.isEmpty ? 'بدون' : c.role,
                       addLabel: 'آخر (إضافة مسمى جديد)',
                     );
-                    if (r == null || !mounted) return;
+                    if (r == null || !context.mounted) return;
                     if (r == '__add__') {
                       final t = await askText(
                         context,
