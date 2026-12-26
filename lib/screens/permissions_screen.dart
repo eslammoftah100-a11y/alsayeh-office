@@ -747,7 +747,7 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
         if (list.isEmpty)
           const EmptyState(
             text:
-                'لا توجد ملفات سرية.\nاجعل الملف سرياً من «خيارات» داخل الملف.',
+                'لا توجد ملفات سرية.\nاجعل الملف سرياً من الثلاث نقاط داخل الملف.',
             icon: 'lock',
           ),
         for (final f in list) ...[

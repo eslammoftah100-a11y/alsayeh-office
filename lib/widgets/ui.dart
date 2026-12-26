@@ -2759,43 +2759,32 @@ class CardOptionsBtn extends StatelessWidget {
     this.sub,
     required this.actions,
     this.fill = false,
+    this.dots = true,
   });
   final String title;
   final String? sub;
   final List<MenuAction> Function() actions;
 
-  /// 1.34: يأخذ ارتفاع البطاقة (بجوار زر «اتصال») بدل المربع الثابت.
+  /// لم يعد يغيّر الشكل منذ 1.36 (يبقى للتوافق).
   final bool fill;
+
+  /// 1.36 (قاعدته): زر الخيارات الجانبي في كل مكان ثلاث نقاط فقط بلا إطار ولا كلمة، كالمكتبة.
+  final bool dots;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Semantics(
       button: true,
-      label: 'خيارات',
-      child: Material(
-        color: p.surf,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: p.line),
-        ),
+      label: 'خيارات $title',
+      child: Tooltip(
+        message: 'خيارات',
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => showMenuActions(
-            context,
-            title: title,
-            sub: sub,
-            actions: actions(),
-          ),
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => showMenuActions(context, title: title, sub: sub, actions: actions()),
           child: SizedBox(
-            width: 48,
-            height: fill ? null : 48,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AppIcon('more', color: p.ink, size: 18),
-                Text('خيارات', style: txt(FS.cap, p.ink, w: FontWeight.w600)),
-              ],
-            ),
+            width: 36,
+            height: 44,
+            child: Center(child: AppIcon('more', color: p.ink, size: 22)),
           ),
         ),
       ),

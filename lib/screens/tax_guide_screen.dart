@@ -331,9 +331,8 @@ class TaxLinkTile extends StatelessWidget {
               TaxLinkBadge(icon: link.icon, img: link.img, caption: caption ?? link.caption, size: badgeSize),
             // ما أضافه المكتب يتعدّل ويتحذف؛ والأساسي ثابت، والمالك وحده يصحّح رابطه.
             if (s.canChangeTaxLink(link)) ...[
-              const Gap(8),
+              const Gap(4),
               CardOptionsBtn(
-                fill: tel,
                 title: link.title,
                 actions: () => [
                   MenuAction('edit', 'تعديل الرابط', '', () => editTaxLink(context, link: link, contact: link.group == kTaxContactGroup, app: link.group == kTaxAppsGroup)),
@@ -341,9 +340,8 @@ class TaxLinkTile extends StatelessWidget {
                 ],
               ),
             ] else if (fix) ...[
-              const Gap(8),
+              const Gap(4),
               CardOptionsBtn(
-                fill: tel,
                 title: link.title,
                 actions: () => [
                   MenuAction('edit', link.group == kTaxContactGroup ? 'تصحيح الرقم أو العنوان' : 'تصحيح الرابط', '', () => fixTaxLinkUrlFlow(context, link)),

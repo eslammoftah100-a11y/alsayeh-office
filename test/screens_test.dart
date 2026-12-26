@@ -1904,7 +1904,7 @@ void main() {
           findsNothing,
           reason: '1.12: الخيارات في زر واحد',
         );
-        await t.tap(find.text('خيارات').first);
+        await t.tap(find.byTooltip('خيارات').first);
         await t.pump(const Duration(milliseconds: 400));
         await t.pump(const Duration(milliseconds: 400));
         for (final x in [
@@ -2371,7 +2371,9 @@ void main() {
       '102_assigned_options_btn',
       () => const AssignedTasksScreen(),
       act: (t) async {
-        expect(find.text('خيارات'), findsWidgets);
+        // 1.36: زر الخيارات ثلاث نقاط فقط، بلا كلمة «خيارات».
+        expect(find.byTooltip('خيارات'), findsWidgets);
+        expect(find.text('خيارات'), findsNothing);
       },
     ),
   );
@@ -3904,8 +3906,9 @@ void main() {
     const long = 'قانون التأمينات الاجتماعية والمعاشات الصادر برقم 148 لسنة 2019 ولائحته التنفيذية وتعديلاتها';
     await shot(t, '173_library_menu', () {
       state.attachments.addAll([
-        for (final (id, name) in [('l1', 'قانون الإجراءات الضريبية'), ('l2', long), ('l3', 'قانون الحجز الإداري')])
-          Attachment(id: id, fileId: kLibraryId, name: name, mime: 'pdf', localPath: '/x/$id.pdf', category: 'قوانين ولوائح'),
+        for (final (i, id, name) in [(1, 'l1', 'قانون الإجراءات الضريبية'), (2, 'l2', long), (3, 'l3', 'قانون الحجز الإداري')])
+          // 1.36: تاريخ إضافة ثابت ومختلف لكل مادة فلا يتبدل الترتيب بين التشغيلات.
+          Attachment(id: id, fileId: kLibraryId, name: name, mime: 'pdf', localPath: '/x/$id.pdf', category: 'قوانين ولوائح', addedAt: today().subtract(Duration(minutes: i))),
       ]);
       return const LibraryScreen();
     }, act: (t) async {
