@@ -1165,47 +1165,190 @@ class SystemLogScreen extends StatelessWidget {
             ],
           ),
           Expanded(
-            child: list.isEmpty
-                ? const EmptyState(text: 'لا توجد عمليات بعد', icon: 'list')
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: list.length,
-                    separatorBuilder: (_, _) =>
-                        Divider(color: p.line, height: 1),
-                    itemBuilder: (_, i) {
-                      final e = list[i];
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: list.length + 1,
+              itemBuilder: (_, i) {
+                if (i == 0) return _LogHead(empty: list.isEmpty);
+                final e = list[i - 1];
+                return Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    border: i == 1
+                        ? null
+                        : Border(top: BorderSide(color: p.line)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Avatar(
+                        text: s.member(e.userId)?.initial ?? '؟',
+                        size: 30,
+                      ),
+                      const Gap(10),
+                      Expanded(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Avatar(
-                              text: s.member(e.userId)?.initial ?? '؟',
-                              size: 30,
-                            ),
-                            const Gap(10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(e.action, style: txt(FS.body, p.ink)),
-                                  Text(
-                                    '${s.member(e.userId)?.name ?? ''} · ${dm(e.at)} ${hm(e.at)}',
-                                    style: txt(FS.cap, p.mut),
-                                  ),
-                                ],
-                              ),
+                            Text(e.action, style: txt(FS.body, p.ink)),
+                            Text(
+                              '${s.member(e.userId)?.name ?? ''} · ${dm(e.at)} ${hm(e.at)}',
+                              style: txt(FS.cap, p.mut),
                             ),
                           ],
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   ),
+                );
+              },
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+/// 1.43 (قراره 2026-12-26): أعلى سجل النظام: «سجل الحذف» (لا يُحذف)، ومدة الاحتفاظ، وحذف السجل كله.
+class _LogHead extends StatelessWidget {
+  const _LogHead({required this.empty});
+  final bool empty;
+
+  String _when(DateTime t) => '${wdm(t)} ${hm(t)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final lp = s.logPurge;
+    Widget line(String k, String label, String value) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 104,
+            child: Text(label, style: txt(FS.meta, p.mut, w: FontWeight.w600)),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              key: Key(k),
+              style: txt(FS.meta, p.ink, height: 1.5),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(
+          key: const Key('log-purge'),
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('سجل الحذف', style: txt(FS.data, p.ink, w: FontWeight.w600)),
+              line(
+                'log-purge-manual',
+                'آخر حذف يدوي',
+                lp.manualAt == null
+                    ? 'لم يُحذف السجل يدوياً حتى الآن'
+                    : '${_when(lp.manualAt!)} · ${s.member(lp.manualBy)?.name ?? 'المالك'} · ${opsCount(lp.manualCount)}',
+              ),
+              line(
+                'log-purge-auto',
+                'آخر حذف تلقائي',
+                lp.autoAt == null
+                    ? 'لم يُحذف شيء تلقائياً حتى الآن'
+                    : '${_when(lp.autoAt!)} · ${opsCount(lp.autoCount)} أقدم من مدة الاحتفاظ',
+              ),
+              const Gap(6),
+              Text(
+                'هذان السطران لا يُحذفان مع السجل.',
+                style: txt(FS.cap, p.mut),
+              ),
+            ],
+          ),
+        ),
+        const Gap(10),
+        AppCard(
+          key: const Key('log-keep'),
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'مدة الاحتفاظ بالسجل',
+                style: txt(FS.data, p.ink, w: FontWeight.w600),
+              ),
+              const Gap(8),
+              Seg(
+                key: const Key('log-keep-seg'),
+                options: [for (final d in kLogKeepOptions) daysText(d)],
+                selected: daysText(s.logKeepDays),
+                onChanged: (v) => s.setLogKeepDays(
+                  kLogKeepOptions.firstWhere((d) => daysText(d) == v),
+                ),
+              ),
+              const Gap(8),
+              Text(
+                'يُحذف تلقائياً ما مضى عليه أكثر من ${daysText(s.logKeepDays)}، من الخادم ومن هاتفك.',
+                style: txt(FS.cap, p.mut, height: 1.6),
+              ),
+              if (!empty) ...[
+                const Gap(10),
+                OBtn(
+                  'حذف سجل النظام بالكامل',
+                  key: const Key('log-clear'),
+                  icon: 'trash',
+                  color: p.red,
+                  onTap: () => clearLogFlow(context),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const Gap(12),
+        if (empty)
+          const Padding(
+            padding: EdgeInsets.only(top: 20),
+            child: EmptyState(text: 'لا توجد عمليات مسجلة', icon: 'list'),
+          ),
+      ],
+    );
+  }
+}
+
+/// 1.43: حذف سجل النظام كله بعد تنبيه بالأثر ثم البصمة أو كلمة المرور (المالك وحده).
+Future<void> clearLogFlow(BuildContext context) async {
+  final s = context.read<AppState>();
+  if (!s.isOwner) return;
+  final n = s.logEntries.length;
+  if (!await confirm(
+    context,
+    'حذف سجل النظام بالكامل؟',
+    'تُحذف كل العمليات المسجلة (${opsCount(n)}) من الخادم ومن هذا الهاتف، ويبقى في «سجل الحذف» وقت الحذف واسم من قام به وعدد ما حُذف.',
+    yes: 'متابعة',
+    danger: true,
+    who: 'سجل النظام، وهو عند المالك وحده',
+    undo: 'لا يمكن التراجع، فصدّر السجل PDF قبل الحذف لو احتجته',
+  ))
+    return;
+  if (!context.mounted ||
+      !await verifyIdentity(
+        context,
+        reason: 'حذف سجل النظام',
+        note: 'يحذف كل العمليات المسجلة من الخادم ومن هذا الهاتف',
+      ))
+    return;
+  final err = await s.clearSystemLog();
+  if (!context.mounted) return;
+  err == null
+      ? doneToast('تم حذف سجل النظام', context: context)
+      : toast(context, err);
 }
 
 

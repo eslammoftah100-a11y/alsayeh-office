@@ -1060,6 +1060,54 @@ class LogEntry {
   );
 }
 
+/// 1.43: مدد الاحتفاظ بسجل النظام التي يختار منها المالك (بالأيام)، والافتراضي 10 (قراره 2026-12-26).
+const List<int> kLogKeepOptions = [10, 20, 30];
+const int kLogKeepDefault = 10;
+
+/// 1.43: «سجل الحذف» أعلى سجل النظام: آخر حذف يدوي (من ومتى وكم) وآخر حذف تلقائي (متى وكم).
+/// يكتبه الخادم وحده في الإعدادات باسم logPurge، ولا يُحذف.
+class LogPurgeInfo {
+  const LogPurgeInfo({
+    this.manualAt,
+    this.manualBy = '',
+    this.manualCount = 0,
+    this.autoAt,
+    this.autoCount = 0,
+  });
+  final DateTime? manualAt;
+  final String manualBy;
+  final int manualCount;
+  final DateTime? autoAt;
+  final int autoCount;
+
+  static DateTime? _ms(dynamic v) {
+    final n = v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+    if (n == null || n <= 0) return null;
+    return DateTime.fromMillisecondsSinceEpoch(n);
+  }
+
+  static int _n(dynamic v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
+
+  factory LogPurgeInfo.fromMap(dynamic raw) {
+    if (raw is! Map) return const LogPurgeInfo();
+    return LogPurgeInfo(
+      manualAt: _ms(raw['manualAt']),
+      manualBy: '${raw['manualBy'] ?? ''}',
+      manualCount: _n(raw['manualCount']),
+      autoAt: _ms(raw['autoAt']),
+      autoCount: _n(raw['autoCount']),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+    if (manualAt != null) 'manualAt': manualAt!.millisecondsSinceEpoch,
+    'manualBy': manualBy,
+    'manualCount': manualCount,
+    if (autoAt != null) 'autoAt': autoAt!.millisecondsSinceEpoch,
+    'autoCount': autoCount,
+  };
+}
+
 /// بند في سلة المهملات: عميل أو ملف محذوف بكل ما يلزم لاسترجاعه. يُحذف نهائياً بعد [kTrashDays] يوماً.
 const int kTrashDays = 30;
 

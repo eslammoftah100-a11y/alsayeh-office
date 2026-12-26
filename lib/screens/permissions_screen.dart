@@ -12,15 +12,28 @@ import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 import '../widgets/secure_delete.dart' show kWhoAll;
 
-/// عدد الصلاحيات «X من Y».
-String permsCountText(int n) => '$n من ${kAllPerms.length} صلاحية';
+/// عدد الصلاحيات «X من Y». [manager]: مدير المكتب، وله بند «إدارة الأعضاء» زيادة.
+String permsCountText(int n, {bool manager = false}) =>
+    '$n من ${permsTotalFor(manager: manager)} صلاحية';
 
 /// جدول الصلاحيات: مجموعات، وفي كل بند مربعات صغيرة (عرض، إضافة، تعديل، حذف...).
 /// [onChanged] = null يعني للعرض فقط.
 class PermGrid extends StatelessWidget {
-  const PermGrid({super.key, required this.value, this.onChanged});
+  const PermGrid({
+    super.key,
+    required this.value,
+    this.onChanged,
+    this.manager = false,
+    this.locked = const {},
+  });
   final Set<String> value;
   final ValueChanged<Set<String>>? onChanged;
+
+  /// 1.43: مدير المكتب، فيظهر له بند «إدارة الأعضاء».
+  final bool manager;
+
+  /// 1.43: صلاحيات لا يملكها مدير المكتب نفسه، فلا يمنحها ولا يسحبها (تظهر بلا ضغط).
+  final Set<String> locked;
 
   void _toggle(String key) {
     final next = {...value};
@@ -38,9 +51,11 @@ class PermGrid extends StatelessWidget {
   }
 
   void _toggleRow(PermSection ps) {
-    final all = ps.keys.every(value.contains);
+    final keys = ps.keys.where((k) => !locked.contains(k)).toList();
+    if (keys.isEmpty) return;
+    final all = keys.every(value.contains);
     final next = {...value};
-    all ? next.removeAll(ps.keys) : next.addAll(ps.keys);
+    all ? next.removeAll(keys) : next.addAll(keys);
     HapticFeedback.selectionClick();
     onChanged!(normalizePerms(next));
   }
@@ -61,8 +76,9 @@ class PermGrid extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
             child: Column(
               children: [
-                for (final (i, ps)
-                    in kPermSections.where((x) => x.group == g).indexed) ...[
+                for (final (i, ps) in permSectionsFor(
+                  manager: manager,
+                ).where((x) => x.group == g).indexed) ...[
                   if (i > 0) Divider(height: 1, color: p.line),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
@@ -101,7 +117,9 @@ class PermGrid extends StatelessWidget {
                                 key: ValueKey('perm-${ps.k(a.key)}'),
                                 label: a.label,
                                 on: value.contains(ps.k(a.key)),
-                                onTap: ro ? null : () => _toggle(ps.k(a.key)),
+                                onTap: ro || locked.contains(ps.k(a.key))
+                                    ? null
+                                    : () => _toggle(ps.k(a.key)),
                               ),
                           ],
                         ),
@@ -185,7 +203,11 @@ class _PermEditor extends StatefulWidget {
     this.copyFrom,
     this.extraActions = const [],
     this.who = 'العضو على هاتفه، مع المزامنة التالية',
+    this.manager = false,
+    this.locked = const {},
   });
+  final bool manager;
+  final Set<String> locked;
   final String who;
   final String title;
   final String sub;
@@ -204,6 +226,17 @@ class _PermEditorState extends State<_PermEditor> {
   late Set<String> saved = {...widget.initial};
   int get changes => v.difference(saved).length + saved.difference(v).length;
 
+  /// 1.43: البنود الظاهرة لهذا العضو فقط، وما لا يملكه مدير المكتب يبقى كما كان.
+  Set<String> _fit(Set<String> x) {
+    final shown = {
+      for (final ps in permSectionsFor(manager: widget.manager)) ...ps.keys,
+    };
+    return normalizePerms({
+      ...x.where((k) => shown.contains(k) && !widget.locked.contains(k)),
+      ...widget.initial.where(widget.locked.contains),
+    });
+  }
+
   Widget _quick(String label, String icon, VoidCallback onTap) => Padding(
     padding: const EdgeInsetsDirectional.only(end: 6, bottom: 6),
     child: QuickChip(label: label, icon: icon, onTap: onTap),
@@ -218,7 +251,7 @@ class _PermEditorState extends State<_PermEditor> {
     );
     if (r == null) return;
     final m = list.firstWhere((m) => '${m.name} · ${m.job}' == r);
-    setState(() => v = effectivePerms(m));
+    setState(() => v = _fit(effectivePerms(m)));
   }
 
   @override
@@ -254,27 +287,27 @@ class _PermEditorState extends State<_PermEditor> {
                       _quick(
                         'كل الصلاحيات',
                         'check',
-                        () => setState(() => v = kAllPerms.toSet()),
+                        () => setState(() => v = _fit(kAllPerms.toSet())),
                       ),
                       _quick(
                         'عرض فقط',
                         'eye',
                         () => setState(
-                          () => v = {
+                          () => v = _fit({
                             for (final s in kPermSections)
                               if (s.hasView) s.k('view'),
-                          },
+                          }),
                         ),
                       ),
                       if (widget.templateOf != null)
                         _quick(
                           'قالب الوظيفة',
                           'brief',
-                          () => setState(() => v = widget.templateOf!()),
+                          () => setState(() => v = _fit(widget.templateOf!())),
                         ),
                       if ((widget.copyFrom ?? const []).isNotEmpty)
                         _quick('نسخ من عضو', 'copy', _copy),
-                      _quick('إلغاء الكل', 'x', () => setState(() => v = {})),
+                      _quick('إلغاء الكل', 'x', () => setState(() => v = _fit({}))),
                       ...widget.extraActions,
                     ],
                   ),
@@ -283,7 +316,19 @@ class _PermEditorState extends State<_PermEditor> {
                     style: txt(FS.cap, p.mut, height: 1.6),
                   ),
                   const Gap(8),
-                  PermGrid(value: v, onChanged: (x) => setState(() => v = x)),
+                  if (widget.locked.isNotEmpty) ...[
+                    Text(
+                      'المربعات التي لا تُضغط صلاحيات ليست لك، فتبقى كما هي.',
+                      style: txt(FS.cap, p.mut, height: 1.6),
+                    ),
+                    const Gap(6),
+                  ],
+                  PermGrid(
+                    value: v,
+                    manager: widget.manager,
+                    locked: widget.locked,
+                    onChanged: (x) => setState(() => v = _fit(x)),
+                  ),
                 ],
               ),
             ),
@@ -341,6 +386,10 @@ class MemberPermsScreen extends StatelessWidget {
       title: 'صلاحيات ${m.name}',
       sub: m.job,
       initial: effectivePerms(m),
+      manager: m.role == Role.manager,
+      locked: s.isOwner
+          ? const {}
+          : kAllPerms.where((k) => !s.myPerms.contains(k)).toSet(),
       templateOf: () => s.templateOf(m.job),
       copyFrom: s.activeMembers
           .where((x) => x.id != m.id && x.role != Role.owner)
@@ -392,6 +441,9 @@ class TemplatePermsScreen extends StatelessWidget {
       title: 'قالب $job',
       sub: 'يُطبَّق على الأعضاء الجدد في هذه الوظيفة',
       initial: s.templateOf(job),
+      locked: s.isOwner
+          ? const {}
+          : kAllPerms.where((k) => !s.myPerms.contains(k)).toSet(),
       head: Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: NoteBox(
@@ -423,39 +475,6 @@ class TemplatePermsScreen extends StatelessWidget {
           ),
       ],
       onSave: (v) => s.setPermTemplate(job, v),
-    );
-  }
-}
-
-/// «صلاحياتي»: للعرض فقط.
-class MyPermsScreen extends StatelessWidget {
-  const MyPermsScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final s = context.watch<AppState>();
-    final p = AppPalette.of(context);
-    final v = s.myPerms;
-    return Scaffold(
-      backgroundColor: p.bg,
-      body: Column(
-        children: [
-          TopHeader(title: 'صلاحياتي', sub: permsCountText(v.length)),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                NoteBox(
-                  icon: 'lock',
-                  text: s.isOwner ? 'المالك له كل الصلاحيات دائماً.' : 'يحددها المالك أو مدير المكتب. لو احتجت صلاحية اطلبها منهما.',
-                  bg: p.chip,
-                ),
-                const Gap(10),
-                PermGrid(value: v),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -574,14 +593,16 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
                       Text(
                         m.role == Role.owner
                             ? 'المالك · كل الصلاحيات دائماً'
-                            : '${m.job} · ${permsCountText(effectivePerms(m).length)}',
+                            : '${m.job} · ${permsCountText(effectivePerms(m).length, manager: m.role == Role.manager)}',
                         style: txt(FS.cap, p.mut),
                       ),
                       const Gap(6),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(99),
                         child: LinearProgressIndicator(
-                          value: effectivePerms(m).length / kAllPerms.length,
+                          value:
+                              effectivePerms(m).length /
+                              permsTotalFor(manager: m.role != Role.staff),
                           minHeight: 5,
                           backgroundColor: p.chip,
                           color: p.gold,
@@ -602,7 +623,9 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
         if (!s.isOwner)
           NoteBox(
             icon: 'info',
-            text: 'مدير المكتب يعدّل صلاحيات الأعضاء، وصلاحيات المديرين يعدّلها المالك.',
+            text: s.canManagePerms
+                ? 'مدير المكتب يعدّل صلاحيات الأعضاء في حدود صلاحياته، وصلاحيات المديرين يعدّلها المالك.'
+                : 'تعديل الصلاحيات للمالك، أو لمدير المكتب إذا منحه المالك «إدارة الصلاحيات».',
             bg: p.chip,
           ),
       ],
@@ -625,6 +648,8 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(ps.title, style: txt(FS.body, p.ink, w: FontWeight.w600)),
+                if (ps.managerOnly)
+                  Text('لمدير المكتب فقط', style: txt(FS.cap, p.mut)),
                 const Gap(6),
                 Wrap(
                   spacing: 6,
@@ -633,7 +658,7 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
                     for (final a in ps.actions)
                       _PermBox(
                         label:
-                            '${a.label} · ${s.activeMembers.where((m) => effectivePerms(m).contains(ps.k(a.key))).length}',
+                            '${a.label} · ${_holders(s, ps).where((m) => effectivePerms(m).contains(ps.k(a.key))).length}',
                         on: false,
                         onTap: () => _whoHas(context, ps, a),
                       ),
@@ -648,6 +673,11 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
     );
   }
 
+  /// 1.43: من يظهر في البند: «إدارة الأعضاء» للمالك ومديري المكتب فقط.
+  List<Member> _holders(AppState s, PermSection ps) => s.activeMembers
+      .where((m) => !ps.managerOnly || m.role != Role.staff)
+      .toList();
+
   Future<void> _whoHas(BuildContext context, PermSection ps, PermAction a) {
     final key = ps.k(a.key);
     return showAppSheet<void>(
@@ -661,7 +691,7 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
             final p = AppPalette.of(c);
             return Column(
               children: [
-                for (final m in s.activeMembers)
+                for (final m in _holders(s, ps))
                   Row(
                     children: [
                       Expanded(
@@ -672,7 +702,9 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
                       ),
                       Switch(
                         value: effectivePerms(m).contains(key),
-                        onChanged: s.canEditPermsOf(m)
+                        onChanged:
+                            s.canEditPermsOf(m) &&
+                                (s.isOwner || s.myPerms.contains(key))
                             ? (v) async {
                                 final cur = effectivePerms(m);
                                 if (v) {
@@ -710,7 +742,9 @@ class _PermissionsPanelScreenState extends State<PermissionsPanelScreen> {
         const Gap(10),
         for (final j in jobs) ...[
           AppCard(
-            onTap: () => pushFull(context, TemplatePermsScreen(job: j)),
+            onTap: s.canManagePerms
+                ? () => pushFull(context, TemplatePermsScreen(job: j))
+                : null,
             child: Row(
               children: [
                 AppIcon('brief', color: p.gold, size: 20),

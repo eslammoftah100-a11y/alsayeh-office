@@ -136,6 +136,14 @@ class LocalRepository implements OfficeRepository {
   void Function()? onFreshStart;
 
   @override
+  Future<void> removeLocal(String collection, Iterable<String> ids) async {
+    final gone = ids.map((e) => '$e').toSet();
+    if (gone.isEmpty) return;
+    _data[collection]?.removeWhere((e) => gone.contains('${e['id']}'));
+    await _flush();
+  }
+
+  @override
   Future<void> remove(String collection, String id) async {
     _data[collection]?.removeWhere((e) => e['id'] == id);
     await _flush();
