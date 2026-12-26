@@ -1283,7 +1283,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
               padding: const EdgeInsets.fromLTRB(22, 18, 22, 8),
               children: [
                 Center(child: const LogoTile(size: 112)),
-                const Gap(10),
+                const Gap(30), // مسافة لظل الشعار حتى لا يغطي السطر
                 Center(
                   child: Text(
                     'للاستشارات والمنازعات الضريبية والقانونية',
