@@ -515,6 +515,26 @@ class SyncRepository implements OfficeRepository {
     }
   }
 
+  /// 1.39: يتحقق الخادم من الرقم وكلمة المرور بطلب رفع بلا عمليات، فلا يُنزَّل شيء ولا يُرفع شيء
+  /// من الطابور بهذه البيانات. البيانات تتحدث بعدها في الخلفية بمزامنة الجلسة.
+  @override
+  Future<String?> verify(String phone, String passwordHash) async {
+    try {
+      final r = await transport.call({
+        'phone': phone,
+        'ph': passwordHash,
+        'dev': _dev,
+        'action': 'push',
+        'epoch': _epoch ?? '',
+        'ops': const <Map<String, dynamic>>[],
+      });
+      _syncClock(r);
+      return null;
+    } on SyncException catch (e) {
+      return e.code;
+    }
+  }
+
   Future<void>? _running;
 
   /// إن كانت مزامنة جارية يُطلب دورٌ إضافي وتنتظر النداءة نهاية الدورة كلها (ليرى المستدعي أثر تعديلاته).

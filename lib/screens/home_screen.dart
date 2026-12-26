@@ -60,6 +60,9 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final s = context.read<AppState>();
+      // 1.39: «مرحباً [الاسم]، تم تسجيل الدخول بنجاح» أسفل الرئيسية بعد فتحها.
+      final w = s.takeWelcome();
+      if (w != null) doneToast(w, context: context);
       if (!s.biometricAsked) {
         showFingerprintSetup(context);
       } else {
