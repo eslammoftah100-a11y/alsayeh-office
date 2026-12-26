@@ -131,9 +131,11 @@ class AppState extends ChangeNotifier {
   List<ContactLog> contacts = []; // 1.21
   List<DebtCase> debts = []; // 1.21
   List<VaultItem> vaultItems = []; // 1.34: حسابات منظومات الضرائب
-  List<TaxLink> taxLinkRecords = []; // 1.34: إضافات وتعديلات «دليل مصلحة الضرائب»
+  List<TaxLink> taxLinkRecords =
+      []; // 1.34: إضافات وتعديلات «دليل مصلحة الضرائب»
   List<OfficeRequest> requests = []; // 1.23: الطلبات المقدمة
-  Map<String, Map<String, dynamic>> reqTpl = {}; // 1.23: إعدادات القوالب والقوالب المضافة
+  Map<String, Map<String, dynamic>> reqTpl =
+      {}; // 1.23: إعدادات القوالب والقوالب المضافة
   List<String> jobs = [];
 
   /// صندوق الحسابات التجريبية في شاشة الدخول: لنسخة العرض فقط، ولا يُقرأ من الشيت أبداً.
@@ -149,8 +151,28 @@ class AppState extends ChangeNotifier {
   static const fontNames = ['عادي', 'كبير قليلاً', 'كبير', 'أكبر'];
   double get fontScale => fontScales[fontStep.clamp(0, fontScales.length - 1)];
   bool firstOpenDone = false;
-  bool biometricEnabled = false;
   String? lastUserId;
+
+  /// 1.37: البصمة على الهاتف لحساب واحد: آخر حساب فعّلها عليه.
+  String? biometricUserId;
+
+  /// 1.37: بصمات كلمات مرور من دخلوا بأنفسهم على هذا الهاتف (لا تأتي من الخادم ولا تُرفع)،
+  /// ليتنقل أصحاب الهاتف بين حساباتهم بلا إنترنت ولا تعارض.
+  Map<String, String> _deviceHashes = {};
+
+  /// البصمة مفعّلة للحساب الحالي (أو لأي حساب قبل الدخول).
+  bool get biometricEnabled =>
+      me == null ? biometricUserId != null : biometricUserId == me!.id;
+
+  /// الحساب الذي يفتحه الدخول بالبصمة على هذا الهاتف.
+  Member? get biometricUser =>
+      members.where((m) => m.id == biometricUserId && m.active).firstOrNull;
+
+  /// اسم حساب آخر مفعّلة له البصمة على هذا الهاتف (لتنبيه من ينقلها لحسابه).
+  String? get biometricOtherName =>
+      biometricUserId != null && biometricUserId != me?.id
+      ? member(biometricUserId)?.name
+      : null;
   final List<UploadJob> uploads = [];
 
   AppPalette get palette => AppPalette.byId(themeId);
@@ -160,8 +182,25 @@ class AppState extends ChangeNotifier {
     themeId = prefs.getString('themeId') ?? 'charcoal_day';
     fontStep = (prefs.getInt('fontStep') ?? 0).clamp(0, fontScales.length - 1);
     firstOpenDone = prefs.getBool('firstOpenDone') ?? false;
-    biometricEnabled = prefs.getBool('biometricEnabled') ?? false;
     lastUserId = prefs.getString('lastUserId');
+    biometricUserId = prefs.getString('biometricUserId');
+    // 1.37: قبلها كانت البصمة مفتاحاً واحداً للهاتف وتفتح آخر من دخل؛ تبقى لصاحبها وقتها.
+    if (biometricUserId == null &&
+        (prefs.getBool('biometricEnabled') ?? false) &&
+        lastUserId != null) {
+      biometricUserId = lastUserId;
+      await prefs.setString('biometricUserId', lastUserId!);
+    }
+    _legacyAskedAll = lastUserId == null;
+    if ((prefs.getBool('biometricAsked') ?? false) && lastUserId != null) {
+      await prefs.setBool('biometricAsked-$lastUserId', true);
+    }
+    try {
+      final raw = prefs.getString('deviceHashes');
+      if (raw != null) {
+        _deviceHashes = Map<String, String>.from(jsonDecode(raw) as Map);
+      }
+    } catch (_) {}
     await repo.init();
     repo.onRemoteChange = _reload;
     repo.onUploaded = _onUploaded;
@@ -467,15 +506,38 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setBiometric(bool on) async {
-    biometricEnabled = on;
-    await prefs.setBool('biometricEnabled', on);
-    await prefs.setBool('biometricAsked', true);
+    final id = me?.id;
+    final was = on ? biometricOtherName : null;
+    if (on && id != null) {
+      biometricUserId = id;
+      await prefs.setString('biometricUserId', id);
+    } else if (!on && (id == null || biometricUserId == id)) {
+      biometricUserId = null;
+      await prefs.remove('biometricUserId');
+    }
+    await prefs.setBool('biometricEnabled', biometricUserId != null);
+    await setBiometricAsked();
     notifyListeners();
-    _done(on ? 'تم تفعيل الدخول بالبصمة' : 'تم إيقاف الدخول بالبصمة');
+    _done(
+      !on
+          ? 'تم إيقاف الدخول بالبصمة'
+          : was != null
+          ? 'تم تفعيل الدخول بالبصمة لحسابك، ولم تعد البصمة تفتح حساب «$was» على هذا الهاتف'
+          : 'تم تفعيل الدخول بالبصمة',
+    );
   }
 
-  bool get biometricAsked => prefs.getBool('biometricAsked') ?? false;
-  Future<void> setBiometricAsked() => prefs.setBool('biometricAsked', true);
+  /// سؤال «تفعيل البصمة؟» مرة لكل حساب على الهاتف (1.37).
+  bool get biometricAsked =>
+      me == null ||
+      (prefs.getBool('biometricAsked-${me!.id}') ??
+          (_legacyAskedAll && (prefs.getBool('biometricAsked') ?? false)));
+
+  /// علامة السؤال القديمة للهاتف كله بلا حساب معروف (بيانات قديمة): تبقى للجميع.
+  bool _legacyAskedAll = false;
+  Future<void> setBiometricAsked() async {
+    if (me != null) await prefs.setBool('biometricAsked-${me!.id}', true);
+  }
 
   // ---------------- الدخول ----------------
   String normalizePhone(String s) {
@@ -548,7 +610,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// رسم قالب احتاج إعادة لأن رسمة سابقة خرجت مختلفة (حروف ناقصة غالباً)، وتم تداركه (1.26).
-  void noteRenderRepaired(String name) => log('تدارك رسم ناقص للطلب «$name» قبل العرض أو الحفظ');
+  void noteRenderRepaired(String name) =>
+      log('تدارك رسم ناقص للطلب «$name» قبل العرض أو الحفظ');
 
   /// يفتح الملف محلياً، وينزّله من الخادم إن كان مرفوعاً من جهاز آخر.
   Future<String?> ensureAttachment(Attachment a) async {
@@ -595,21 +658,48 @@ class AppState extends ChangeNotifier {
   /// يتحقق من بيانات الدخول دون بدء الجلسة (حتى تظهر علامة النجاح على الزر قبل الانتقال). يرجع (خطأ، العضو).
   Future<(String?, Member?)> checkLogin(String phone, String password) async {
     var r = _findLogin(phone, password);
-    if (r.$1 == null || !repo.isRemote) return r;
+    if (!repo.isRemote) return r;
+    // 1.37: الدخول ببصمة محفوظة على الهاتف لصاحبها (لا من الخادم) يُتحقق منه بالخادم إن أمكن،
+    // حتى لا تفتح كلمة مرور قديمة غيّرها صاحبها من هاتف آخر. بلا إنترنت تكفي.
+    final viaDevice = r.$1 == null && r.$2!.passwordHash.isEmpty;
+    if (r.$1 == null && !viaDevice) return r;
     final a = await repo.authenticate(
       normalizePhone(phone),
       hashPassword(password),
     );
-    if (a == 'offline')
+    if (a == 'offline') {
+      if (viaDevice) return r;
+      // صاحب بصمة محفوظة هنا أخطأ في كلمة المرور: لا داعي لطلب الإنترنت.
+      final known = members
+          .where((x) => normalizePhone(x.phone) == normalizePhone(phone))
+          .firstOrNull;
+      if (r.$2 == null && known != null && _deviceHashes.containsKey(known.id))
+        return r;
       return (
-        'لا يوجد اتصال بالإنترنت. الدخول من جهاز جديد يحتاج اتصالاً مرة واحدة',
+        'لا يوجد اتصال بالإنترنت. أول دخول لهذا الحساب على هذا الهاتف يحتاج اتصالاً مرة واحدة',
         null,
       );
+    }
     if (a == 'locked')
       return ('الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة', null);
-    if (a != null) return r;
+    if (a == 'auth') {
+      if (viaDevice) await _forgetDeviceHash(r.$2!.id);
+      return ('كلمة المرور غير صحيحة', null);
+    }
+    if (a != null) return viaDevice ? r : _findLogin(phone, password);
     await _reload();
     return _findLogin(phone, password);
+  }
+
+  Future<void> _rememberDeviceHash(Member m) async {
+    if (m.passwordHash.isEmpty || _deviceHashes[m.id] == m.passwordHash) return;
+    _deviceHashes[m.id] = m.passwordHash;
+    await prefs.setString('deviceHashes', jsonEncode(_deviceHashes));
+  }
+
+  Future<void> _forgetDeviceHash(String id) async {
+    if (_deviceHashes.remove(id) == null) return;
+    await prefs.setString('deviceHashes', jsonEncode(_deviceHashes));
   }
 
   /// بدء الجلسة لعضو تحقق منه checkLogin.
@@ -620,8 +710,12 @@ class AppState extends ChangeNotifier {
     final m = members.where((x) => normalizePhone(x.phone) == ph).firstOrNull;
     if (m == null) return ('رقم التليفون غير مسجل في المكتب', null);
     if (!m.active) return ('هذا الحساب موقوف، تواصل مع مالك المكتب', null);
-    if (m.passwordHash != hashPassword(password))
-      return ('كلمة المرور غير صحيحة', null);
+    final h = hashPassword(password);
+    // البصمة في سجل العضو إن وُجدت (الأحدث من الخادم)، وإلا المحفوظة على الهاتف لمن دخل عليه بنفسه.
+    final known = m.passwordHash.isNotEmpty
+        ? m.passwordHash
+        : (_deviceHashes[m.id] ?? '');
+    if (known.isEmpty || known != h) return ('كلمة المرور غير صحيحة', null);
     return (null, m);
   }
 
@@ -650,6 +744,12 @@ class AppState extends ChangeNotifier {
   }
 
   void _startSession(Member m) {
+    // 1.37: من دخل بالبصمة المحفوظة على الهاتف تعود بصمته لسجله هنا (ولا تُرفع).
+    if (m.passwordHash.isEmpty && (_deviceHashes[m.id] ?? '').isNotEmpty) {
+      m.passwordHash = _deviceHashes[m.id]!;
+      repo.upsertLocal(Col.members, m.toMap());
+    }
+    _rememberDeviceHash(m);
     me = m;
     _scrubOtherHashes();
     _restrict();
@@ -684,6 +784,7 @@ class AppState extends ChangeNotifier {
     m.passwordHash = hashPassword(newPw);
     m.mustChangePassword = false;
     await repo.upsert(Col.members, m.toMap());
+    await _rememberDeviceHash(m);
     repo.setCredentials(m.phone, m.passwordHash);
     repo.sync();
     log('تغيير كلمة المرور');
@@ -882,22 +983,32 @@ class AppState extends ChangeNotifier {
   /// الممولون المسجلون المطابقون لما يُكتب (1.26): رقم التسجيل من رقمين فأكثر (يبدأ به أولاً
   /// ثم يحويه)، أو أي جزء من الاسم بنفس تطبيع البحث (الهمزات والتاء المربوطة والياء).
   /// الملفات السرية لا تظهر لمن لا يراها.
-  List<OfficeFile> taxpayerMatches(String text, {bool byReg = false, String? excludeId, int limit = 4}) {
+  List<OfficeFile> taxpayerMatches(
+    String text, {
+    bool byReg = false,
+    String? excludeId,
+    int limit = 4,
+  }) {
     final pool = visibleFiles.where((f) => f.isTax && f.id != excludeId);
     if (byReg) {
       final dg = normSearch(text).replaceAll(RegExp(r'[^0-9]'), '');
       if (dg.length < 2) return [];
       final starts = pool.where((f) => f.regNo.startsWith(dg));
-      final inside = pool.where((f) => !f.regNo.startsWith(dg) && f.regNo.contains(dg));
+      final inside = pool.where(
+        (f) => !f.regNo.startsWith(dg) && f.regNo.contains(dg),
+      );
       return [...starts, ...inside].take(limit).toList();
     }
     final q = normSearch(text);
     if (q.length < 2) return [];
     final parts = q.split(' ').where((x) => x.isNotEmpty).toList();
-    return pool.where((f) {
-      final t = normSearch(f.title);
-      return parts.every(t.contains);
-    }).take(limit).toList();
+    return pool
+        .where((f) {
+          final t = normSearch(f.title);
+          return parts.every(t.contains);
+        })
+        .take(limit)
+        .toList();
   }
 
   List<OfficeFile> filesOfClient(String clientId) =>
@@ -1436,7 +1547,8 @@ class AppState extends ChangeNotifier {
   // ================= 1.36: بداية جديدة للمكتب =================
 
   /// متاحة للمالك وحده حتى [kFreshStartUntil].
-  bool get canFreshStart => isOwner && DateTime.now().toUtc().isBefore(kFreshStartUntil);
+  bool get canFreshStart =>
+      isOwner && DateTime.now().toUtc().isBefore(kFreshStartUntil);
 
   /// ما سيُمسح، للتنبيه قبل التنفيذ: (الاسم، العدد) لكل نوع بيانات له سجلات.
   List<(String, int)> freshStartImpact() {
@@ -1450,7 +1562,10 @@ class AppState extends ChangeNotifier {
       ('المهام', tasks.length),
       ('سجلات الإقرارات', returnRecords.length),
       ('الحجز والتحصيل', debts.length),
-      ('حسابات منظومات الممولين وكلمات مرورها', vaultItems.where((v) => v.kind == VaultKind.acct).length),
+      (
+        'حسابات منظومات الممولين وكلمات مرورها',
+        vaultItems.where((v) => v.kind == VaultKind.acct).length,
+      ),
       ('سجل التواصل', contacts.length),
       ('الإشعارات', notices.length),
       ('سجل النظام', logEntries.length),
@@ -1463,7 +1578,8 @@ class AppState extends ChangeNotifier {
   /// يرجع null عند النجاح أو رسالة الخطأ.
   Future<String?> freshStart() async {
     if (!isOwner) return 'بداية جديدة للمكتب للمالك فقط';
-    if (!canFreshStart) return 'انتهت مدة «بداية جديدة للمكتب» (حتى 26 مارس 2027)';
+    if (!canFreshStart)
+      return 'انتهت مدة «بداية جديدة للمكتب» (حتى 26 مارس 2027)';
     try {
       await backupNow();
     } catch (_) {
@@ -1682,7 +1798,9 @@ class AppState extends ChangeNotifier {
           ? 'حُفظ على الجهاز فقط'
           : (a.uploaded
                 ? 'تم الرفع ${relative(DateTime.now())}'
-                : (background ? 'حُفظ على الجهاز · جارٍ الرفع في الخلفية' : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت'));
+                : (background
+                      ? 'حُفظ على الجهاز · جارٍ الرفع في الخلفية'
+                      : 'حُفظ على الجهاز · يُرفع عند عودة الإنترنت'));
       log('إضافة مرفق «$name»${f != null ? ' · ملف ${f.codeLabel}' : ''}');
       if (!quiet) _done(isPoa ? 'تم حفظ التوكيل' : 'تم حفظ المرفق');
       created = a;
@@ -1725,7 +1843,11 @@ class AppState extends ChangeNotifier {
     String ext = '',
   }) async {
     if (!sizeOk(name, bytes.length)) return;
-    final path = await repo.storeFile(storageName(name, mime, ext), bytes, wait: false);
+    final path = await repo.storeFile(
+      storageName(name, mime, ext),
+      bytes,
+      wait: false,
+    );
     final a = Attachment(
       id: newId(),
       fileId: kLibraryId,
@@ -2530,7 +2652,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// 1.36: ما سيتغير لو استُرجعت النسخة، لرسالة التنبيه: (سجلات تُحذف، سجلات تُستبدل، تاريخ النسخة).
-  Future<({int removed, int replaced, DateTime? at})?> backupImpact(File f) async {
+  Future<({int removed, int replaced, DateTime? at})?> backupImpact(
+    File f,
+  ) async {
     try {
       final raw = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
       if (raw['app'] != 'alsayeh-office') return null;
@@ -2539,12 +2663,18 @@ class AppState extends ChangeNotifier {
       var removed = 0, replaced = 0;
       for (final c in Col.all) {
         if (c == Col.members) continue;
-        final ids = {for (final x in (data[c] as List? ?? const [])) '${(x as Map)['id']}'};
+        final ids = {
+          for (final x in (data[c] as List? ?? const [])) '${(x as Map)['id']}',
+        };
         for (final x in now[c] ?? const <Map<String, dynamic>>[]) {
           ids.contains('${x['id']}') ? replaced++ : removed++;
         }
       }
-      return (removed: removed, replaced: replaced, at: DateTime.tryParse('${raw['at'] ?? ''}'));
+      return (
+        removed: removed,
+        replaced: replaced,
+        at: DateTime.tryParse('${raw['at'] ?? ''}'),
+      );
     } catch (_) {
       return null;
     }
@@ -2718,18 +2848,22 @@ class AppState extends ChangeNotifier {
     OfficeFile? f, {
     String office = '',
   }) {
-    final c = f == null || f.clientIds.isEmpty ? null : client(f.clientIds.first);
+    final c = f == null || f.clientIds.isEmpty
+        ? null
+        : client(f.clientIds.first);
     final out = <String, dynamic>{};
     String fileNo(OfficeFile f) =>
         f.fileNo.where((x) => x.trim().isNotEmpty).join(' / ');
     for (final i in def.inputs) {
       final v = switch (i.src) {
-        FSrc.office => office.isNotEmpty ? office : (fileOffices(f).firstOrNull ?? ''),
+        FSrc.office =>
+          office.isNotEmpty ? office : (fileOffices(f).firstOrNull ?? ''),
         FSrc.taxpayer => f?.title ?? '',
         FSrc.regNo => f?.regNo ?? '',
         FSrc.fileNo => f == null ? '' : fileNo(f),
         FSrc.activity => f?.activity ?? '',
-        FSrc.entity => f == null ? '' : (f.isLegalEntity ? 'شخص اعتباري' : 'فردي'),
+        FSrc.entity =>
+          f == null ? '' : (f.isLegalEntity ? 'شخص اعتباري' : 'فردي'),
         FSrc.address => f?.address ?? '',
         FSrc.phone => c?.phones.firstOrNull ?? '',
         FSrc.email => c?.email ?? '',
@@ -2758,7 +2892,8 @@ class AppState extends ChangeNotifier {
   /// للمالك فقط. لا تُرفع ملفات PDF أو Word (تُخرج عند الفتح من البيانات)، فلا تثقل المزامنة.
   /// المعرّف ثابت لكل ملف وقالب، فالضغط مرة ثانية لا يكرر شيئاً.
   static const demoPrefix = 'demo-';
-  List<OfficeFile> get demoTargetFiles => visibleFiles.where((f) => f.isTax).toList();
+  List<OfficeFile> get demoTargetFiles =>
+      visibleFiles.where((f) => f.isTax).toList();
   int get demoMissing {
     final ids = {for (final r in requests) r.id};
     var n = 0;
@@ -2789,7 +2924,8 @@ class AppState extends ChangeNotifier {
           title: '${d.title} - تجربة',
           values: v,
           status: ReqStatus.all[vi % ReqStatus.all.length],
-          notes: 'طلب تجربة لمراجعة الشكل: كل الخانات مملوءة بالحد الأقصى للحروف',
+          notes:
+              'طلب تجربة لمراجعة الشكل: كل الخانات مملوءة بالحد الأقصى للحروف',
           createdBy: me?.id ?? '',
         );
         vi++;
@@ -2829,7 +2965,8 @@ class AppState extends ChangeNotifier {
         title: t.isEmpty ? title : t,
         regNo: '${values['regNo'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), ''),
         activity: '${values['activity'] ?? ''}'.trim(),
-        address: '${values['address'] ?? values['activityAddress'] ?? ''}'.trim(),
+        address: '${values['address'] ?? values['activityAddress'] ?? ''}'
+            .trim(),
         commercialRegister: '${values['commercialRegister'] ?? ''}'.trim(),
         mamuriya: '${values['office'] ?? ''}'.trim(),
         notes: 'فُتح تلقائياً من طلب «$title»',
@@ -2864,7 +3001,9 @@ class AppState extends ChangeNotifier {
     if (editing == null) requests.add(r);
     notifyListeners();
     await repo.upsert(Col.requests, r.toMap());
-    log('${editing == null ? 'إعداد' : 'تعديل'} طلب «$title» · ملف ${file.codeLabel}');
+    log(
+      '${editing == null ? 'إعداد' : 'تعديل'} طلب «$title» · ملف ${file.codeLabel}',
+    );
     _done(
       f == null
           ? 'تم حفظ الطلب وفتح الملف ${file.codeLabel}'
@@ -2877,7 +3016,8 @@ class AppState extends ChangeNotifier {
   final Set<String> requestFilesPending = {};
 
   /// آخر تجهيز مطلوب لطلب ملفاته قيد التجهيز (1.29): يُنفَّذ بعد الجاري بدل أن يُهمل.
-  final Map<String, Future<(Uint8List, Uint8List)> Function()> _requestFilesNext = {};
+  final Map<String, Future<(Uint8List, Uint8List)> Function()>
+  _requestFilesNext = {};
 
   /// يُخرج PDF وWord للطلب ويلحقهما به بعد تسجيله (1.26)، والرفع للخادم في الخلفية.
   /// [build] يعيد (PDF، Word)، وقد يرمي إن تعذّر رسم ثابت للصفحات.
@@ -2902,8 +3042,25 @@ class AppState extends ChangeNotifier {
           continue;
         }
         final f = file(r.fileId);
-        final pdfA = await addAttachment(f: f, fileIdOverride: r.fileId, name: r.title, bytes: pdf, mime: 'pdf', formId: r.recordId, quiet: true);
-        final wordA = await addAttachment(f: f, fileIdOverride: r.fileId, name: r.title, bytes: docx, mime: 'word', ext: 'docx', formId: r.recordId, quiet: true);
+        final pdfA = await addAttachment(
+          f: f,
+          fileIdOverride: r.fileId,
+          name: r.title,
+          bytes: pdf,
+          mime: 'pdf',
+          formId: r.recordId,
+          quiet: true,
+        );
+        final wordA = await addAttachment(
+          f: f,
+          fileIdOverride: r.fileId,
+          name: r.title,
+          bytes: docx,
+          mime: 'word',
+          ext: 'docx',
+          formId: r.recordId,
+          quiet: true,
+        );
         r
           ..pdfId = pdfA?.id ?? r.pdfId
           ..wordId = wordA?.id ?? r.wordId;
@@ -2955,7 +3112,11 @@ class AppState extends ChangeNotifier {
   /// رقم قانون إنهاء المنازعات وسنته (للمالك والمدير؛ الباقي من الطلب ثابت).
   Future<void> setDisputeLaw(String no, String year) async {
     if (!can('requests.templates')) return;
-    await _saveTpl({'id': ReqTplIds.dispute, 'lawNo': no.trim(), 'lawYear': year.trim()});
+    await _saveTpl({
+      'id': ReqTplIds.dispute,
+      'lawNo': no.trim(),
+      'lawYear': year.trim(),
+    });
     log('تعديل قانون طلب إنهاء المنازعة: رقم $no لسنة $year');
     _done('تم حفظ رقم القانون');
   }
@@ -2966,7 +3127,8 @@ class AppState extends ChangeNotifier {
     if (v.isEmpty || appealFormTypes.contains(v)) return;
     if (!can('requests.add') && !can('requests.templates')) return;
     final list = [
-      for (final x in (reqTpl[ReqTplIds.appealTypes]?['list'] as List? ?? [])) '$x',
+      for (final x in (reqTpl[ReqTplIds.appealTypes]?['list'] as List? ?? []))
+        '$x',
       v,
     ];
     await _saveTpl({'id': ReqTplIds.appealTypes, 'list': list});
@@ -3411,7 +3573,9 @@ class AppState extends ChangeNotifier {
       vaultItems.where((x) => x.kind == VaultKind.meta).firstOrNull;
   bool get vaultReady => vaultMeta != null;
   bool get vaultUnlocked =>
-      _vaultKey != null && vaultMeta != null && VaultCrypto.checkKey(_vaultKey!, vaultMeta!);
+      _vaultKey != null &&
+      vaultMeta != null &&
+      VaultCrypto.checkKey(_vaultKey!, vaultMeta!);
 
   /// الحسابات التي يراها العضو: بصلاحية الاطلاع، وملفات سرية لمن يراها فقط.
   List<VaultItem> get vaultAccounts {
@@ -3428,7 +3592,15 @@ class AppState extends ChangeNotifier {
   /// المنظومات المسجلة: روابط الدليل المعلَّمة «منظومة»، ثم المضافة قبل الدليل.
   List<VaultSystemDef> get vaultSystems => [
     for (final l in taxLinks.where((l) => l.system))
-      VaultSystemDef(l.id, l.title, l.url, icon: l.icon, img: l.img, caption: l.caption, builtIn: l.builtIn),
+      VaultSystemDef(
+        l.id,
+        l.title,
+        l.url,
+        icon: l.icon,
+        img: l.img,
+        caption: l.caption,
+        builtIn: l.builtIn,
+      ),
     for (final x in vaultItems.where((x) => x.kind == VaultKind.system))
       VaultSystemDef(x.id, x.title, x.url, builtIn: false),
   ];
@@ -3441,13 +3613,27 @@ class AppState extends ChangeNotifier {
     if (live != null) return live;
     final def = kDefaultTaxLinks.where((l) => l.id == k).firstOrNull;
     final rec = taxLinkRecords.where((l) => l.id == k).firstOrNull;
-    final name = rec?.title ?? def?.title ?? (fallback.isEmpty ? 'منظومة أخرى' : fallback);
-    return VaultSystemDef(k, name, '', icon: rec?.icon ?? def?.icon ?? 'link', caption: rec?.caption ?? def?.caption ?? '', builtIn: false);
+    final name =
+        rec?.title ??
+        def?.title ??
+        (fallback.isEmpty ? 'منظومة أخرى' : fallback);
+    return VaultSystemDef(
+      k,
+      name,
+      '',
+      icon: rec?.icon ?? def?.icon ?? 'link',
+      caption: rec?.caption ?? def?.caption ?? '',
+      builtIn: false,
+    );
   }
 
   /// عدد الحسابات المربوطة بمنظومة (قبل حذفها من الدليل).
   int vaultAccountsUsing(String systemId) => vaultItems
-      .where((x) => x.kind == VaultKind.acct && (kSysAliases[x.system] ?? x.system) == systemId)
+      .where(
+        (x) =>
+            x.kind == VaultKind.acct &&
+            (kSysAliases[x.system] ?? x.system) == systemId,
+      )
       .length;
 
   /// إضافة المنظومات صلاحية مستقلة، للمالك ومدير المكتب افتراضياً.
@@ -3473,7 +3659,8 @@ class AppState extends ChangeNotifier {
     return _vaultSecretCache!;
   }
 
-  String get _vaultStoreKey => 'vaultKey:${me?.id}:${vaultMeta?.v}:${vaultMeta?.salt}';
+  String get _vaultStoreKey =>
+      'vaultKey:${me?.id}:${vaultMeta?.v}:${vaultMeta?.salt}';
 
   /// فتح الخزنة على جهاز سبق إدخال كلمة سرها عليه. false = يلزم إدخال الأرقام الأربعة.
   Future<bool> restoreVaultKey() async {
@@ -3527,7 +3714,8 @@ class AppState extends ChangeNotifier {
     final m = vaultMeta;
     if (m == null) return 'لم يضع المالك كلمة سر الخزنة بعد';
     final until = vaultLockedUntil;
-    if (until != null) return 'تم إيقاف المحاولة حتى ${hm(until)} بعد 5 محاولات خاطئة';
+    if (until != null)
+      return 'تم إيقاف المحاولة حتى ${hm(until)} بعد 5 محاولات خاطئة';
     if (!validVaultPin(pin)) return 'كلمة سر الخزنة 4 أرقام';
     final Uint8List k;
     try {
@@ -3582,7 +3770,9 @@ class AppState extends ChangeNotifier {
         } catch (_) {}
       }
     }
-    final meta = old ?? VaultItem(id: kVaultMetaId, kind: VaultKind.meta, createdBy: me!.id);
+    final meta =
+        old ??
+        VaultItem(id: kVaultMetaId, kind: VaultKind.meta, createdBy: me!.id);
     meta
       ..salt = salt
       ..iter = iter
@@ -3602,7 +3792,11 @@ class AppState extends ChangeNotifier {
     try {
       await _vaultStore.write(key: _vaultStoreKey, value: base64Encode(k));
     } catch (_) {}
-    log(old == null ? 'وضع كلمة سر حسابات المنظومات' : 'تغيير كلمة سر حسابات المنظومات');
+    log(
+      old == null
+          ? 'وضع كلمة سر حسابات المنظومات'
+          : 'تغيير كلمة سر حسابات المنظومات',
+    );
     notifyListeners();
     _done(old == null ? 'تم حفظ كلمة سر الخزنة' : 'تم تغيير كلمة سر الخزنة');
     return null;
@@ -3612,7 +3806,8 @@ class AppState extends ChangeNotifier {
     if (!vaultUnlocked || a.enc.isEmpty) return null;
     try {
       return VaultSecret.fromMap(
-        jsonDecode(VaultCrypto.decrypt(_vaultKey!, a.enc, a.id)) as Map<String, dynamic>,
+        jsonDecode(VaultCrypto.decrypt(_vaultKey!, a.enc, a.id))
+            as Map<String, dynamic>,
       );
     } catch (_) {
       return null;
@@ -3626,7 +3821,8 @@ class AppState extends ChangeNotifier {
 
   Future<bool> saveVaultAccount(VaultItem a, VaultSecret sec) async {
     final isNew = !vaultItems.any((x) => x.id == a.id);
-    if (!can(isNew ? 'vault.add' : 'vault.edit') || !vaultUnlocked) return false;
+    if (!can(isNew ? 'vault.add' : 'vault.edit') || !vaultUnlocked)
+      return false;
     a
       ..system = kSysAliases[a.system] ?? a.system
       // اسم المنظومة احتياطاً لو حُذفت من الدليل لاحقاً (ليس سرياً).
@@ -3660,7 +3856,11 @@ class AppState extends ChangeNotifier {
     final added = rec.values.where((r) => !r.hidden).toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     out.addAll(added);
-    final order = {for (var i = 0; i < kTaxLinkGroups.length; i++) kTaxLinkGroups[i]: i, kTaxContactGroup: 90, kTaxAppsGroup: 95};
+    final order = {
+      for (var i = 0; i < kTaxLinkGroups.length; i++) kTaxLinkGroups[i]: i,
+      kTaxContactGroup: 90,
+      kTaxAppsGroup: 95,
+    };
     // ترتيب مستقر: القسم أولاً، ثم ترتيب الإدخال داخله.
     final idx = {for (var i = 0; i < out.length; i++) out[i].id: i};
     out.sort((a, b) {
@@ -3677,20 +3877,28 @@ class AppState extends ChangeNotifier {
   bool isBuiltInTaxLink(String id) => kDefaultTaxLinks.any((d) => d.id == id);
 
   /// تعديل وحذف ما أضافه المكتب فقط.
-  bool canChangeTaxLink(TaxLink l) => canEditTaxLinks && !isBuiltInTaxLink(l.id);
+  bool canChangeTaxLink(TaxLink l) =>
+      canEditTaxLinks && !isBuiltInTaxLink(l.id);
 
   /// تصحيح رابط الأساسي (أو رقمه) للمالك وحده، لو تغيّر عند المصلحة.
   bool canFixTaxLinkUrl(TaxLink l) => isOwner && isBuiltInTaxLink(l.id);
 
   /// الرابط الأصلي للأساسي، لزر «استعادة الأصلي».
-  String originalTaxLinkUrl(String id) => kDefaultTaxLinks.where((d) => d.id == id).firstOrNull?.url ?? '';
+  String originalTaxLinkUrl(String id) =>
+      kDefaultTaxLinks.where((d) => d.id == id).firstOrNull?.url ?? '';
 
   /// المالك يصحّح رابط الأساسي؛ والرابط الفارغ أو الأصلي يعيده لأصله. لا يُحفظ غير الرابط.
   Future<bool> fixTaxLinkUrl(String id, String url) async {
     final d = kDefaultTaxLinks.where((x) => x.id == id).firstOrNull;
     if (d == null || !isOwner) return false;
     final u = url.trim() == d.url ? '' : url.trim();
-    final rec = TaxLink(id: d.id, group: d.group, title: d.title, url: u, updatedAt: DateTime.now());
+    final rec = TaxLink(
+      id: d.id,
+      group: d.group,
+      title: d.title,
+      url: u,
+      updatedAt: DateTime.now(),
+    );
     final i = taxLinkRecords.indexWhere((x) => x.id == id);
     if (i >= 0) {
       taxLinkRecords[i] = rec;
@@ -3699,7 +3907,9 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     await repo.upsert(Col.taxLinks, rec.toMap());
-    log('${u.isEmpty ? 'استعادة الرابط الأصلي' : 'تصحيح رابط'} في دليل مصلحة الضرائب: ${d.title}');
+    log(
+      '${u.isEmpty ? 'استعادة الرابط الأصلي' : 'تصحيح رابط'} في دليل مصلحة الضرائب: ${d.title}',
+    );
     _done(u.isEmpty ? 'تمت استعادة الرابط الأصلي' : 'تم تصحيح الرابط');
     return true;
   }
@@ -3709,7 +3919,11 @@ class AppState extends ChangeNotifier {
     final i = taxLinkRecords.indexWhere((x) => x.id == l.id);
     final isNew = i < 0;
     // من مُنح «إضافة المنظومات» يضيف منظومة جديدة في «الدخول» فقط، ولا يعدّل غيرها.
-    final asSystem = isNew && l.system && l.group == kTaxLinkGroups.first && canAddVaultSystem;
+    final asSystem =
+        isNew &&
+        l.system &&
+        l.group == kTaxLinkGroups.first &&
+        canAddVaultSystem;
     if (!canEditTaxLinks && !asSystem) return false;
     final rec = l.copy()
       ..builtIn = false
@@ -3723,8 +3937,14 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     await repo.upsert(Col.taxLinks, rec.toMap());
-    log('${isNew ? 'إضافة' : 'تعديل'} ${rec.system ? 'منظومة' : 'رابط'} في دليل مصلحة الضرائب: ${rec.title}');
-    _done(isNew ? (rec.system ? 'تمت إضافة المنظومة' : 'تمت إضافة الرابط') : 'تم حفظ التعديل');
+    log(
+      '${isNew ? 'إضافة' : 'تعديل'} ${rec.system ? 'منظومة' : 'رابط'} في دليل مصلحة الضرائب: ${rec.title}',
+    );
+    _done(
+      isNew
+          ? (rec.system ? 'تمت إضافة المنظومة' : 'تمت إضافة الرابط')
+          : 'تم حفظ التعديل',
+    );
     return true;
   }
 
@@ -3757,7 +3977,6 @@ class AppState extends ChangeNotifier {
     _vaultKey = k;
     notifyListeners();
   }
-
 }
 
 enum ArchiveBlockKind { task, form, ret }
@@ -3785,7 +4004,6 @@ class SavingRow {
   final double original;
   final double finalAmount;
   double get saved => original - finalAmount;
-
 }
 
 /// حدث في الخط الزمني للملف. ref يحدد مصدره: form:ID، task:ID، doc:ID، debt:ID، returns:FILE.

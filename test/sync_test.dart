@@ -601,4 +601,209 @@ void main() {
       expect(b.me!.id, 'm-x');
     });
   });
+
+  group('1.37: switching accounts on one phone, fingerprint per account', () {
+    const ownerPw = '123456', memberPhone = '01000000009', memberPw = 'first1';
+
+    Future<StripServer> office() async {
+      final s = StripServer();
+      final a = await device(s, 'sw_office');
+      await a.createOwner(name: 'م', phone: kOwnerPhone, password: ownerPw);
+      await a.saveMember(
+        Member(
+          id: 'm-x',
+          name: 'عضو',
+          phone: memberPhone,
+          passwordHash: hashPassword(memberPw),
+          role: Role.staff,
+          job: 'محاسب',
+        ),
+      );
+      await a.repo.sync();
+      return s;
+    }
+
+    /// هاتف على مجلد بيانات ثابت (إعادة التشغيل = نسخة جديدة على نفس المجلد والإعدادات).
+    Future<AppState> phone(FakeServer s, Directory dir) async {
+      final st = AppState(
+        repository: SyncRepository(
+          LocalRepository(rootOverride: dir),
+          s,
+          autoSync: false,
+        ),
+        demoMode: false,
+      );
+      await st.init();
+      return st;
+    }
+
+    Future<void> prefsOnce() async => SharedPreferences.setMockInitialValues({
+      'firstOpenDone': true,
+      'biometricAsked': true,
+    });
+
+    Future<void> enter(AppState p, String ph, String pw) async {
+      expect(await p.loginAsync(ph, pw), isNull, reason: 'login $ph');
+      await settle();
+      await p.repo.sync();
+      await settle();
+    }
+
+    void othersBlank(AppState p) {
+      for (final m in p.members) {
+        if (m.id != p.me!.id) expect(m.passwordHash, isEmpty, reason: m.id);
+      }
+    }
+
+    test('online: switch back and forth several times', () async {
+      final s = await office();
+      await prefsOnce();
+      final p = await phone(s, Directory.systemTemp.createTempSync('sw_a'));
+      for (var i = 0; i < 3; i++) {
+        await enter(p, kOwnerPhone, ownerPw);
+        expect(p.me!.role, Role.owner);
+        othersBlank(p);
+        await p.logout();
+        await enter(p, memberPhone, memberPw);
+        expect(p.me!.id, 'm-x');
+        othersBlank(p);
+        await p.logout();
+      }
+      expect(
+        await p.loginAsync(memberPhone, 'wrong1'),
+        'كلمة المرور غير صحيحة',
+      );
+    });
+
+    test(
+      'offline and after restart: both accounts that used the phone',
+      () async {
+        final s = await office();
+        await prefsOnce();
+        final dir = Directory.systemTemp.createTempSync('sw_b');
+        var p = await phone(s, dir);
+        await enter(p, kOwnerPhone, ownerPw);
+        await p.logout();
+        await enter(p, memberPhone, memberPw);
+        await p.logout();
+        s.offline = true;
+        for (var i = 0; i < 3; i++) {
+          expect(await p.loginAsync(kOwnerPhone, ownerPw), isNull);
+          await settle();
+          await p.logout();
+          expect(await p.loginAsync(memberPhone, memberPw), isNull);
+          await settle();
+          await p.logout();
+        }
+        expect(
+          await p.loginAsync(kOwnerPhone, 'wrong1'),
+          'كلمة المرور غير صحيحة',
+        );
+        // إعادة تشغيل التطبيق بلا إنترنت
+        p = await phone(s, dir);
+        expect(await p.loginAsync(memberPhone, memberPw), isNull);
+        await settle();
+        await p.logout();
+        expect(await p.loginAsync(kOwnerPhone, ownerPw), isNull);
+        s.offline = false;
+        await settle();
+        await p.repo.sync();
+        expect(p.repo.syncAlert, isNull);
+      },
+    );
+
+    test('upgrade from 1.36 with blanked hashes', () async {
+      final s = await office();
+      await prefsOnce();
+      final dir = Directory.systemTemp.createTempSync('sw_c');
+      var p = await phone(s, dir);
+      await enter(p, memberPhone, memberPw);
+      await p.logout();
+      await enter(p, kOwnerPhone, ownerPw);
+      await p.logout();
+      // حالة 1.36: لا بصمات محفوظة على الهاتف، وبصمة العضو ممسوحة من سجله.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('deviceHashes');
+      p = await phone(s, dir);
+      expect(p.members.firstWhere((m) => m.id == 'm-x').passwordHash, isEmpty);
+      s.offline = true;
+      expect(
+        await p.loginAsync(memberPhone, memberPw),
+        contains('يحتاج اتصالاً'),
+      );
+      s.offline = false;
+      await enter(p, memberPhone, memberPw);
+      await p.logout();
+      s.offline = true;
+      expect(await p.loginAsync(memberPhone, memberPw), isNull);
+    });
+
+    test('password changed on another phone: old one refused online', () async {
+      final s = await office();
+      await prefsOnce();
+      final p = await phone(s, Directory.systemTemp.createTempSync('sw_d'));
+      await enter(p, memberPhone, memberPw);
+      await p.logout();
+      await enter(p, kOwnerPhone, ownerPw);
+      await p.logout();
+      // العضو يغيّر كلمة مروره من هاتف آخر
+      await prefsOnce();
+      final other = await phone(
+        s,
+        Directory.systemTemp.createTempSync('sw_d2'),
+      );
+      await enter(other, memberPhone, memberPw);
+      expect(await other.changePassword(memberPw, 'second2'), isNull);
+      await other.repo.sync();
+      expect(
+        await p.loginAsync(memberPhone, memberPw),
+        'كلمة المرور غير صحيحة',
+      );
+      expect(await p.loginAsync(memberPhone, 'second2'), isNull);
+    });
+
+    test('fingerprint opens the last account that enabled it', () async {
+      final s = await office();
+      await prefsOnce();
+      final p = await phone(s, Directory.systemTemp.createTempSync('sw_e'));
+      await enter(p, kOwnerPhone, ownerPw);
+      await p.setBiometric(true);
+      expect(p.biometricEnabled, isTrue);
+      await p.logout();
+      expect(p.biometricUser?.role, Role.owner);
+      // عضو يدخل بكلمة المرور بلا بصمة: البصمة تبقى للمالك
+      await enter(p, memberPhone, memberPw);
+      expect(p.biometricEnabled, isFalse);
+      expect(p.biometricOtherName, 'م');
+      await p.logout();
+      expect(p.biometricUser?.role, Role.owner);
+      // العضو يفعّلها: تنتقل له
+      await enter(p, memberPhone, memberPw);
+      await p.setBiometric(true);
+      await p.logout();
+      expect(p.biometricUser?.id, 'm-x');
+      await enter(p, kOwnerPhone, ownerPw);
+      expect(p.biometricEnabled, isFalse);
+      // المالك يوقفها من حسابه: لا تُلغى للعضو
+      await p.setBiometric(false);
+      await p.logout();
+      expect(p.biometricUser?.id, 'm-x');
+    });
+
+    test(
+      'fingerprint from before 1.37 stays with the account that used it',
+      () async {
+        final s = await office();
+        SharedPreferences.setMockInitialValues({
+          'firstOpenDone': true,
+          'biometricAsked': true,
+          'biometricEnabled': true,
+          'lastUserId': 'm1',
+        });
+        final p = await phone(s, Directory.systemTemp.createTempSync('sw_f'));
+        await settle();
+        expect(p.biometricUserId, 'm1');
+      },
+    );
+  });
 }
