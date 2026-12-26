@@ -1,11 +1,12 @@
 {
-  "version": "1.35",
-  "build": 35,
-  "tag": "v1.35",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.35/alsayeh-v1.35-all-phones.apk",
+  "version": "1.36",
+  "build": 36,
+  "tag": "v1.36",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.36/alsayeh-v1.36-all-phones.apk",
   "notes": [
-    "عارض PDF: صفحات بيضاء واضحة من أعلى لأسفل، والتكبير بإصبعين",
-    "«فتح خارج التطبيق» في عارض PDF",
-    "المكتبة: زر خيارات واحد بجوار كل مادة، والاسم كاملاً"
+    "حماية أقوى لكلمات المرور والملفات السرية",
+    "«بداية جديدة للمكتب» للمالك: تمسح العملاء والملفات وتُبقي الأعضاء والمكتبة والأدلة",
+    "تنبيه بالآثار قبل كل حذف أو تعديل كبير",
+    "زر الخيارات ثلاث نقاط في كل التطبيق"
   ]
 }
