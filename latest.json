@@ -1,10 +1,11 @@
 {
-  "version": "1.40",
-  "build": 40,
-  "tag": "v1.40",
-  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.40/alsayeh-v1.40-all-phones.apk",
+  "version": "1.41",
+  "build": 41,
+  "tag": "v1.41",
+  "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.41/alsayeh-v1.41-all-phones.apk",
   "notes": [
-    "أيقونة التطبيق بالشعار المجسّم (3D)",
-    "مسافة أوسع تحت الشعار في «عن التطبيق»"
+    "ملحوظات بصياغة أوضح في الأعضاء والصلاحيات والنسخ والسلة والخزنة",
+    "إزالة الملحوظة تحت «إدارة المكتب»",
+    "رسالة تفعيل البصمة كاملة على أي مقاس"
   ]
 }
