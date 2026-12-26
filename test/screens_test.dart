@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:alsayeh_office/screens/mail_screen.dart';
 
@@ -23,6 +24,7 @@ import 'package:alsayeh_office/widgets/ui.dart'
     show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField, HBtn, CardOptionsBtn, ActionPill;
 import 'package:alsayeh_office/core/icons.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
+import 'package:alsayeh_office/screens/viewer_screen.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/more_screen.dart';
 import 'package:alsayeh_office/screens/request_screens.dart';
@@ -49,6 +51,7 @@ import 'package:alsayeh_office/data/vault.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:alsayeh_office/logic/dates.dart' show today;
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -3827,6 +3830,82 @@ void main() {
     vaultPrep();
     await shot(t, '166_vault_noaccess', () => const VaultScreen(), user: 'm3', act: (t) async {
       expect(find.text('ليس لديك صلاحية'), findsNothing); expect(find.byType(VaultAccountTile), findsNothing); expect(find.byType(VaultUnlockForm), findsNothing);
+    });
+  });
+  // صفحة PDF شفافة الخلفية (كما يخرجها التحويل في ملفات كثيرة) بنص أسود: لازم تظهر على ورقة بيضاء لا على خلفية العارض السوداء.
+  Future<Uint8List> transparentPage() async {
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec);
+    const w = 600.0, h = 848.0;
+    void line(String t, double y, double size, {FontWeight weight = FontWeight.w400}) {
+      final tp = TextPainter(
+        text: TextSpan(text: t, style: TextStyle(fontFamily: 'IBMPlexSansArabic', fontSize: size, fontWeight: weight, color: const Color(0xFF000000))),
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+      )..layout(maxWidth: w - 80);
+      tp.paint(c, Offset(w - 40 - tp.width, y));
+    }
+    line('قانون الحجز الإداري', 60, 30, weight: FontWeight.w700);
+    line('القانون رقم 308 لسنة 1955', 110, 20);
+    for (var i = 0; i < 14; i++) {
+      line('نص تجريبي أسود بلا خلفية لمراجعة ظهور الكلام في عارض الملفات، سطر ${i + 1}.', 170 + i * 40.0, 15);
+    }
+    final img = await rec.endRecording().toImage(w.toInt(), h.toInt());
+    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+    return bytes!.buffer.asUint8List();
+  }
+
+  testWidgets('172 viewer: PDF page sits on white paper, not on the black background', (t) async {
+    late Uint8List png;
+    await t.runAsync(() async => png = await transparentPage());
+    await shot(t, '172_pdf_viewer_paper', () => AttachmentViewer(path: '/x.pdf', name: 'قانون الحجز الإداري', isImage: false, onShare: () {}, onPrint: () {}, testPages: [png, png]), act: (t) async {
+      await t.runAsync(() async {
+        for (final e in t.allElements.toList()) {
+          if (e.widget is Image) await precacheImage((e.widget as Image).image, e);
+        }
+      });
+      await t.pump(const Duration(milliseconds: 100));
+      final paper = find.byKey(const Key('pdf-paper-0'));
+      expect(paper, findsOneWidget);
+      expect((t.widget(paper) as ColoredBox).color, Colors.white);
+      // الورقة بحجم الصفحة نفسها (بنسبتها)، لا الشاشة كلها.
+      final sz = t.getSize(paper);
+      expect(sz.width / sz.height, closeTo(600 / 848, 0.01));
+      // الصفحات من أعلى لأسفل، لا يميناً ويساراً.
+      expect(find.byType(PageView), findsNothing);
+      expect(t.widget<ListView>(find.byKey(const Key('pdf-pages'))).scrollDirection, Axis.vertical);
+      expect(find.text('اسحب لأعلى وأسفل للتنقل بين الصفحات، وبإصبعين للتكبير'), findsOneWidget);
+      expect(find.text('صفحة 1 من 2'), findsOneWidget);
+      expect(find.byKey(const Key('pdf-open-outside')), findsOneWidget);
+      expect(find.text('فتح خارج التطبيق'), findsOneWidget);
+      // رقم الصفحة يتبع التمرير.
+      await t.drag(find.byKey(const Key('pdf-pages')), const Offset(0, -500));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('صفحة 2 من 2'), findsOneWidget);
+      await t.drag(find.byKey(const Key('pdf-pages')), const Offset(0, 800));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('صفحة 1 من 2'), findsOneWidget);
+    });
+  });
+  testWidgets('173 library: one ⋮ per item with download, edit, delete, and the full name', (t) async {
+    const long = 'قانون التأمينات الاجتماعية والمعاشات الصادر برقم 148 لسنة 2019 ولائحته التنفيذية وتعديلاتها';
+    await shot(t, '173_library_menu', () {
+      state.attachments.addAll([
+        for (final (id, name) in [('l1', 'قانون الإجراءات الضريبية'), ('l2', long), ('l3', 'قانون الحجز الإداري')])
+          Attachment(id: id, fileId: kLibraryId, name: name, mime: 'pdf', localPath: '/x/$id.pdf', category: 'قوانين ولوائح'),
+      ]);
+      return const LibraryScreen();
+    }, act: (t) async {
+      expect(find.byType(LibraryItemMenu), findsNWidgets(3));
+      expect(find.byWidgetPredicate((w) => w is AppIcon && (w.name == 'download' || w.name == 'edit' || w.name == 'trash')), findsNothing);
+      // الاسم الطويل كاملاً بلا «…».
+      final para = t.renderObject<RenderParagraph>(find.text(long));
+      expect(para.didExceedMaxLines, isFalse);
+      await t.tap(find.byKey(const Key('lib-menu-$long')));
+      await t.pumpAndSettle();
+      expect(find.text('تحميل'), findsOneWidget);
+      expect(find.text('تعديل'), findsOneWidget);
+      expect(find.text('حذف'), findsOneWidget);
     });
   });
 }

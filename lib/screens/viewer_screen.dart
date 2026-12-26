@@ -17,12 +17,16 @@ class AttachmentViewer extends StatefulWidget {
     required this.isImage,
     this.onShare,
     this.onPrint,
+    @visibleForTesting this.testPages,
   });
   final String path;
   final String name;
   final bool isImage;
   final VoidCallback? onShare;
   final VoidCallback? onPrint;
+
+  /// للاختبار فقط: صفحات جاهزة (PNG) بدل تحويل الملف.
+  final List<Uint8List>? testPages;
   @override
   State<AttachmentViewer> createState() => _AttachmentViewerState();
 }
@@ -32,11 +36,56 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
   bool _loading = false;
   bool _failed = false;
   int _index = 0;
+  final _scroll = ScrollController();
+
+  /// مقاس كل صفحة (عرض/ارتفاع) من رأس PNG، لتعرف القائمة ارتفاع كل صفحة ورقم الصفحة الظاهرة.
+  final List<double> _ratios = [];
+  static const double _gap = 10;
+
+  static double _pngRatio(Uint8List png) {
+    // رأس PNG: العرض والارتفاع في البايتات 16..23 (big-endian).
+    if (png.length < 24) return 1 / 1.414;
+    final b = ByteData.sublistView(png);
+    final w = b.getUint32(16), h = b.getUint32(20);
+    return (w > 0 && h > 0) ? w / h : 1 / 1.414;
+  }
+
+  void _addPage(Uint8List png) {
+    _pages.add(png);
+    _ratios.add(_pngRatio(png));
+  }
+
+  /// رقم الصفحة يتبع التمرير: الصفحة التي تغطي ثلث الشاشة العلوي.
+  void _onScroll() {
+    if (!_scroll.hasClients || _ratios.isEmpty) return;
+    final width = context.size?.width ?? 0;
+    if (width <= 0) return;
+    final probe = _scroll.offset + _scroll.position.viewportDimension / 3;
+    var y = 0.0;
+    var i = 0;
+    for (; i < _ratios.length; i++) {
+      y += (width - 2 * _gap) / _ratios[i] + _gap;
+      if (probe < y) break;
+    }
+    final idx = i.clamp(0, _ratios.length - 1);
+    if (idx != _index) setState(() => _index = idx);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
-    if (!widget.isImage) _renderPdf();
+    _scroll.addListener(_onScroll);
+    if (widget.testPages != null) {
+      widget.testPages!.forEach(_addPage);
+    } else if (!widget.isImage) {
+      _renderPdf();
+    }
   }
 
   Future<void> _renderPdf() async {
@@ -46,7 +95,7 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
       await for (final page in Printing.raster(bytes, dpi: 120)) {
         final png = await page.toPng();
         if (!mounted) return;
-        setState(() => _pages.add(png));
+        setState(() => _addPage(png));
       }
       if (_pages.isEmpty) _failed = true;
     } catch (_) {
@@ -59,6 +108,41 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
       if (mounted) Navigator.of(context).maybePop();
     }
   }
+
+  /// «فتح خارج التطبيق»: نفس الملف ببرنامج على الموبايل. أندرويد يعرض البرامج اللي بتفتح PDF ليختار منها،
+  /// إلا لو اختار المستخدم قبل كده برنامجاً «دائماً» فيفتح به مباشرة. المتصفح يظهر فقط لو كان يقبل فتح PDF من الجهاز.
+  Future<void> _openOutside() async {
+    final res = await OpenFilex.open(widget.path, type: 'application/pdf');
+    if (res.type != ResultType.done && mounted) {
+      toast(context, 'لا يوجد تطبيق يفتح ملفات PDF على الهاتف: شاركه أو ثبّت قارئ PDF');
+    }
+  }
+
+  /// الملف كله من أعلى لأسفل كالبرامج الخارجية: صفحة بعد صفحة.
+  /// كل صفحة على ورقة بيضاء بحجمها: التحويل يخرج الصفحة بلا خلفية (شفافة) في ملفات كثيرة، فكان النص الأسود يختفي على خلفية العارض السوداء.
+  /// التكبير بإصبعين على الملف كله؛ إصبع واحد لأعلى وأسفل يمرّر الصفحات، ويميناً ويساراً يحرّك المكبَّر.
+  Widget _document() => InteractiveViewer(
+    minScale: 1,
+    maxScale: 5,
+    panAxis: PanAxis.horizontal,
+    child: ListView.builder(
+      key: const Key('pdf-pages'),
+      controller: _scroll,
+      padding: const EdgeInsets.all(_gap),
+      itemCount: _pages.length,
+      itemBuilder: (_, i) => Padding(
+        padding: EdgeInsets.only(bottom: i == _pages.length - 1 ? 0 : _gap),
+        child: AspectRatio(
+          aspectRatio: _ratios[i],
+          child: ColoredBox(
+            key: Key('pdf-paper-$i'),
+            color: Colors.white,
+            child: Image(image: MemoryImage(_pages[i]), fit: BoxFit.fill, gaplessPlayback: true),
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _zoom(ImageProvider img) => InteractiveViewer(
     minScale: 1,
@@ -101,18 +185,20 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
                                 )
                               : const CircularProgressIndicator(),
                         )
-                      : PageView.builder(
-                          itemCount: _pages.length,
-                          onPageChanged: (i) => setState(() => _index = i),
-                          itemBuilder: (_, i) => _zoom(MemoryImage(_pages[i])),
-                        )),
+                      : _document()),
           ),
-          if (!widget.isImage && _pages.length > 1)
+          if (!widget.isImage && _pages.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(
-                'اسحب يميناً ويساراً للتنقل بين الصفحات',
-                style: txt(FS.cap, p.mut),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ActionPill('فتح خارج التطبيق', key: const Key('pdf-open-outside'), icon: 'doc', onTap: _openOutside),
+                  if (_pages.length > 1) ...[
+                    const SizedBox(height: 6),
+                    Text('اسحب لأعلى وأسفل للتنقل بين الصفحات، وبإصبعين للتكبير', style: txt(FS.cap, p.mut)),
+                  ],
+                ],
               ),
             ),
         ],
