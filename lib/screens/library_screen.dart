@@ -423,7 +423,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                           p.ink,
                                           w: FontWeight.w600,
                                         ),
-                                        maxLines: 2,
+                                        // الاسم كاملاً على أكثر من سطر، والبطاقة تطول على قده.
+                                        maxLines: 50,
                                       ),
                                       Text(
                                         '${a.category.isEmpty ? 'أخرى' : a.category} · ${a.kindLabel} · ${dm(a.addedAt)}',
@@ -434,30 +435,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                     ],
                                   ),
                                 ),
-                                IBtn(
-                                  icon: 'download',
-                                  label: 'تنزيل ${a.name}',
-                                  onTap: () => shareAttachment(context, a),
+                                // ⋮ واحدة بدل الأزرار الثلاثة: تحميل وتعديل وحذف بنفس تصرفها وصلاحياتها.
+                                const Gap(4),
+                                LibraryItemMenu(
+                                  name: a.name,
+                                  actions: () => [
+                                    MenuAction('download', 'تحميل', '', () => shareAttachment(context, a)),
+                                    if (canEdit) MenuAction('edit', 'تعديل', '', () => _edit(context, a)),
+                                    if (canDel) MenuAction('trash', 'حذف', '', () => deleteAttachmentFlow(context, a), danger: true),
+                                  ],
                                 ),
-                                if (canEdit) ...[
-                                  const Gap(4),
-                                  IBtn(
-                                    icon: 'edit',
-                                    label: 'تعديل ${a.name}',
-                                    onTap: () => _edit(context, a),
-                                  ),
-                                ],
-                                if (canDel) ...[
-                                  const Gap(4),
-                                  IBtn(
-                                    icon: 'trash',
-                                    label: 'حذف ${a.name}',
-                                    bg: p.redSoft,
-                                    fg: p.red,
-                                    onTap: () =>
-                                        deleteAttachmentFlow(context, a),
-                                  ),
-                                ],
                               ],
                             ),
                           );
@@ -477,6 +464,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ],
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// زر ⋮ (ثلاث نقاط فوق بعض) بجوار كل مادة في المكتبة، يفتح خياراتها.
+class LibraryItemMenu extends StatelessWidget {
+  const LibraryItemMenu({super.key, required this.name, required this.actions});
+  final String name;
+  final List<MenuAction> Function() actions;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      label: 'خيارات $name',
+      child: Tooltip(
+        message: 'خيارات',
+        child: InkWell(
+          key: Key('lib-menu-$name'),
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => showMenuActions(context, title: name, actions: actions()),
+          child: SizedBox(
+            width: 36,
+            height: 44,
+            child: Center(child: AppIcon('more', color: p.ink, size: 22)),
+          ),
+        ),
       ),
     );
   }
