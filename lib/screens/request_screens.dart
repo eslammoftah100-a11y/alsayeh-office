@@ -20,6 +20,7 @@ import '../data/models.dart';
 import '../data/requests.dart';
 import '../forms/forms.dart';
 import '../logic/dates.dart';
+import '../logic/returns.dart' show kKindWindowNote, kindLeftLine, kindEditLeftText;
 import '../logic/search.dart';
 import '../services/refund_excel.dart';
 import '../state/app_state.dart';
@@ -810,17 +811,36 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   Future<void> _pickChoice(FInput i, {List<String>? opts}) async {
     final s = context.read<AppState>();
     final options = opts ?? (i.key == 'formType' ? s.appealFormTypes : i.options);
+    final isType = i.key == 'formType';
     final r = await pickFromList(
       context,
       title: i.label,
       options: options,
       selected: _show(i.key),
-      addLabel: i.key == 'formType' ? 'إضافة جديد' : null,
+      addLabel: isType ? 'إضافة جديد' : null,
+      // 1.44: رقم النموذج المضاف يُعدَّل أو يُحذف خلال 24 ساعة من إضافته (المالك ومدير المكتب).
+      trailing: isType
+          ? (c, o) => s.canEditAppealType(o)
+                ? CardOptionsBtn(
+                    key: Key('appeal-opts-$o'),
+                    title: o,
+                    sub: kindLeftLine(s.appealTypeEditLeft(o)!),
+                    actions: () => [
+                      MenuAction('edit', 'تعديل الاسم', 'يسري على الطلبات المحفوظة به', () => popSelf(c, '__edit__$o')),
+                      MenuAction('trash', 'حذف من القائمة', 'الطلبات المحفوظة به تبقى كما هي', () => popSelf(c, '__del__$o'), danger: true),
+                    ],
+                  )
+                : null
+          : null,
     );
     if (r == null || !mounted) return;
+    if (r.startsWith('__edit__') || r.startsWith('__del__')) {
+      await _editAppealType(r);
+      return;
+    }
     var v = r;
     if (r == '__add__') {
-      final t = await askText(context, title: 'نموذج جديد', label: 'رقم النموذج واسمه', initial: '');
+      final t = await askText(context, title: 'نموذج جديد', label: 'رقم النموذج واسمه', initial: '', note: kKindWindowNote);
       if (t == null || t.trim().isEmpty) return;
       v = t.trim();
       await s.addAppealFormType(v);
@@ -831,6 +851,50 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
       if (i.key == 'formType' && def.id == 'eta-1-appeal-petition') appealTaxFromForm(values, old, v);
       if (i.key == 'formType' && !titleTouched) title.text = _defaultTitle(def, values);
     });
+  }
+
+  /// 1.44: تعديل أو حذف رقم نموذج مضاف في قائمة صحيفة الطعن خلال مهلته.
+  Future<void> _editAppealType(String r) async {
+    final s = context.read<AppState>();
+    final del = r.startsWith('__del__');
+    final o = r.substring(del ? 7 : 8);
+    final n = s.requestsOfAppealType(o);
+    String? err;
+    if (del) {
+      final ok = await confirm(
+        context,
+        'حذف «$o» من القائمة؟',
+        n > 0 ? 'يختفي من قائمة النماذج، والطلبات المحفوظة به ($n) تبقى كما هي.' : 'يختفي من قائمة النماذج، ولا توجد طلبات محفوظة به.',
+        yes: 'حذف',
+        danger: true,
+        who: kWhoAll,
+        undo: 'لا يمكن التراجع، ويمكن إضافته من جديد',
+      );
+      if (!ok || !mounted) return;
+      err = await s.deleteAppealFormType(o);
+      if (err == null && '${values['formType'] ?? ''}' == o) setState(() {});
+    } else {
+      final left = s.appealTypeEditLeft(o);
+      final t = await askText(
+        context,
+        title: 'تعديل «$o»',
+        label: 'رقم النموذج واسمه',
+        initial: o,
+        note: [
+          if (n > 0) 'يتعدل أيضاً في ${n == 1 ? 'طلب محفوظ' : '$n طلبات محفوظة'} به. ملفات PDF وWord التي أُخرجت من قبل تبقى كما هي، وتتجدد عند تعديل الطلب وحفظه.',
+          if (left != null) 'بعد ${kindEditLeftText(left).replaceFirst('خلال ', '')} يصبح الاسم نهائياً.',
+        ].join(' '),
+      );
+      if (t == null || !mounted) return;
+      err = await s.renameAppealFormType(o, t);
+      if (err == null && '${values['formType'] ?? ''}' == o) {
+        setState(() {
+          values['formType'] = t.trim().replaceAll(RegExp(r'\s+'), ' ');
+          if (!titleTouched) title.text = _defaultTitle(def, values);
+        });
+      }
+    }
+    if (err != null && mounted) toast(context, err);
   }
 
   Future<void> _pickMulti(FInput i) async {

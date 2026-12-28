@@ -10,6 +10,9 @@ import 'sync_transport.dart';
 
 /// تنفيذ محلي: ملف JSON واحد في مجلد التطبيق، والمرفقات في مجلد attachments.
 class LocalRepository implements OfficeRepository {
+  @override
+  int nowMs() => DateTime.now().millisecondsSinceEpoch;
+
   LocalRepository({this.rootOverride});
   final Directory? rootOverride;
   late Directory root;

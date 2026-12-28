@@ -713,7 +713,8 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                     ),
                 ],
                 // 1.23: الطلبات المقدمة المرتبطة بهذا السجل (مثل صحيفة الطعن على النموذج).
-                if (!ro) RecordRequestsSection(recordId: f.id, fileId: f.fileId),
+                if (!ro)
+                  RecordRequestsSection(recordId: f.id, fileId: f.fileId),
                 const Gap(14),
                 SectionTitle(
                   'المرفقات',
@@ -930,6 +931,12 @@ Future<FormKind?> askNewKind(
                   ),
                 const Gap(10),
               ],
+              NoteBox(
+                key: const Key('kind-edit-window-note'),
+                icon: 'info',
+                text: kKindWindowNote,
+              ),
+              const Gap(10),
               Row(
                 children: [
                   Expanded(
@@ -1030,6 +1037,48 @@ Future<void> editKindDays(BuildContext context, FormKind k) async {
     await context.read<AppState>().setKindDays(k, parseDays(r));
 }
 
+/// 1.44: تعديل اسم نوع مضاف خلال مهلته.
+Future<void> renameKindFlow(BuildContext context, FormKind k) async {
+  final s = context.read<AppState>();
+  final n = s.recordsOfKind(k);
+  final left = s.kindEditLeftOf(k);
+  final r = await askText(
+    context,
+    title: 'تعديل اسم «${k.name}»',
+    label: 'الاسم الجديد',
+    initial: k.name,
+    note: [
+      if (n > 0)
+        'يتعدل الاسم أيضاً في ${n == 1 ? 'سجل واحد' : '$n سجلات'} سبق تسجيلها بهذا النوع، وفي أسماء مرفقاتها.',
+      if (left != null)
+        'بعد ${kindEditLeftText(left).replaceFirst('خلال ', '')} يصبح الاسم نهائياً.',
+    ].join(' '),
+  );
+  if (r == null || !context.mounted) return;
+  final err = await s.renameKind(k, r);
+  if (err != null && context.mounted) toast(context, err);
+}
+
+/// 1.44: حذف نوع مضاف خلال مهلته (يختفي من القائمة فقط).
+Future<void> deleteKindFlow(BuildContext context, FormKind k) async {
+  final s = context.read<AppState>();
+  final n = s.recordsOfKind(k);
+  final ok = await confirm(
+    context,
+    'حذف «${k.name}» من القائمة؟',
+    n > 0
+        ? 'يختفي من قائمة الأنواع، و${n == 1 ? 'السجل المسجل به يبقى' : 'الـ$n سجلات المسجلة به تبقى'} باسمه كما هو.'
+        : 'يختفي من قائمة الأنواع، ولا يوجد ما سُجّل به.',
+    yes: 'حذف',
+    danger: true,
+    who: kWhoAll,
+    undo: 'لا يمكن التراجع، ويمكن إضافته من جديد',
+  );
+  if (!ok || !context.mounted) return;
+  final err = await s.deleteKind(k);
+  if (err != null && context.mounted) toast(context, err);
+}
+
 /// تسجيل نموذج أو قرار أو حكم: اختيار النوع.
 class AddFormTypeScreen extends StatefulWidget {
   const AddFormTypeScreen({super.key, required this.fileId, this.focus});
@@ -1116,9 +1165,45 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
                             : k.subtitle,
                         style: txt(FS.cap, p.mut),
                       ),
+                      if (s.canEditKindName(k))
+                        Text(
+                          kindLeftLine(s.kindEditLeftOf(k)!),
+                          key: Key('kind-left-${k.name}'),
+                          style: txt(FS.cap, p.goldt, w: FontWeight.w600),
+                        ),
                     ],
                   ),
                 ),
+                if (s.canEditKindName(k))
+                  CardOptionsBtn(
+                    key: Key('kind-opts-${k.name}'),
+                    title: k.name,
+                    sub: kindLeftLine(s.kindEditLeftOf(k)!),
+                    actions: () => [
+                      MenuAction(
+                        'edit',
+                        'تعديل الاسم',
+                        'يسري على ما سُجّل به من قبل',
+                        () async {
+                          await renameKindFlow(context, k);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                      MenuAction(
+                        'trash',
+                        'حذف من القائمة',
+                        'ما سُجّل به يبقى كما هو',
+                        () async {
+                          await deleteKindFlow(context, k);
+                          if (mounted)
+                            setState(() {
+                              if (sel == k) sel = null;
+                            });
+                        },
+                        danger: true,
+                      ),
+                    ],
+                  ),
                 if (k.exam)
                   Pill(
                     k.examNotice ? 'موعد فحص' : 'مهلة حسب الخطاب',
