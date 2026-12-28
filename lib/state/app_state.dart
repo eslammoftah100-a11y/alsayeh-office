@@ -129,6 +129,7 @@ class AppState extends ChangeNotifier {
 
   /// 1.43: «سجل الحذف»: آخر حذف يدوي وآخر حذف تلقائي لسجل النظام، يكتبه الخادم وحده.
   LogPurgeInfo logPurge = const LogPurgeInfo();
+
   /// قوالب الوظائف كما عدّلها المكتب (الوظيفة ← الصلاحيات). الوظيفة غير الموجودة تأخذ القالب الافتراضي.
   Map<String, Set<String>> permTemplates = {};
   Set<String> mailViewers =
@@ -251,6 +252,7 @@ class AppState extends ChangeNotifier {
       me = members.where((m) => m.id == sid && m.active).firstOrNull;
     if (me != null) {
       _restrict();
+      _stampKindTimes();
       repo.setCredentials(me!.phone, me!.passwordHash);
       repo.sync();
     }
@@ -337,6 +339,14 @@ class AppState extends ChangeNotifier {
           kinds.add(k);
       }
     }
+    // 1.44: أوقات إضافة الأنواع وأرقام صحيفة الطعن (سجل لا تلمسه النسخ الأقدم، فلا يضيع لو كتبت formKinds بدونها).
+    kindMeta = {
+      for (final e in (settings['formKindsMeta'] as Map? ?? {}).entries)
+        '${e.key}': (e.value as num?)?.toInt() ?? 0,
+    };
+    for (final k in kinds) {
+      if (k.custom && k.createdAt <= 0) k.createdAt = kindMeta[k.metaKey] ?? 0;
+    }
     deletedNoticeRefs = (settings['deletedNotices'] as List? ?? [])
         .map((e) => '$e')
         .toSet();
@@ -379,6 +389,111 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// 1.44: «الفئة|الاسم» ← وقت الإضافة بساعة الخادم، للأنواع المضافة وأرقام صحيفة الطعن المضافة.
+  Map<String, int> kindMeta = {};
+  static const kAppealMetaCat = 'appeal';
+
+  int get nowMs => repo.nowMs();
+
+  /// ما بقي من مهلة تعديل اسم النوع أو حذفه (null = الاسم نهائي).
+  Duration? kindEditLeftOf(FormKind k) =>
+      k.custom ? kindEditLeft(k.createdAt, nowMs) : null;
+
+  /// تعديل اسم النوع المضاف أو حذفه: للمالك ومدير المكتب خلال 24 ساعة من إضافته.
+  bool canEditKindName(FormKind k) => canManage && kindEditLeftOf(k) != null;
+
+  /// 1.44: يختم وقت الإضافة للأنواع المضافة قبل هذا التحديث (مهلتها 24 ساعة من الآن)،
+  /// ويحفظ الوقت في السجلين. يكتبه المالك أو مدير المكتب فقط (لهما حفظ formKindsMeta).
+  Future<void> _stampKindTimes() async {
+    if (!canManage) return;
+    final now = nowMs;
+    var kindsChanged = false, metaChanged = false;
+    for (final k in kinds) {
+      if (!k.custom) continue;
+      if (k.createdAt <= 0) {
+        k.createdAt = kindMeta[k.metaKey] ?? now;
+        kindsChanged = true;
+      }
+      if (kindMeta[k.metaKey] != k.createdAt) {
+        kindMeta[k.metaKey] = k.createdAt;
+        metaChanged = true;
+      }
+    }
+    for (final t in customAppealFormTypes) {
+      final key = kindMetaKey(kAppealMetaCat, t);
+      final at = _appealTimes[t] ?? kindMeta[key] ?? now;
+      if (kindMeta[key] != at) {
+        kindMeta[key] = at;
+        metaChanged = true;
+      }
+    }
+    if (metaChanged) await _saveKindMeta();
+    if (kindsChanged) await saveKinds();
+  }
+
+  Future<void> _saveKindMeta() =>
+      repo.upsert(Col.settings, {'id': 'formKindsMeta', 'value': kindMeta});
+
+  /// 1.44: تعديل اسم نوع مضاف خلال مهلته. يسري على كل ما سُجّل به (نماذج وقرارات وأحكام)
+  /// وعلى أسماء مرفقاتها التي تبدأ بالاسم القديم. يرجع null عند النجاح أو سبب الرفض.
+  Future<String?> renameKind(FormKind k, String newName) async {
+    var n = newName.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (n.isEmpty) return 'اكتب الاسم';
+    if (k.decision && !n.startsWith('قرار')) n = 'قرار $n';
+    if (!canEditKindName(k)) return 'انتهت مهلة تعديل الاسم، فأصبح نهائياً';
+    final old = k.name;
+    if (n == old) return null;
+    if (kinds.any((x) => x != k && x.category == k.category && x.name == n))
+      return 'يوجد نوع بنفس الاسم';
+    final at = k.createdAt;
+    kindMeta.remove(k.metaKey);
+    k.name = n;
+    String? oldCourt;
+    if (k.ruling && k.court.isNotEmpty) {
+      oldCourt = k.court;
+      k.court = n;
+    }
+    kindMeta[k.metaKey] = at;
+    var recs = 0;
+    for (final f in forms) {
+      if (f.category != k.category || f.name != old) continue;
+      f.name = n;
+      if (oldCourt != null && f.court == oldCourt) f.court = n;
+      await repo.upsert(Col.forms, f.toMap());
+      recs++;
+      for (final a in attachments.where((a) => a.formId == f.id)) {
+        if (!a.name.startsWith(old)) continue;
+        a.name = n + a.name.substring(old.length);
+        await repo.upsert(Col.attachments, a.toMap());
+      }
+    }
+    if (oldCourt != null && courts.contains(oldCourt) && !courts.contains(n)) {
+      courts[courts.indexOf(oldCourt)] = n;
+      await repo.upsert(Col.settings, {'id': 'courts', 'value': courts});
+    }
+    await _saveKindMeta();
+    log('تعديل اسم «$old» إلى «$n»${recs > 0 ? ' في $recs من السجلات' : ''}');
+    await saveKinds();
+    _done('تم تعديل الاسم');
+    return null;
+  }
+
+  /// 1.44: حذف نوع مضاف خلال مهلته: يختفي من القائمة، وما سُجّل به يبقى باسمه كما هو.
+  Future<String?> deleteKind(FormKind k) async {
+    if (!canEditKindName(k)) return 'انتهت مهلة الحذف، فأصبح النوع نهائياً';
+    kinds.remove(k);
+    kindMeta.remove(k.metaKey);
+    await _saveKindMeta();
+    log('حذف نوع «${k.name}» من القائمة');
+    await saveKinds();
+    _done('تم حذف «${k.name}» من القائمة');
+    return null;
+  }
+
+  /// عدد ما سُجّل بنوع معين (للتنبيه قبل التعديل أو الحذف).
+  int recordsOfKind(FormKind k) =>
+      forms.where((f) => f.category == k.category && f.name == k.name).length;
+
   List<FormKind> kindsOf(String category) =>
       kinds.where((k) => k.category == category).toList();
 
@@ -393,10 +508,15 @@ class AppState extends ChangeNotifier {
   Future<void> addKind(FormKind k) async {
     if (kinds.any((x) => x.name == k.name && x.category == k.category)) return;
     k.custom = true;
+    k.createdAt = nowMs;
     kinds.add(k);
+    if (canManage) {
+      kindMeta[k.metaKey] = k.createdAt;
+      await _saveKindMeta();
+    }
     log('إضافة نوع «${k.name}» · مدة الطعن ${daysText(k.days)}');
     await saveKinds();
-    _done('تمت إضافة «${k.name}»');
+    _done('تمت إضافة «${k.name}» · تعديل اسمه متاح 24 ساعة');
   }
 
   Future<void> setKindDays(FormKind k, int days) async {
@@ -485,6 +605,7 @@ class AppState extends ChangeNotifier {
     if (me != null) {
       me = members.where((m) => m.id == me!.id && m.active).firstOrNull;
       if (me != null) _restrict();
+      _stampKindTimes();
     }
     notifyListeners();
   }
@@ -590,6 +711,7 @@ class AppState extends ChangeNotifier {
         await prefs.remove('sessionUserId');
       } else {
         _restrict();
+        _stampKindTimes();
         repo.setCredentials(me!.phone, me!.passwordHash);
       }
     }
@@ -789,6 +911,7 @@ class AppState extends ChangeNotifier {
         : 'مرحباً $nm، تم تسجيل الدخول بنجاح';
     _scrubOtherHashes();
     _restrict();
+    _stampKindTimes();
     repo.setCredentials(m.phone, m.passwordHash);
     repo.sync();
     _hydratePhotos();
@@ -2936,6 +3059,83 @@ class AppState extends ChangeNotifier {
       if (!kAppealFormTypes.contains('$x')) '$x',
   ];
 
+  /// 1.44: أرقام النماذج المضافة لقائمة صحيفة الطعن (غير الأساسية).
+  List<String> get customAppealFormTypes => [
+    for (final x in (reqTpl[ReqTplIds.appealTypes]?['list'] as List? ?? []))
+      if (!kAppealFormTypes.contains('$x')) '$x',
+  ];
+
+  /// أوقات الإضافة المحفوظة مع القائمة نفسها (1.44).
+  Map<String, int> get _appealTimes => {
+    for (final e
+        in (reqTpl[ReqTplIds.appealTypes]?['meta'] as Map? ?? {}).entries)
+      '${e.key}': (e.value as num?)?.toInt() ?? 0,
+  };
+
+  int appealTypeCreatedAt(String t) =>
+      _appealTimes[t] ?? kindMeta[kindMetaKey(kAppealMetaCat, t)] ?? 0;
+
+  Duration? appealTypeEditLeft(String t) => customAppealFormTypes.contains(t)
+      ? kindEditLeft(appealTypeCreatedAt(t), nowMs)
+      : null;
+
+  bool canEditAppealType(String t) =>
+      canManage && appealTypeEditLeft(t) != null;
+
+  Future<void> _saveAppealTypes(List<String> list, Map<String, int> meta) =>
+      _saveTpl({'id': ReqTplIds.appealTypes, 'list': list, 'meta': meta});
+
+  /// 1.44: تعديل رقم نموذج مضاف في قائمة صحيفة الطعن خلال مهلته، ويسري على الطلبات المحفوظة به
+  /// (الخانة، واسم الطلب إن كان الاسم التلقائي). ملفات PDF وWord المخرجة سابقاً تبقى كما هي.
+  Future<String?> renameAppealFormType(String old, String newName) async {
+    final n = newName.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (n.isEmpty) return 'اكتب رقم النموذج واسمه';
+    if (!canEditAppealType(old)) return 'انتهت مهلة تعديل الاسم، فأصبح نهائياً';
+    if (n == old) return null;
+    if (appealFormTypes.contains(n)) return 'يوجد نموذج بنفس الاسم';
+    final at = appealTypeCreatedAt(old);
+    final list = [for (final x in customAppealFormTypes) x == old ? n : x];
+    final meta = _appealTimes..remove(old);
+    meta[n] = at;
+    await _saveAppealTypes(list, meta);
+    kindMeta.remove(kindMetaKey(kAppealMetaCat, old));
+    kindMeta[kindMetaKey(kAppealMetaCat, n)] = at;
+    await _saveKindMeta();
+    var recs = 0;
+    for (final r in requests) {
+      if ('${r.values['formType'] ?? ''}' != old) continue;
+      r.values['formType'] = n;
+      if (r.title == 'صحيفة طعن على نموذج $old')
+        r.title = 'صحيفة طعن على نموذج $n';
+      await repo.upsert(Col.requests, r.toMap());
+      recs++;
+    }
+    log(
+      'تعديل «$old» إلى «$n» في نماذج صحيفة الطعن${recs > 0 ? ' و$recs من الطلبات' : ''}',
+    );
+    notifyListeners();
+    _done('تم تعديل الاسم');
+    return null;
+  }
+
+  Future<String?> deleteAppealFormType(String t) async {
+    if (!canEditAppealType(t)) return 'انتهت مهلة الحذف، فأصبح الاسم نهائياً';
+    final list = [
+      for (final x in customAppealFormTypes)
+        if (x != t) x,
+    ];
+    await _saveAppealTypes(list, _appealTimes..remove(t));
+    kindMeta.remove(kindMetaKey(kAppealMetaCat, t));
+    await _saveKindMeta();
+    log('حذف «$t» من نماذج صحيفة الطعن');
+    notifyListeners();
+    _done('تم الحذف من القائمة');
+    return null;
+  }
+
+  int requestsOfAppealType(String t) =>
+      requests.where((r) => '${r.values['formType'] ?? ''}' == t).length;
+
   List<CustomFormSpec> get customTemplates =>
       reqTpl.entries
           .where((e) => e.key.startsWith(ReqTplIds.customPrefix))
@@ -3269,7 +3469,12 @@ class AppState extends ChangeNotifier {
         '$x',
       v,
     ];
-    await _saveTpl({'id': ReqTplIds.appealTypes, 'list': list});
+    final at = nowMs;
+    await _saveAppealTypes(list, _appealTimes..[v] = at);
+    if (canManage) {
+      kindMeta[kindMetaKey(kAppealMetaCat, v)] = at;
+      await _saveKindMeta();
+    }
     log('إضافة «$v» لقائمة نماذج صحيفة الطعن');
   }
 

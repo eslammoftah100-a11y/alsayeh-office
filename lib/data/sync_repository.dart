@@ -41,6 +41,9 @@ class SyncRepository implements OfficeRepository {
   int _offset = 0;
   int _clock() => _now() + _offset;
 
+  @override
+  int nowMs() => _clock();
+
   /// 1.36: رقم دورة البيانات من الخادم، ومعرّف هذا التثبيت (لقفل المحاولات الخاطئة لكل جهاز)،
   /// وتوقيع صلاحيات العرض (تغيّره = تحميل كامل يمسح ما لم يعد للعضو).
   String? _epoch;

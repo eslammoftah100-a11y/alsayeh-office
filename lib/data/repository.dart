@@ -85,6 +85,10 @@ abstract class OfficeRepository {
   /// هل البيانات مرتبطة بخادم مشترك بين أعضاء المكتب؟
   bool get isRemote;
 
+  /// 1.44: الوقت الآن بساعة الخادم (ساعة الهاتف مصححة بفرقها عن الخادم)، بالمللي ثانية.
+  /// تُحسب به مهلة تعديل اسم النوع المضاف، فلا يفتحها تغيير ساعة الهاتف.
+  int nowMs();
+
   Future<void> init();
   Future<Map<String, List<Map<String, dynamic>>>> loadAll();
   Future<void> upsert(String collection, Map<String, dynamic> item);

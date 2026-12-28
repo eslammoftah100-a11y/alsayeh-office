@@ -2296,6 +2296,7 @@ Future<String?> pickFromList(
   String? selected,
   List<String>? groups,
   String? addLabel,
+  Widget? Function(BuildContext sheet, String option)? trailing,
 }) {
   final p = AppPalette.of(context);
   return showModalBottomSheet<String>(
@@ -2371,6 +2372,7 @@ Future<String?> pickFromList(
                                 size: 16,
                                 weight: 2.4,
                               ),
+                            ?trailing?.call(c, o),
                           ],
                         ),
                       ),
@@ -2416,6 +2418,7 @@ Future<String?> askText(
   required String title,
   String label = 'الاسم',
   String initial = '',
+  String? note,
 }) async {
   final ctl = TextEditingController(text: initial);
   String? err;
@@ -2429,6 +2432,10 @@ Future<String?> askText(
           children: [
             AppField(label: label, controller: ctl, required: true, error: err),
             const Gap(10),
+            if (note != null && note.isNotEmpty) ...[
+              NoteBox(icon: 'info', text: note),
+              const Gap(10),
+            ],
             Row(
               children: [
                 Expanded(

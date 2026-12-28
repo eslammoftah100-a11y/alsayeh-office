@@ -164,6 +164,7 @@ class FormKind {
     this.court = '',
     this.custom = false,
     this.examNotice = false,
+    this.createdAt = 0,
   });
   String name;
   int days;
@@ -172,6 +173,13 @@ class FormKind {
   String court; // المحكمة الافتراضية للحكم
   bool custom;
   bool examNotice; // نموذج فحص له موعد فحص (نموذج 4)
+
+  /// 1.44: وقت إضافة النوع بساعة الخادم (مللي ثانية)، 0 = غير معروف بعد. الاسم يُعدَّل أو يُحذف
+  /// خلال [kKindEditWindow] من هذا الوقت فقط، ثم يصير نهائياً. الأنواع الأساسية مقفلة دائماً.
+  int createdAt;
+
+  /// مفتاح النوع في «formKindsMeta»: الفئة والاسم.
+  String get metaKey => kindMetaKey(category, name);
 
   bool get exam => category == kCatExam;
   bool get decision => category == kCatDecision;
@@ -201,6 +209,7 @@ class FormKind {
     'court': court,
     'custom': custom,
     'examNotice': examNotice,
+    if (createdAt > 0) 'createdAt': createdAt,
   };
   factory FormKind.fromMap(Map<String, dynamic> m) => FormKind(
     m['name'] ?? '',
@@ -210,7 +219,44 @@ class FormKind {
     court: m['court'] ?? '',
     custom: m['custom'] ?? false,
     examNotice: m['examNotice'] ?? false,
+    createdAt: (m['createdAt'] as num?)?.toInt() ?? 0,
   );
+}
+
+/// 1.44: مهلة تعديل اسم النوع المضاف أو حذفه (قراره: 24 ساعة من إنشائه، ثم يصير الاسم نهائياً).
+const Duration kKindEditWindow = Duration(hours: 24);
+
+String kindMetaKey(String category, String name) => '$category|$name';
+
+/// 1.44: تنبيه عند إضافة نوع أو رقم نموذج جديد (قراره).
+const kKindWindowNote =
+    'تعديل الاسم متاح لمدة 24 ساعة فقط من الإضافة، وبعدها يصبح الاسم نهائياً ولا يمكن تعديله أو حذفه. التعديل والحذف للمالك ومدير المكتب.';
+
+/// سطر المهلة تحت النوع المضاف: «يمكن تعديل الاسم أو حذفه خلال 5 ساعات».
+String kindLeftLine(Duration left) =>
+    'يمكن تعديل الاسم أو حذفه ${kindEditLeftText(left)}';
+
+/// ما بقي من مهلة التعديل (أو null إذا انتهت أو لا مهلة له).
+Duration? kindEditLeft(int createdAt, int nowMs) {
+  if (createdAt <= 0) return null;
+  final left = createdAt + kKindEditWindow.inMilliseconds - nowMs;
+  return left > 0 ? Duration(milliseconds: left) : null;
+}
+
+/// «يمكن تعديل الاسم أو حذفه خلال 5 ساعات» (أو دقائق قرب النهاية).
+String kindEditLeftText(Duration left) {
+  final h = left.inHours;
+  if (h >= 1) {
+    final n = left.inMinutes % 60 >= 30 ? h + 1 : h;
+    if (n >= 24) return 'خلال 24 ساعة';
+    if (n == 1) return 'خلال ساعة';
+    if (n == 2) return 'خلال ساعتين';
+    return n <= 10 ? 'خلال $n ساعات' : 'خلال $n ساعة';
+  }
+  final m = left.inMinutes < 1 ? 1 : left.inMinutes;
+  if (m == 1) return 'خلال دقيقة';
+  if (m == 2) return 'خلال دقيقتين';
+  return m <= 10 ? 'خلال $m دقائق' : 'خلال $m دقيقة';
 }
 
 /// نموذج أُزيل من قائمة الأنواع في 1.15، وتبقى سجلاته القديمة كما هي.

@@ -21,7 +21,7 @@ import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/guide_screens.dart';
 import 'package:alsayeh_office/widgets/ui.dart'
-    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField, HBtn, CardOptionsBtn, ActionPill;
+    show doneToast, MicDot, PBtn, FilterChips, OptionsBtn, AppField, HBtn, CardOptionsBtn, ActionPill, pickFromList;
 import 'package:alsayeh_office/core/icons.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/viewer_screen.dart';
@@ -4341,4 +4341,110 @@ void main() {
     expect(storedPerms(staff, {'clients.view', kTeamAdd}).any(isTeamPerm), isFalse);
     expect(permsTotalFor(manager: true) - permsTotalFor(manager: false), 3);
   });
+
+
+  // ================= 1.44 =================
+  testWidgets(
+    '310 added kind: time left and options to rename within 24 hours',
+    (t) => shot(
+      t,
+      '310_kind_rename_window',
+      () => const AddFormTypeScreen(fileId: 'f1'),
+      act: (t) async {
+        await t.runAsync(() => state.addKind(FormKind('نموذج 7 تجريبي', 30, custom: true)));
+        await t.runAsync(() => state.saveForm(TaxForm(id: 'k1', fileId: 'f1', name: 'نموذج 7 تجريبي', days: 30, noticeDate: DateTime.now(), createdBy: 'm1')));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('kind-left-نموذج 7 تجريبي')), findsOneWidget);
+        expect(find.text('يمكن تعديل الاسم أو حذفه خلال 24 ساعة'), findsOneWidget);
+        expect(find.byKey(const Key('kind-opts-نموذج 19 ضرائب')), findsNothing);
+        await t.ensureVisible(find.byKey(const Key('kind-opts-نموذج 7 تجريبي')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('kind-opts-نموذج 7 تجريبي')));
+        await t.pump(const Duration(milliseconds: 500)); // الصف له ضغطتان، فتُحسم الضغطة بعد مهلتها
+        await t.pumpAndSettle();
+        expect(find.text('تعديل الاسم'), findsOneWidget);
+        expect(find.text('حذف من القائمة'), findsOneWidget);
+        await t.tap(find.text('تعديل الاسم'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('سجل واحد سبق تسجيله'), findsOneWidget);
+        // الحفظ من الشاشة يكتب على الجهاز (لا يكتمل في وقت الاختبار الوهمي)، فيُغلق النموذج ويُعدَّل من الحالة.
+        await t.tap(find.text('إلغاء').last);
+        await t.pumpAndSettle();
+        final k = state.kinds.firstWhere((k) => k.name == 'نموذج 7 تجريبي');
+        expect(await t.runAsync(() => state.renameKind(k, 'نموذج 7 مصحح')), isNull);
+        await t.pumpAndSettle();
+        expect(state.forms.firstWhere((f) => f.id == 'k1').name, 'نموذج 7 مصحح');
+        expect(find.text('نموذج 7 مصحح', skipOffstage: false), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '311 adding a kind shows the 24-hour note',
+    (t) => shot(
+      t,
+      '311_kind_add_note',
+      () => const AddFormTypeScreen(fileId: 'f1'),
+      act: (t) async {
+        await t.tap(find.text('نموذج آخر باسم حر'));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('kind-edit-window-note')), findsOneWidget);
+        expect(find.textContaining('متاح لمدة 24 ساعة فقط'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '312 staff: no rename options, and none after 24 hours',
+    (t) => shot(
+      t,
+      '312_kind_locked',
+      () => const AddFormTypeScreen(fileId: 'f1'),
+      user: 'm3',
+      act: (t) async {
+        await t.runAsync(() => state.addKind(FormKind('نموذج من عضو', 30, custom: true)));
+        await t.pumpAndSettle();
+        expect(find.text('نموذج من عضو'), findsOneWidget);
+        expect(find.byKey(const Key('kind-opts-نموذج من عضو')), findsNothing);
+        state.me = state.member('m1');
+        state.kinds.firstWhere((k) => k.name == 'نموذج من عضو').createdAt =
+            DateTime.now().millisecondsSinceEpoch - const Duration(hours: 25).inMilliseconds;
+        state.notifyListeners();
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('kind-opts-نموذج من عضو')), findsNothing);
+        expect(find.byKey(const Key('kind-left-نموذج من عضو')), findsNothing);
+      },
+    ),
+  );
+
+  testWidgets(
+    '313 appeal form numbers: options beside an added number only',
+    (t) => shot(
+      t,
+      '313_appeal_type_opts',
+      () => Builder(
+        builder: (c) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => pickFromList(
+                c,
+                title: 'على النموذج رقم',
+                options: state.appealFormTypes,
+                addLabel: 'إضافة جديد',
+                trailing: (sc, o) => state.canEditAppealType(o)
+                    ? CardOptionsBtn(key: Key('appeal-opts-$o'), title: o, actions: () => const [])
+                    : null,
+              ),
+              child: const Text('فتح القائمة'),
+            ),
+          ),
+        ),
+      ),
+      act: (t) async {
+        await t.runAsync(() => state.addAppealFormType('نموذج 9 تجريبي'));
+        await t.tap(find.text('فتح القائمة'));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('appeal-opts-نموذج 9 تجريبي')), findsOneWidget);
+        expect(find.byType(CardOptionsBtn), findsOneWidget);
+      },
+    ),
+  );
 }
