@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -30,7 +31,8 @@ class LocalRepository implements OfficeRepository {
     root =
         rootOverride ??
         Directory(
-          p.join((await getApplicationDocumentsDirectory()).path, 'alsayeh'),
+          // الكمبيوتر: داخل AppData لا «المستندات»، حتى لا تنسخها خدمات المزامنة السحابية.
+          p.join((isDesktop ? await getApplicationSupportDirectory() : await getApplicationDocumentsDirectory()).path, 'alsayeh'),
         );
     await root.create(recursive: true);
     await Directory(p.join(root.path, 'attachments')).create(recursive: true);

@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
@@ -45,7 +46,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context,
       title: 'صورتي الشخصية',
       children: (c) => [
-        OptRow(
+        if (!isDesktop) OptRow(
           icon: 'cam',
           title: 'تصوير بالكاميرا',
           sub: 'صورة جديدة الآن',
@@ -56,7 +57,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         OptRow(
           icon: 'image',
           title: 'اختيار من المعرض',
-          sub: 'صورة من الموبايل',
+          sub: isDesktop ? 'صورة من الكمبيوتر' : 'صورة من الموبايل',
           tint: p.ch,
           iconColor: p.gold,
           onTap: () => popSelf(c, ImageSource.gallery),

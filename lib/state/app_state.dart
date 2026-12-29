@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -178,8 +179,8 @@ class AppState extends ChangeNotifier {
   Map<String, String> _deviceHashes = {};
 
   /// البصمة مفعّلة للحساب الحالي (أو لأي حساب قبل الدخول).
-  bool get biometricEnabled =>
-      me == null ? biometricUserId != null : biometricUserId == me!.id;
+  bool get biometricEnabled => !isDesktop &&
+      (me == null ? biometricUserId != null : biometricUserId == me!.id);
 
   /// الحساب الذي يفتحه الدخول بالبصمة على هذا الهاتف.
   Member? get biometricUser =>

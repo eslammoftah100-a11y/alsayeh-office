@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -234,12 +235,14 @@ class UpdateBody extends StatelessWidget {
               NoteBox(
                 icon: 'check',
                 text:
-                    'التحديث ${info.version} جاهز للتثبيت. اضغط «تثبيت الآن» ثم «تثبيت» في رسالة أندرويد. بياناتك تبقى كما هي.',
+                    isDesktop
+                        ? 'التحديث ${info.version} جاهز. اضغط «تثبيت الآن»: يُغلق التطبيق ويُثبَّت ثم يفتح من جديد. بياناتك تبقى كما هي.'
+                        : 'التحديث ${info.version} جاهز للتثبيت. اضغط «تثبيت الآن» ثم «تثبيت» في رسالة أندرويد. بياناتك تبقى كما هي.',
                 bg: p.wab,
                 fg: p.wai,
               ),
-              const Gap(8),
-              Text(
+              if (!isDesktop) const Gap(8),
+              if (!isDesktop) Text(
                 'في أول مرة فقط قد تظهر رسالة «لأمانك…»: اضغط «الإعدادات» وفعّل «السماح من هذا المصدر» ثم ارجع واضغط «تثبيت».',
                 style: txt(FS.cap, p.mut, height: 1.6),
               ),

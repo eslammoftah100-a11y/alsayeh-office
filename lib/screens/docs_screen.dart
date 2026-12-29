@@ -1,9 +1,11 @@
+import '../widgets/desktop.dart';
+import '../core/platform.dart';
+import '../services/files.dart';
 import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
@@ -342,7 +344,7 @@ Future<List<PickedDoc>> chooseDocs(
     title: title,
     sub: sub,
     children: (c) => [
-      OptRow(
+      if (!isDesktop) OptRow(
         icon: 'cam',
         title: 'تصوير بالكاميرا',
         sub: 'صفحة أو أكثر، وتُسأل بعد كل صورة',
@@ -352,8 +354,8 @@ Future<List<PickedDoc>> chooseDocs(
       ),
       OptRow(
         icon: 'image',
-        title: 'اختيار من المعرض',
-        sub: 'صورة أو أكثر من الموبايل',
+        title: isDesktop ? 'اختيار صورة' : 'اختيار من المعرض',
+        sub: isDesktop ? 'صورة أو أكثر من الكمبيوتر' : 'صورة أو أكثر من الموبايل',
         tint: p.ch,
         iconColor: p.gold,
         onTap: () => popSelf(c, DocSource.gallery),
@@ -569,8 +571,8 @@ Future<void> openAttachment(BuildContext context, Attachment a) async {
   if (!context.mounted) return;
   if (a.isWord) {
     // العارض الداخلي لا يعرض Word: يُفتح بتطبيق على الهاتف (Word أو غيره)
-    final res = await OpenFilex.open(await _withExt(path, a.shareName));
-    if (res.type != ResultType.done && context.mounted)
+    final ok = await openPath(await _withExt(path, a.shareName));
+    if (!ok && context.mounted)
       toast(
         context,
         'لا يوجد تطبيق يفتح ملفات Word على الهاتف: شاركه أو ثبّت Microsoft Word',
@@ -634,7 +636,7 @@ Future<bool> deleteAttachmentFlow(BuildContext context, Attachment a) async {
         ? 'حذف من المكتبة؟'
         : (a.isPoa ? 'حذف التوكيل؟' : 'حذف المرفق؟'),
     body:
-        'سيُحذف «${a.name}» (${a.kindLabel}) $where، ومن حساب المكتب.\n\nالحذف نهائي ولا يُنقل إلى سلة المهملات.\n\nبعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
+        'سيُحذف «${a.name}» (${a.kindLabel}) $where، ومن حساب المكتب.\n\nالحذف نهائي ولا يُنقل إلى سلة المهملات.\n\nبعد التأكيد سيُطلب منك ${isDesktop ? 'كلمة المرور' : 'البصمة، أو كلمة المرور'}.',
     note: 'الحذف النهائي لا يمكن التراجع عنه',
     undo: kUndoNever,
   );
@@ -647,7 +649,7 @@ Future<void> printAttachment(BuildContext context, Attachment a) async {
   final path = await context.read<AppState>().ensureAttachment(a);
   if (path == null) return;
   if (a.isWord) {
-    await OpenFilex.open(await _withExt(path, a.shareName));
+    await openPath(await _withExt(path, a.shareName));
     return;
   }
   final f = File(path);

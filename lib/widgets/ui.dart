@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -994,12 +995,17 @@ class CallWa extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IBtn(
-          icon: 'phone',
-          label: 'اتصال',
+          icon: isDesktop ? 'copy' : 'phone',
+          label: isDesktop ? 'نسخ الرقم' : 'اتصال',
           bg: dark ? p.ch2 : null,
           fg: dark ? p.onch : null,
           onTap: enabled
               ? () {
+                  if (isDesktop) {
+                    Clipboard.setData(ClipboardData(text: phone));
+                    toast(context, 'تم نسخ الرقم');
+                    return;
+                  }
                   onContact?.call('call');
                   callPhone(phone);
                 }
@@ -1590,6 +1596,7 @@ class MicButton extends StatelessWidget {
   final TextEditingController controller;
   @override
   Widget build(BuildContext context) {
+    if (isDesktop) return const SizedBox.shrink();
     return ListenableBuilder(
       listenable: Speech.instance,
       builder: (context, _) {

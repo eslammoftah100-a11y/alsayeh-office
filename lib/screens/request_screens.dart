@@ -1,5 +1,8 @@
 // 1.23: «قوالب الطلبات» — القائمة الجانبية، ملء الطلب، «الطلبات المقدمة» في الملف ومع السجل المرتبط.
 // الرسم والإخراج (PDF وWord) من محرك lib/forms المستقل.
+import '../widgets/desktop.dart';
+import '../core/platform.dart';
+import '../services/files.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:io';
@@ -8,7 +11,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
@@ -1531,8 +1533,7 @@ Future<void> openRefundExcel(BuildContext context, FormDef def, FValues values, 
   if (path == null || !context.mounted) return;
   context.read<AppState>().log('استخراج Excel: $title');
   if (!share) {
-    final res = await OpenFilex.open(path);
-    if (res.type == ResultType.done) return;
+    if (await openPath(path)) return;
     if (context.mounted) toast(context, 'لا يوجد تطبيق يفتح ملفات Excel على الهاتف: شاركه أو ثبّت Microsoft Excel');
   }
   await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: title));
@@ -1684,8 +1685,8 @@ class RequestDetailScreen extends StatelessWidget {
                     onTap: () async {
                       final path = await _busy(context, 'جارٍ التجهيز…', () => _tempDocx(def, r, logo: s.officeLogoOnForms));
                       if (path == null) return;
-                      final res = await OpenFilex.open(path);
-                      if (res.type != ResultType.done && context.mounted) {
+                      final ok = await openPath(path);
+                      if (!ok && context.mounted) {
                         toast(context, 'لا يوجد تطبيق يفتح ملفات Word على الهاتف: شاركه أو ثبّت Microsoft Word');
                       }
                     },

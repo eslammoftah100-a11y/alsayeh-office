@@ -3,6 +3,7 @@
 /// الفتح بالبصمة أو قفل الهاتف مرة كل فتح للشاشة (ويعود القفل عند الخروج منها أو من التطبيق)، وكلمة سر الخزنة (4 أرقام يضعها المالك) مرة واحدة على كل جهاز.
 library;
 
+import '../core/platform.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -39,6 +40,8 @@ int vaultAuthCount = 0;
 Future<bool> verifyDevice(BuildContext context, String reason) async {
   vaultAuthCount++;
   if (vaultSkipDeviceAuth) return true;
+  // على الكمبيوتر: كلمة مرور الحساب بدل بصمة أو قفل الهاتف.
+  if (isDesktop) return verifyIdentity(context, reason: reason);
   final auth = LocalAuthentication();
   try {
     if (await auth.isDeviceSupported()) {

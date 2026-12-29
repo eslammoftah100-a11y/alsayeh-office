@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'dart:async';
 import 'request_screens.dart';
 import 'dart:io';
@@ -225,13 +226,14 @@ class MoreScreen extends StatelessWidget {
             '',
             () => push(context, const ChangePasswordScreen()),
           ).item,
-          const _MoreItem(
-            'finger',
-            'الدخول بالبصمة',
-            '',
-            null,
-            biometric: true,
-          ),
+          if (!isDesktop)
+            const _MoreItem(
+              'finger',
+              'الدخول بالبصمة',
+              '',
+              null,
+              biometric: true,
+            ),
           (
             'palette',
             'المظهر',

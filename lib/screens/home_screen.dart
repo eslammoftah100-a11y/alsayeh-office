@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -63,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // 1.39: «مرحباً [الاسم]، تم تسجيل الدخول بنجاح» أسفل الرئيسية بعد فتحها.
       final w = s.takeWelcome();
       if (w != null) doneToast(w, context: context);
-      if (!s.biometricAsked) {
+      if (!s.biometricAsked && !isDesktop) {
         showFingerprintSetup(context);
       } else {
         _autoUpdateCheck();

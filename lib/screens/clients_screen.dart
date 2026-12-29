@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'dart:io';
 
 import 'package:flutter_contacts/flutter_contacts.dart';
@@ -173,7 +174,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   icon: 'plus',
                   onTap: () => pushFull(context, const ClientFormScreen()),
                 ),
-                PBtn(
+                if (!isDesktop) PBtn(
                   'من جهات الاتصال',
                   icon: 'contact',
                   onTap: () => importFromContacts(context),
@@ -745,7 +746,7 @@ Future<bool> deleteClientFlow(
       'العميل مرتبط بـ ${filesCountText(fl.length)}: لن تُحذف الملفات، وسيُفك ربطها به فقط.',
     if (alone > 0)
       '${alone == 1 ? 'ملف واحد' : filesCountText(alone)} ليس له عميل غيره، وسيبقى في سجل الملفات بلا عميل.',
-    'بعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
+    'بعد التأكيد سيُطلب منك ${isDesktop ? 'كلمة المرور' : 'البصمة، أو كلمة المرور'}.',
   ].join('\n\n');
   if (!await confirmSecureDelete(context, title: 'حذف العميل؟', body: body))
     return false;

@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'package:flutter/services.dart';
 
 import 'request_screens.dart';
@@ -209,7 +210,7 @@ Future<bool> deleteFileFlow(
         ? 'لا توجد عليه نماذج أو مستندات.'
         : 'ويُنقل معه: ${parts.join('، و')}، وسجل إقراراته.',
     if (tk > 0) 'المهام المرتبطة به ($tk) تبقى عند أصحابها بلا ملف.',
-    'العميل لا يُحذف. وبعد التأكيد سيُطلب منك البصمة، أو كلمة المرور.',
+    'العميل لا يُحذف. وبعد التأكيد سيُطلب منك ${isDesktop ? 'كلمة المرور' : 'البصمة، أو كلمة المرور'}.',
   ].join('\n\n');
   if (!await confirmSecureDelete(context, title: 'حذف الملف؟', body: body))
     return false;

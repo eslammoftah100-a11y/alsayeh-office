@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -368,8 +369,8 @@ class _LoginScreenState extends State<LoginScreen>
                         ],
                       ),
                     ),
-                    const Gap(14),
-                    _in(
+                    if (!isDesktop) const Gap(14),
+                    if (!isDesktop) _in(
                       0.5,
                       Material(
                         color: p.ch,

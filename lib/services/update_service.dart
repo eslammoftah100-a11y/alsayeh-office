@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -41,8 +42,13 @@ const kFallbackVersion = '1.45.0';
 const kFallbackBuild = 45;
 
 class UpdateService {
-  static const latestUrl =
-      'https://raw.githubusercontent.com/eslammoftah100-a11y/alsayeh-office/main/latest.json';
+  static const _raw = 'https://raw.githubusercontent.com/eslammoftah100-a11y/alsayeh-office/main';
+
+  /// الكمبيوتر له ملف نسخة منفصل، فنشر ويندوز لا يغيّر شيئاً على الموبايل.
+  static String get latestUrl => isDesktop ? '$_raw/latest-windows.json' : '$_raw/latest.json';
+
+  /// امتداد ملف التثبيت على الجهاز.
+  static String get installerExt => isDesktop ? 'exe' : 'apk';
 
   static Future<({String version, int build})> current() async {
     try {
@@ -58,6 +64,8 @@ class UpdateService {
     final r = await http
         .get(Uri.parse(latestUrl))
         .timeout(const Duration(seconds: 12));
+    // لم تُنشر أي نسخة كمبيوتر بعد.
+    if (r.statusCode == 404 && isDesktop) return null;
     if (r.statusCode != 200) throw Exception('http ${r.statusCode}');
     final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
     final info = UpdateInfo.fromMap(j);
@@ -67,6 +75,15 @@ class UpdateService {
 
   /// يفتح شاشة تثبيت أندرويد للملف المنزَّل. أندرويد يطلب تأكيد «تثبيت» دائماً، ويطلب أول مرة السماح للتطبيق بالتثبيت.
   static Future<bool> install(File apk) async {
+    if (isDesktop) {
+      // المثبّت يغلق التطبيق، ويثبّت بصمت لنفس المستخدم، ثم يفتحه من جديد.
+      try {
+        await Process.start(apk.path, ['/SILENT', '/CLOSEAPPLICATIONS'], mode: ProcessStartMode.detached);
+      } catch (_) {
+        return false;
+      }
+      exit(0);
+    }
     final r = await OpenFilex.open(
       apk.path,
       type: 'application/vnd.android.package-archive',
@@ -213,7 +230,7 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
       UpdateInfo? meta;
       File? done, part;
       for (final f in dir.listSync().whereType<File>()) {
-        final m = RegExp(r'alsayeh-(\d+)\.(apk|part|json)$').firstMatch(f.path);
+        final m = RegExp(r'alsayeh-(\d+)\.(apk|exe|part|json)$').firstMatch(f.path);
         final b = int.tryParse(m?.group(1) ?? '') ?? 0;
         if (m == null || b <= cur) {
           try {
@@ -229,7 +246,7 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
       if (meta == null) return;
-      done = File('${dir.path}/alsayeh-${meta.build}.apk');
+      done = File('${dir.path}/alsayeh-${meta.build}.${UpdateService.installerExt}');
       part = File('${dir.path}/alsayeh-${meta.build}.part');
       info = meta;
       if (done.existsSync()) {
@@ -304,7 +321,7 @@ class UpdateController extends ChangeNotifier with WidgetsBindingObserver {
     File('${dir.path}/alsayeh-${i.build}.json')
         .writeAsStringSync(jsonEncode(i.toMap()));
     final part = File('${dir.path}/alsayeh-${i.build}.part');
-    final out = File('${dir.path}/alsayeh-${i.build}.apk');
+    final out = File('${dir.path}/alsayeh-${i.build}.${UpdateService.installerExt}');
     var have = part.existsSync() ? part.lengthSync() : 0;
     final client = http.Client();
     try {

@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -193,10 +194,20 @@ bool guideAllowed(AppState s, String p) => switch (p) {
 
 /// أقسام الدليل وخطواتها التي يراها المستخدم حسب صلاحيته.
 List<(GuideSection, List<String>)> guideFor(AppState s) => [
-  for (final g in kGuide)
-    if ((!g.owner || s.isOwner) && (!g.managers || s.canManage) && (g.perm == null || guideAllowed(s, g.perm!)))
+  for (final g in [if (isDesktop) kDesktopGuide, ...kGuide])
+    if (!(isDesktop && g.icon == 'finger') && (!g.owner || s.isOwner) && (!g.managers || s.canManage) && (g.perm == null || guideAllowed(s, g.perm!)))
       (g, [for (final (i, t) in g.steps.indexed) if (g.stepPerms[i] == null || guideAllowed(s, g.stepPerms[i]!)) t]),
 ];
+
+/// قسم يظهر في نسخة الكمبيوتر فقط.
+const GuideSection kDesktopGuide = GuideSection('grid', 'نسخة الكمبيوتر', [
+  'اضغط أي عنصر في القائمة: تظهر معاينته على اليسار، وأزرارها تحتها أو داخلها.',
+  'من معاينة الطلب: «PDF» أو «Word»، بشعار المكتب أو بدونه، وتختار مكان الحفظ.',
+  'أثناء ملء الطلب تظهر المعاينة على اليسار وتتحدث مع الكتابة.',
+  'Ctrl مع رقم من 1 إلى 5 يتنقل بين الأيقونات السفلية، وCtrl + K للبحث، وCtrl + N لعميل جديد، وEsc للرجوع خطوة.',
+  'من «المظهر» اختر حجم النافذة وعرض المعاينة، وF11 لملء الشاشة.',
+  'لا توجد بصمة ولا إدخال بالصوت على الكمبيوتر: الدخول والتأكيد بكلمة المرور.',
+]);
 
 const List<GuideSection> kGuide = [
   GuideSection('home', 'الصفحة الرئيسية', [

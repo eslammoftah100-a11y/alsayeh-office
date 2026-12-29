@@ -1,8 +1,8 @@
+import '../services/files.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:printing/printing.dart';
 
 import '../core/palette.dart';
@@ -148,7 +148,7 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
     if (!mounted) return;
     setState(() => _loading = false);
     if (_failed) {
-      await OpenFilex.open(widget.path);
+      await openPath(widget.path);
       if (mounted) Navigator.of(context).maybePop();
     }
   }
@@ -156,8 +156,8 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
   /// «فتح خارج التطبيق»: نفس الملف ببرنامج على الموبايل. أندرويد يعرض البرامج اللي بتفتح PDF ليختار منها،
   /// إلا لو اختار المستخدم قبل كده برنامجاً «دائماً» فيفتح به مباشرة. المتصفح يظهر فقط لو كان يقبل فتح PDF من الجهاز.
   Future<void> _openOutside() async {
-    final res = await OpenFilex.open(widget.path, type: 'application/pdf');
-    if (res.type != ResultType.done && mounted) {
+    final ok = await openPath(widget.path, type: 'application/pdf');
+    if (!ok && mounted) {
       toast(context, 'لا يوجد تطبيق يفتح ملفات PDF على الهاتف: شاركه أو ثبّت قارئ PDF');
     }
   }
