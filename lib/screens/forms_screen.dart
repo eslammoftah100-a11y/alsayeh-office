@@ -1,3 +1,4 @@
+import '../widgets/law6_badge.dart';
 import '../widgets/desktop.dart';
 import 'package:flutter/services.dart';
 
@@ -147,6 +148,7 @@ class _FormsScreenState extends State<FormsScreen> {
             sub: perFile
                 ? 'ملف ${file.codeLabel} · ${file.title}'
                 : 'مرتبة حسب أقرب ميعاد · اسحب الصفحة يميناً ويساراً',
+            badge: Law6Badge(file?.id, padding: const EdgeInsets.only(top: 6)),
             showBack: widget.standalone || perFile,
             right: [
               if (s.can('export.lists'))
@@ -361,6 +363,7 @@ class FormCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    Law6Badge(f.fileId, left: true, padding: const EdgeInsets.only(top: 4)),
                     if (d != null && d.extended && !f.done) ...[
                       const Gap(3),
                       ExtBadge(
@@ -583,6 +586,7 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
           TopHeader(
             title: '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
             sub: file == null ? null : 'ملف ${file.codeLabel} · ${file.title}',
+            badge: Law6Badge(file?.id, padding: const EdgeInsets.only(top: 6)),
             titleLines: 3,
             right: ro
                 ? const []
@@ -1286,6 +1290,7 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
           TopHeader(
             title: 'تسجيل نموذج أو قرار أو حكم',
             sub: 'ملف ${f.codeLabel} · ${f.title}',
+            badge: Law6Badge(f.id, padding: const EdgeInsets.only(top: 6)),
           ),
           Expanded(
             child: SingleChildScrollView(
@@ -1962,6 +1967,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
           TopHeader(
             title: form.name,
             sub: 'ملف ${file.codeLabel} · ${file.title}',
+            badge: Law6Badge(file.id, padding: const EdgeInsets.only(top: 6)),
           ),
           Expanded(
             child: ListView(
@@ -2728,6 +2734,7 @@ class _SuitScreenState extends State<SuitScreen> {
           TopHeader(
             title: 'بيانات الدعوى',
             sub: '${f.name}${file == null ? '' : ' · ملف ${file.codeLabel}'}',
+            badge: Law6Badge(file?.id, padding: const EdgeInsets.only(top: 6)),
           ),
           Expanded(
             child: ListView(

@@ -1,3 +1,4 @@
+import '../widgets/law6_badge.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -393,6 +394,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
             sub: form != null
                 ? '${form.name} · ملف ${f?.codeLabel ?? ''}'
                 : (f != null ? 'ملف ${f.codeLabel} · ${f.title}' : 'مهمة عامة'),
+            badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
             titleLines: 1,
           ),
           Expanded(
@@ -845,6 +847,7 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
                       '${f != null ? 'ملف ${f.codeLabel} · ${f.title} · ' : ''}المهلة حتى ${wdm(t.due)}',
                       style: txt(FS.meta, p.mut),
                     ),
+                    Law6Badge(f?.id, left: true, padding: const EdgeInsets.only(top: 4)),
                   ],
                 ),
               ),
@@ -1057,6 +1060,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                       '${f != null ? 'ملف ${f.codeLabel} · ' : ''}المهلة حتى ${wdm(t.due)}',
                       style: txt(FS.meta, p.mut),
                     ),
+                    Law6Badge(f?.id, left: true, padding: const EdgeInsets.only(top: 4)),
                     Text(
                       'آخر تحديث: ${t.lastUpdate} ${relative(t.updatedAt)}',
                       style: txt(FS.cap, p.mut),
@@ -1139,6 +1143,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
               ],
             ],
           ),
+              Law6Badge(f?.id, left: true, padding: const EdgeInsets.only(top: 4)),
           ...taskExtras(context, s, t),
           if (t.doneNote.isNotEmpty) ...[
             const Gap(6),
@@ -1221,6 +1226,7 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
           TopHeader(
             title: 'استعجال المهمة',
             sub: f != null ? 'ملف ${f.codeLabel} · ${f.title}' : null,
+            badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
           ),
           Expanded(
             child: ListView(

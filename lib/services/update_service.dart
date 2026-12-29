@@ -39,8 +39,8 @@ class UpdateInfo {
   );
 }
 
-const kFallbackVersion = '1.48.0';
-const kFallbackBuild = 48;
+const kFallbackVersion = '1.49.0';
+const kFallbackBuild = 49;
 
 class UpdateService {
   static const _raw = 'https://raw.githubusercontent.com/eslammoftah100-a11y/alsayeh-office/main';

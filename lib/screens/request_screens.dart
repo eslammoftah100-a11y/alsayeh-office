@@ -1,5 +1,7 @@
 // 1.23: «قوالب الطلبات» — القائمة الجانبية، ملء الطلب، «الطلبات المقدمة» في الملف ومع السجل المرتبط.
 // الرسم والإخراج (PDF وWord) من محرك lib/forms المستقل.
+import '../logic/law6.dart';
+import '../widgets/law6_badge.dart';
 import '../widgets/desktop.dart';
 import '../core/platform.dart';
 import '../services/files.dart';
@@ -585,7 +587,8 @@ Future<void> startRequest(BuildContext context, FormDef d, {String? fileId}) asy
     return;
   }
   final p = AppPalette.of(context);
-  final r = await showAppSheet<String>(
+  // طلب العدول لا يكون إلا لملف مسجل خاضع لقانون 6.
+  final r = d.id == kLaw6WithdrawalId ? 'file' : await showAppSheet<String>(
     context,
     title: 'الطلب على أي ملف؟',
     sub: d.title,
@@ -674,6 +677,11 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
     }
     limits = formInputLimits(def);
     sheet = refundSheetOf(def.id);
+    if (_gated && fileId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (mounted && !await _law6Gate(s.file(fileId)) && mounted) popSelf(context);
+      });
+    }
     if (sheet != null) rows = math.max(1, sheet!.lastFilled(values));
     for (final i in def.inputs) {
       if (_isText(i.kind)) {
@@ -703,8 +711,35 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   bool _isText(FKind k) =>
       k == FKind.text || k == FKind.long || k == FKind.number || k == FKind.amount || k == FKind.regNo || k == FKind.dayMonth || k == FKind.year;
 
+  /// طلب عدول جديد (11/1) يخضع لشرط القانون 6.
+  bool get _gated => def.id == kLaw6WithdrawalId && widget.requestId == null;
+
+  /// يمنع طلب العدول لملف غير خاضع، وينبّه قبل مضي 5 سنوات. false = لا يُستكمل.
+  Future<bool> _law6Gate(OfficeFile? f) async {
+    final s = context.read<AppState>();
+    final block = law6WithdrawalBlock(f, s.requests);
+    final note = block == null ? law6EarlyWithdrawalNote(f!, s.requests) : null;
+    if (block == null && note == null) return true;
+    final p = AppPalette.of(context);
+    final go = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        title: Text(block ?? 'تنبيه', style: head(FS.h2, p.ink)),
+        content: note == null ? null : Text(note, style: txt(FS.body, p.mut, height: 1.6)),
+        actions: [
+          TextButton(onPressed: () => popSelf(c, false), child: Text('رجوع', style: txt(FS.body, p.mut, w: FontWeight.w700))),
+          if (block == null)
+            TextButton(onPressed: () => popSelf(c, true), child: Text('متابعة', style: txt(FS.body, p.goldt, w: FontWeight.w700))),
+        ],
+      ),
+    );
+    return go ?? false;
+  }
+
   /// ربط الطلب بملف مسجل: تنزل بيانات الممول كلها (من الملف والعميل) وتبقى قابلة للتعديل.
-  void _applyFile(OfficeFile f) {
+  Future<void> _applyFile(OfficeFile f) async {
+    if (_gated && (!await _law6Gate(f) || !mounted)) return;
     final s = context.read<AppState>();
     final auto = s.requestAutofill(def, f);
     const keep = {FSrc.signerName, FSrc.signerRole, FSrc.today, FSrc.none};
@@ -757,7 +792,10 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
                 children: [
                   for (final f in hits)
                     ActionChip(
-                      label: Text('${f.title} · ${f.codeLabel}', style: txt(FS.cap, p.ink, w: FontWeight.w600)),
+                      label: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Flexible(child: Text('${f.title} · ${f.codeLabel}', style: txt(FS.cap, p.ink, w: FontWeight.w600))),
+                        Law6Badge(f.id, padding: const EdgeInsetsDirectional.only(start: 6)),
+                      ]),
                       backgroundColor: p.golds,
                       side: BorderSide(color: p.line),
                       onPressed: () => _applyFile(f),
@@ -1151,6 +1189,14 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
       // رقم التسجيل موجود في ملف مسجل: يُحفظ الطلب فيه بدل فتح ملف جديد.
       if (reg.isNotEmpty) f = s.visibleFiles.where((x) => x.regNo == reg).firstOrNull;
     }
+    // المنع عند الحفظ أيضاً: ملف مطابق برقم التسجيل، أو طلب بلا ملف مسجل.
+    if (_gated) {
+      final block = law6WithdrawalBlock(f, s.requests);
+      if (block != null) {
+        await _law6Gate(f);
+        return;
+      }
+    }
     if (_saving) return;
     _saving = true;
     try {
@@ -1212,6 +1258,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
           TopHeader(
             title: widget.requestId == null ? def.title : 'تعديل الطلب',
             sub: f == null ? 'ملف جديد يُفتح تلقائياً عند الحفظ' : 'ملف ${f.codeLabel} · ${f.title}',
+            badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
             right: [HBtn(icon: 'eye', label: 'معاينة', onTap: _preview)],
           ),
           Expanded(
@@ -1432,6 +1479,7 @@ class _SubmittedRequestsScreenState extends State<SubmittedRequestsScreen> {
           TopHeader(
             title: 'الطلبات المقدمة',
             sub: f == null ? 'كل الملفات · ${all.length} طلب' : 'ملف ${f.codeLabel} · ${f.title}',
+            badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
           ),
           if (tabs.length > 1)
             Padding(
@@ -1533,7 +1581,13 @@ class RequestTile extends StatelessWidget {
               ],
             ),
           ),
-          Pill(ReqStatus.label(r.status), fg: c, bg: c.withValues(alpha: 0.12)),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Pill(ReqStatus.label(r.status), fg: c, bg: c.withValues(alpha: 0.12)),
+              Law6Badge(r.fileId, padding: const EdgeInsets.only(top: 6)),
+            ],
+          ),
         ],
       ),
     ));
@@ -1592,6 +1646,7 @@ class RequestDetailScreen extends StatelessWidget {
           TopHeader(
             title: r.title,
             sub: f == null ? null : 'ملف ${f.codeLabel} · ${f.title}',
+            badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
             right: [
               OptionsBtn(
                 title: 'خيارات الطلب',

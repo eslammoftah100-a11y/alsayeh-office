@@ -1,3 +1,4 @@
+import '../widgets/law6_badge.dart';
 import '../widgets/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -208,6 +209,7 @@ class FileTile extends StatelessWidget {
               ],
             ),
           ),
+          Law6Badge(f.id, twoLines: true, padding: const EdgeInsetsDirectional.only(start: 8)),
         ],
       ),
     ));

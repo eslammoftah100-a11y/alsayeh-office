@@ -193,3 +193,25 @@ List<(String, String)> law6Notes(OfficeFile f, Iterable<OfficeRequest> requests)
       ('طلب العدول (11/1)', 'قُدِّم بتاريخ ${dmy(withdrawal)}. بعد قبوله غيّر القانون من «تعديل» بيانات الملف.'),
   ];
 }
+
+const kLaw6NotSubject = 'هذا الملف غير خاضع للقانون 6 لسنة 2025';
+const kLaw6NotAccepted = 'طلب الخضوع لم يُقبل بعد';
+
+/// طلب العدول (11/1) لا يُسجَّل إلا لملف خاضع قُبل طلبه؛ يعيد سبب المنع أو null.
+String? law6WithdrawalBlock(OfficeFile? f, Iterable<OfficeRequest> requests) {
+  if (f == null || !f.law6) return kLaw6NotSubject;
+  return switch (law6StatusOf(f, requests)) {
+    ReqStatus.accepted => null,
+    ReqStatus.rejected => kLaw6NotSubject,
+    _ => kLaw6NotAccepted,
+  };
+}
+
+/// قبل مضي 5 سنوات من طلب الاستفادة: تنبيه بلا منع (النموذج يُستخدم أيضاً للتحول الجبري).
+String? law6EarlyWithdrawalNote(OfficeFile f, Iterable<OfficeRequest> requests, [DateTime? now]) {
+  final applied = law6AppliedOn(f, requests);
+  if (applied == null) return null;
+  final end = law6FiveYears(applied);
+  if (!dayOnly(now ?? DateTime.now()).isBefore(end)) return null;
+  return 'لم تمضِ 5 سنوات على طلب الاستفادة (تنتهي في ${end.day}/${end.month}/${end.year})، والعدول الاختياري لا يكون قبلها (م5). يبقى النموذج متاحاً لحالات التحول الجبري.';
+}

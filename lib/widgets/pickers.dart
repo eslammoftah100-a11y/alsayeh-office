@@ -1,3 +1,4 @@
+import 'law6_badge.dart';
 import '../core/platform.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -118,6 +119,7 @@ Future<OfficeFile?> chooseFile(
                                     ],
                                   ),
                                 ),
+                                Law6Badge(f.id, twoLines: true, padding: const EdgeInsetsDirectional.only(start: 8)),
                               ],
                             ),
                           );

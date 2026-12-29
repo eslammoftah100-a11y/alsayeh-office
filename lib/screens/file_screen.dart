@@ -1,3 +1,4 @@
+import '../widgets/law6_badge.dart';
 import '../core/platform.dart';
 import 'package:flutter/services.dart';
 
@@ -254,7 +255,11 @@ class _TaxFileView extends StatelessWidget {
             extra: _tagsRow(
               tags: [
                 for (final t in f.typeNames) TaxTag(t),
-                if (f.law6) TaxTag(law6Accepted(f, s.requests) ? 'ق6 لسنة 2025' : 'ق6 · ${ReqStatus.label(law6StatusOf(f, s.requests))}'),
+                if (f.law6)
+                  GestureDetector(
+                    onTap: () => showLaw6Notes(context, f),
+                    child: TaxTag(law6Accepted(f, s.requests) ? 'ق6 لسنة 2025' : 'ق6 · ${ReqStatus.label(law6StatusOf(f, s.requests))}'),
+                  ),
                 if (f.confidential) const TaxTag('سري'),
                 if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
                 if (!f.archived && s.can('taxFiles.edit'))
@@ -314,6 +319,7 @@ class _TaxFileView extends StatelessWidget {
                           Expanded(child: Kv('النشاط', f.activity)),
                           const Gap(8),
                           Expanded(flex: 2, child: Kv('العنوان', f.address)),
+                          Law6Badge(f.id, twoLines: true, padding: const EdgeInsetsDirectional.only(start: 8), onTap: () => showLaw6Notes(context, f)),
                         ],
                       ),
                       const Gap(8),
@@ -429,6 +435,33 @@ const kLaw6Label = 'ق6 لسنة 2025';
 const kLaw6Statuses = [ReqStatus.submitted, ReqStatus.accepted, ReqStatus.rejected];
 const kAutoQuarter = 'تلقائي (الربع التالي للطلب)';
 
+List<Widget> _law6NoteRows(AppPalette p, List<(String, String)> law) => [
+  for (final (title, text) in law) ...[
+    const Gap(8),
+    Text(title, style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+    Text(text, style: txt(FS.meta, p.mut, height: 1.7)),
+  ],
+];
+
+/// ملاحظات القانون 6 في نافذة منبثقة عند الضغط على شارته داخل الملف (وتبقى أسفل الملف أيضاً).
+Future<void> showLaw6Notes(BuildContext context, OfficeFile f) {
+  final s = context.read<AppState>();
+  final p = AppPalette.of(context);
+  final law = law6Notes(f, s.requests);
+  return showAppSheet<void>(
+    context,
+    title: 'قانون 6 لسنة 2025',
+    sub: 'ملف ${f.codeLabel} · ${f.title}',
+    children: (c) => [
+      Column(
+        key: const Key('law6-notes'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _law6NoteRows(p, law),
+      ),
+    ],
+  );
+}
+
 /// ملاحظات أسفل الملف الضريبي: المكتوبة فيه، ثم أثر القانون 6 لو كان خاضعاً له.
 class _FileNotes extends StatelessWidget {
   const _FileNotes({required this.f});
@@ -457,11 +490,7 @@ class _FileNotes extends StatelessWidget {
                   'هذا الملف خاضع للقانون رقم 6 لسنة 2025',
                   style: txt(FS.data, p.goldt, w: FontWeight.w700),
                 ),
-                for (final (title, text) in law) ...[
-                  const Gap(8),
-                  Text(title, style: txt(FS.meta, p.ink, w: FontWeight.w600)),
-                  Text(text, style: txt(FS.meta, p.mut, height: 1.7)),
-                ],
+                ..._law6NoteRows(p, law),
               ],
             ],
           ),
@@ -1223,7 +1252,10 @@ class ExistingFileHint extends StatelessWidget {
                 children: [
                   for (final f in hits)
                     ActionChip(
-                      label: Text('${f.title} · ${f.regNo.isEmpty ? f.codeLabel : f.regNo}', style: txt(FS.cap, p.ink, w: FontWeight.w600)),
+                      label: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Flexible(child: Text('${f.title} · ${f.regNo.isEmpty ? f.codeLabel : f.regNo}', style: txt(FS.cap, p.ink, w: FontWeight.w600))),
+                        Law6Badge(f.id, padding: const EdgeInsetsDirectional.only(start: 6)),
+                      ]),
                       backgroundColor: p.golds,
                       side: BorderSide(color: p.line),
                       onPressed: () => push(context, FileScreen(fileId: f.id)),

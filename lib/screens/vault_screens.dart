@@ -3,6 +3,7 @@
 /// الفتح بالبصمة أو قفل الهاتف مرة كل فتح للشاشة (ويعود القفل عند الخروج منها أو من التطبيق)، وكلمة سر الخزنة (4 أرقام يضعها المالك) مرة واحدة على كل جهاز.
 library;
 
+import '../widgets/law6_badge.dart';
 import '../core/platform.dart';
 import 'dart:async';
 
@@ -172,6 +173,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       key: const Key('vault-header'),
       title: kVaultTitle,
       sub: f != null ? 'ملف ${f.codeLabel} · ${f.title}' : kVaultSub,
+      badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
       titleScale: 0.86,
       fitTitle: true,
       extra: buttons.isEmpty
@@ -439,6 +441,7 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
           TopHeader(
             title: f.title,
             sub: 'ملف ${f.codeLabel} · ${sys.name}',
+            badge: Law6Badge(f.id, padding: const EdgeInsets.only(top: 6)),
             titleLines: 2,
             right: [
               if (s.can('vault.edit') || s.can('vault.delete'))
@@ -582,7 +585,7 @@ class _VaultAccountFormState extends State<VaultAccountForm> {
       backgroundColor: p.bg,
       body: Column(
         children: [
-          TopHeader(title: isEdit ? 'تعديل الحساب' : 'حساب جديد', sub: f == null ? null : 'ملف ${f.codeLabel} · ${f.title}'),
+          TopHeader(title: isEdit ? 'تعديل الحساب' : 'حساب جديد', sub: f == null ? null : 'ملف ${f.codeLabel} · ${f.title}', badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6))),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),

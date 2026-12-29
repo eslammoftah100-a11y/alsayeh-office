@@ -90,4 +90,15 @@ void main() {
     final f = _file(turnover: '21000000');
     expect(law6AutoCheck('turnover', f, const []), isFalse);
   });
+
+  test('the withdrawal request needs an accepted law 6 file', () {
+    expect(law6WithdrawalBlock(null, const []), kLaw6NotSubject);
+    expect(law6WithdrawalBlock(_file(law6: false), const []), kLaw6NotSubject);
+    expect(law6WithdrawalBlock(_file(status: 'rejected'), const []), kLaw6NotSubject);
+    expect(law6WithdrawalBlock(_file(status: 'submitted'), const []), kLaw6NotAccepted);
+    expect(law6WithdrawalBlock(_file(), const []), isNull);
+    final f = _file(date: DateTime(2026, 3, 1));
+    expect(law6EarlyWithdrawalNote(f, const [], DateTime(2027, 1, 1)), contains('1/3/2031'));
+    expect(law6EarlyWithdrawalNote(f, const [], DateTime(2031, 3, 1)), isNull);
+  });
 }

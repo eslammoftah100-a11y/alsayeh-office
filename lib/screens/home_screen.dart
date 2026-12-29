@@ -1,3 +1,4 @@
+import '../widgets/law6_badge.dart';
 import '../core/platform.dart';
 import '../widgets/desktop.dart';
 import '../core/platform.dart';
@@ -356,6 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       '${u.sub} · ${wdm(u.due)}',
                                       style: txt(FS.meta, p.mut),
                                     ),
+                                    Law6Badge(u.fileId, left: true, padding: const EdgeInsets.only(top: 4)),
                                   ],
                                 ),
                               ),
@@ -519,6 +521,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                                       w: FontWeight.w600,
                                                     ),
                                                   ),
+                                                  Law6Badge(remaining[i].file.id, left: true, padding: const EdgeInsets.only(top: 4)),
                                                   Text(
                                                     remaining[i].title,
                                                     style: txt(FS.cap, p.mut),

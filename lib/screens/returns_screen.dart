@@ -1,3 +1,4 @@
+import '../widgets/law6_badge.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -182,6 +183,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
           TopHeader(
             title: 'الإقرارات',
             sub: 'ملف ${f.codeLabel} · ${f.title}',
+            badge: Law6Badge(f.id, padding: const EdgeInsets.only(top: 6)),
             extra: FilterChips(
               options: tabs,
               selected: filter,
@@ -539,6 +541,7 @@ class _ObligationCard extends StatelessWidget {
                   r.file.title,
                   style: txt(FS.body, p.ink, w: FontWeight.w600),
                 ),
+                Law6Badge(r.file.id, left: true, padding: const EdgeInsets.only(top: 4)),
                 Text(
                   'كود ${r.file.codeLabel} · ${r.title}',
                   style: txt(FS.cap, p.mut),

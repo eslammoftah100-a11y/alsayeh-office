@@ -1,3 +1,4 @@
+import '../widgets/law6_badge.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +21,8 @@ import '../data/requests.dart' show ReqStatus;
 import 'tasks_screen.dart';
 
 class SearchHit {
-  SearchHit(this.group, this.icon, this.title, this.sub, this.open);
+  SearchHit(this.group, this.icon, this.title, this.sub, this.open, {this.fileId});
+  final String? fileId;
   final String group;
   final String icon;
   final String title;
@@ -85,6 +87,7 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
         f.title,
         parts.join(' · '),
         (ctx) => push(ctx, FileScreen(fileId: f.id)),
+        fileId: f.id,
       ),
     );
   }
@@ -122,6 +125,7 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
         x.name,
         [f.title, ...extra].join(' · '),
         (ctx) => showFormDetail(ctx, x),
+        fileId: x.fileId,
       ),
     );
   }
@@ -138,6 +142,7 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
           label,
           f.title,
           (ctx) => push(ctx, FileScreen(fileId: f.id)),
+          fileId: f.id,
         ),
       );
     }
@@ -166,6 +171,7 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
         r.title.isEmpty ? type : r.title,
         '${requestSummary(s, r)} · ${ReqStatus.label(r.status)}',
         (ctx) => push(ctx, RequestDetailScreen(requestId: r.id)),
+        fileId: r.fileId,
       ),
     );
   }
@@ -194,6 +200,7 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
           a.name,
           f.title,
           (ctx) => openAttachment(ctx, a),
+          fileId: a.fileId,
         ),
       );
     }
@@ -214,6 +221,7 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
                 ? const MyTasksScreen()
                 : const AssignedTasksScreen(),
           ),
+          fileId: k.fileId,
         ),
       );
     }
@@ -351,6 +359,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                     ],
                                   ),
                                 ),
+                                Law6Badge(h.fileId, twoLines: true, padding: const EdgeInsetsDirectional.only(start: 6, end: 6)),
                                 AppIcon('chev', color: p.mut, size: 16),
                               ],
                             ),

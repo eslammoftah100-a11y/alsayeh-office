@@ -1,3 +1,4 @@
+import '../widgets/law6_badge.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -143,6 +144,7 @@ class _DesktopHomeState extends State<DesktopHome> {
             lead: Ring(days: daysLeft(u.due).clamp(0, 999), total: u.total, color: urgencyColor(p, daysLeft(u.due))),
             title: u.title,
             sub: '${u.sub} · ${wdm(u.due)}',
+            fileId: u.fileId,
             trail: AddToCalendarBtn(title: '${u.title} · ${u.sub}', day: u.due, details: 'من تطبيق السايح', size: 36),
           ),
       ],
@@ -181,6 +183,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                   p,
                   onTap: () => push(context, const ObligationsScreen()),
                   title: r.file.title,
+                  fileId: r.file.id,
                   sub: r.title,
                   trail: Pill('متبقي ${daysLeft(r.effectiveDue).clamp(0, 999)}', bg: p.golds, fg: p.goldt),
                 ),
@@ -211,6 +214,7 @@ class _DesktopHomeState extends State<DesktopHome> {
               child: Text(f.codeLabel, style: txt(FS.cap, p.gold, w: FontWeight.w700)),
             ),
             title: f.title,
+            fileId: f.id,
           ),
       ],
     );
@@ -279,6 +283,7 @@ class _DesktopHomeState extends State<DesktopHome> {
               else ...[
                 Text('قسط ${egp(money(next.$2.amount) ?? 0)}', style: head(FS.h2, p.ink)),
                 Text('ملف ${s.file(next.$3.fileId)?.codeLabel ?? ''} · ${s.file(next.$3.fileId)?.title ?? ''} · ${wdm(next.$1)}', style: txt(FS.cap, p.mut)),
+                Law6Badge(next.$3.fileId, left: true, padding: const EdgeInsets.only(top: 4)),
               ],
             ],
           );
@@ -481,7 +486,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     );
   }
 
-  Widget _row(AppPalette p, {required String title, String? sub, Widget? lead, Widget? trail, Color? bg, VoidCallback? onTap}) => Padding(
+  Widget _row(AppPalette p, {required String title, String? sub, String? fileId, Widget? lead, Widget? trail, Color? bg, VoidCallback? onTap}) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Material(
       color: bg ?? p.bg,
@@ -503,6 +508,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                   ],
                 ),
               ),
+              Law6Badge(fileId, twoLines: true, padding: const EdgeInsetsDirectional.only(start: 8)),
               if (trail != null) ...[const Gap(8), trail],
             ],
           ),

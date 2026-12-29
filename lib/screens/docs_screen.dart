@@ -1,3 +1,4 @@
+import '../widgets/law6_badge.dart';
 import 'request_screens.dart' show showFormPreview, DownloadForms;
 import '../widgets/desktop.dart';
 import '../core/platform.dart';
@@ -860,6 +861,7 @@ class DocsScreen extends StatelessWidget {
           TopHeader(
             title: 'المستندات',
             sub: 'ملف ${f.codeLabel} · ${f.title}',
+            badge: Law6Badge(f.id, padding: const EdgeInsets.only(top: 6)),
             right: const [UploadIcon()],
           ),
           Expanded(

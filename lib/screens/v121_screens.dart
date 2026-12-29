@@ -1,5 +1,6 @@
 // شاشات نسخة 1.21: سجل التواصل، تقرير الموقف الضريبي، الخط الزمني للملف، الحجز والتحصيل،
 // ما وفّره المكتب، الملخص الأسبوعي، و«أضف لتقويمي».
+import '../widgets/law6_badge.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -488,6 +489,7 @@ class TimelineScreen extends StatelessWidget {
           TopHeader(
             title: 'الخط الزمني',
             sub: 'ملف ${f.codeLabel} · ${f.title}',
+            badge: Law6Badge(f.id, padding: const EdgeInsets.only(top: 6)),
           ),
           Expanded(
             child: ListView(
@@ -698,6 +700,7 @@ class DebtTile extends StatelessWidget {
                     'ملف ${f.codeLabel} · ${f.title}',
                     style: txt(FS.meta, p.ink),
                   ),
+                  Law6Badge(f?.id, left: true, padding: const EdgeInsets.only(top: 4)),
                 Text(
                   [
                     if (d.taxType.isNotEmpty) d.taxType,
@@ -757,6 +760,7 @@ class DebtDetailScreen extends StatelessWidget {
           TopHeader(
             title: 'مديونية ${_amt(d.amount)}',
             sub: f == null ? null : 'ملف ${f.codeLabel} · ${f.title}',
+            badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
             right: [
               OptionsBtn(
                 title: 'خيارات المديونية',
@@ -1148,6 +1152,7 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
           TopHeader(
             title: isEdit ? 'تعديل المديونية' : 'مديونية جديدة',
             sub: f == null ? null : 'ملف ${f.codeLabel} · ${f.title}',
+            badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
           ),
           Expanded(
             child: ListView(
@@ -1534,6 +1539,7 @@ class SavingTile extends StatelessWidget {
             'ملف ${r.file.codeLabel} · ${r.file.title} · ${r.last.name}',
             style: txt(FS.cap, p.mut),
           ),
+          Law6Badge(r.file.id, left: true, padding: const EdgeInsets.only(top: 4)),
           const Gap(6),
           Row(
             children: [

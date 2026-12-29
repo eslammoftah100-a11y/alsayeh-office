@@ -61,8 +61,12 @@ class TopHeader extends StatelessWidget {
     this.titleLines = 1,
     this.titleScale = 1,
     this.fitTitle = false,
+    this.badge,
   });
   final String title;
+
+  /// شارة تظهر على اليسار تحت العنوان (مثل شارة ق6 للملف).
+  final Widget? badge;
 
   /// حجم العنوان نسبة لحجمه العادي (مثل 0.88 لعنوان طويل).
   final double titleScale;
@@ -137,6 +141,7 @@ class TopHeader extends StatelessWidget {
               if (showBack && isDesktop) ...[const Gap(10), BackWord(onTap: onBack ?? () => backSelf(context))],
             ],
           ),
+          if (badge != null) Align(alignment: AlignmentDirectional.centerEnd, child: badge),
           if (extra != null) ...[const Gap(10), extra!],
         ],
       ),
