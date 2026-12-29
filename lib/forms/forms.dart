@@ -21,6 +21,7 @@ export 'form_dsl.dart';
 export 'custom.dart';
 export 'form_paint.dart' show FormStyle, renderForm, renderFormChecked, FormPages, FormRenderException, formPdfFromPages, formPixelPrint, lastFormRenderTries, formPdf, pngOf, formInputLimits, inputRule, FInputRule, isPlaceholderValue, fyEndOf;
 export 'form_docx.dart' show formDocx;
+export 'office_logo.dart';
 export 'arabic_words.dart' show amountInWords;
 export 'eta/appeal.dart' show kAppealFormTypes, kAppealTaxTypes, kAppealTaxOf;
 export 'eta/refund.dart' show RefundSheet, RefundCol, refundSheetOf, kRefundPurchasesId, kRefundCustomsId, kRefundIncomeId;

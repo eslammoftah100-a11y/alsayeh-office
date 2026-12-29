@@ -4447,4 +4447,39 @@ void main() {
       },
     ),
   );
+  testWidgets(
+    '314 office logo: with or without, chosen on the request and remembered',
+    (t) => shot(
+      t,
+      '314_office_logo_choice',
+      () => const SizedBox(),
+      act: (t) async {
+        await t.runAsync(() => state.addDemoRequests());
+        final r = state.requests.firstWhere((x) => x.id == 'demo-f1-$kDisputeId');
+        await t.pumpWidget(app(KeyedSubtree(key: UniqueKey(), child: RequestDetailScreen(requestId: r.id))));
+        await t.pumpAndSettle();
+        expect(state.officeLogoOnForms, isTrue);
+        final seg = find.byKey(const Key('office-logo-seg'));
+        await t.ensureVisible(seg);
+        await t.pumpAndSettle();
+        expect(find.descendant(of: seg, matching: find.text('بشعار المكتب')), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/314a_detail_logo.png'));
+        await t.tap(find.text('بدون شعار المكتب'));
+        await t.pumpAndSettle();
+        expect(state.officeLogoOnForms, isFalse);
+        expect(state.prefs.getBool('officeLogoOnForms'), isFalse);
+        // الطلب الجديد يأخذ آخر اختيار
+        await t.pumpWidget(app(KeyedSubtree(key: UniqueKey(), child: RequestFillScreen(templateId: kDisputeId, fileId: 'f1'))));
+        await t.pumpAndSettle();
+        final seg2 = find.byKey(const Key('office-logo-seg'));
+        await t.scrollUntilVisible(seg2, 300, scrollable: find.byType(Scrollable).first);
+        await t.pumpAndSettle();
+        expect(find.text('ملفا PDF وWord'), findsOneWidget);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/314b_fill_logo.png'));
+        await t.tap(find.text('بشعار المكتب'));
+        await t.pumpAndSettle();
+        expect(state.officeLogoOnForms, isTrue);
+      },
+    ),
+  );
 }

@@ -34,14 +34,23 @@ import 'viewer_screen.dart';
 // ======================= أدوات الرسم =======================
 
 FormStyle? _style;
+ui.Image? _officeLogo;
 
 /// شعار المصلحة وخط التطبيق لرسم القوالب (يُحمَّل مرة واحدة).
-Future<FormStyle> loadFormStyle() async {
-  if (_style != null) return _style!;
-  final data = await rootBundle.load('assets/images/eta_emblem.png');
-  final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-  final frame = await codec.getNextFrame();
-  return _style = FormStyle(emblem: frame.image, font: 'IBMPlexSansArabic');
+/// 1.45: مع [logo] يُرسم شعار المكتب أعلى الصفحة الأولى.
+Future<FormStyle> loadFormStyle({bool logo = false}) async {
+  if (_style == null) {
+    final data = await rootBundle.load('assets/images/eta_emblem.png');
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final frame = await codec.getNextFrame();
+    _style = FormStyle(emblem: frame.image, font: 'IBMPlexSansArabic');
+  }
+  if (!logo) return _style!;
+  if (_officeLogo == null) {
+    final data = await rootBundle.load('assets/images/office_logo.png');
+    _officeLogo = (await (await ui.instantiateImageCodec(data.buffer.asUint8List())).getNextFrame()).image;
+  }
+  return _style!.withLogo(_officeLogo);
 }
 
 /// شعار أصغر لملف Word (1.26: 29 ك بدل 445 ك، بنفس الشكل عند الطباعة).
@@ -50,14 +59,38 @@ Future<Uint8List> _emblemPng() async =>
 
 Future<Uint8List> _asset(String p) async => (await rootBundle.load(p)).buffer.asUint8List();
 
-/// Word القالب بخط النموذج نفسه مضمّناً في الملف.
-Future<Uint8List> requestDocx(FormDef def, FValues v) async => formDocx(
+/// Word القالب بخط النموذج نفسه مضمّناً في الملف، وبشعار المكتب مع [logo] (1.45).
+Future<Uint8List> requestDocx(FormDef def, FValues v, {bool logo = false}) async => formDocx(
   def,
   v,
   await _emblemPng(),
+  officeLogoPng: logo ? await _asset('assets/images/office_logo_docx.png') : null,
   fontRegular: await _asset('assets/fonts/IBMPlexSansArabic-Regular.ttf'),
   fontBold: await _asset('assets/fonts/IBMPlexSansArabic-Bold.ttf'),
 );
+
+const kWithOfficeLogo = 'بشعار المكتب', kNoOfficeLogo = 'بدون شعار المكتب';
+
+/// 1.45: اختيار «بشعار المكتب / بدون شعار المكتب» للطباعة والإخراج؛ الهاتف يتذكر آخر اختيار.
+class OfficeLogoSeg extends StatelessWidget {
+  const OfficeLogoSeg({super.key, this.onChanged});
+  final ValueChanged<bool>? onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    return Seg(
+      key: const Key('office-logo-seg'),
+      options: const [kWithOfficeLogo, kNoOfficeLogo],
+      selected: s.officeLogoOnForms ? kWithOfficeLogo : kNoOfficeLogo,
+      onChanged: (o) {
+        final on = o == kWithOfficeLogo;
+        if (on == s.officeLogoOnForms) return;
+        s.setOfficeLogoOnForms(on);
+        onChanged?.call(on);
+      },
+    );
+  }
+}
 
 /// يعرض PDF من بايتات في العارض الداخلي بمشاركة وطباعة.
 Future<void> showPdfBytes(
@@ -86,28 +119,38 @@ Future<void> showPdfBytes(
 
 /// معاينة قالب (1.26): الصفحات المرسومة تُعرض مباشرة بلا بناء PDF ثم تحويله صوراً من جديد.
 /// PDF يُبنى فقط عند «مشاركة» أو «طباعة» من نفس الصفحات، فالمطبوع هو المعروض نفسه.
+/// 1.45: أعلى المعاينة اختيار «بشعار المكتب / بدون شعار المكتب»، والمشاركة والطباعة بالمعروض.
 Future<void> showFormPreview(BuildContext context, FormDef def, FValues values, String title) async {
   final name = title.trim().isEmpty ? def.title : title.trim();
-  FormPages? pages;
-  try {
-    pages = await _busy(context, 'جارٍ تجهيز المعاينة…', () async => renderFormChecked(def, values, await loadFormStyle()));
-  } on FormRenderException catch (e) {
-    if (context.mounted) toast(context, '$e');
-    return;
-  }
+  final s = context.read<AppState>();
+  final pages = await _renderPages(context, def, values, s.officeLogoOnForms, name);
   if (pages == null) return;
-  if (pages.repaired && context.mounted) context.read<AppState>().noteRenderRepaired(name);
   if (!context.mounted) {
     pages.dispose();
     return;
   }
-  await push(context, FormPreviewScreen(pages: pages, name: name));
+  await push(context, FormPreviewScreen(pages: pages, name: name, def: def, values: values));
+}
+
+Future<FormPages?> _renderPages(BuildContext context, FormDef def, FValues values, bool logo, String name) async {
+  FormPages? pages;
+  try {
+    pages = await _busy(context, 'جارٍ تجهيز المعاينة…', () async => renderFormChecked(def, values, await loadFormStyle(logo: logo)));
+  } on FormRenderException catch (e) {
+    if (context.mounted) toast(context, '$e');
+    return null;
+  }
+  if (pages != null && pages.repaired && context.mounted) context.read<AppState>().noteRenderRepaired(name);
+  return pages;
 }
 
 class FormPreviewScreen extends StatefulWidget {
-  const FormPreviewScreen({super.key, required this.pages, required this.name});
+  const FormPreviewScreen({super.key, required this.pages, required this.name, this.def, this.values = const {}});
   final FormPages pages;
   final String name;
+  /// القالب وبياناته لإعادة الرسم عند تغيير اختيار شعار المكتب (1.45).
+  final FormDef? def;
+  final FValues values;
   @override
   State<FormPreviewScreen> createState() => _FormPreviewScreenState();
 }
@@ -115,8 +158,9 @@ class FormPreviewScreen extends StatefulWidget {
 class _FormPreviewScreenState extends State<FormPreviewScreen> {
   int _index = 0;
   Future<Uint8List>? _pdf;
+  late FormPages _pages = widget.pages;
 
-  Future<Uint8List> _bytes() => _pdf ??= formPdfFromPages(widget.pages, widget.name);
+  Future<Uint8List> _bytes() => _pdf ??= formPdfFromPages(_pages, widget.name);
 
   String get _safe => widget.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
 
@@ -131,16 +175,34 @@ class _FormPreviewScreenState extends State<FormPreviewScreen> {
 
   Future<void> _print() => Printing.layoutPdf(onLayout: (_) => _bytes(), name: widget.name);
 
+  Future<void> _relogo(bool logo) async {
+    final def = widget.def;
+    if (def == null) return;
+    final pages = await _renderPages(context, def, widget.values, logo, widget.name);
+    if (pages == null) return;
+    if (!mounted) {
+      pages.dispose();
+      return;
+    }
+    final old = _pages;
+    setState(() {
+      _pages = pages;
+      _pdf = null;
+      _index = _index.clamp(0, pages.images.length - 1);
+    });
+    old.dispose();
+  }
+
   @override
   void dispose() {
-    widget.pages.dispose();
+    _pages.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final imgs = widget.pages.images;
+    final imgs = _pages.images;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Column(
@@ -153,8 +215,14 @@ class _FormPreviewScreenState extends State<FormPreviewScreen> {
               HBtn(icon: 'print', label: 'طباعة', onTap: _print),
             ],
           ),
+          if (widget.def != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+              child: OfficeLogoSeg(onChanged: _relogo),
+            ),
           Expanded(
             child: PageView.builder(
+              key: ValueKey(_pages),
               itemCount: imgs.length,
               onPageChanged: (i) => setState(() => _index = i),
               itemBuilder: (_, i) => InteractiveViewer(
@@ -181,9 +249,10 @@ class _FormPreviewScreenState extends State<FormPreviewScreen> {
 }
 
 /// ملفا الطلب: PDF من رسم محمي، وWord (1.26).
-Future<(Uint8List, Uint8List)> requestFiles(FormDef def, FValues v, String title) async {
-  final pdf = await formPdf(def, v, await loadFormStyle(), title: title);
-  final docx = await requestDocx(def, v);
+/// 1.45: بشعار المكتب مع [logo] (الاختيار وقت الحفظ).
+Future<(Uint8List, Uint8List)> requestFiles(FormDef def, FValues v, String title, {bool logo = false}) async {
+  final pdf = await formPdf(def, v, await loadFormStyle(logo: logo), title: title);
+  final docx = await requestDocx(def, v, logo: logo);
   return (pdf, docx);
 }
 
@@ -1090,7 +1159,8 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
         notes: notes.text.trim(),
       );
       if (r == null) return;
-      unawaited(s.attachRequestFiles(r, () => requestFiles(def, v, name)));
+      final logo = s.officeLogoOnForms;
+      unawaited(s.attachRequestFiles(r, () => requestFiles(def, v, name, logo: logo)));
       if (mounted) {
         popSelf(context);
         if (widget.requestId == null) push(context, RequestDetailScreen(requestId: r.id));
@@ -1192,6 +1262,10 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
                 ),
                 const Gap(8),
                 AppField(label: 'ملاحظات', controller: notes, multiline: true, minLines: 2),
+                const Gap(14),
+                Text('ملفا PDF وWord', style: txt(FS.meta, AppPalette.of(context).mut)),
+                const Gap(6),
+                const OfficeLogoSeg(),
                 const Gap(20),
               ],
             ),
@@ -1436,8 +1510,8 @@ class RequestTile extends StatelessWidget {
 }
 
 /// ملف Word مؤقت يُخرج من بيانات الطلب (طلب بلا مرفقات، مثل طلبات التجربة).
-Future<String> _tempDocx(FormDef def, OfficeRequest r) async {
-  final bytes = await requestDocx(def, r.values);
+Future<String> _tempDocx(FormDef def, OfficeRequest r, {bool logo = false}) async {
+  final bytes = await requestDocx(def, r.values, logo: logo);
   final dir = await getTemporaryDirectory();
   final f = File('${dir.path}/${r.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}.docx');
   await f.writeAsBytes(bytes);
@@ -1569,37 +1643,6 @@ class RequestDetailScreen extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Text('جارٍ تجهيز ملفي PDF وWord ورفعهما في الخلفية…', style: txt(FS.meta, p.mut)),
                   ),
-                if (pdf == null && word == null && def != null) ...[
-                  OptRow(
-                    icon: 'doc',
-                    title: 'PDF للطباعة',
-                    sub: 'يُخرج الآن من بيانات الطلب',
-                    onTap: () => showFormPreview(context, def, r.values, r.title),
-                  ),
-                  OptRow(
-                    icon: 'edit',
-                    title: 'Word للتعديل',
-                    sub: 'يُخرج الآن من بيانات الطلب ويُفتح بتطبيق Word',
-                    onTap: () async {
-                      final path = await _busy(context, 'جارٍ التجهيز…', () => _tempDocx(def, r));
-                      if (path == null) return;
-                      final res = await OpenFilex.open(path);
-                      if (res.type != ResultType.done && context.mounted) {
-                        toast(context, 'لا يوجد تطبيق يفتح ملفات Word على الهاتف: شاركه أو ثبّت Microsoft Word');
-                      }
-                    },
-                  ),
-                  const Gap(6),
-                  OBtn(
-                    'مشاركة Word',
-                    icon: 'export',
-                    onTap: () async {
-                      final path = await _busy(context, 'جارٍ التجهيز…', () => _tempDocx(def, r));
-                      if (path == null) return;
-                      await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: r.title));
-                    },
-                  ),
-                ],
                 if (def != null && refundSheetOf(def.id) != null) ...[
                   OptRow(
                     icon: 'table',
@@ -1618,6 +1661,44 @@ class RequestDetailScreen extends StatelessWidget {
                       if (pdf != null && word != null) const Gap(8),
                       if (word != null) Expanded(child: OBtn('مشاركة Word', icon: 'export', onTap: () => shareAttachment(context, word))),
                     ],
+                  ),
+                ],
+                if (def != null) ...[
+                  if (pdf != null || word != null) ...[
+                    const Gap(10),
+                    Text('إخراج من بيانات الطلب', style: txt(FS.meta, p.mut)),
+                    const Gap(6),
+                  ],
+                  const OfficeLogoSeg(),
+                  const Gap(6),
+                  OptRow(
+                    icon: 'doc',
+                    title: 'PDF للطباعة',
+                    sub: 'يُخرج الآن من بيانات الطلب',
+                    onTap: () => showFormPreview(context, def, r.values, r.title),
+                  ),
+                  OptRow(
+                    icon: 'edit',
+                    title: 'Word للتعديل',
+                    sub: 'يُخرج الآن من بيانات الطلب ويُفتح بتطبيق Word',
+                    onTap: () async {
+                      final path = await _busy(context, 'جارٍ التجهيز…', () => _tempDocx(def, r, logo: s.officeLogoOnForms));
+                      if (path == null) return;
+                      final res = await OpenFilex.open(path);
+                      if (res.type != ResultType.done && context.mounted) {
+                        toast(context, 'لا يوجد تطبيق يفتح ملفات Word على الهاتف: شاركه أو ثبّت Microsoft Word');
+                      }
+                    },
+                  ),
+                  const Gap(6),
+                  OBtn(
+                    'مشاركة Word',
+                    icon: 'export',
+                    onTap: () async {
+                      final path = await _busy(context, 'جارٍ التجهيز…', () => _tempDocx(def, r, logo: s.officeLogoOnForms));
+                      if (path == null) return;
+                      await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: r.title));
+                    },
                   ),
                 ],
               ],
