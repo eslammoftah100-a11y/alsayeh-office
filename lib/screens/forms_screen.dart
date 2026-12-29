@@ -334,7 +334,7 @@ class FormCard extends StatelessWidget {
             if (f.done && f.suitHearing != null)
               'الجلسة ${wdm(f.suitHearing!)}',
           ].join(' · ');
-    return AppCard(
+    return PreviewMark(id: 'form-${f.id}', child: AppCard(
       opacity: f.done ? 0.75 : 1,
       border: (d != null && !f.done && left < 0)
           ? Border.all(color: p.red, width: 1.5)
@@ -413,7 +413,7 @@ class FormCard extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -423,7 +423,7 @@ Future<void> showFormDetail(
   BuildContext context,
   TaxForm f, {
   bool readOnly = false,
-}) => openPreview(context, FormDetailScreen(formId: f.id, readOnly: readOnly));
+}) => openPreview(context, FormDetailScreen(formId: f.id, readOnly: readOnly), id: 'form-${f.id}');
 
 /// بيانات السجل كما تظهر في صفحته وفي المهمة المسندة منه.
 List<(String, String)> formFacts(AppState s, TaxForm f) {

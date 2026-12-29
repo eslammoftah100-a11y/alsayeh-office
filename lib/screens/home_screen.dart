@@ -4,6 +4,7 @@ import '../core/platform.dart';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'home_desktop.dart';
 import 'package:provider/provider.dart';
 
 import '../core/icons.dart';
@@ -195,6 +196,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
     ];
     final hasQuick = actions.isNotEmpty;
+    if (isDesktop) return DesktopHome(actions: actions);
 
     // الإجراءات السريعة: نفس الأزرار تصغر وترتفع بالتدريج مع النزول حتى تلتصق تحت القائمة العليا
     // بنفس شكلها (أيقونة فقط)، وتعود كاملة عند الصعود. الضغط المطوّل يُظهر الاسم.

@@ -7,6 +7,9 @@ import 'package:alsayeh_office/screens/clients_screen.dart';
 import 'package:alsayeh_office/screens/file_screen.dart';
 import 'package:alsayeh_office/screens/files_screen.dart';
 import 'package:alsayeh_office/screens/request_screens.dart';
+import 'package:alsayeh_office/screens/more_screen.dart';
+import 'package:alsayeh_office/screens/library_screen.dart';
+import 'package:alsayeh_office/screens/settings_screens.dart';
 import 'package:alsayeh_office/screens/shell.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:alsayeh_office/widgets/desktop.dart';
@@ -128,6 +131,36 @@ void main() {
     expect(find.text('PDF بشعار المكتب'), findsOneWidget);
     expect(find.byType(MicDot), findsNothing);
     await snap(t, '05_fill');
+  });
+
+  testWidgets('side menu slides from the left; admin screens get no preview and a back button', (t) async {
+    await boot(t, const MainShell());
+    MainShellState.current!.toggleMenu();
+    await settle(t);
+    final menu = t.getRect(find.byType(MoreScreen));
+    expect(menu.left, closeTo(0, 1));
+    expect(menu.width, lessThanOrEqualTo(420));
+    await snap(t, '06_menu');
+    await t.tap(find.text('التقارير'));
+    await settle(t);
+    expect(find.byType(ReportsScreen), findsOneWidget);
+    expect(t.getSize(find.byType(ReportsScreen)).width, closeTo(1600, 1));
+    expect(find.text('رجوع'), findsWidgets);
+  });
+
+  testWidgets('library: the preview side is wider than the list', (t) async {
+    await boot(t, const MainShell());
+    MainShellState.current!.openHere(const LibraryScreen());
+    await settle(t);
+    expect(t.getSize(find.byType(LibraryScreen)).width, closeTo(640, 2));
+    await snap(t, '07_library');
+  });
+
+  testWidgets('deadlines tab', (t) async {
+    await boot(t, const MainShell());
+    MainShellState.current!.select(3);
+    await settle(t);
+    await snap(t, '08_deadlines');
   });
 }
 

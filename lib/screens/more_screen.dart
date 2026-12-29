@@ -1,3 +1,4 @@
+import '../widgets/desktop.dart';
 import '../core/platform.dart';
 import 'dart:async';
 import 'request_screens.dart';
@@ -466,7 +467,7 @@ class MoreScreen extends StatelessWidget {
               onTap: () async {
                 if (await confirm(
                   context,
-                  'تسجيل الخروج؟',
+                  isDesktop ? 'هل تريد تسجيل الخروج؟' : 'تسجيل الخروج؟',
                   'هترجع لشاشة الدخول.',
                   yes: 'خروج',
                 ))
@@ -540,13 +541,15 @@ class DeepHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          HBtn(
-            icon: 'back',
-            label: 'رجوع',
-            bg: p.ch,
-            onTap: () => backSelf(context),
-          ),
-          const Gap(10),
+          if (!isDesktop) ...[
+            HBtn(
+              icon: 'back',
+              label: 'رجوع',
+              bg: p.ch,
+              onTap: () => backSelf(context),
+            ),
+            const Gap(10),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -556,6 +559,7 @@ class DeepHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (isDesktop) BackWord(onTap: () => backSelf(context), bg: p.ch),
         ],
       ),
     );
@@ -1045,7 +1049,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
           ),
           BottomActions(
             children: [
-              PBtn('حفظ العضو', icon: 'check', onTap: _save),
+              PBtn('حفظ العضو', icon: 'check', ask: existing == null, onTap: _save),
               OBtn('إلغاء', onTap: () => popSelf(context)),
             ],
           ),
@@ -1109,8 +1113,7 @@ class AboutOfficeScreen extends StatelessWidget {
       body: Column(
         children: [
           const DeepHeader(title: 'عن المكتب'),
-          Expanded(
-            child: ListView(
+          Expanded(child: desktopCenter(ListView(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
               children: [
                 Center(
@@ -1227,8 +1230,7 @@ class AboutOfficeScreen extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-          ),
+            ))),
         ],
       ),
     );
@@ -1320,8 +1322,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
       body: Column(
         children: [
           const DeepHeader(title: 'عن التطبيق'),
-          Expanded(
-            child: ListView(
+          Expanded(child: desktopCenter(ListView(
               padding: const EdgeInsets.fromLTRB(22, 18, 22, 8),
               children: [
                 Center(child: const LogoTile(size: 112)),
@@ -1534,8 +1535,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                 const Gap(10),
                 const FooterCredit(),
               ],
-            ),
-          ),
+            ))),
         ],
       ),
     );

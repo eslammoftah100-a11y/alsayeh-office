@@ -37,11 +37,11 @@ bool vaultSkipDeviceAuth = false;
 int vaultAuthCount = 0;
 
 /// البصمة أو قفل الهاتف (رقم أو نمط) حسب المسجل على الجهاز؛ وإن لم يكن للهاتف قفل: كلمة مرور الحساب.
-Future<bool> verifyDevice(BuildContext context, String reason) async {
+Future<bool> verifyDevice(BuildContext context, String reason, {bool destructive = false}) async {
   vaultAuthCount++;
   if (vaultSkipDeviceAuth) return true;
   // على الكمبيوتر: كلمة مرور الحساب بدل بصمة أو قفل الهاتف.
-  if (isDesktop) return verifyIdentity(context, reason: reason);
+  if (isDesktop) return verifyIdentity(context, reason: reason, destructive: destructive);
   final auth = LocalAuthentication();
   try {
     if (await auth.isDeviceSupported()) {
@@ -115,6 +115,15 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
   Future<void> _open() async {
     final s = context.read<AppState>();
     if (!s.can('vault.view')) return;
+    // الكمبيوتر: سر الخزنة (4 أرقام) وحده عند كل فتح، بإيقاف 15 دقيقة بعد 5 محاولات خاطئة.
+    // قبل أن يضع المالك السر لأول مرة تبقى كلمة مرور الحساب.
+    if (isDesktop && s.vaultReady) {
+      setState(() {
+        checked = true;
+        busy = false;
+      });
+      return;
+    }
     _authing = true;
     final ok = await verifyDevice(context, 'فتح $kVaultTitle');
     // حالات الخروج والرجوع التي تسببها نافذة التحقق نفسها لا تُحسب.
@@ -127,7 +136,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       popSelf(context);
       return;
     }
-    await s.restoreVaultKey();
+    if (!isDesktop) await s.restoreVaultKey();
     if (mounted)
       setState(() {
         checked = true;
@@ -440,7 +449,7 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
                     if (s.can('vault.delete'))
                       MenuAction('trash', 'حذف الحساب', 'يُحذف نهائياً', () async {
                         if (!await confirm(context, 'حذف الحساب؟', 'حساب ${sys.name} لـ${f.title} يُحذف باسم المستخدم وكلمة المرور.', yes: 'حذف', danger: true, who: 'كل من يرى حسابات المنظومات على كل الهواتف', undo: kUndoNever)) return;
-                        if (!context.mounted || !await verifyDevice(context, 'حذف الحساب')) return;
+                        if (!context.mounted || !await verifyDevice(context, 'حذف الحساب', destructive: true)) return;
                         await s.deleteVaultItem(a);
                         if (context.mounted) popSelf(context);
                       }, danger: true),
@@ -660,7 +669,7 @@ class _VaultUnlockFormState extends State<VaultUnlockForm> {
         const Gap(10),
         Text('كلمة سر الخزنة', textAlign: TextAlign.center, style: head(FS.sub, p.ink)),
         const Gap(4),
-        Text('تُطلب مرة واحدة على هذا الجهاز، ثم يكفي بعدها البصمة أو قفل الهاتف.', textAlign: TextAlign.center, style: txt(FS.meta, p.mut)),
+        Text(isDesktop ? 'تُطلب عند كل فتح لمدير الحسابات. بعد 5 محاولات خاطئة يتوقف الإدخال 15 دقيقة.' : 'تُطلب مرة واحدة على هذا الجهاز، ثم يكفي بعدها البصمة أو قفل الهاتف.', textAlign: TextAlign.center, style: txt(FS.meta, p.mut)),
         const Gap(16),
         AppField(label: 'كلمة سر الخزنة (4 أرقام)', controller: pin, obscure: true, digitsOnly: true, maxLength: 4, mic: false, ltr: true, keyboard: TextInputType.number, error: err),
         const Gap(14),

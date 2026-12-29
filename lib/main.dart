@@ -31,8 +31,9 @@ Future<void> main() async {
   AppState.onDone = (m) => doneToast(m);
   runApp(ChangeNotifierProvider.value(value: state, child: const AlsayehApp()));
   await initWindow();
+  // المقاس المحفوظ يُطبَّق فوراً لا بعد تحميل البيانات، حتى لا تتغير النافذة وهي مرسومة.
+  await applyWindowSize(await savedWindowSize());
   await state.init();
-  await applyWindowSize(state.windowSize);
 }
 
 class AlsayehApp extends StatelessWidget {
@@ -44,6 +45,7 @@ class AlsayehApp extends StatelessWidget {
     final pal = s.ready ? s.palette : AppPalette.all.first;
     return MaterialApp(
       title: 'السايح',
+      navigatorKey: appNavigator,
       scaffoldMessengerKey: appMessenger,
       debugShowCheckedModeBanner: false,
       // الكمبيوتر بلا لمس: السحب بالماوس يعمل في كل ما يُقلَّب على الموبايل.

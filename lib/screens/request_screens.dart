@@ -123,7 +123,7 @@ Future<void> showPdfBytes(
 /// معاينة قالب (1.26): الصفحات المرسومة تُعرض مباشرة بلا بناء PDF ثم تحويله صوراً من جديد.
 /// PDF يُبنى فقط عند «مشاركة» أو «طباعة» من نفس الصفحات، فالمطبوع هو المعروض نفسه.
 /// 1.45: أعلى المعاينة اختيار «بشعار المكتب / بدون شعار المكتب»، والمشاركة والطباعة بالمعروض.
-Future<void> showFormPreview(BuildContext context, FormDef def, FValues values, String title) async {
+Future<void> showFormPreview(BuildContext context, FormDef def, FValues values, String title, {String? id}) async {
   final name = title.trim().isEmpty ? def.title : title.trim();
   final s = context.read<AppState>();
   final pages = await _renderPages(context, def, values, s.officeLogoOnForms, name);
@@ -132,7 +132,7 @@ Future<void> showFormPreview(BuildContext context, FormDef def, FValues values, 
     pages.dispose();
     return;
   }
-  await openPreview(context, FormPreviewScreen(key: ObjectKey(pages), pages: pages, name: name, def: def, values: values));
+  await openPreview(context, FormPreviewScreen(key: ObjectKey(pages), pages: pages, name: name, def: def, values: values), id: id);
 }
 
 Future<FormPages?> _renderPages(BuildContext context, FormDef def, FValues values, bool logo, String name) async {
@@ -208,7 +208,7 @@ class _FormPreviewScreenState extends State<FormPreviewScreen> {
     final imgs = _pages.images;
     return Scaffold(
       backgroundColor: Colors.black,
-      bottomNavigationBar: isDesktop && widget.def != null ? _DownloadForms(def: widget.def!, values: widget.values, name: widget.name) : null,
+      bottomNavigationBar: isDesktop && widget.def != null ? DownloadForms(def: widget.def!, values: widget.values, name: widget.name) : null,
       body: Column(
         children: [
           TopHeader(
@@ -292,7 +292,7 @@ Future<T?> _busy<T>(BuildContext context, String msg, Future<T> Function() job) 
 }
 
 /// PDF فارغ للقالب (للعرض أو التنزيل بلا كتابة).
-Future<void> showBlankTemplate(BuildContext context, FormDef d) => showFormPreview(context, d, const {}, d.title);
+Future<void> showBlankTemplate(BuildContext context, FormDef d) => showFormPreview(context, d, const {}, d.title, id: 'tpl-${d.id}');
 
 String _defaultTitle(FormDef d, Map<String, dynamic> v) {
   if (d.id == 'eta-1-appeal-petition') {
@@ -366,7 +366,7 @@ class RequestTemplatesScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (s.isOwner && s.demoTargetFiles.isNotEmpty && s.demoMissing > 0) ...[
+                if (!isDesktop && s.isOwner && s.demoTargetFiles.isNotEmpty && s.demoMissing > 0) ...[
                   const Gap(8),
                   OptRow(
                     icon: 'plus',
@@ -414,7 +414,7 @@ class TemplateTile extends StatelessWidget {
     final s = context.watch<AppState>();
     final d = def;
     final isCustom = d.id.startsWith(ReqTplIds.customPrefix);
-    return AppCard(
+    return PreviewMark(id: 'tpl-${d.id}', child: AppCard(
       padding: const EdgeInsets.all(12),
       onTap: () => isDesktop && fileId == null && !isCustom ? showBlankTemplate(context, d) : _templateActions(context, d, fileId: fileId),
       child: Row(
@@ -459,7 +459,7 @@ class TemplateTile extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -1507,9 +1507,9 @@ class RequestTile extends StatelessWidget {
     final r = request;
     final f = s.file(r.fileId);
     final c = _statusColor(p, r.status);
-    return AppCard(
+    return PreviewMark(id: 'req-${r.id}', child: AppCard(
       padding: const EdgeInsets.all(12),
-      onTap: () => openPreview(context, RequestDetailScreen(requestId: r.id)),
+      onTap: () => openPreview(context, RequestDetailScreen(requestId: r.id), id: 'req-${r.id}'),
       child: Row(
         children: [
           Container(
@@ -1533,7 +1533,7 @@ class RequestTile extends StatelessWidget {
           Pill(ReqStatus.label(r.status), fg: c, bg: c.withValues(alpha: 0.12)),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -1848,8 +1848,8 @@ class _CustomTemplateScreenState extends State<CustomTemplateScreen> {
 }
 
 /// على الكمبيوتر: PDF وWord من المعاينة، بشعار المكتب وبدونه، وExcel لبيانات رد الضريبة.
-class _DownloadForms extends StatelessWidget {
-  const _DownloadForms({required this.def, required this.values, required this.name});
+class DownloadForms extends StatelessWidget {
+  const DownloadForms({super.key, required this.def, required this.values, required this.name});
   final FormDef def;
   final FValues values;
   final String name;
@@ -1968,7 +1968,7 @@ class _LiveFormPreviewState extends State<_LiveFormPreview> {
     final pages = _pages;
     return Scaffold(
       backgroundColor: p.bg,
-      bottomNavigationBar: _DownloadForms(def: widget.def, values: widget.values, name: _defaultTitle(widget.def, widget.values)),
+      bottomNavigationBar: DownloadForms(def: widget.def, values: widget.values, name: _defaultTitle(widget.def, widget.values)),
       body: Column(
         children: [
           const Padding(padding: EdgeInsets.all(12), child: OfficeLogoSeg()),
@@ -1977,6 +1977,18 @@ class _LiveFormPreviewState extends State<_LiveFormPreview> {
                 ? Center(child: Text('تعذّر رسم المعاينة', style: txt(FS.meta, p.red)))
                 : pages == null
                 ? Center(child: CircularProgressIndicator(color: p.gold))
+                : isDesktop
+                ? WheelZoomList(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: pages.images.length,
+                    itemBuilder: (_, i) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: AspectRatio(
+                        aspectRatio: pages.images[i].width / pages.images[i].height,
+                        child: RawImage(image: pages.images[i], fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+                      ),
+                    ),
+                  )
                 : InteractiveViewer(
                     child: ListView(
                       padding: const EdgeInsets.all(12),

@@ -133,9 +133,9 @@ class FileTile extends StatelessWidget {
     final p = AppPalette.of(context);
     final s = context.read<AppState>();
     final f = file;
-    return AppCard(
+    return PreviewMark(id: 'f-${f.id}', child: AppCard(
       opacity: f.closed ? 0.7 : 1,
-      onTap: () => openPreview(context, FileScreen(fileId: f.id)),
+      onTap: () => openPreview(context, FileScreen(fileId: f.id), id: 'f-${f.id}'),
       child: Row(
         children: [
           Container(
@@ -210,6 +210,6 @@ class FileTile extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ));
   }
 }

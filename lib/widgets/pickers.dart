@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -16,15 +17,7 @@ Future<OfficeFile?> chooseFile(
   final p = AppPalette.of(context);
   final s = context.read<AppState>();
   final q = TextEditingController();
-  return showModalBottomSheet<OfficeFile>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: p.bg,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
-    builder: (c) => StatefulBuilder(
+  final Widget Function(BuildContext) body = (c) => StatefulBuilder(
       builder: (c, set) {
         final text = q.text.trim();
         final list = s.visibleFiles
@@ -135,6 +128,16 @@ Future<OfficeFile?> chooseFile(
           ),
         );
       },
+    );
+  if (isDesktop) return desktopDialog<OfficeFile>(context, bg: p.bg, builder: body);
+  return showModalBottomSheet<OfficeFile>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: p.bg,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
+    builder: body,
   );
 }

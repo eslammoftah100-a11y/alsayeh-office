@@ -334,7 +334,7 @@ class _PermEditorState extends State<_PermEditor> {
             ),
             BottomActions(
               children: [
-                PBtn(
+                PBtn(ask: false, 
                   changes == 0
                       ? 'لا تغييرات'
                       : 'حفظ · ${changes == 1 ? 'تغيير واحد' : '$changes تغييرات'}',
@@ -912,7 +912,7 @@ Future<void> showConfidentialSheet(BuildContext context, OfficeFile f) {
                 ),
               ],
               const Gap(14),
-              PBtn(
+              PBtn(ask: false, 
                 'حفظ',
                 icon: 'check',
                 onTap: () async {

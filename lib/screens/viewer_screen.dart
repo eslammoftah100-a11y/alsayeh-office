@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 
 import '../core/palette.dart';
+import '../widgets/desktop.dart';
 import '../widgets/ui.dart';
 
 /// عارض داخلي للمرفقات: صورة بتكبير بالأصابع، وPDF صفحة صفحة. وإن تعذّر الـPDF يُفتح بقارئ الموبايل.
@@ -19,6 +20,7 @@ class AttachmentViewer extends StatefulWidget {
     this.onShare,
     this.onPrint,
     this.shareName,
+    this.downloads,
     @visibleForTesting this.testPages,
   });
   final String path;
@@ -29,6 +31,9 @@ class AttachmentViewer extends StatefulWidget {
 
   /// اسم الملف بامتداده، لـ«تحميل» على الكمبيوتر.
   final String? shareName;
+
+  /// أزرار تحميل بديلة على الكمبيوتر (طلب: PDF وWord بالشعار وبدونه).
+  final Widget? downloads;
 
   /// للاختبار فقط: صفحات جاهزة (PNG) بدل تحويل الملف.
   final List<Uint8List>? testPages;
@@ -140,11 +145,15 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
     try {
       final bytes = await File(widget.path).readAsBytes();
       _bytes = bytes;
-      await for (final page in Printing.raster(bytes, dpi: _lowDpi)) {
-        final png = await page.toPng();
-        if (!mounted) return;
-        setState(() => _addPage(png));
-        if (_pages.length <= 2) _wantHi(_pages.length - 1);
+      if (isDesktop) {
+        await _renderInBatches(bytes);
+      } else {
+        await for (final page in Printing.raster(bytes, dpi: _lowDpi)) {
+          final png = await page.toPng();
+          if (!mounted) return;
+          setState(() => _addPage(png));
+          if (_pages.length <= 2) _wantHi(_pages.length - 1);
+        }
       }
       if (_pages.isEmpty) _failed = true;
     } catch (_) {
@@ -155,6 +164,28 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
     if (_failed) {
       await openPath(widget.path);
       if (mounted) Navigator.of(context).maybePop();
+    }
+  }
+
+  /// ويندوز: التحويل يجري على خيط الواجهة، فتُحوَّل الصفحات دفعات صغيرة: الأولى فوراً بالدقة الكاملة،
+  /// ثم الباقي أربعاً أربعاً مع فاصل يترك الواجهة تستجيب.
+  Future<void> _renderInBatches(Uint8List bytes) async {
+    var start = 0;
+    while (mounted) {
+      final count = start == 0 ? 1 : 4;
+      var got = 0;
+      await for (final page in Printing.raster(bytes, pages: [for (var i = 0; i < count; i++) start + i], dpi: start == 0 ? _hiDpi : _lowDpi)) {
+        final png = await page.toPng();
+        if (!mounted) return;
+        got++;
+        setState(() {
+          if (start == 0) _hi[0] = png;
+          _addPage(png);
+        });
+      }
+      if (got < count) return;
+      start += count;
+      await Future<void>.delayed(const Duration(milliseconds: 16));
     }
   }
 
@@ -170,16 +201,28 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
   /// الملف كله من أعلى لأسفل كالبرامج الخارجية: صفحة بعد صفحة.
   /// كل صفحة على ورقة بيضاء بحجمها: التحويل يخرج الصفحة بلا خلفية (شفافة) في ملفات كثيرة، فكان النص الأسود يختفي على خلفية العارض السوداء.
   /// التكبير بإصبعين على الملف كله؛ إصبع واحد لأعلى وأسفل يمرّر الصفحات، ويميناً ويساراً يحرّك المكبَّر.
-  Widget _document() => InteractiveViewer(
-    minScale: 1,
-    maxScale: 5,
-    panAxis: PanAxis.horizontal,
-    child: ListView.builder(
-      key: const Key('pdf-pages'),
-      controller: _scroll,
-      padding: const EdgeInsets.all(_gap),
-      itemCount: _pages.length,
-      itemBuilder: (_, i) => Padding(
+  Widget _document() => isDesktop
+      ? WheelZoomList(
+          listKey: const Key('pdf-pages'),
+          controller: _scroll,
+          padding: const EdgeInsets.all(_gap),
+          itemCount: _pages.length,
+          itemBuilder: _page,
+        )
+      : InteractiveViewer(
+          minScale: 1,
+          maxScale: 5,
+          panAxis: PanAxis.horizontal,
+          child: ListView.builder(
+            key: const Key('pdf-pages'),
+            controller: _scroll,
+            padding: const EdgeInsets.all(_gap),
+            itemCount: _pages.length,
+            itemBuilder: _page,
+          ),
+        );
+
+  Widget _page(BuildContext context, int i) => Padding(
         padding: EdgeInsets.only(bottom: i == _pages.length - 1 ? 0 : _gap),
         child: AspectRatio(
           aspectRatio: _ratios[i],
@@ -200,8 +243,12 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
             ),
           ),
         ),
-      ),
-    ),
+      );
+
+  /// الكمبيوتر: الصورة بعرض المعاينة، العجلة تمرّر وCtrl + العجلة تكبّر.
+  Widget _image(ImageProvider img) => WheelZoomList(
+    itemCount: 1,
+    itemBuilder: (_, _) => Image(image: img, fit: BoxFit.fitWidth, gaplessPlayback: true),
   );
 
   Widget _zoom(ImageProvider img) => InteractiveViewer(
@@ -216,14 +263,14 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Scaffold(
-      bottomNavigationBar: isDesktop ? DownloadBar(path: widget.path, name: widget.shareName ?? widget.path.split(RegExp(r'[\\/]')).last) : null,
+      bottomNavigationBar: isDesktop ? widget.downloads ?? DownloadBar(path: widget.path, name: widget.shareName ?? widget.path.split(RegExp(r'[\\/]')).last) : null,
       backgroundColor: Colors.black,
       body: Column(
         children: [
           TopHeader(
             title: widget.name,
             sub: widget.isImage
-                ? 'اضغط بإصبعين للتكبير'
+                ? (isDesktop ? 'Ctrl + عجلة الماوس للتكبير' : 'اضغط بإصبعين للتكبير')
                 : (_pages.isEmpty
                       ? 'جارٍ تجهيز الملف…'
                       : 'صفحة ${_index + 1} من ${_pages.length}${_loading ? '+' : ''}'),
@@ -236,7 +283,7 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
           ),
           Expanded(
             child: widget.isImage
-                ? _zoom(FileImage(File(widget.path)))
+                ? (isDesktop ? _image(ResizeImage(FileImage(File(widget.path)), width: 2200, policy: ResizeImagePolicy.fit)) : _zoom(FileImage(File(widget.path))))
                 : (_pages.isEmpty
                       ? Center(
                           child: _failed
@@ -257,7 +304,7 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
                   ActionPill('فتح خارج التطبيق', key: const Key('pdf-open-outside'), icon: 'doc', onTap: _openOutside),
                   if (_pages.length > 1) ...[
                     const SizedBox(height: 6),
-                    Text('اسحب لأعلى وأسفل للتنقل بين الصفحات، وبإصبعين للتكبير', style: txt(FS.cap, p.mut)),
+                    Text(isDesktop ? 'العجلة للتنقل بين الصفحات، وCtrl + العجلة للتكبير' : 'اسحب لأعلى وأسفل للتنقل بين الصفحات، وبإصبعين للتكبير', style: txt(FS.cap, p.mut)),
                   ],
                 ],
               ),

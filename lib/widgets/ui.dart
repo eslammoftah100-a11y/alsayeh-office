@@ -97,13 +97,13 @@ class TopHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (showBack)
+              if (showBack && !isDesktop)
                 HBtn(
                   icon: 'back',
                   label: 'رجوع',
                   onTap: onBack ?? () => backSelf(context),
                 ),
-              if (showBack) const Gap(10),
+              if (showBack && !isDesktop) const Gap(10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,6 +133,8 @@ class TopHeader extends StatelessWidget {
                 ),
               ),
               for (final r in right) ...[const Gap(8), r],
+              // الكمبيوتر: زر «رجوع» واضح أعلى اليسار.
+              if (showBack && isDesktop) ...[const Gap(10), BackWord(onTap: onBack ?? () => backSelf(context))],
             ],
           ),
           if (extra != null) ...[const Gap(10), extra!],
@@ -140,6 +142,81 @@ class TopHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// زر «رجوع» بسهم وكلمة (الكمبيوتر).
+class BackWord extends StatelessWidget {
+  const BackWord({super.key, required this.onTap, this.bg, this.fg});
+  final VoidCallback onTap;
+  final Color? bg;
+  final Color? fg;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      label: 'رجوع',
+      excludeSemantics: true,
+      child: Material(
+        color: bg ?? p.ch2,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              textDirection: TextDirection.ltr,
+              children: [
+                AppIcon('back', color: fg ?? p.gold, size: 17),
+                const Gap(8),
+                Text('رجوع', style: txt(FS.body, fg ?? p.onch, w: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// الكمبيوتر: نافذة في المنتصف بدل الورقة السفلية، وزر «رجوع» أعلى يسارها.
+Future<T?> desktopDialog<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  Color? bg,
+  bool dismissible = true,
+}) {
+  final p = AppPalette.of(context);
+  return showDialog<T>(
+    context: context,
+    barrierDismissible: dismissible,
+    barrierColor: const Color(0x8C0A0B0D),
+    builder: (c) => Dialog(
+      backgroundColor: bg ?? p.bg,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 560, maxHeight: MediaQuery.sizeOf(c).height * 0.85),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (dismissible)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: BackWord(onTap: () => popSelf(c), bg: p.chip, fg: p.ink),
+                ),
+              ),
+            Flexible(child: builder(c)),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// زر دائري 44 فوق الهيدر.
@@ -630,13 +707,29 @@ class PBtn extends StatelessWidget {
     this.flex = 1,
     this.height = 44,
     this.goldBorder = false,
+    this.ask = true,
   });
+
+  /// الكمبيوتر (2026-12-29): تأكيد قبل كل حفظ أو إسناد أو تنفيذ. false لمن له تنبيه خاص به.
+  final bool ask;
   final String text;
   final String? icon;
   final VoidCallback? onTap;
   final int flex;
   final double height;
   final bool goldBorder;
+  static const _commits = {'إسناد المهمة', 'إعادة الإسناد', 'تم تقديم الإقرار', 'إلغاء «تم التقديم»', 'بدء التنفيذ', 'تم التنفيذ'};
+
+  VoidCallback? _asked(BuildContext context) {
+    final run = onTap;
+    if (run == null || !isDesktop || !ask || !(text.startsWith('حفظ') || _commits.contains(text))) return run;
+    return () async {
+      if (!await confirm(context, 'تأكيد: $text؟', 'راجع البيانات قبل المتابعة.', yes: 'تأكيد')) return;
+      final r = (run as dynamic)();
+      if (r is Future) await r;
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -649,7 +742,7 @@ class PBtn extends StatelessWidget {
             : BorderSide.none,
       ),
       child: TapGuard(
-        onTap: onTap,
+        onTap: _asked(context),
         builder: (tap) => InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: tap,
@@ -2181,6 +2274,25 @@ Future<T?> showAppSheet<T>(
   bool dismissible = true,
 }) {
   final p = AppPalette.of(context);
+  if (isDesktop) {
+    return desktopDialog<T>(
+      context,
+      dismissible: dismissible,
+      builder: (c) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(22, 6, 22, 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, style: head(FS.h2, p.ink)),
+            if (sub != null) Text(sub, style: txt(FS.meta, p.mut)),
+            const Gap(12),
+            ...children(c).expand((w) => [w, const Gap(10)]),
+          ],
+        ),
+      ),
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -2306,15 +2418,7 @@ Future<String?> pickFromList(
   Widget? Function(BuildContext sheet, String option)? trailing,
 }) {
   final p = AppPalette.of(context);
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: p.surf,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
-    builder: (c) => ConstrainedBox(
+  final Widget Function(BuildContext) body = (c) => ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(c).height * 0.75,
       ),
@@ -2416,7 +2520,17 @@ Future<String?> pickFromList(
           ),
         ],
       ),
+    );
+  if (isDesktop) return desktopDialog<String>(context, bg: p.surf, builder: body);
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: p.surf,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
+    builder: body,
   );
 }
 

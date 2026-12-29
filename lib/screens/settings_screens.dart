@@ -1454,7 +1454,7 @@ Future<void> freshStartFlow(BuildContext context) async {
     danger: true,
   ))
     return;
-  if (!context.mounted || !await verifyIdentity(context, reason: 'بداية جديدة للمكتب', note: 'يمسح بيانات العملاء والملفات عند كل الأعضاء')) return;
+  if (!context.mounted || !await verifyIdentity(context, reason: 'بداية جديدة للمكتب', destructive: true, note: 'يمسح بيانات العملاء والملفات عند كل الأعضاء')) return;
   final err = await s.freshStart();
   if (!context.mounted) return;
   err == null

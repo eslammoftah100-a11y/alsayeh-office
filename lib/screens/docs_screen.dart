@@ -1,4 +1,4 @@
-import 'request_screens.dart' show showFormPreview;
+import 'request_screens.dart' show showFormPreview, DownloadForms;
 import '../widgets/desktop.dart';
 import '../core/platform.dart';
 import '../services/files.dart';
@@ -571,16 +571,33 @@ Future<void> openAttachment(BuildContext context, Attachment a) async {
   }
   if (!context.mounted) return;
   if (isDesktop) {
-    // ملف طلب محفوظ: معاينته من بياناته، ومنها PDF وWord بالشعار وبدونه.
     final s = context.read<AppState>();
+    // ملف طلب محفوظ: يُفتح الملف المحفوظ نفسه فوراً، ومعه PDF وWord بالشعار وبدونه.
     final r = s.visibleRequests.where((r) => r.pdfId == a.id || r.wordId == a.id).firstOrNull;
     final def = r == null ? null : s.templateDef(r.templateId);
-    if (r != null && def != null) return showFormPreview(context, def, r.values, r.title);
+    var file = path;
+    var shown = a;
+    if (r != null && def != null && a.isWord) {
+      final pdf = s.attachments.where((x) => x.id == r.pdfId).firstOrNull;
+      final pdfPath = pdf == null ? null : await s.ensureAttachment(pdf);
+      if (!context.mounted) return;
+      if (pdf == null || pdfPath == null) return showFormPreview(context, def, r.values, r.title, id: 'att-${a.id}');
+      file = pdfPath;
+      shown = pdf;
+    }
     await openPreview(
       context,
-      a.isWord
-          ? WordPreview(path: path, name: a.name, shareName: a.shareName)
-          : AttachmentViewer(path: path, name: a.name, isImage: a.isImage, shareName: a.shareName, onPrint: () => printAttachment(context, a)),
+      shown.isWord
+          ? WordPreview(path: file, name: shown.name, shareName: shown.shareName)
+          : AttachmentViewer(
+              path: file,
+              name: shown.name,
+              isImage: shown.isImage,
+              shareName: shown.shareName,
+              onPrint: () => printAttachment(context, shown),
+              downloads: r != null && def != null ? DownloadForms(def: def, values: r.values, name: r.title) : null,
+            ),
+      id: 'att-${a.id}',
     );
     return;
   }
@@ -699,7 +716,7 @@ class AttachmentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.read<AppState>();
-    return AppCard(
+    return PreviewMark(id: 'att-${a.id}', child: AppCard(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       onTap: () => openAttachment(context, a),
       child: Row(
@@ -760,7 +777,7 @@ class AttachmentTile extends StatelessWidget {
           ],
         ],
       ),
-    );
+    ));
   }
 }
 

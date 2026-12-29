@@ -66,7 +66,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
 
   /// الضغط على العميل يفتح بياناته الشخصية وقائمة ملفاته، والضغط على الملف يفتح صفحة الملف.
   Future<void> _open(BuildContext context, Client c) async =>
-      openPreview(context, ClientDetailScreen(clientId: c.id));
+      openPreview(context, ClientDetailScreen(clientId: c.id), id: 'c-${c.id}');
 
   @override
   Widget build(BuildContext context) {
@@ -124,7 +124,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                         icon: 'users',
                       ),
                     for (final c in list) ...[
-                      AppCard(
+                      PreviewMark(id: 'c-${c.id}', child: AppCard(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                         onTap: () => _open(context, c),
                         child: Row(
@@ -159,7 +159,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                             ),
                           ],
                         ),
-                      ),
+                      )),
                       const Gap(10),
                     ],
                   ],

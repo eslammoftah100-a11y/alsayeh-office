@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/palette.dart';
+import '../core/platform.dart';
 import '../data/demo_data.dart' show hashPassword;
 import '../state/app_state.dart';
 import 'ui.dart';
@@ -34,7 +35,7 @@ Future<bool> confirmSecureDelete(
   ))
     return false;
   if (!context.mounted) return false;
-  return verifyIdentity(context, reason: title, note: note);
+  return verifyIdentity(context, reason: title, note: note, destructive: true);
 }
 
 /// يتحقق من شخصية العضو الحالي: البصمة إن كانت مفعّلة، وإلا كلمة المرور.
@@ -43,6 +44,7 @@ Future<bool> verifyIdentity(
   BuildContext context, {
   required String reason,
   String note = '',
+  bool destructive = false,
 }) async {
   final s = context.read<AppState>();
   if (s.me == null) return false;
@@ -56,10 +58,10 @@ Future<bool> verifyIdentity(
     } catch (_) {}
     if (!context.mounted) return false;
   }
-  return _askPassword(context, note);
+  return _askPassword(context, note, !isDesktop || destructive);
 }
 
-Future<bool> _askPassword(BuildContext context, String note) async {
+Future<bool> _askPassword(BuildContext context, String note, bool destructive) async {
   final s = context.read<AppState>();
   final pw = TextEditingController();
   String? err;
@@ -77,7 +79,7 @@ Future<bool> _askPassword(BuildContext context, String note) async {
               return;
             }
             if (hashPassword(pw.text) != s.me!.passwordHash) {
-              set(() => err = 'كلمة المرور غير صحيحة، ولم يُحذف شيء');
+              set(() => err = destructive ? 'كلمة المرور غير صحيحة، ولم يُحذف شيء' : 'كلمة المرور غير صحيحة');
               return;
             }
             popSelf(c, true);
@@ -104,7 +106,7 @@ Future<bool> _askPassword(BuildContext context, String note) async {
               Row(
                 children: [
                   Expanded(
-                    child: PBtn('تأكيد الحذف', icon: 'trash', onTap: go),
+                    child: PBtn(destructive ? 'تأكيد الحذف' : 'تأكيد', icon: destructive ? 'trash' : 'check', onTap: go),
                   ),
                   const Gap(8),
                   Expanded(
