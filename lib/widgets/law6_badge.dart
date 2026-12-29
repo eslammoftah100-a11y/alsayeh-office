@@ -54,6 +54,7 @@ class Law6Badge extends StatelessWidget {
         child: Text(
           twoLines ? (ok ? 'قانون 6\nلسنة 2025' : 'ق6\nمقدَّم') : text,
           textAlign: TextAlign.center,
+          softWrap: twoLines,
           semanticsLabel: text,
           style: txt(FS.cap, ok ? const Color(0xFF1F6B3A) : const Color(0xFF7C8A81), w: FontWeight.w700, height: 1.25),
         ),

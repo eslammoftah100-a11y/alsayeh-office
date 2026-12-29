@@ -313,13 +313,14 @@ class _TaxFileView extends StatelessWidget {
                       const Gap(8),
                       Divider(color: p.line, height: 1),
                       const Gap(8),
+                      // سطر وحده أعلى يسار البيانات، فلا تنكسر الجملة على سطرين.
+                      Law6Badge(f.id, left: true, padding: const EdgeInsets.only(bottom: 4), onTap: () => showLaw6Notes(context, f)),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(child: Kv('النشاط', f.activity)),
                           const Gap(8),
                           Expanded(flex: 2, child: Kv('العنوان', f.address)),
-                          Law6Badge(f.id, twoLines: true, padding: const EdgeInsetsDirectional.only(start: 8), onTap: () => showLaw6Notes(context, f)),
                         ],
                       ),
                       const Gap(8),

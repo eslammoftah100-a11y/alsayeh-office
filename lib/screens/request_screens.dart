@@ -1479,7 +1479,6 @@ class _SubmittedRequestsScreenState extends State<SubmittedRequestsScreen> {
           TopHeader(
             title: 'الطلبات المقدمة',
             sub: f == null ? 'كل الملفات · ${all.length} طلب' : 'ملف ${f.codeLabel} · ${f.title}',
-            badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
           ),
           if (tabs.length > 1)
             Padding(
@@ -1581,13 +1580,7 @@ class RequestTile extends StatelessWidget {
               ],
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Pill(ReqStatus.label(r.status), fg: c, bg: c.withValues(alpha: 0.12)),
-              Law6Badge(r.fileId, padding: const EdgeInsets.only(top: 6)),
-            ],
-          ),
+          Pill(ReqStatus.label(r.status), fg: c, bg: c.withValues(alpha: 0.12)),
         ],
       ),
     ));
@@ -1646,7 +1639,6 @@ class RequestDetailScreen extends StatelessWidget {
           TopHeader(
             title: r.title,
             sub: f == null ? null : 'ملف ${f.codeLabel} · ${f.title}',
-            badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
             right: [
               OptionsBtn(
                 title: 'خيارات الطلب',

@@ -171,7 +171,6 @@ List<SearchHit> runGlobalSearch(AppState s, String q) {
         r.title.isEmpty ? type : r.title,
         '${requestSummary(s, r)} · ${ReqStatus.label(r.status)}',
         (ctx) => push(ctx, RequestDetailScreen(requestId: r.id)),
-        fileId: r.fileId,
       ),
     );
   }
