@@ -43,6 +43,7 @@ const Map<String, LogoBox> kOfficeLogoBoxes = {
   'eta-refund-4-customs': LogoBox(28.1, 15, 60),
   'eta-refund-5-income': LogoBox(28.1, 15, 60),
   // 1.47: أعلى المنتصف بين الترويسة وشعار المصلحة.
+  'law6-no-invoice-declaration': LogoBox(40.1, 20, 60),
   'eta-10-1-simplified-request': LogoBox(272.8, 40, 44),
   'eta-11-1-simplified-withdrawal': LogoBox(275.2, 70, 40),
 };

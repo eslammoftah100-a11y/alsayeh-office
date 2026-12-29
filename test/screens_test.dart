@@ -2908,7 +2908,7 @@ void main() {
         expect(find.text(kTemplatesGuide), findsOneWidget);
         expect(find.byTooltip('إضافة نموذج'), findsOneWidget);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/138a_templates_list.png'));
-        expect(state.requestTemplates.length, 22);
+        expect(state.requestTemplates.length, 23);
         expect(find.textContaining('القانون رقم 152 لسنة 2026'), findsOneWidget);
         await t.scrollUntilVisible(find.text('صحيفة طعن وفقاً لأحكام قانون الإجراءات الضريبية الموحد'), 300);
         expect(find.text('صحيفة طعن وفقاً لأحكام قانون الإجراءات الضريبية الموحد'), findsOneWidget);

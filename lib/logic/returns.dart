@@ -54,6 +54,7 @@ List<ReturnDue> generateReturns(
   DateTime from,
   DateTime to, {
   DateTime? law6Applied,
+  bool? law6Accepted,
 }) {
   final out = <ReturnDue>[];
   if (!f.isTax || f.closed) return out;
@@ -61,8 +62,10 @@ List<ReturnDue> generateReturns(
       !d.isBefore(dayOnly(from)) && !d.isAfter(dayOnly(to));
   final names = f.typeNames;
   // ق6/2025: من أول ربع بعد طلب الاستفادة القيمة المضافة ربع سنوية، وتسقط إقرارات المرتبات الربع سنوية.
-  final DateTime? q6 = f.law6 ? law6FirstQuarter(law6Applied ?? f.law6Date) : null;
-  final int? cit6 = f.law6 ? (law6Applied ?? f.law6Date ?? kLaw6Start).year : null;
+  // لا تتغير المواعيد قبل قبول الطلب.
+  final on6 = f.law6 && (law6Accepted ?? f.law6Status == 'accepted');
+  final DateTime? q6 = on6 ? law6FirstQuarter(law6Applied ?? f.law6Date, f.law6Start) : null;
+  final int? cit6 = on6 ? (law6Applied ?? f.law6Date ?? kLaw6Start).year : null;
 
   // القيمة المضافة: شهري، آخر يوم في الشهر التالي (ق 206/2020).
   if (names.contains('قيمة مضافة')) {

@@ -8,6 +8,7 @@ import 'common.dart';
 
 const kLaw6RequestId = 'eta-10-1-simplified-request';
 const kLaw6WithdrawalId = 'eta-11-1-simplified-withdrawal';
+const kLaw6NoInvoiceId = 'law6-no-invoice-declaration';
 const _cat = 'القانون 6 لسنة 2025';
 const _g = 'بيانات الممول';
 const _r = 'الطلب';
@@ -281,6 +282,40 @@ final formSimplifiedWithdrawal = FormDef(
       const FAsk(FInput(key: 'signDate', label: 'تاريخ التحرير', kind: FKind.date, group: _s)),
       ..._dateRow(1105, 637, 1007, 1742),
       ..._footer(1835),
+    ],
+  ],
+);
+
+List<FE> _line(double y, String label, String key, {FKind kind = FKind.text, FSrc src = FSrc.none, String input = '', bool ask = true}) => [
+  FLabeled(640, y, label, key, 120, size: 23, bold: true, kind: kind, src: src, inputLabel: input.isEmpty ? null : input, group: _g, input: ask),
+];
+
+/// إقرار بعدم وجود تعاملات تستوجب فاتورة إلكترونية (يُرفع على سيرفر 117 قبل شهادة الخضوع). بلا ترويسة كأصله.
+final formNoInvoice = FormDef(
+  id: kLaw6NoInvoiceId,
+  title: 'إقرار بعدم وجود تعاملات تستوجب فاتورة إلكترونية',
+  formNo: 'إقرار',
+  category: _cat,
+  crop: [0, 0, 1000, 1414],
+  pages: [
+    [
+      _t(500, 140, 'إقــــــــرار', size: 46, align: FAlign.center, underline: true),
+      const FLabeled(900, 262, 'اقر أنا /', 'taxpayer', 250, size: 25, bold: true, src: FSrc.taxpayer, inputLabel: 'اسم الممول', group: _g),
+      const FLabeled(900, 322, 'رقم التسجيل /', 'regNo', 450, size: 25, bold: true, kind: FKind.regNo, src: FSrc.regNo, inputLabel: 'رقم التسجيل الضريبي', group: _g),
+      _t(900, 400, 'بأنه لا توجد أي تعاملات لي يترتب عليها إصدار فاتورة إلكترونية منذ', size: 25),
+      _t(900, 456, 'تسجيلي علي المنظومة وذلك اعتباراً من', size: 25),
+      const FField('fromDate', 'اعتباراً من تاريخ', 462, 456 - 0.78 * 25, 190, size: 25, kind: FKind.date, group: _r, empty: '....../....../.......', align: FAlign.center),
+      _t(262, 456, 'حتي تاريخه', size: 25),
+      _t(900, 512, 'وفي حاله ثبت للمصلحة ما يخالف ذلك يكون لها الحق في اتخاذ اللازم ضدي', size: 25),
+      _t(900, 568, 'قانونياً .', size: 25),
+      _t(500, 660, 'وهذا إقرار مني بذلك ....', size: 25, align: FAlign.center),
+      _t(360, 740, 'المقر بما فيه', size: 25, underline: true),
+      ..._line(800, 'الاسم /', 'taxpayer', src: FSrc.taxpayer, ask: false),
+      ..._line(860, 'رقم التسجيل /', 'regNo', kind: FKind.regNo, src: FSrc.regNo, ask: false),
+      ..._line(920, 'طبيعة النشاط /', 'activity', src: FSrc.activity, input: 'طبيعة النشاط'),
+      ..._line(980, 'عنوان النشاط /', 'address', src: FSrc.address, input: 'عنوان النشاط'),
+      ..._line(1040, 'رقم الموبايل /', 'phone', src: FSrc.phone, input: 'رقم الموبايل'),
+      ..._line(1100, 'البريد الالكتروني /', 'email', src: FSrc.email, input: 'البريد الإلكتروني'),
     ],
   ],
 );

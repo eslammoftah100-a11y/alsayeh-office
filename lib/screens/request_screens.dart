@@ -1380,6 +1380,7 @@ String requestTypeName(AppState s, OfficeRequest r) {
     'eta-ereceipt-1-authorization': 'تفويض التسجيل',
     'eta-10-1-simplified-request': 'استفادة قانون 6',
     'eta-11-1-simplified-withdrawal': 'العودة لقانون 91',
+    'law6-no-invoice-declaration': 'إقرار عدم تعاملات',
   };
   return short[r.templateId] ?? s.templateDef(r.templateId)?.title ?? 'أخرى';
 }

@@ -7,8 +7,8 @@ import 'package:alsayeh_office/logic/law6.dart';
 import 'package:alsayeh_office/logic/returns.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-OfficeFile _file({bool law6 = true, DateTime? date}) => OfficeFile(
-  id: 'f1', code: 1, kind: FileKind.tax, clientIds: [], title: 'ممول', law6: law6, law6Date: date,
+OfficeFile _file({bool law6 = true, DateTime? date, String status = 'accepted', DateTime? start, String turnover = ''}) => OfficeFile(
+  id: 'f1', code: 1, kind: FileKind.tax, clientIds: [], title: 'ممول', law6: law6, law6Date: date, law6Status: status, law6Start: start, law6Turnover: turnover,
   taxTypes: [TaxTypeEntry(name: 'قيمة مضافة'), TaxTypeEntry(name: 'كسب عمل'), TaxTypeEntry(name: 'أرباح تجارية')],
 );
 
@@ -59,5 +59,35 @@ void main() {
     final back = OfficeFile.fromMap(_file(date: DateTime(2026, 2, 10)).toMap());
     expect(back.law6, isTrue);
     expect(back.law6Date, DateTime(2026, 2, 10));
+  });
+
+  test('nothing changes before the request is accepted', () {
+    for (final status in ['', 'submitted', 'rejected']) {
+      final k = _keys(_file(date: DateTime(2026, 2, 10), status: status));
+      expect(k.where((x) => x.startsWith('vatq')), isEmpty, reason: status);
+      expect(k, containsAll(['vat-2026-5', 'pay-2026-q2']), reason: status);
+    }
+    final req = OfficeRequest(id: 'r', fileId: 'f1', templateId: kLaw6RequestId, title: 't', status: ReqStatus.accepted);
+    expect(law6Accepted(_file(status: ''), [req]), isTrue);
+    expect(law6Accepted(_file(status: 'submitted'), [req]), isFalse);
+  });
+
+  test('the first quarter can be chosen', () {
+    final k = _keys(_file(date: DateTime(2026, 2, 10), start: DateTime(2026, 1)));
+    expect(k, contains('vatq-2026-1'));
+    expect(k, isNot(contains('vat-2026-1')));
+  });
+
+  test('the article 10 rate follows the turnover', () {
+    expect(law6RateNote(499999), contains('0.4%'));
+    expect(law6RateNote(500000), contains('0.5%'));
+    expect(law6RateNote(2000000), contains('0.75%'));
+    expect(law6RateNote(3000000), contains('1%'));
+    expect(law6RateNote(10000000), contains('1.5%'));
+    expect(law6RateNote(24000000), contains('لمرة واحدة'));
+    expect(law6RateNote(24000001), contains('تنتهي'));
+    expect(law6Amount('٤,٢٥٠,٠٠٠'), 4250000);
+    final f = _file(turnover: '21000000');
+    expect(law6AutoCheck('turnover', f, const []), isFalse);
   });
 }

@@ -19,7 +19,7 @@ import 'eta/simplified.dart';
 import 'form_dsl.dart';
 
 export 'form_dsl.dart';
-export 'eta/simplified.dart' show kLaw6RequestId, kLaw6WithdrawalId;
+export 'eta/simplified.dart' show kLaw6RequestId, kLaw6WithdrawalId, kLaw6NoInvoiceId, kLaw6Basis;
 export 'custom.dart';
 export 'form_paint.dart' show FormStyle, renderForm, renderFormChecked, FormPages, FormRenderException, formPdfFromPages, formPixelPrint, lastFormRenderTries, formPdf, pngOf, formInputLimits, inputRule, FInputRule, isPlaceholderValue, fyEndOf;
 export 'form_docx.dart' show formDocx;
@@ -39,4 +39,4 @@ List<FormDef> builtInForms({String lawNo = '152', String lawYear = '2026'}) => [
   formAdvanceRequest, formAdvanceWithdrawal,
   formReceiptJoin, formReceiptAuth,
   // 1.47: قانون 6 لسنة 2025
-  formSimplifiedRequest, formSimplifiedWithdrawal];
+  formSimplifiedRequest, formSimplifiedWithdrawal, formNoInvoice];

@@ -359,6 +359,11 @@ class OfficeFile {
     this.notes = '',
     this.law6 = false,
     this.law6Date,
+    this.law6Status = '',
+    this.law6Turnover = '',
+    this.law6Basis = '',
+    this.law6Start,
+    List<String>? law6Checks,
     this.closed = false,
     this.archivedAt,
     this.archivedBy = '',
@@ -366,6 +371,7 @@ class OfficeFile {
   }) : fileNo = fileNo ?? ['', '', '', '', ''],
        taxTypes = taxTypes ?? [],
        viewers = viewers ?? [],
+       law6Checks = law6Checks ?? [],
        legalFields = legalFields ?? {},
        createdAt = createdAt ?? DateTime.now();
 
@@ -414,6 +420,13 @@ class OfficeFile {
   /// 1.47: خاضع لقانون 6 لسنة 2025 (وإلا قانون 91 لسنة 2005)، وتاريخ طلب الاستفادة (اختياري).
   bool law6;
   DateTime? law6Date;
+
+  /// حالة طلب الاستفادة (submitted/accepted/rejected)، وفارغة = من نموذج 10/1 المحفوظ وإلا «مقدَّم».
+  String law6Status;
+  String law6Turnover; // حجم الأعمال (م2)
+  String law6Basis; // مصدره (أحد معايير م2)
+  DateTime? law6Start; // أول ربع ق6 لو حدده المستخدم
+  List<String> law6Checks; // بنود قائمة التحقق المستوفاة
   bool closed; // مؤرشف: انتهت كل إجراءاته، للعرض فقط وبلا مواعيد أو تنبيهات
   DateTime? archivedAt;
   String archivedBy;
@@ -456,6 +469,11 @@ class OfficeFile {
     'notes': notes,
     if (law6) 'law6': true,
     if (law6 && law6Date != null) 'law6Date': _s(law6Date),
+    if (law6 && law6Status.isNotEmpty) 'law6Status': law6Status,
+    if (law6 && law6Turnover.isNotEmpty) 'law6Turnover': law6Turnover,
+    if (law6 && law6Basis.isNotEmpty) 'law6Basis': law6Basis,
+    if (law6 && law6Start != null) 'law6Start': _s(law6Start),
+    if (law6 && law6Checks.isNotEmpty) 'law6Checks': law6Checks,
     'closed': closed,
     'archivedAt': _s(archivedAt),
     'archivedBy': archivedBy,
@@ -494,6 +512,11 @@ class OfficeFile {
     notes: m['notes'] ?? '',
     law6: m['law6'] == true,
     law6Date: _d(m['law6Date']),
+    law6Status: m['law6Status'] ?? '',
+    law6Turnover: m['law6Turnover'] ?? '',
+    law6Basis: m['law6Basis'] ?? '',
+    law6Start: _d(m['law6Start']),
+    law6Checks: _ls(m['law6Checks']),
     closed: m['closed'] ?? false,
     archivedAt: _d(m['archivedAt']),
     archivedBy: m['archivedBy'] ?? '',

@@ -11,6 +11,8 @@ import 'package:provider/provider.dart';
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
+import '../data/requests.dart';
+import '../forms/forms.dart' show kLaw6Basis;
 import '../data/permissions.dart';
 import 'permissions_screen.dart';
 import '../logic/dates.dart';
@@ -252,7 +254,7 @@ class _TaxFileView extends StatelessWidget {
             extra: _tagsRow(
               tags: [
                 for (final t in f.typeNames) TaxTag(t),
-                if (f.law6) const TaxTag('ق6 لسنة 2025'),
+                if (f.law6) TaxTag(law6Accepted(f, s.requests) ? 'ق6 لسنة 2025' : 'ق6 · ${ReqStatus.label(law6StatusOf(f, s.requests))}'),
                 if (f.confidential) const TaxTag('سري'),
                 if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
                 if (!f.archived && s.can('taxFiles.edit'))
@@ -424,6 +426,8 @@ class _TaxFileView extends StatelessWidget {
 
 const kLaw91Label = 'ق91 لسنة 2005';
 const kLaw6Label = 'ق6 لسنة 2025';
+const kLaw6Statuses = [ReqStatus.submitted, ReqStatus.accepted, ReqStatus.rejected];
+const kAutoQuarter = 'تلقائي (الربع التالي للطلب)';
 
 /// ملاحظات أسفل الملف الضريبي: المكتوبة فيه، ثم أثر القانون 6 لو كان خاضعاً له.
 class _FileNotes extends StatelessWidget {
@@ -462,6 +466,87 @@ class _FileNotes extends StatelessWidget {
             ],
           ),
         ),
+        if (f.law6 && law6StatusOf(f, s.requests) != ReqStatus.rejected) ...[
+          const Gap(12),
+          _Law6Checks(f: f),
+        ],
+      ],
+    );
+  }
+}
+
+/// قائمة التحقق: شروط الموافقة على الطلب، وشروط «شهادة الخضوع».
+class _Law6Checks extends StatelessWidget {
+  const _Law6Checks({required this.f});
+  final OfficeFile f;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final editable = !f.archived && s.can('taxFiles.edit');
+    Widget row((String, String) item) {
+      final (key, text) = item;
+      final auto = law6AutoCheck(key, f, s.requests);
+      final on = law6Checked(key, f, s.requests);
+      return InkWell(
+        onTap: !editable || auto != null
+            ? null
+            : () async {
+                on ? f.law6Checks.remove(key) : f.law6Checks.add(key);
+                await s.saveFile(f);
+              },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: on ? p.golds : p.surf,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: on ? p.gold : p.line, width: 1.5),
+                ),
+                alignment: Alignment.center,
+                child: on ? AppIcon('check', color: p.goldt, size: 14, weight: 2.6) : null,
+              ),
+              const Gap(10),
+              Expanded(
+                child: Text(
+                  auto == null ? text : '$text (من بيانات الملف)',
+                  style: txt(FS.meta, p.ink, height: 1.6),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget group(String title, List<(String, String)> items) {
+      final done = items.where((i) => law6Checked(i.$1, f, s.requests)).length;
+      return AppCard(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('$title · $done من ${items.length}', style: txt(FS.data, p.ink, w: FontWeight.w700)),
+            const Gap(4),
+            for (final i in items) row(i),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        group('شروط الموافقة على الطلب', kLaw6ApprovalChecks),
+        const Gap(10),
+        group('شهادة الخضوع', kLaw6CertificateChecks),
+        const Gap(4),
+        Text('علّم البند المستوفى أو غير المنطبق. شهادة الخضوع لا تُمنح إلا باستيفاء بنودها.', style: txt(FS.cap, p.mut, height: 1.6)),
       ],
     );
   }
@@ -598,7 +683,7 @@ class _TaxTypeCard extends StatelessWidget {
                   const Gap(2),
                   Kv('أساس الربط', t.bindingBasis),
                 ],
-                if (f.law6 && t.name == 'دمغة') ...[
+                if (t.name == 'دمغة' && law6Accepted(f, context.watch<AppState>().requests)) ...[
                   const Gap(2),
                   Text('معفى من ضريبة الدمغة (ق6 لسنة 2025، م7)', style: txt(FS.cap, p.goldt, w: FontWeight.w600)),
                 ],
@@ -1166,6 +1251,7 @@ class TaxFileDraft {
     notes = TextEditingController(text: f.notes);
     activity = TextEditingController(text: f.activity);
     address = TextEditingController(text: f.address);
+    law6Turnover = TextEditingController(text: f.law6Turnover);
     fileNo = [for (final x in f.fileNo) TextEditingController(text: x)];
     for (final t in f.taxTypes) {
       _typeCtl(t);
@@ -1181,7 +1267,8 @@ class TaxFileDraft {
       summary,
       notes,
       activity,
-      address;
+      address,
+      law6Turnover;
   late final List<TextEditingController> fileNo;
   final typeCtl =
       <
@@ -1269,7 +1356,8 @@ class TaxFileDraft {
       ..summary = summary.text.trim()
       ..notes = notes.text.trim()
       ..activity = activity.text.trim()
-      ..address = address.text.trim();
+      ..address = address.text.trim()
+      ..law6Turnover = law6Turnover.text.trim();
     for (final t in f.taxTypes) {
       final c = typeCtl[t.name];
       if (c != null) {
@@ -1391,6 +1479,60 @@ class TaxFileFields extends StatelessWidget {
           Text(
             'لو تُرك فارغاً يُؤخذ تاريخ نموذج 10/1 المحفوظ في الملف إن وُجد',
             style: txt(FS.cap, p.mut),
+          ),
+          const Gap(12),
+          label('حالة طلب الاستفادة', 'المواعيد تتغير بعد القبول'),
+          Seg(
+            options: [for (final x in kLaw6Statuses) ReqStatus.label(x)],
+            selected: ReqStatus.label(law6StatusOf(f, context.read<AppState>().requests)),
+            onChanged: (v) {
+              f.law6Status = kLaw6Statuses.firstWhere((x) => ReqStatus.label(x) == v);
+              refresh();
+            },
+          ),
+          const Gap(12),
+          AppField(
+            label: 'حجم الأعمال بالجنيه (لحساب السعر)',
+            controller: d.law6Turnover,
+            keyboard: TextInputType.number,
+            ltr: true,
+            mic: false,
+          ),
+          const Gap(12),
+          AppField(
+            label: 'مصدر حجم الأعمال (م2)',
+            dropdown: true,
+            value: f.law6Basis,
+            placeholder: 'اختر المعيار',
+            onTap: () async {
+              final r = await pickFromList(context, title: 'مصدر حجم الأعمال', options: kLaw6Basis, selected: f.law6Basis);
+              if (r != null) {
+                f.law6Basis = r;
+                refresh();
+              }
+            },
+          ),
+          const Gap(12),
+          AppField(
+            label: 'أول فترة ربع سنوية',
+            dropdown: true,
+            value: f.law6Start == null ? kAutoQuarter : quarterLabel(f.law6Start!),
+            onTap: () async {
+              final quarters = [
+                for (var y = 2025; y <= today().year + 1; y++)
+                  for (var m = 1; m <= 10; m += 3) DateTime(y, m),
+              ];
+              final r = await pickFromList(
+                context,
+                title: 'أول فترة ربع سنوية',
+                options: [kAutoQuarter, ...quarters.map(quarterLabel)],
+                selected: f.law6Start == null ? kAutoQuarter : quarterLabel(f.law6Start!),
+              );
+              if (r != null) {
+                f.law6Start = r == kAutoQuarter ? null : quarters.firstWhere((q) => quarterLabel(q) == r);
+                refresh();
+              }
+            },
           ),
         ],
         const Gap(12),

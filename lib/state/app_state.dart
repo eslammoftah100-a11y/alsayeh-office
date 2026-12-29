@@ -1468,7 +1468,7 @@ class AppState extends ChangeNotifier {
 
   List<ReturnDue> returnsOf(OfficeFile f, DateTime from, DateTime to) {
     if (!can('returns.view')) return [];
-    final list = generateReturns(f, calendar, from, to, law6Applied: f.law6 ? law6AppliedOn(f, requests) : null);
+    final list = generateReturns(f, calendar, from, to, law6Applied: f.law6 ? law6AppliedOn(f, requests) : null, law6Accepted: law6Accepted(f, requests));
     for (final r in list) {
       r.record = returnRecords
           .where((x) => x.fileId == f.id && x.key == r.key)
