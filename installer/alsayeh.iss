@@ -1,15 +1,15 @@
 ﻿; مثبّت «السايح» لويندوز: لنفس المستخدم، بلا صلاحيات مسؤول.
-#define AppName "السايح"
+#define AppName "السايح تجريبية"
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 
 [Setup]
-AppId={{7C1E6A52-4B0D-4E7E-9C53-A15A7E8D1F04}
+AppId={{3A9D2F71-8C44-4B1E-A0D6-5E2B9C7F4A13}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Eslam Moftah
-DefaultDirName={localappdata}\Programs\Alsayeh
+DefaultDirName={localappdata}\Programs\AlsayehTrial
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=lowest
@@ -41,4 +41,4 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\alsayeh_office.exe"; Tasks: d
 
 [Run]
 ; بلا skipifsilent: التحديث من داخل التطبيق يثبّت بصمت ثم يفتحه من جديد.
-Filename: "{app}\alsayeh_office.exe"; Description: "تشغيل السايح"; Flags: nowait postinstall
+Filename: "{app}\alsayeh_office.exe"; Description: "تشغيل السايح التجريبية"; Flags: nowait postinstall

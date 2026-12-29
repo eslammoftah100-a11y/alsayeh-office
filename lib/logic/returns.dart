@@ -1,5 +1,6 @@
 import '../data/models.dart';
 import 'dates.dart';
+import 'law6.dart';
 
 /// إقرار مستحق مولَّد من أنواع الضريبة في الملف (قرارات 19:00–19:04).
 class ReturnDue {
@@ -33,6 +34,10 @@ String returnTitle(String key) {
     final y = int.tryParse(p[1]) ?? 0, m = int.tryParse(p[2]) ?? 1;
     return 'قيمة مضافة · إقرار ${monthYear(DateTime(y, m.clamp(1, 12)))}';
   }
+  if (p.length >= 3 && p[0] == 'vatq') {
+    final q = (int.tryParse(p[2]) ?? 1).clamp(1, 4);
+    return 'قيمة مضافة · إقرار الربع ${qNames[q - 1]} ${p[1]}';
+  }
   if (p.length >= 3 && p[0] == 'pay') {
     if (p[2] == 'annual') return 'كسب عمل · التسوية السنوية ${p[1]}';
     final q = (int.tryParse(p[2].replaceAll('q', '')) ?? 1).clamp(1, 4);
@@ -47,13 +52,17 @@ List<ReturnDue> generateReturns(
   OfficeFile f,
   HolidayCalendar cal,
   DateTime from,
-  DateTime to,
-) {
+  DateTime to, {
+  DateTime? law6Applied,
+}) {
   final out = <ReturnDue>[];
   if (!f.isTax || f.closed) return out;
   bool inRange(DateTime d) =>
       !d.isBefore(dayOnly(from)) && !d.isAfter(dayOnly(to));
   final names = f.typeNames;
+  // ق6/2025: من أول ربع بعد طلب الاستفادة القيمة المضافة ربع سنوية، وتسقط إقرارات المرتبات الربع سنوية.
+  final DateTime? q6 = f.law6 ? law6FirstQuarter(law6Applied ?? f.law6Date) : null;
+  final int? cit6 = f.law6 ? (law6Applied ?? f.law6Date ?? kLaw6Start).year : null;
 
   // القيمة المضافة: شهري، آخر يوم في الشهر التالي (ق 206/2020).
   if (names.contains('قيمة مضافة')) {
@@ -62,6 +71,7 @@ List<ReturnDue> generateReturns(
       !m.isAfter(DateTime(to.year, to.month + 1));
       m = DateTime(m.year, m.month + 1)
     ) {
+      if (q6 != null && !m.isBefore(q6)) break;
       final last = lastDayOfMonth(m.year, m.month + 1);
       final d = cal.adjust(last);
       if (inRange(d.effective) || inRange(last)) {
@@ -79,11 +89,25 @@ List<ReturnDue> generateReturns(
     }
   }
 
+  if (names.contains('قيمة مضافة') && q6 != null) {
+    for (var q = q6; !q.isAfter(to); q = DateTime(q.year, q.month + 3)) {
+      final last = lastDayOfMonth(q.year, q.month + 3);
+      final d = cal.adjust(last);
+      if (inRange(d.effective) || inRange(last)) {
+        final key = 'vatq-${q.year}-${(q.month - 1) ~/ 3 + 1}';
+        out.add(
+          ReturnDue(file: f, taxType: 'قيمة مضافة', key: key, title: returnTitle(key), periodLabel: quarterLabel(q), due: d),
+        );
+      }
+    }
+  }
+
   // كسب العمل: ربع سنوي في أبريل ويوليو وأكتوبر ويناير + تسوية سنوية في يناير.
   if (names.contains('كسب عمل')) {
     for (var y = from.year - 1; y <= to.year; y++) {
       const qNames = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
       for (var q = 1; q <= 4; q++) {
+        if (q6 != null && !DateTime(y, q * 3 - 2).isBefore(q6)) continue;
         final dueMonth = q == 4 ? DateTime(y + 1, 1) : DateTime(y, q * 3 + 1);
         final last = lastDayOfMonth(dueMonth.year, dueMonth.month);
         final d = cal.adjust(last);
@@ -141,7 +165,7 @@ List<ReturnDue> generateReturns(
             file: f,
             taxType: 'أرباح تجارية',
             key: 'cit-$y',
-            title: returnTitle('cit-$y'),
+            title: cit6 != null && y >= cit6 ? 'أرباح تجارية · إقرار مبسط (ق6) $y' : returnTitle('cit-$y'),
             periodLabel: 'سنة $y',
             due: d,
           ),

@@ -1,4 +1,5 @@
 import '../core/platform.dart';
+import '../core/build_flags.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -38,8 +39,8 @@ class UpdateInfo {
   );
 }
 
-const kFallbackVersion = '1.46.0';
-const kFallbackBuild = 46;
+const kFallbackVersion = '1.47.0';
+const kFallbackBuild = 47;
 
 class UpdateService {
   static const _raw = 'https://raw.githubusercontent.com/eslammoftah100-a11y/alsayeh-office/main';
@@ -61,6 +62,8 @@ class UpdateService {
 
   /// يرجع معلومات النسخة الأحدث لو موجودة، أو null لو التطبيق محدّث. يرمي خطأ لو تعذّر الاتصال.
   static Future<UpdateInfo?> check() async {
+    // النسخة التجريبية لا تُحدَّث من الأساسية.
+    if (kTrialBuild) return null;
     final r = await http
         .get(Uri.parse(latestUrl))
         .timeout(const Duration(seconds: 12));

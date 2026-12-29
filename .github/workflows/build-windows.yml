@@ -60,7 +60,7 @@ jobs:
         run: |
           $p = Start-Process "alsayeh-$env:TAG-setup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
           if (-not $p.WaitForExit(180000)) { throw 'المثبّت لم ينتهِ' }
-          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Alsayeh\alsayeh_office.exe")) { throw 'لم يُثبَّت' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\AlsayehTrial\alsayeh_office.exe")) { throw 'لم يُثبَّت' }
       - name: نشر إصدار تجريبي
         shell: pwsh
         env:

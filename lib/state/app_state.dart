@@ -29,6 +29,7 @@ import '../data/sync_repository.dart';
 import '../data/sync_transport.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
+import '../logic/law6.dart';
 import '../logic/search.dart';
 
 const _uuid = Uuid();
@@ -1467,7 +1468,7 @@ class AppState extends ChangeNotifier {
 
   List<ReturnDue> returnsOf(OfficeFile f, DateTime from, DateTime to) {
     if (!can('returns.view')) return [];
-    final list = generateReturns(f, calendar, from, to);
+    final list = generateReturns(f, calendar, from, to, law6Applied: f.law6 ? law6AppliedOn(f, requests) : null);
     for (final r in list) {
       r.record = returnRecords
           .where((x) => x.fileId == f.id && x.key == r.key)

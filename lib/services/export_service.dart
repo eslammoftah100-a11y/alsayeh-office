@@ -17,6 +17,7 @@ import '../data/models.dart';
 import '../data/tax_offices.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
+import '../logic/law6.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
 import '../widgets/nav.dart';
@@ -744,6 +745,13 @@ Report fileReport(AppState s, OfficeFile f) {
           'آخر فحص: ${yr(t.lastExamYear)} · آخر ربط: ${yr(t.lastAccountingYear)}${t.bindingBasis.trim().isNotEmpty ? ' (${t.bindingBasis.trim()})' : ''} · ${t.sap ? 'ساب' : 'ورقي'}${t.base.trim().isNotEmpty ? ' · الوعاء: ${t.base.trim()}' : ''}',
         ],
     ]);
+    if (f.law6) {
+      if (f.notes.isNotEmpty) rows.add(['ملاحظات', f.notes]);
+      rows.add(['القانون', 'خاضع للقانون رقم 6 لسنة 2025']);
+      for (final (title, text) in law6Notes(f, s.requests)) {
+        rows.add([title, text]);
+      }
+    }
     if (f.archived)
       rows.add([
         'الحالة',

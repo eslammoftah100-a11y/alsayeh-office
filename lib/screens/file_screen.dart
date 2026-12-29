@@ -14,6 +14,7 @@ import '../data/models.dart';
 import '../data/permissions.dart';
 import 'permissions_screen.dart';
 import '../logic/dates.dart';
+import '../logic/law6.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
@@ -251,6 +252,7 @@ class _TaxFileView extends StatelessWidget {
             extra: _tagsRow(
               tags: [
                 for (final t in f.typeNames) TaxTag(t),
+                if (f.law6) const TaxTag('ق6 لسنة 2025'),
                 if (f.confidential) const TaxTag('سري'),
                 if (f.archived) const TaxTag('مؤرشف · للعرض فقط'),
                 if (!f.archived && s.can('taxFiles.edit'))
@@ -383,6 +385,7 @@ class _TaxFileView extends StatelessWidget {
                 FileDebtsSection(file: f),
                 FileRequestsSection(file: f),
                 FileVaultSection(file: f), // 1.34
+                _FileNotes(f: f),
               ],
             ),
           ),
@@ -415,6 +418,51 @@ class _TaxFileView extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+const kLaw91Label = 'ق91 لسنة 2005';
+const kLaw6Label = 'ق6 لسنة 2025';
+
+/// ملاحظات أسفل الملف الضريبي: المكتوبة فيه، ثم أثر القانون 6 لو كان خاضعاً له.
+class _FileNotes extends StatelessWidget {
+  const _FileNotes({required this.f});
+  final OfficeFile f;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.watch<AppState>();
+    final law = law6Notes(f, s.requests);
+    if (law.isEmpty && f.notes.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Gap(14),
+        const SectionTitle('ملاحظات', size: FS.sub),
+        const Gap(6),
+        AppCard(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (f.notes.isNotEmpty) Text(f.notes, style: txt(13.5, p.ink, height: 1.7)),
+              if (law.isNotEmpty) ...[
+                if (f.notes.isNotEmpty) Divider(color: p.line, height: 18),
+                Text(
+                  'هذا الملف خاضع للقانون رقم 6 لسنة 2025',
+                  style: txt(FS.data, p.goldt, w: FontWeight.w700),
+                ),
+                for (final (title, text) in law) ...[
+                  const Gap(8),
+                  Text(title, style: txt(FS.meta, p.ink, w: FontWeight.w600)),
+                  Text(text, style: txt(FS.meta, p.mut, height: 1.7)),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -549,6 +597,10 @@ class _TaxTypeCard extends StatelessWidget {
                 if (t.bindingBasis.trim().isNotEmpty) ...[
                   const Gap(2),
                   Kv('أساس الربط', t.bindingBasis),
+                ],
+                if (f.law6 && t.name == 'دمغة') ...[
+                  const Gap(2),
+                  Text('معفى من ضريبة الدمغة (ق6 لسنة 2025، م7)', style: txt(FS.cap, p.goldt, w: FontWeight.w600)),
                 ],
               ],
             ),
@@ -1296,6 +1348,51 @@ class TaxFileFields extends StatelessWidget {
             refresh();
           },
         ),
+        const Gap(12),
+        label('القانون الخاضع له الممول'),
+        Seg(
+          options: const [kLaw91Label, kLaw6Label],
+          selected: f.law6 ? kLaw6Label : kLaw91Label,
+          onChanged: (v) {
+            f.law6 = v == kLaw6Label;
+            refresh();
+          },
+        ),
+        if (f.law6) ...[
+          const Gap(8),
+          AppField(
+            label: 'تاريخ طلب الاستفادة (اختياري)',
+            icon: 'cal',
+            dropdown: true,
+            value: f.law6Date == null ? '' : dmy(f.law6Date!),
+            placeholder: 'اختر التاريخ',
+            onTap: () async {
+              final r = await pickDate(context, initial: f.law6Date ?? today(), first: kLaw6Start);
+              if (r != null) {
+                f.law6Date = r;
+                refresh();
+              }
+            },
+          ),
+          if (f.law6Date != null) ...[
+            const Gap(4),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LinkText(
+                'مسح التاريخ',
+                onTap: () {
+                  f.law6Date = null;
+                  refresh();
+                },
+              ),
+            ),
+          ],
+          const Gap(4),
+          Text(
+            'لو تُرك فارغاً يُؤخذ تاريخ نموذج 10/1 المحفوظ في الملف إن وُجد',
+            style: txt(FS.cap, p.mut),
+          ),
+        ],
         const Gap(12),
         fc.wrap('fileNo', label('رقم الملف الضريبي')),
         Directionality(

@@ -357,6 +357,8 @@ class OfficeFile {
     this.legalType = '',
     Map<String, String>? legalFields,
     this.notes = '',
+    this.law6 = false,
+    this.law6Date,
     this.closed = false,
     this.archivedAt,
     this.archivedBy = '',
@@ -408,6 +410,10 @@ class OfficeFile {
   String legalType;
   Map<String, String> legalFields;
   String notes;
+
+  /// 1.47: خاضع لقانون 6 لسنة 2025 (وإلا قانون 91 لسنة 2005)، وتاريخ طلب الاستفادة (اختياري).
+  bool law6;
+  DateTime? law6Date;
   bool closed; // مؤرشف: انتهت كل إجراءاته، للعرض فقط وبلا مواعيد أو تنبيهات
   DateTime? archivedAt;
   String archivedBy;
@@ -448,6 +454,8 @@ class OfficeFile {
     'legalType': legalType,
     'legalFields': legalFields,
     'notes': notes,
+    if (law6) 'law6': true,
+    if (law6 && law6Date != null) 'law6Date': _s(law6Date),
     'closed': closed,
     'archivedAt': _s(archivedAt),
     'archivedBy': archivedBy,
@@ -484,6 +492,8 @@ class OfficeFile {
       (m['legalFields'] as Map? ?? {}).map((k, v) => MapEntry('$k', '$v')),
     ),
     notes: m['notes'] ?? '',
+    law6: m['law6'] == true,
+    law6Date: _d(m['law6Date']),
     closed: m['closed'] ?? false,
     archivedAt: _d(m['archivedAt']),
     archivedBy: m['archivedBy'] ?? '',

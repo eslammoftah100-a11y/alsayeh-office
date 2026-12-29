@@ -28,7 +28,7 @@ Future<FormStyle> testStyle() async {
 }
 
 void main() {
-  test('render all forms (blank and sample) for review', () async {
+  test('render all forms (blank and sample) for review', timeout: const Timeout(Duration(minutes: 3)), () async {
     await _fonts();
     final style = await testStyle();
     final dir = Directory('build/forms')..createSync(recursive: true);

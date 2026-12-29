@@ -1378,6 +1378,8 @@ String requestTypeName(AppState s, OfficeRequest r) {
     'eta-advance-4-withdrawal': 'العدول عن الدفعات',
     'eta-ereceipt-2-voluntary': 'الانضمام للإيصال',
     'eta-ereceipt-1-authorization': 'تفويض التسجيل',
+    'eta-10-1-simplified-request': 'استفادة قانون 6',
+    'eta-11-1-simplified-withdrawal': 'العودة لقانون 91',
   };
   return short[r.templateId] ?? s.templateDef(r.templateId)?.title ?? 'أخرى';
 }

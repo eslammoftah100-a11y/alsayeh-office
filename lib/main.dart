@@ -44,7 +44,7 @@ class AlsayehApp extends StatelessWidget {
     final s = context.watch<AppState>();
     final pal = s.ready ? s.palette : AppPalette.all.first;
     return MaterialApp(
-      title: 'السايح',
+      title: kTrialBuild ? 'السايح تجريبية' : 'السايح',
       navigatorKey: appNavigator,
       scaffoldMessengerKey: appMessenger,
       debugShowCheckedModeBanner: false,
