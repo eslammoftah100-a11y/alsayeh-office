@@ -1,3 +1,4 @@
+import '../widgets/desktop.dart';
 import 'package:flutter/services.dart';
 
 import 'v121_screens.dart';
@@ -422,7 +423,7 @@ Future<void> showFormDetail(
   BuildContext context,
   TaxForm f, {
   bool readOnly = false,
-}) => push(context, FormDetailScreen(formId: f.id, readOnly: readOnly));
+}) => openPreview(context, FormDetailScreen(formId: f.id, readOnly: readOnly));
 
 /// بيانات السجل كما تظهر في صفحته وفي المهمة المسندة منه.
 List<(String, String)> formFacts(AppState s, TaxForm f) {

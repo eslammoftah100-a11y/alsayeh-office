@@ -1,3 +1,4 @@
+import '../widgets/desktop.dart';
 import '../core/platform.dart';
 import 'dart:io';
 
@@ -65,7 +66,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
 
   /// الضغط على العميل يفتح بياناته الشخصية وقائمة ملفاته، والضغط على الملف يفتح صفحة الملف.
   Future<void> _open(BuildContext context, Client c) async =>
-      push(context, ClientDetailScreen(clientId: c.id));
+      openPreview(context, ClientDetailScreen(clientId: c.id));
 
   @override
   Widget build(BuildContext context) {

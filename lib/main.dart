@@ -1,3 +1,6 @@
+import 'services/window.dart';
+import 'core/platform.dart';
+import 'dart:ui' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -27,7 +30,9 @@ Future<void> main() async {
   );
   AppState.onDone = (m) => doneToast(m);
   runApp(ChangeNotifierProvider.value(value: state, child: const AlsayehApp()));
+  await initWindow();
   await state.init();
+  await applyWindowSize(state.windowSize);
 }
 
 class AlsayehApp extends StatelessWidget {
@@ -41,6 +46,10 @@ class AlsayehApp extends StatelessWidget {
       title: 'السايح',
       scaffoldMessengerKey: appMessenger,
       debugShowCheckedModeBanner: false,
+      // الكمبيوتر بلا لمس: السحب بالماوس يعمل في كل ما يُقلَّب على الموبايل.
+      scrollBehavior: isDesktop
+          ? const MaterialScrollBehavior().copyWith(dragDevices: {...PointerDeviceKind.values})
+          : null,
       theme: buildTheme(pal),
       locale: const Locale('ar', 'EG'),
       supportedLocales: const [Locale('ar', 'EG'), Locale('en')],

@@ -1,3 +1,5 @@
+import 'files.dart';
+import '../core/platform.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -499,6 +501,10 @@ Future<void> showExportSheet(BuildContext context, Report r) async {
                   );
                   await file.writeAsBytes(bytes);
                   s.log('تصدير ${r.title} (${pdf ? 'PDF' : 'Excel'})');
+                  if (isDesktop) {
+                    if (await saveAs(file.uri.pathSegments.last, await file.readAsBytes())) doneToast('تم حفظ ${r.title}');
+                    return;
+                  }
                   final res = await SharePlus.instance.share(
                     ShareParams(files: [XFile(file.path)], title: r.title),
                   );

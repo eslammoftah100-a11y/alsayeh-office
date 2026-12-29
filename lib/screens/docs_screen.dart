@@ -1,3 +1,4 @@
+import 'request_screens.dart' show showFormPreview;
 import '../widgets/desktop.dart';
 import '../core/platform.dart';
 import '../services/files.dart';
@@ -569,6 +570,20 @@ Future<void> openAttachment(BuildContext context, Attachment a) async {
     return;
   }
   if (!context.mounted) return;
+  if (isDesktop) {
+    // ملف طلب محفوظ: معاينته من بياناته، ومنها PDF وWord بالشعار وبدونه.
+    final s = context.read<AppState>();
+    final r = s.visibleRequests.where((r) => r.pdfId == a.id || r.wordId == a.id).firstOrNull;
+    final def = r == null ? null : s.templateDef(r.templateId);
+    if (r != null && def != null) return showFormPreview(context, def, r.values, r.title);
+    await openPreview(
+      context,
+      a.isWord
+          ? WordPreview(path: path, name: a.name, shareName: a.shareName)
+          : AttachmentViewer(path: path, name: a.name, isImage: a.isImage, shareName: a.shareName, onPrint: () => printAttachment(context, a)),
+    );
+    return;
+  }
   if (a.isWord) {
     // العارض الداخلي لا يعرض Word: يُفتح بتطبيق على الهاتف (Word أو غيره)
     final ok = await openPath(await _withExt(path, a.shareName));

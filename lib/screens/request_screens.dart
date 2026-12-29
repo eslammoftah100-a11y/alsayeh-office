@@ -105,9 +105,10 @@ Future<void> showPdfBytes(
   final f = File('${dir.path}/$safe.pdf');
   await f.writeAsBytes(bytes, flush: true);
   if (!context.mounted) return;
-  await push(
+  await openPreview(
     context,
     AttachmentViewer(
+      shareName: '$safe.pdf',
       path: f.path,
       name: name,
       isImage: false,
@@ -131,7 +132,7 @@ Future<void> showFormPreview(BuildContext context, FormDef def, FValues values, 
     pages.dispose();
     return;
   }
-  await push(context, FormPreviewScreen(pages: pages, name: name, def: def, values: values));
+  await openPreview(context, FormPreviewScreen(key: ObjectKey(pages), pages: pages, name: name, def: def, values: values));
 }
 
 Future<FormPages?> _renderPages(BuildContext context, FormDef def, FValues values, bool logo, String name) async {
@@ -207,6 +208,7 @@ class _FormPreviewScreenState extends State<FormPreviewScreen> {
     final imgs = _pages.images;
     return Scaffold(
       backgroundColor: Colors.black,
+      bottomNavigationBar: isDesktop && widget.def != null ? _DownloadForms(def: widget.def!, values: widget.values, name: widget.name) : null,
       body: Column(
         children: [
           TopHeader(
@@ -414,7 +416,7 @@ class TemplateTile extends StatelessWidget {
     final isCustom = d.id.startsWith(ReqTplIds.customPrefix);
     return AppCard(
       padding: const EdgeInsets.all(12),
-      onTap: () => _templateActions(context, d, fileId: fileId),
+      onTap: () => isDesktop && fileId == null && !isCustom ? showBlankTemplate(context, d) : _templateActions(context, d, fileId: fileId),
       child: Row(
         children: [
           Container(
@@ -650,6 +652,9 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   RefundSheet? sheet;
   int rows = 1;
 
+  /// يتغير مع كل كتابة ليتحدّث رسم المعاينة الحية على الكمبيوتر.
+  final _typed = ValueNotifier(0);
+
   @override
   void initState() {
     super.initState();
@@ -685,6 +690,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
               return;
             }
             values[i.key] = c.text;
+            _typed.value++;
             if (i.key == 'formType' && !titleTouched) title.text = _defaultTitle(def, values);
             if (i.key == 'regNo' && fileId == null) _matchRegNo(c.text);
           });
@@ -1174,6 +1180,26 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final form = _form(context);
+    if (!isDesktop) return form;
+    final width = MediaQuery.sizeOf(context).width;
+    return Row(
+      textDirection: TextDirection.rtl,
+      children: [
+        Expanded(child: form),
+        SizedBox(
+          width: (width * context.select<AppState, double>((s) => s.paneFraction)).clamp(420.0, 760.0),
+          child: ValueListenableBuilder(
+            valueListenable: _typed,
+            builder: (_, _, _) => _LiveFormPreview(def: def, values: _cleanValues()),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget _form(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final f = s.file(fileId);
@@ -1483,7 +1509,7 @@ class RequestTile extends StatelessWidget {
     final c = _statusColor(p, r.status);
     return AppCard(
       padding: const EdgeInsets.all(12),
-      onTap: () => push(context, RequestDetailScreen(requestId: r.id)),
+      onTap: () => openPreview(context, RequestDetailScreen(requestId: r.id)),
       child: Row(
         children: [
           Container(
@@ -1814,6 +1840,158 @@ class _CustomTemplateScreenState extends State<CustomTemplateScreen> {
                 },
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// على الكمبيوتر: PDF وWord من المعاينة، بشعار المكتب وبدونه، وExcel لبيانات رد الضريبة.
+class _DownloadForms extends StatelessWidget {
+  const _DownloadForms({required this.def, required this.values, required this.name});
+  final FormDef def;
+  final FValues values;
+  final String name;
+
+  Future<void> _save(BuildContext context, {required bool word, required bool logo}) async {
+    final bytes = await _busy(context, 'جارٍ التجهيز…', () async => word
+        ? await requestDocx(def, values, logo: logo)
+        : await formPdf(def, values, await loadFormStyle(logo: logo), title: name));
+    if (bytes == null) return;
+    final ok = await saveAs('$name${logo ? '' : ' بدون شعار'}.${word ? 'docx' : 'pdf'}', bytes);
+    if (ok && context.mounted) {
+      context.read<AppState>().log('تحميل ${word ? 'Word' : 'PDF'}: $name');
+      doneToast('تم حفظ الملف', context: context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final s = context.read<AppState>();
+    final sheet = refundSheetOf(def.id);
+    Widget row(bool word) => Row(
+      children: [
+        Expanded(child: PBtn('${word ? 'Word' : 'PDF'} بشعار المكتب', icon: 'download', onTap: () => _save(context, word: word, logo: true))),
+        const Gap(8),
+        Expanded(child: OBtn('${word ? 'Word' : 'PDF'} بدون شعار', icon: 'download', onTap: () => _save(context, word: word, logo: false))),
+      ],
+    );
+    return Container(
+      color: p.bg,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row(false),
+          const Gap(8),
+          row(true),
+          if (sheet != null) ...[
+            const Gap(8),
+            OBtn('تحميل Excel', icon: 'table', onTap: () async {
+              if (await saveAs('$name.xlsx', refundSheetXlsx(sheet, values))) doneToast('تم حفظ الملف');
+            }),
+          ],
+          if (values.isEmpty && s.can('requests.add')) ...[
+            const Gap(8),
+            PBtn('ملء الطلب', icon: 'edit', onTap: () => startRequest(context, def)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// معاينة حية على اليسار أثناء ملء الطلب: يُعاد الرسم بعد توقف الكتابة.
+class _LiveFormPreview extends StatefulWidget {
+  const _LiveFormPreview({required this.def, required this.values});
+  final FormDef def;
+  final FValues values;
+  @override
+  State<_LiveFormPreview> createState() => _LiveFormPreviewState();
+}
+
+class _LiveFormPreviewState extends State<_LiveFormPreview> {
+  FormPages? _pages;
+  Timer? _wait;
+  String _drawn = '';
+  bool _busyDrawing = false;
+  bool _failed = false;
+
+  String _signature(bool logo) => '$logo|${widget.values.entries.map((e) => '${e.key}=${e.value}').join('|')}';
+
+  void _schedule(bool logo) {
+    if (_signature(logo) == _drawn) return;
+    _wait?.cancel();
+    _wait = Timer(const Duration(milliseconds: 600), () => _draw(logo));
+  }
+
+  Future<void> _draw(bool logo) async {
+    if (!mounted) return;
+    if (_busyDrawing) return _schedule(logo);
+    _busyDrawing = true;
+    final sig = _signature(logo);
+    try {
+      final pages = await renderFormChecked(widget.def, Map.of(widget.values), await loadFormStyle(logo: logo));
+      if (!mounted) {
+        pages.dispose();
+        return;
+      }
+      final old = _pages;
+      setState(() {
+        _pages = pages;
+        _failed = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      _drawn = sig;
+      _busyDrawing = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    _pages?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final logo = context.select<AppState, bool>((s) => s.officeLogoOnForms);
+    _schedule(logo);
+    final pages = _pages;
+    return Scaffold(
+      backgroundColor: p.bg,
+      bottomNavigationBar: _DownloadForms(def: widget.def, values: widget.values, name: _defaultTitle(widget.def, widget.values)),
+      body: Column(
+        children: [
+          const Padding(padding: EdgeInsets.all(12), child: OfficeLogoSeg()),
+          Expanded(
+            child: _failed
+                ? Center(child: Text('تعذّر رسم المعاينة', style: txt(FS.meta, p.red)))
+                : pages == null
+                ? Center(child: CircularProgressIndicator(color: p.gold))
+                : InteractiveViewer(
+                    child: ListView(
+                      padding: const EdgeInsets.all(12),
+                      children: [
+                        for (final i in pages.images)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: AspectRatio(
+                              aspectRatio: i.width / i.height,
+                              child: RawImage(image: i, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
           ),
         ],
       ),

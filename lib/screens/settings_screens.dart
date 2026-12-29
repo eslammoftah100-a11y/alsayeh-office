@@ -1,3 +1,5 @@
+import '../services/window.dart';
+import '../core/platform.dart';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -28,18 +30,48 @@ class ThemesScreen extends StatelessWidget {
       backgroundColor: p.bg,
       body: Column(
         children: [
-          TopHeader(title: 'المظهر', sub: s.palette.name),
+          TopHeader(title: isDesktop ? 'المظهر والعرض' : 'المظهر', sub: s.palette.name),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (isDesktop) ...[
+                  const SectionTitle('حجم النافذة', size: FS.sub),
+                  const Gap(6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final e in kWindowSizes.entries)
+                        ChoiceChip(
+                          label: Text(e.value),
+                          selected: s.windowSize == e.key,
+                          onSelected: (_) {
+                            s.setWindowSize(e.key);
+                            applyWindowSize(e.key);
+                          },
+                        ),
+                    ],
+                  ),
+                  const Gap(14),
+                  const SectionTitle('عرض المعاينة', size: FS.sub),
+                  const Gap(6),
+                  Seg(
+                    options: AppState.paneNames,
+                    selected: AppState.paneNames[s.paneStep],
+                    onChanged: (v) => s.setPaneStep(AppState.paneNames.indexOf(v)),
+                  ),
+                  const Gap(14),
+                  const SectionTitle('المظهر', size: FS.sub),
+                  const Gap(6),
+                ],
                 Text(
                   'كل مظهر في سطر: النهاري يميناً وبجواره الليلي. الذهبي للتفاعل في كل المظاهر، وفي «أزرق وأخضر» الأخضر مكانه، بألوان شعار مصلحة الضرائب. العداد الدائري أحمر وبرتقالي وأخضر حسب قرب الميعاد.',
                   style: txt(FS.meta, p.mut, height: 1.6),
                 ),
                 const Gap(12),
                 GridView.count(
-                  crossAxisCount: 2,
+                  crossAxisCount: isDesktop ? (MediaQuery.sizeOf(context).width / 420).floor().clamp(2, 4) : 2,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   crossAxisSpacing: 12,

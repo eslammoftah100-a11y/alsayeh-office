@@ -1,3 +1,4 @@
+import '../widgets/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -134,7 +135,7 @@ class FileTile extends StatelessWidget {
     final f = file;
     return AppCard(
       opacity: f.closed ? 0.7 : 1,
-      onTap: () => push(context, FileScreen(fileId: f.id)),
+      onTap: () => openPreview(context, FileScreen(fileId: f.id)),
       child: Row(
         children: [
           Container(

@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import '../services/files.dart';
 import 'dart:io';
 import 'dart:typed_data';
@@ -17,6 +18,7 @@ class AttachmentViewer extends StatefulWidget {
     required this.isImage,
     this.onShare,
     this.onPrint,
+    this.shareName,
     @visibleForTesting this.testPages,
   });
   final String path;
@@ -24,6 +26,9 @@ class AttachmentViewer extends StatefulWidget {
   final bool isImage;
   final VoidCallback? onShare;
   final VoidCallback? onPrint;
+
+  /// اسم الملف بامتداده، لـ«تحميل» على الكمبيوتر.
+  final String? shareName;
 
   /// للاختبار فقط: صفحات جاهزة (PNG) بدل تحويل الملف.
   final List<Uint8List>? testPages;
@@ -211,6 +216,7 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Scaffold(
+      bottomNavigationBar: isDesktop ? DownloadBar(path: widget.path, name: widget.shareName ?? widget.path.split(RegExp(r'[\\/]')).last) : null,
       backgroundColor: Colors.black,
       body: Column(
         children: [
@@ -256,6 +262,54 @@ class _AttachmentViewerState extends State<AttachmentViewer> {
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «تحميل الملف» أسفل المعاينة على الكمبيوتر: الملف كما رُفع.
+class DownloadBar extends StatelessWidget {
+  const DownloadBar({super.key, required this.path, required this.name});
+  final String path;
+  final String name;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      color: p.bg,
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Expanded(child: OBtn('فتح', icon: 'eye', onTap: () => openPath(path))),
+          const Gap(8),
+          Expanded(
+            child: PBtn('تحميل الملف', icon: 'download', onTap: () async {
+              if (await saveAs(name, await File(path).readAsBytes())) doneToast('تم حفظ الملف');
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// ملف Word مرفوع: لا معاينة داخلية له، فتح أو تحميل.
+class WordPreview extends StatelessWidget {
+  const WordPreview({super.key, required this.path, required this.name, required this.shareName});
+  final String path;
+  final String name;
+  final String shareName;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Scaffold(
+      backgroundColor: p.bg,
+      bottomNavigationBar: DownloadBar(path: path, name: shareName),
+      body: Column(
+        children: [
+          TopHeader(title: name, sub: 'ملف Word'),
+          Expanded(child: Center(child: Text('ملفات Word تُفتح ببرنامج Word على الكمبيوتر', style: txt(FS.meta, p.mut)))),
         ],
       ),
     );

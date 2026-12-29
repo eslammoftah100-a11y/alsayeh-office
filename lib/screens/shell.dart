@@ -1,3 +1,9 @@
+import '../services/window.dart';
+import 'new_file_screen.dart';
+import 'search_screen.dart';
+import '../widgets/nav.dart';
+import '../widgets/desktop.dart';
+import '../core/platform.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -74,6 +80,96 @@ class MainShellState extends State<MainShell> {
   }
 
   final _keys = List.generate(5, (_) => GlobalKey<NavigatorState>());
+
+  // ===== الكمبيوتر: لوحة معاينة على اليسار لكل تبويب =====
+  final _panes = List.generate(5, (_) => GlobalKey<NavigatorState>());
+  final _depth = List.filled(5, 0); // عمق قائمة كل تبويب
+  final _shown = List.filled(5, 0); // عمق المعاينة
+  late final _listObs = List.generate(5, (i) => _DepthObserver((d) => _setDepth(_depth, i, d)));
+  late final _paneObs = List.generate(5, (i) => _DepthObserver((d) => _setDepth(_shown, i, d)));
+
+  void _setDepth(List<int> list, int i, int d) {
+    if (list[i] == d) return;
+    list[i] = d;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// يفتح في معاينة التبويب الحالي بدل ما قبلها.
+  void showPreview(Widget page) => _panes[index].currentState?.pushAndRemoveUntil(
+    PageRouteBuilder(
+      pageBuilder: (_, _, _) => page,
+      transitionDuration: const Duration(milliseconds: 220),
+      transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+    ),
+    (r) => r.isFirst,
+  );
+
+  /// الرجوع: المعاينة أولاً ثم القائمة.
+  bool _back() {
+    for (final nav in [if (isDesktop) _panes[index].currentState, _keys[index].currentState]) {
+      if (nav != null && nav.canPop()) {
+        nav.maybePop();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// «العملاء» و«الملفات» و«المواعيد» لها معاينة دائماً؛ «الرئيسية» و«الخيارات» بعد فتح شيء.
+  bool get _paneVisible => (index >= 1 && index <= 3) || _shown[index] > 1 || (index == 4 && _depth[index] > 1);
+
+  Widget _tab(int i, Widget root, double paneWidth) {
+    Widget list = Navigator(
+      key: _keys[i],
+      observers: isDesktop ? [_listObs[i]] : const [],
+      onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => root),
+    );
+    if (!isDesktop) return list;
+    final visible = i == index ? _paneVisible : _shown[i] > 1;
+    return Builder(
+      builder: (context) {
+        final p = AppPalette.of(context);
+        return Row(
+          textDirection: TextDirection.rtl,
+          children: [
+            // القائمة يميناً، والمعاينة يساراً.
+            Expanded(child: PreviewScope(open: showPreview, child: list)),
+            SizedBox(
+              width: visible ? paneWidth : 0,
+              child: ClipRect(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(border: Border(right: BorderSide(color: p.line))),
+                  child: Navigator(
+                    key: _panes[i],
+                    observers: [_paneObs[i]],
+                    onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => const PreviewPlaceholder()),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// اختصارات لوحة المفاتيح.
+  Map<ShortcutActivator, VoidCallback> get _shortcuts {
+    final s = context.read<AppState>();
+    const digits = [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4, LogicalKeyboardKey.digit5];
+    return {
+      for (var i = 0; i < 5; i++) SingleActivator(digits[i], control: true): () => select(i),
+      const SingleActivator(LogicalKeyboardKey.escape): _back,
+      const SingleActivator(LogicalKeyboardKey.f11): toggleFullScreen,
+      const SingleActivator(LogicalKeyboardKey.keyK, control: true): () => openHere(const SearchScreen()),
+      if (s.can('clients.add'))
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () => pushFull(context, const ClientFormScreen()),
+      if (s.canAny(['taxFiles.add', 'legalFiles.add']))
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true, shift: true): () => pushFull(context, const NewFileScreen()),
+    };
+  }
   static const _items = [
     ('home', 'الرئيسية'),
     ('users', 'العملاء'),
@@ -86,7 +182,10 @@ class MainShellState extends State<MainShell> {
   final List<int> _history = [];
 
   void select(int i, {bool reset = false}) {
-    if (i == index || reset) _keys[i].currentState?.popUntil((r) => r.isFirst);
+    if (i == index || reset) {
+      _keys[i].currentState?.popUntil((r) => r.isFirst);
+      _panes[i].currentState?.popUntil((r) => r.isFirst);
+    }
     if (i != index) {
       _history
         ..remove(index)
@@ -124,9 +223,7 @@ class MainShellState extends State<MainShell> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final nav = _keys[index].currentState;
-        if (nav != null && nav.canPop()) {
-          nav.pop();
+        if (_back()) {
         } else if (_history.isNotEmpty) {
           setState(() => index = _history.removeLast());
         } else if (index != 0) {
@@ -144,18 +241,16 @@ class MainShellState extends State<MainShell> {
           if (ok) await _exit();
         }
       },
-      child: Scaffold(
+      child: _withShortcuts(Scaffold(
         backgroundColor: p.bg,
-        body: IndexedStack(
-          index: index,
-          children: [
-            for (var i = 0; i < 5; i++)
-              Navigator(
-                key: _keys[i],
-                onGenerateRoute: (_) =>
-                    MaterialPageRoute(builder: (_) => roots[i]),
-              ),
-          ],
+        body: LayoutBuilder(
+          builder: (context, c) {
+            final paneWidth = (c.maxWidth * context.select<AppState, double>((s) => s.paneFraction)).clamp(420.0, 860.0);
+            return IndexedStack(
+              index: index,
+              children: [for (var i = 0; i < 5; i++) _tab(i, roots[i], paneWidth)],
+            );
+          },
         ),
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
@@ -184,7 +279,7 @@ class MainShellState extends State<MainShell> {
                   ],
                 ),
               ),
-            Container(
+            _dock(p, Container(
               // الشريط الفاتح («أزرق وأخضر» النهاري) بخط رفيع فوقه يفصله عن الصفحة.
               decoration: BoxDecoration(
                 color: p.navBg,
@@ -254,10 +349,51 @@ class MainShellState extends State<MainShell> {
                     ),
                 ],
               ),
-            ),
+            )),
           ],
         ),
-      ),
+      )),
     );
+  }
+
+  /// على الكمبيوتر: الأيقونات السفلية بنفس شكلها في شريط عائم بالمنتصف.
+  Widget _dock(AppPalette p, Widget bar) => !isDesktop
+      ? bar
+      : ColoredBox(
+          color: p.bg,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 10),
+            child: Center(
+              heightFactor: 1,
+              child: SizedBox(
+                width: 600,
+                child: ClipRRect(borderRadius: BorderRadius.circular(24), child: bar),
+              ),
+            ),
+          ),
+        );
+
+  Widget _withShortcuts(Widget child) => !isDesktop
+      ? child
+      : CallbackShortcuts(bindings: _shortcuts, child: Focus(autofocus: true, child: child));
+}
+
+class _DepthObserver extends NavigatorObserver {
+  _DepthObserver(this.onDepth);
+  final ValueChanged<int> onDepth;
+  int _n = 0;
+  @override
+  void didPush(Route route, Route? previousRoute) {
+    if (route is PageRoute) onDepth(++_n);
+  }
+
+  @override
+  void didPop(Route route, Route? previousRoute) {
+    if (route is PageRoute) onDepth(--_n);
+  }
+
+  @override
+  void didRemove(Route route, Route? previousRoute) {
+    if (route is PageRoute) onDepth(--_n);
   }
 }

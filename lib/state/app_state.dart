@@ -158,6 +158,24 @@ class AppState extends ChangeNotifier {
   static const fontScales = [1.0, 1.08, 1.16, 1.24];
   static const fontNames = ['عادي', 'كبير قليلاً', 'كبير', 'أكبر'];
   double get fontScale => fontScales[fontStep.clamp(0, fontScales.length - 1)];
+  /// الكمبيوتر: نسبة عرض لوحة المعاينة من النافذة، ومقاس النافذة المختار.
+  static const paneFractions = [0.34, 0.42, 0.52];
+  static const paneNames = ['ضيقة', 'متوسطة', 'عريضة'];
+  int paneStep = 1;
+  double get paneFraction => paneFractions[paneStep.clamp(0, 2)];
+  String windowSize = 'auto';
+  Future<void> setPaneStep(int v) async {
+    paneStep = v;
+    notifyListeners();
+    (await SharedPreferences.getInstance()).setInt('paneStep', v);
+  }
+
+  Future<void> setWindowSize(String v) async {
+    windowSize = v;
+    notifyListeners();
+    (await SharedPreferences.getInstance()).setString('windowSize', v);
+  }
+
   bool firstOpenDone = false;
   /// 1.45: قوالب الطلبات تُطبع وتُخرج بشعار المكتب أو بدونه؛ الهاتف يتذكر آخر اختيار (الافتراضي بالشعار).
   bool officeLogoOnForms = true;
@@ -200,6 +218,8 @@ class AppState extends ChangeNotifier {
     themeId = prefs.getString('themeId') ?? 'charcoal_day';
     fontStep = (prefs.getInt('fontStep') ?? 0).clamp(0, fontScales.length - 1);
     firstOpenDone = prefs.getBool('firstOpenDone') ?? false;
+    paneStep = prefs.getInt('paneStep') ?? 1;
+    windowSize = prefs.getString('windowSize') ?? 'auto';
     officeLogoOnForms = prefs.getBool('officeLogoOnForms') ?? true;
     lastUserId = prefs.getString('lastUserId');
     biometricUserId = prefs.getString('biometricUserId');
