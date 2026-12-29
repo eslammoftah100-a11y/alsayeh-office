@@ -1,4 +1,6 @@
 import '../core/platform.dart';
+import '../widgets/desktop.dart';
+import '../core/platform.dart';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -48,6 +50,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final h = _hk.currentContext?.size?.height;
     if (h != null && (h - _headerH).abs() > 0.5) setState(() => _headerH = h);
   }
+
+  List<Widget> _columns(List<Widget> main, List<Widget> side) => !isDesktop
+      ? [...main, ...side]
+      : [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: main)),
+              const Gap(16),
+              Expanded(flex: 3, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: side)),
+            ],
+          ),
+        ];
 
   @override
   void dispose() {
@@ -275,9 +290,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       16,
                       16,
                     ),
-                    children: [
-                      // 1.21: ما وفّره المكتب (للمالك ومدير المكتب).
-                      const SavingsHomeCard(),
+                    // الكمبيوتر: المواعيد يميناً، والمهام والإقرارات وما وفّره المكتب في عمود بجوارها.
+                    children: _columns(<Widget>[
+                      if (!isDesktop) const SavingsHomeCard(),
                       SectionTitle(
                         'مواعيد تقترب',
                         trailing: LinkText(
@@ -312,7 +327,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               );
                               showFormDetail(context, form);
                             } else if (f != null) {
-                              push(context, FileScreen(fileId: f.id));
+                              openPreview(context, FileScreen(fileId: f.id));
                             }
                           },
                           child: Row(
@@ -354,6 +369,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const Gap(10),
                       ],
+                    ], <Widget>[
+                      if (isDesktop) const SavingsHomeCard(),
                       if (openMine.isNotEmpty) ...[
                         const Gap(4),
                         SectionTitle(
@@ -527,7 +544,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ],
                               ),
                       ),
-                    ],
+                    ]),
                   ),
                 ),
               ],
