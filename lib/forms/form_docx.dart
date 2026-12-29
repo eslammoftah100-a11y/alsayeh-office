@@ -15,6 +15,7 @@ import 'package:archive/archive.dart';
 
 import 'form_dsl.dart';
 import 'form_paint.dart';
+import 'office_logo.dart';
 
 const _emu = 12700; // لكل نقطة
 const _pageL = 18.0, _pageT = 6.0;
@@ -326,6 +327,23 @@ class _W {
         '<pic:blipFill><a:blip r:embed="rIdShape${shapes.length}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
         '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
         '</pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
+  }
+
+  /// 1.45: شعار المكتب صورة طافية بموضعها من الصفحة الأولى نفسه في PDF، لا تحرك أي سطر.
+  String officeLogoRun(LogoBox b) {
+    final id = _id++;
+    final cx = (b.w * _emu).round(), cy = (b.h * _emu).round();
+    return '<w:r><w:drawing>'
+        '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="3" behindDoc="0" locked="1" layoutInCell="0" allowOverlap="1">'
+        '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${(b.x * _emu).round()}</wp:posOffset></wp:positionH>'
+        '<wp:positionV relativeFrom="page"><wp:posOffset>${(b.y * _emu).round()}</wp:posOffset></wp:positionV>'
+        '<wp:extent cx="$cx" cy="$cy"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
+        '<wp:docPr id="$id" name="officeLogo$id"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+        '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+        '<pic:pic><pic:nvPicPr><pic:cNvPr id="$id" name="office_logo.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+        '<pic:blipFill><a:blip r:embed="rIdOfficeLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+        '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+        '</pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
   }
 
   /// صورة بمقاس الصفحة خلف الكلام (الإطار المزخرف).
@@ -1704,12 +1722,45 @@ Uint8List _png(Uint8List px, int w, int h, int type, {List<int> palette = const 
   return out.toBytes();
 }
 
+/// يضع [run] في أول فقرة خارج الجداول من الصفحة الأولى (بعد خصائصها)، فلا يتحرك سطر.
+/// Word من 2013 يثبّت الصورة داخل خلية الجدول إن كانت فقرتها فيها، فلا تُستخدم فقرة خلية.
+/// إن لم توجد فقرة كهذه قبل أول فاصل صفحة تُضاف فقرة رفيعة جداً أول الملف تحمل الشعار.
+String _withOfficeLogo(String doc, String run) {
+  final b = doc.indexOf('<w:body>');
+  if (b < 0) return doc;
+  final tag = RegExp(r'<w:tbl>|</w:tbl>|<w:p>|<w:br w:type="page"/>|<w:pageBreakBefore/>|<w:sectPr');
+  var depth = 0;
+  for (final m in tag.allMatches(doc, b)) {
+    final g = m.group(0)!;
+    if (g == '<w:tbl>') {
+      depth++;
+    } else if (g == '</w:tbl>') {
+      depth--;
+    } else if (g == '<w:p>') {
+      if (depth > 0) continue;
+      final end = doc.indexOf('</w:p>', m.start), pr = doc.indexOf('</w:pPr>', m.start);
+      final at = pr >= 0 && pr < end ? pr + '</w:pPr>'.length : m.end;
+      return doc.replaceRange(at, at, run);
+    } else {
+      break; // الصفحة الأولى انتهت بلا فقرة خارج الجداول
+    }
+  }
+  final at = b + '<w:body>'.length;
+  return doc.replaceRange(
+    at,
+    at,
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="12" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>$run</w:p>',
+  );
+}
+
 /// ملف Word للنموذج. [emblemPng] صورة الشعار.
 /// مع [fontRegular] و[fontBold] يُضمَّن خط النموذج نفسه في الملف، فيظهر Word بنفس مقاسات PDF.
+/// 1.45: مع [officeLogoPng] يوضع شعار المكتب أعلى الصفحة الأولى بموضعه في PDF ([officeLogoBox]).
 Uint8List formDocx(
   FormDef def,
   FValues values,
   Uint8List emblemPng, {
+  Uint8List? officeLogoPng,
   Uint8List? fontRegular,
   Uint8List? fontBold,
   String? wordFont,
@@ -1721,7 +1772,8 @@ Uint8List formDocx(
   def = def.expand?.call(values) ?? def;
   final writer = _W(def, formPrepared(def, values), wf, measureFont, formValueScales(def, values, font: measureFont), debugSizes);
   // جدولان متلاصقان يدمجهما Word جدولاً واحداً: فقرة رفيعة بينهما (صحيفة الطعن من الموسوعة)
-  final doc = writer.build().replaceAll('</w:tbl><w:tbl>', '</w:tbl>${writer.tailPar}<w:tbl>');
+  var doc = writer.build().replaceAll('</w:tbl><w:tbl>', '</w:tbl>${writer.tailPar}<w:tbl>');
+  if (officeLogoPng != null) doc = _withOfficeLogo(doc, writer.officeLogoRun(officeLogoBox(def.id)));
   const ct =
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -1747,6 +1799,7 @@ Uint8List formDocx(
       '<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
       '<Relationship Id="rIdFonts" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/>'
       '<Relationship Id="rIdEmblem" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/emblem.png"/>'
+      '${officeLogoPng == null ? '' : '<Relationship Id="rIdOfficeLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/office_logo.png"/>'}'
       '${frame == null ? '' : '<Relationship Id="rIdFrame" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/frame.png"/>'}'
       '${[for (var i = 1; i <= writer.shapes.length; i++) '<Relationship Id="rIdShape$i" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/shape$i.png"/>'].join()}'
       '</Relationships>';
@@ -1798,6 +1851,7 @@ Uint8List formDocx(
   if (embed) add('word/fonts/font1.odttf', _obfuscate(fontRegular, _kKeyR));
   if (fontBold != null) add('word/fonts/font2.odttf', _obfuscate(fontBold, _kKeyB));
   add('word/media/emblem.png', emblemPng);
+  if (officeLogoPng != null) add('word/media/office_logo.png', officeLogoPng);
   if (frame != null) add('word/media/frame.png', ornamentPng(def, def.pages.indexWhere((p) => p.contains(frame)), frame));
   return Uint8List.fromList(ZipEncoder().encode(a)!);
 }

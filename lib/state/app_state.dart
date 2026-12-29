@@ -158,6 +158,8 @@ class AppState extends ChangeNotifier {
   static const fontNames = ['عادي', 'كبير قليلاً', 'كبير', 'أكبر'];
   double get fontScale => fontScales[fontStep.clamp(0, fontScales.length - 1)];
   bool firstOpenDone = false;
+  /// 1.45: قوالب الطلبات تُطبع وتُخرج بشعار المكتب أو بدونه؛ الهاتف يتذكر آخر اختيار (الافتراضي بالشعار).
+  bool officeLogoOnForms = true;
   String? lastUserId;
 
   /// 1.39: رسالة الترحيب بعد الدخول، تعرضها الرئيسية مرة واحدة عند فتحها.
@@ -197,6 +199,7 @@ class AppState extends ChangeNotifier {
     themeId = prefs.getString('themeId') ?? 'charcoal_day';
     fontStep = (prefs.getInt('fontStep') ?? 0).clamp(0, fontScales.length - 1);
     firstOpenDone = prefs.getBool('firstOpenDone') ?? false;
+    officeLogoOnForms = prefs.getBool('officeLogoOnForms') ?? true;
     lastUserId = prefs.getString('lastUserId');
     biometricUserId = prefs.getString('biometricUserId');
     // 1.37: قبلها كانت البصمة مفتاحاً واحداً للهاتف وتفتح آخر من دخل؛ تبقى لصاحبها وقتها.
@@ -614,6 +617,12 @@ class AppState extends ChangeNotifier {
   Future<void> setFontStep(int step) async {
     fontStep = step.clamp(0, fontScales.length - 1);
     await prefs.setInt('fontStep', fontStep);
+    notifyListeners();
+  }
+
+  Future<void> setOfficeLogoOnForms(bool on) async {
+    officeLogoOnForms = on;
+    await prefs.setBool('officeLogoOnForms', on);
     notifyListeners();
   }
 

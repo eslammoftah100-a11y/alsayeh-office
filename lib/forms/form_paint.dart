@@ -11,6 +11,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'form_dsl.dart';
+import 'office_logo.dart';
 
 /// صفحة A4 بالنقاط.
 const kA4W = 595.28;
@@ -23,11 +24,16 @@ const kA4H = 841.89;
 class FormStyle {
   const FormStyle({
     this.emblem,
+    this.officeLogo,
     this.font = 'IBMPlexSansArabic',
     this.ink = const Color(0xFF000000),
     this.valueInk = const Color(0xFF000000),
   });
   final ui.Image? emblem; // null للقياس فقط
+  /// 1.45: شعار المكتب أعلى الصفحة الأولى؛ null = «بدون شعار المكتب».
+  final ui.Image? officeLogo;
+  /// نفس الخط والشعار مع شعار المكتب أو بدونه.
+  FormStyle withLogo(ui.Image? logo) => FormStyle(emblem: emblem, officeLogo: logo, font: font, ink: ink, valueInk: valueInk);
   final String font;
   final Color ink; // نص النموذج
   final Color valueInk; // ما يملؤه العضو (1.24: نفس لون النموذج)
@@ -1249,6 +1255,8 @@ Future<List<ui.Image>> renderForm(
 
     P.c = start();
     P.paintPage(els);
+    final logo = style.officeLogo;
+    if (pi == 0 && logo != null) paintOfficeLogo(P.c, logo, officeLogoBox(def.id), k);
     for (final e in els.whereType<FFlow>()) {
       _paintFlow(P, e, values, start);
     }
@@ -1257,6 +1265,16 @@ Future<List<ui.Image>> renderForm(
     }
   }
   return out;
+}
+
+/// 1.45: شعار المكتب في موضعه من الصفحة الأولى ([b] بنقاط A4، و[k] بكسل لكل نقطة).
+void paintOfficeLogo(ui.Canvas c, ui.Image logo, LogoBox b, double k) {
+  c.drawImageRect(
+    logo,
+    Rect.fromLTWH(0, 0, logo.width.toDouble(), logo.height.toDouble()),
+    Rect.fromLTWH(b.x * k, b.y * k, b.w * k, b.h * k),
+    Paint()..filterQuality = FilterQuality.high,
+  );
 }
 
 /// 1.30: أحجام القيم كما يرسمها PDF (بالنسبة لحجم خط النموذج) لكل خانة، بلا رسم صور.
