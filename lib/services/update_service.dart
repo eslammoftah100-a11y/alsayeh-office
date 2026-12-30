@@ -39,14 +39,19 @@ class UpdateInfo {
   );
 }
 
-const kFallbackVersion = '1.50.0';
-const kFallbackBuild = 50;
+const kFallbackVersion = '1.51.0';
+const kFallbackBuild = 51;
 
 class UpdateService {
   static const _raw = 'https://raw.githubusercontent.com/eslammoftah100-a11y/alsayeh-office/main';
 
+  /// النسخة التجريبية لها قناة منفصلة (فرع trial-updates): لا تقرأ ملفي الأساسية، والأساسية لا تقرأها.
+  static const _trialRaw = 'https://raw.githubusercontent.com/eslammoftah100-a11y/alsayeh-office/trial-updates';
+
   /// الكمبيوتر له ملف نسخة منفصل، فنشر ويندوز لا يغيّر شيئاً على الموبايل.
-  static String get latestUrl => isDesktop ? '$_raw/latest-windows.json' : '$_raw/latest.json';
+  static String get latestUrl => kTrialBuild
+      ? '$_trialRaw/${isDesktop ? 'latest-trial-windows.json' : 'latest-trial.json'}'
+      : '$_raw/${isDesktop ? 'latest-windows.json' : 'latest.json'}';
 
   /// امتداد ملف التثبيت على الجهاز.
   static String get installerExt => isDesktop ? 'exe' : 'apk';
@@ -62,13 +67,11 @@ class UpdateService {
 
   /// يرجع معلومات النسخة الأحدث لو موجودة، أو null لو التطبيق محدّث. يرمي خطأ لو تعذّر الاتصال.
   static Future<UpdateInfo?> check() async {
-    // النسخة التجريبية لا تُحدَّث من الأساسية.
-    if (kTrialBuild) return null;
     final r = await http
         .get(Uri.parse(latestUrl))
         .timeout(const Duration(seconds: 12));
     // لم تُنشر أي نسخة كمبيوتر بعد.
-    if (r.statusCode == 404 && isDesktop) return null;
+    if (r.statusCode == 404 && (isDesktop || kTrialBuild)) return null;
     if (r.statusCode != 200) throw Exception('http ${r.statusCode}');
     final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
     final info = UpdateInfo.fromMap(j);

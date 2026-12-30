@@ -5,6 +5,7 @@ import 'package:alsayeh_office/forms/forms.dart';
 import 'package:alsayeh_office/logic/dates.dart';
 import 'package:alsayeh_office/logic/law6.dart';
 import 'package:alsayeh_office/logic/returns.dart';
+import 'package:alsayeh_office/services/update_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 OfficeFile _file({bool law6 = true, DateTime? date, String status = 'accepted', DateTime? start, String turnover = ''}) => OfficeFile(
@@ -20,6 +21,11 @@ void main() {
   test('trial build never talks to the office server', () {
     expect(kTrialBuild, isTrue);
     expect(kSyncUrl, isEmpty);
+  });
+
+  test('trial updates come from their own channel, never the client files', () {
+    expect(UpdateService.latestUrl, contains('/trial-updates/latest-trial'));
+    expect(UpdateService.latestUrl, isNot(contains('/main/')));
   });
 
   test('a law 91 file is unchanged', () {
@@ -88,7 +94,10 @@ void main() {
     expect(law6RateNote(24000001), contains('تنتهي'));
     expect(law6Amount('٤,٢٥٠,٠٠٠'), 4250000);
     final f = _file(turnover: '21000000');
-    expect(law6AutoCheck('turnover', f, const []), isFalse);
+    expect(law6AutoCheck('turnover', f, const []), isNull);
+    expect(law6TurnoverWarning(f, const []), isNotNull);
+    law6Toggle(f, 'turnover');
+    expect(law6Checked('turnover', f, const []), isTrue);
   });
 
   test('the withdrawal request needs an accepted law 6 file', () {
@@ -99,6 +108,35 @@ void main() {
     expect(law6WithdrawalBlock(_file(), const []), isNull);
     final f = _file(date: DateTime(2026, 3, 1));
     expect(law6EarlyWithdrawalNote(f, const [], DateTime(2027, 1, 1)), contains('1/3/2031'));
-    expect(law6EarlyWithdrawalNote(f, const [], DateTime(2031, 3, 1)), isNull);
+    expect(law6EarlyWithdrawalNote(f, const [], DateTime(2031, 3, 1)), isNotNull);
+    expect(law6EarlyWithdrawalNote(f, const [], DateTime(2031, 3, 2)), isNull);
+    expect(law6EarlyWithdrawalNote(_file(), const []), contains('غير مسجَّل'));
+  });
+
+  test('invoices and the no-transactions declaration are alternatives', () {
+    final f = _file();
+    law6Toggle(f, 'invoices');
+    law6Toggle(f, 'noTx');
+    expect(f.law6Checks, ['noTx']);
+    law6Toggle(f, 'join');
+    law6Toggle(f, 'receipts');
+    expect(law6Progress(kLaw6CertificateChecks, f, const []), (4, 4));
+    law6Toggle(f, 'invoices');
+    expect(f.law6Checks, isNot(contains('noTx')));
+  });
+
+  test('after an accepted withdrawal law 91 returns from the end date', () {
+    final f = _file(date: DateTime(2026, 2, 10))..law6End = DateTime(2027);
+    final k = _keys(f);
+    expect(k, containsAll(['vatq-2026-4', 'vat-2026-1']));
+    expect(k, isNot(contains('vat-2026-5')));
+    final after = [for (final r in generateReturns(f, HolidayCalendar(const []), DateTime(2027, 1, 1), DateTime(2027, 12, 31))) r.key];
+    expect(after, containsAll(['vat-2027-1', 'pay-2027-q1', 'vatq-2026-4']));
+    expect(after.where((x) => x.startsWith('vatq-2027')), isEmpty);
+    expect(law6Subject(f, const []), isFalse);
+    expect(law6Accepted(f, const [], DateTime(2026, 12, 31)), isTrue);
+    expect(law6Accepted(f, const [], DateTime(2027, 1, 1)), isFalse);
+    expect(law6WithdrawalBlock(f, const []), kLaw6NotSubject);
+    expect(OfficeFile.fromMap(f.toMap()).law6End, DateTime(2027));
   });
 }

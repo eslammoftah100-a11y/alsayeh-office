@@ -747,7 +747,7 @@ Report fileReport(AppState s, OfficeFile f) {
     ]);
     if (f.law6) {
       if (f.notes.isNotEmpty) rows.add(['ملاحظات', f.notes]);
-      rows.add(['القانون', 'خاضع للقانون رقم 6 لسنة 2025']);
+      rows.add(['القانون', f.law6End == null ? 'خاضع للقانون رقم 6 لسنة 2025' : 'عاد إلى القانون 91 لسنة 2005 اعتباراً من ${dmy(f.law6End!)}']);
       for (final (title, text) in law6Notes(f, s.requests)) {
         rows.add([title, text]);
       }

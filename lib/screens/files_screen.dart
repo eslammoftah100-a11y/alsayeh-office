@@ -163,24 +163,21 @@ class FileTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                // الشارة جنب اسم الملف في سطر واحد، وتنزل تحته لو الاسم طويل.
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Flexible(
-                      child: Text(
-                        f.title,
-                        style: txt(FS.data, p.ink, w: FontWeight.w600),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    Text(
+                      f.title,
+                      style: txt(FS.data, p.ink, w: FontWeight.w600),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    if (f.confidential) ...[
-                      const Gap(6),
-                      Pill('سري', bg: p.ch, fg: p.gold),
-                    ],
-                    if (f.archived) ...[
-                      const Gap(6),
-                      const Pill('مؤرشف', icon: 'archive'),
-                    ],
+                    if (f.confidential) Pill('سري', bg: p.ch, fg: p.gold),
+                    if (f.archived) const Pill('مؤرشف', icon: 'archive'),
+                    Law6Badge(f.id),
                   ],
                 ),
                 Text(
@@ -209,7 +206,6 @@ class FileTile extends StatelessWidget {
               ],
             ),
           ),
-          Law6Badge(f.id, twoLines: true, padding: const EdgeInsetsDirectional.only(start: 8)),
         ],
       ),
     ));

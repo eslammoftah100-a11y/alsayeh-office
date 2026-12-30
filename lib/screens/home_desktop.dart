@@ -508,7 +508,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                   ],
                 ),
               ),
-              Law6Badge(fileId, twoLines: true, padding: const EdgeInsetsDirectional.only(start: 8)),
+              Law6Badge(fileId, padding: const EdgeInsetsDirectional.only(start: 8)),
               if (trail != null) ...[const Gap(8), trail],
             ],
           ),

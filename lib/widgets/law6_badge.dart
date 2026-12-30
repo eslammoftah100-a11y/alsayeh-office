@@ -11,17 +11,15 @@ import '../logic/law6.dart';
 import '../state/app_state.dart';
 import 'ui.dart';
 
-/// لا تظهر لملف ق91 ولا للطلب المرفوض. خضراء بعد «مقبول»، وباهتة «ق6 · مقدَّم» قبله.
+/// لا تظهر لملف ق91 ولا للطلب المرفوض ولا بعد قبول العدول. خضراء بعد «مقبول»، وباهتة «ق6 · مقدَّم» قبله.
 class Law6Badge extends StatelessWidget {
-  const Law6Badge(this.fileId, {super.key, this.twoLines = false, this.padding = EdgeInsets.zero, this.left = false, this.onTap});
+  const Law6Badge(this.fileId, {super.key, this.padding = EdgeInsets.zero, this.left = false, this.onTap});
 
   /// داخل الملف: الضغط يفتح ملاحظات القانون.
   final VoidCallback? onTap;
 
   final String? fileId;
 
-  /// في القوائم: سطران حتى لا تأكل الشارة مساحة اسم الملف.
-  final bool twoLines;
   final EdgeInsetsGeometry padding;
 
   /// على اليسار داخل عمود (نهاية السطر).
@@ -34,9 +32,8 @@ class Law6Badge extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final OfficeFile? f = s.file(fileId);
-    if (f == null || !f.isTax || !f.law6) return const SizedBox.shrink();
+    if (f == null || !f.isTax || !law6Subject(f, s.requests)) return const SizedBox.shrink();
     final status = law6StatusOf(f, s.requests);
-    if (status == ReqStatus.rejected) return const SizedBox.shrink();
     final ok = status == ReqStatus.accepted;
     final text = ok ? accepted : pending;
     final badge = Padding(
@@ -52,9 +49,9 @@ class Law6Badge extends StatelessWidget {
           border: Border.all(color: ok ? const Color(0xFF2E7D4F) : const Color(0xFFC3CFC7)),
         ),
         child: Text(
-          twoLines ? (ok ? 'قانون 6\nلسنة 2025' : 'ق6\nمقدَّم') : text,
+          text,
           textAlign: TextAlign.center,
-          softWrap: twoLines,
+          softWrap: false,
           semanticsLabel: text,
           style: txt(FS.cap, ok ? const Color(0xFF1F6B3A) : const Color(0xFF7C8A81), w: FontWeight.w700, height: 1.25),
         ),

@@ -1468,7 +1468,7 @@ class AppState extends ChangeNotifier {
 
   List<ReturnDue> returnsOf(OfficeFile f, DateTime from, DateTime to) {
     if (!can('returns.view')) return [];
-    final list = generateReturns(f, calendar, from, to, law6Applied: f.law6 ? law6AppliedOn(f, requests) : null, law6Accepted: law6Accepted(f, requests));
+    final list = generateReturns(f, calendar, from, to, law6Applied: f.law6 ? law6AppliedOn(f, requests) : null, law6Accepted: f.law6 && law6StatusOf(f, requests) == ReqStatus.accepted);
     for (final r in list) {
       r.record = returnRecords
           .where((x) => x.fileId == f.id && x.key == r.key)
@@ -3354,6 +3354,7 @@ class AppState extends ChangeNotifier {
           title: title,
           createdBy: me?.id ?? '',
         );
+    final decided = editing == null ? status == ReqStatus.accepted : editing.status != status;
     r
       ..fileId = file.id
       ..title = title
@@ -3370,6 +3371,7 @@ class AppState extends ChangeNotifier {
     if (editing == null) requests.add(r);
     notifyListeners();
     await repo.upsert(Col.requests, r.toMap());
+    if (decided) await _applyLaw6Decision(r);
     log(
       '${editing == null ? 'إعداد' : 'تعديل'} طلب «$title» · ملف ${file.codeLabel}',
     );
@@ -3448,18 +3450,52 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> setRequestStatus(
+  /// قبول 10/1 ينقل الملف للقانون 6، وقبول 11/1 يعيده للقانون 91 من أول السنة التالية؛
+  /// والرجوع عن القبول يلغي الأثر. يعيد تنبيه العدول المبكر إن وُجد.
+  Future<String?> _applyLaw6Decision(OfficeRequest r) async {
+    final f = file(r.fileId);
+    if (f == null || !f.isTax) return null;
+    final ok = r.status == ReqStatus.accepted;
+    final before = jsonEncode(f.toMap());
+    String? warn;
+    if (r.templateId == kLaw6RequestId) {
+      if (ok) {
+        f
+          ..law6 = true
+          ..law6Status = ReqStatus.accepted
+          ..law6End = null;
+      } else if (f.law6 && f.law6Status == ReqStatus.accepted && !requests.any((x) => x.id != r.id && x.fileId == f.id && x.templateId == kLaw6RequestId && x.status == ReqStatus.accepted)) {
+        f.law6Status = r.status == ReqStatus.rejected ? ReqStatus.rejected : ReqStatus.submitted;
+      }
+    } else if (r.templateId == kLaw6WithdrawalId && f.law6) {
+      if (ok) {
+        f.law6End ??= law6DefaultEnd(today());
+        warn = law6EarlyWithdrawalNote(f, requests, r.submittedAt);
+      } else if (!requests.any((x) => x.id != r.id && x.fileId == f.id && x.templateId == kLaw6WithdrawalId && x.status == ReqStatus.accepted)) {
+        f.law6End = null;
+      }
+    }
+    if (jsonEncode(f.toMap()) == before) return warn;
+    notifyListeners();
+    await repo.upsert(Col.files, f.toMap());
+    log('${f.law6End != null ? 'عودة للقانون 91' : 'تحديث خضوع قانون 6'} · ملف ${f.codeLabel}: ${f.title}');
+    return warn;
+  }
+
+  Future<String?> setRequestStatus(
     OfficeRequest r, {
     String? status,
     DateTime? submittedAt,
   }) async {
-    if (!can('requests.edit')) return;
+    if (!can('requests.edit')) return null;
     if (status != null) r.status = status;
     if (submittedAt != null) r.submittedAt = submittedAt;
     notifyListeners();
     await repo.upsert(Col.requests, r.toMap());
     log('متابعة طلب «${r.title}»: ${ReqStatus.label(r.status)}');
+    final warn = status == null ? null : await _applyLaw6Decision(r);
     _done('تم حفظ الحالة');
+    return warn;
   }
 
   /// حذف الطلب من «الطلبات المقدمة». ملفا PDF وWord يبقيان في مستندات الملف.

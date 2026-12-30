@@ -1693,7 +1693,18 @@ class RequestDetailScreen extends StatelessWidget {
                           backgroundColor: p.chip,
                           side: BorderSide.none,
                           showCheckmark: false,
-                          onSelected: (_) => s.setRequestStatus(r, status: st),
+                          onSelected: (_) async {
+                            final warn = await s.setRequestStatus(r, status: st);
+                            if (warn == null || !context.mounted) return;
+                            await showDialog<void>(
+                              context: context,
+                              builder: (c) => AlertDialog(
+                                title: Text('تنبيه', style: head(FS.h2, p.ink)),
+                                content: Text(warn, style: txt(FS.body, p.mut, height: 1.6)),
+                                actions: [TextButton(onPressed: () => popSelf(c), child: Text('حسناً', style: txt(FS.body, p.goldt, w: FontWeight.w700)))],
+                              ),
+                            );
+                          },
                         ),
                       ActionChip(
                         avatar: AppIcon('cal', color: p.ink, size: 15),

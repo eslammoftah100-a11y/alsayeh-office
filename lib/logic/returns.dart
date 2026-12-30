@@ -67,6 +67,9 @@ List<ReturnDue> generateReturns(
   final DateTime? q6 = on6 ? law6FirstQuarter(law6Applied ?? f.law6Date, f.law6Start) : null;
   final int? cit6 = on6 ? (law6Applied ?? f.law6Date ?? kLaw6Start).year : null;
 
+  // بعد قبول العدول: من هذا التاريخ تعود مواعيد ق91.
+  final DateTime? e6 = on6 ? f.law6End : null;
+
   // القيمة المضافة: شهري، آخر يوم في الشهر التالي (ق 206/2020).
   if (names.contains('قيمة مضافة')) {
     for (
@@ -74,7 +77,7 @@ List<ReturnDue> generateReturns(
       !m.isAfter(DateTime(to.year, to.month + 1));
       m = DateTime(m.year, m.month + 1)
     ) {
-      if (q6 != null && !m.isBefore(q6)) break;
+      if (q6 != null && !m.isBefore(q6) && (e6 == null || m.isBefore(e6))) continue;
       final last = lastDayOfMonth(m.year, m.month + 1);
       final d = cal.adjust(last);
       if (inRange(d.effective) || inRange(last)) {
@@ -93,7 +96,7 @@ List<ReturnDue> generateReturns(
   }
 
   if (names.contains('قيمة مضافة') && q6 != null) {
-    for (var q = q6; !q.isAfter(to); q = DateTime(q.year, q.month + 3)) {
+    for (var q = q6; !q.isAfter(to) && (e6 == null || q.isBefore(e6)); q = DateTime(q.year, q.month + 3)) {
       final last = lastDayOfMonth(q.year, q.month + 3);
       final d = cal.adjust(last);
       if (inRange(d.effective) || inRange(last)) {
@@ -110,7 +113,8 @@ List<ReturnDue> generateReturns(
     for (var y = from.year - 1; y <= to.year; y++) {
       const qNames = ['الأول', 'الثاني', 'الثالث', 'الرابع'];
       for (var q = 1; q <= 4; q++) {
-        if (q6 != null && !DateTime(y, q * 3 - 2).isBefore(q6)) continue;
+        final start = DateTime(y, q * 3 - 2);
+        if (q6 != null && !start.isBefore(q6) && (e6 == null || start.isBefore(e6))) continue;
         final dueMonth = q == 4 ? DateTime(y + 1, 1) : DateTime(y, q * 3 + 1);
         final last = lastDayOfMonth(dueMonth.year, dueMonth.month);
         final d = cal.adjust(last);
@@ -168,7 +172,7 @@ List<ReturnDue> generateReturns(
             file: f,
             taxType: 'أرباح تجارية',
             key: 'cit-$y',
-            title: cit6 != null && y >= cit6 ? 'أرباح تجارية · إقرار مبسط (ق6) $y' : returnTitle('cit-$y'),
+            title: cit6 != null && y >= cit6 && (e6 == null || y < e6.year) ? 'أرباح تجارية · إقرار مبسط (ق6) $y' : returnTitle('cit-$y'),
             periodLabel: 'سنة $y',
             due: d,
           ),

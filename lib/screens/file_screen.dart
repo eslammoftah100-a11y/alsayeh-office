@@ -13,7 +13,7 @@ import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
 import '../data/requests.dart';
-import '../forms/forms.dart' show kLaw6Basis;
+import '../forms/forms.dart' show kLaw6Basis, kLaw6NoInvoiceId;
 import '../data/permissions.dart';
 import 'permissions_screen.dart';
 import '../logic/dates.dart';
@@ -255,7 +255,7 @@ class _TaxFileView extends StatelessWidget {
             extra: _tagsRow(
               tags: [
                 for (final t in f.typeNames) TaxTag(t),
-                if (f.law6)
+                if (f.law6 && f.law6End == null)
                   GestureDetector(
                     onTap: () => showLaw6Notes(context, f),
                     child: TaxTag(law6Accepted(f, s.requests) ? 'ق6 لسنة 2025' : 'ق6 · ${ReqStatus.label(law6StatusOf(f, s.requests))}'),
@@ -488,7 +488,7 @@ class _FileNotes extends StatelessWidget {
               if (law.isNotEmpty) ...[
                 if (f.notes.isNotEmpty) Divider(color: p.line, height: 18),
                 Text(
-                  'هذا الملف خاضع للقانون رقم 6 لسنة 2025',
+                  f.law6End == null ? 'هذا الملف خاضع للقانون رقم 6 لسنة 2025' : 'عاد هذا الملف إلى القانون 91 لسنة 2005',
                   style: txt(FS.data, p.goldt, w: FontWeight.w700),
                 ),
                 ..._law6NoteRows(p, law),
@@ -496,7 +496,7 @@ class _FileNotes extends StatelessWidget {
             ],
           ),
         ),
-        if (f.law6 && law6StatusOf(f, s.requests) != ReqStatus.rejected) ...[
+        if (law6Subject(f, s.requests)) ...[
           const Gap(12),
           _Law6Checks(f: f),
         ],
@@ -522,7 +522,7 @@ class _Law6Checks extends StatelessWidget {
         onTap: !editable || auto != null
             ? null
             : () async {
-                on ? f.law6Checks.remove(key) : f.law6Checks.add(key);
+                law6Toggle(f, key);
                 await s.saveFile(f);
               },
         child: Padding(
@@ -543,9 +543,18 @@ class _Law6Checks extends StatelessWidget {
               ),
               const Gap(10),
               Expanded(
-                child: Text(
-                  auto == null ? text : '$text (من بيانات الملف)',
-                  style: txt(FS.meta, p.ink, height: 1.6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      auto == null ? text : '$text (من بيانات الملف)',
+                      style: txt(FS.meta, p.ink, height: 1.6),
+                    ),
+                    if (key == 'turnover' && law6TurnoverWarning(f, s.requests) != null)
+                      Text(law6TurnoverWarning(f, s.requests)!, style: txt(FS.cap, p.red, w: FontWeight.w600, height: 1.6)),
+                    if (key == 'noTx' && on && !f.archived && s.can('requests.add'))
+                      LinkText('فتح نموذج الإقرار', icon: 'doc', onTap: () => startRequest(context, s.templateDef(kLaw6NoInvoiceId)!, fileId: f.id)),
+                  ],
                 ),
               ),
             ],
@@ -555,13 +564,13 @@ class _Law6Checks extends StatelessWidget {
     }
 
     Widget group(String title, List<(String, String)> items) {
-      final done = items.where((i) => law6Checked(i.$1, f, s.requests)).length;
+      final (done, total) = law6Progress(items, f, s.requests);
       return AppCard(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('$title · $done من ${items.length}', style: txt(FS.data, p.ink, w: FontWeight.w700)),
+            Text('$title · $done من $total', style: txt(FS.data, p.ink, w: FontWeight.w700)),
             const Gap(4),
             for (final i in items) row(i),
           ],
@@ -576,7 +585,7 @@ class _Law6Checks extends StatelessWidget {
         const Gap(10),
         group('شهادة الخضوع', kLaw6CertificateChecks),
         const Gap(4),
-        Text('علّم البند المستوفى أو غير المنطبق. شهادة الخضوع لا تُمنح إلا باستيفاء بنودها.', style: txt(FS.cap, p.mut, height: 1.6)),
+        Text('علّم البند المستوفى أو غير المنطبق. بندا الفواتير والإقرار بديلان: اختر أحدهما. شهادة الخضوع لا تُمنح إلا باستيفاء بنودها.', style: txt(FS.cap, p.mut, height: 1.6)),
       ],
     );
   }
@@ -1473,13 +1482,35 @@ class TaxFileFields extends StatelessWidget {
         label('القانون الخاضع له الممول'),
         Seg(
           options: const [kLaw91Label, kLaw6Label],
-          selected: f.law6 ? kLaw6Label : kLaw91Label,
+          selected: f.law6 && f.law6End == null ? kLaw6Label : kLaw91Label,
           onChanged: (v) {
-            f.law6 = v == kLaw6Label;
+            // ملف عاد لـ91 بعد العدول يحتفظ بتاريخه؛ اختيار ق6 يلغي العدول.
+            if (v == kLaw6Label) {
+              f
+                ..law6 = true
+                ..law6End = null;
+            } else if (f.law6End == null) {
+              f.law6 = false;
+            }
             refresh();
           },
         ),
-        if (f.law6) ...[
+        if (f.law6 && f.law6End != null) ...[
+          const Gap(12),
+          AppField(
+            label: 'تاريخ العودة للقانون 91 (بعد قبول العدول)',
+            dropdown: true,
+            value: dmy(f.law6End!),
+            onTap: () async {
+              final r = await pickDate(context, initial: f.law6End!);
+              if (r != null) {
+                f.law6End = r;
+                refresh();
+              }
+            },
+          ),
+        ],
+        if (f.law6 && f.law6End == null) ...[
           const Gap(8),
           AppField(
             label: 'تاريخ طلب الاستفادة (اختياري)',

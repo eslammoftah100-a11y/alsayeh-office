@@ -363,6 +363,7 @@ class OfficeFile {
     this.law6Turnover = '',
     this.law6Basis = '',
     this.law6Start,
+    this.law6End,
     List<String>? law6Checks,
     this.closed = false,
     this.archivedAt,
@@ -426,6 +427,9 @@ class OfficeFile {
   String law6Turnover; // حجم الأعمال (م2)
   String law6Basis; // مصدره (أحد معايير م2)
   DateTime? law6Start; // أول ربع ق6 لو حدده المستخدم
+
+  /// بعد قبول طلب العدول: أول يوم يعود فيه الملف للقانون 91 (ما قبله يبقى على قانون 6). null = لا عدول.
+  DateTime? law6End;
   List<String> law6Checks; // بنود قائمة التحقق المستوفاة
   bool closed; // مؤرشف: انتهت كل إجراءاته، للعرض فقط وبلا مواعيد أو تنبيهات
   DateTime? archivedAt;
@@ -473,6 +477,7 @@ class OfficeFile {
     if (law6 && law6Turnover.isNotEmpty) 'law6Turnover': law6Turnover,
     if (law6 && law6Basis.isNotEmpty) 'law6Basis': law6Basis,
     if (law6 && law6Start != null) 'law6Start': _s(law6Start),
+    if (law6 && law6End != null) 'law6End': _s(law6End),
     if (law6 && law6Checks.isNotEmpty) 'law6Checks': law6Checks,
     'closed': closed,
     'archivedAt': _s(archivedAt),
@@ -516,6 +521,7 @@ class OfficeFile {
     law6Turnover: m['law6Turnover'] ?? '',
     law6Basis: m['law6Basis'] ?? '',
     law6Start: _d(m['law6Start']),
+    law6End: _d(m['law6End']),
     law6Checks: _ls(m['law6Checks']),
     closed: m['closed'] ?? false,
     archivedAt: _d(m['archivedAt']),
