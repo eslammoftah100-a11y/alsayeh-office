@@ -3456,6 +3456,10 @@ class AppState extends ChangeNotifier {
     final f = file(r.fileId);
     if (f == null || !f.isTax) return null;
     final ok = r.status == ReqStatus.accepted;
+    // الخادم لا يقبل تعديل الملف إلا ممن يملك صلاحيته.
+    if ((r.templateId == kLaw6RequestId || r.templateId == kLaw6WithdrawalId) && !can('taxFiles.edit')) {
+      return ok ? 'لم يتغير قانون الملف: يلزم أن يختار «مقبول» من يملك صلاحية تعديل الملفات الضريبية.' : null;
+    }
     final before = jsonEncode(f.toMap());
     String? warn;
     if (r.templateId == kLaw6RequestId) {

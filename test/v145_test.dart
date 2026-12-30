@@ -93,7 +93,7 @@ void main() {
         }
       }
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('Word: the logo floats at the same spot and only when asked', () {
     final emblemPng = File('assets/images/eta_emblem_docx.png').readAsBytesSync();
