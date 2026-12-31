@@ -25,6 +25,10 @@ function Install($setup) {
   $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
   if (-not $p.WaitForExit(180000)) { throw 'المثبّت لم ينتهِ' }
   if (-not (Test-Path $exe)) { throw 'لم يُثبَّت' }
+  # المثبّت يفتح البرنامج بعد التثبيت الصامت (لأجل التحديث من داخله): تُغلق هذه النسخة قبل الاختبار.
+  Start-Sleep 8
+  Get-Process alsayeh_office -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep 2
 }
 function Launch() {
   $p = Start-Process $exe -PassThru
