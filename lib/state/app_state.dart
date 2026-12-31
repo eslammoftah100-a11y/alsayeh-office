@@ -163,10 +163,24 @@ class AppState extends ChangeNotifier {
   static const paneFractions = [0.34, 0.42, 0.52];
   static const paneNames = ['ضيقة', 'متوسطة', 'عريضة'];
   int paneStep = 1;
+  /// مقاس المعاينة بعد سحب الفاصل (null = حسب «عرض المعاينة»).
+  final paneRatio = ValueNotifier<double?>(null);
+  Future<void> setPaneRatio(double? v) async {
+    paneRatio.value = v;
+    await savePaneRatio();
+  }
+
+  Future<void> savePaneRatio() async {
+    final prefs = await SharedPreferences.getInstance();
+    final v = paneRatio.value;
+    v == null ? await prefs.remove('paneRatio') : await prefs.setDouble('paneRatio', v);
+  }
+
   double get paneFraction => paneFractions[paneStep.clamp(0, 2)];
   String windowSize = 'auto';
   Future<void> setPaneStep(int v) async {
     paneStep = v;
+    await setPaneRatio(null);
     notifyListeners();
     (await SharedPreferences.getInstance()).setInt('paneStep', v);
   }
@@ -220,6 +234,7 @@ class AppState extends ChangeNotifier {
     fontStep = (prefs.getInt('fontStep') ?? 0).clamp(0, fontScales.length - 1);
     firstOpenDone = prefs.getBool('firstOpenDone') ?? false;
     paneStep = prefs.getInt('paneStep') ?? 1;
+    paneRatio.value = prefs.getDouble('paneRatio');
     windowSize = prefs.getString('windowSize') ?? 'auto';
     officeLogoOnForms = prefs.getBool('officeLogoOnForms') ?? true;
     lastUserId = prefs.getString('lastUserId');
@@ -3389,6 +3404,14 @@ class AppState extends ChangeNotifier {
   /// آخر تجهيز مطلوب لطلب ملفاته قيد التجهيز (1.29): يُنفَّذ بعد الجاري بدل أن يُهمل.
   final Map<String, Future<(Uint8List, Uint8List)> Function()>
   _requestFilesNext = {};
+
+  /// قبل إغلاق البرنامج: ملفات الطلبات قيد التجهيز، ثم الكتابة على القرص والمزامنة.
+  Future<void> shutdown() async {
+    for (var i = 0; i < 200 && requestFilesPending.isNotEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await repo.drain();
+  }
 
   /// يُخرج PDF وWord للطلب ويلحقهما به بعد تسجيله (1.26)، والرفع للخادم في الخلفية.
   /// [build] يعيد (PDF، Word)، وقد يرمي إن تعذّر رسم ثابت للصفحات.

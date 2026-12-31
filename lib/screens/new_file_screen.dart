@@ -393,6 +393,7 @@ class _NewFileScreenState extends State<NewFileScreen> {
           side: BorderSide(color: sel ? p.gold : p.line, width: sel ? 1.5 : 1),
         ),
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Padding(

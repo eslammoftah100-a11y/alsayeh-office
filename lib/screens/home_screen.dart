@@ -138,6 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     Widget stat(String n, String t, VoidCallback onTap) => Expanded(
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
@@ -222,6 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Material(
                 color: Colors.transparent,
                 child: InkWell(
+                  mouseCursor: WidgetStateMouseCursor.clickable,
                   borderRadius: BorderRadius.circular(16),
                   onTap: onTap,
                   child: Padding(
@@ -473,6 +475,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     i++
                                   )
                                     InkWell(
+                                      mouseCursor: WidgetStateMouseCursor.clickable,
                                       onTap: () => push(
                                         context,
                                         const ObligationsScreen(),
@@ -758,6 +761,7 @@ Future<void> showNotifications(BuildContext context) {
                                 list.isNotEmpty) ...[
                               const Gap(12),
                               InkWell(
+                                mouseCursor: WidgetStateMouseCursor.clickable,
                                 onTap: () async {
                                   if (await confirm(
                                     c,
@@ -806,6 +810,7 @@ Future<void> showNotifications(BuildContext context) {
                               danger: true,
                             );
                             final item = InkWell(
+                              mouseCursor: WidgetStateMouseCursor.clickable,
                               onTap: () {
                                 s.markRead(n);
                                 popSelf(c);
@@ -917,6 +922,7 @@ Future<void> showNotifications(BuildContext context) {
                                       ),
                                     if (s.can('notices.deleteAll'))
                                       InkWell(
+                                        mouseCursor: WidgetStateMouseCursor.clickable,
                                         borderRadius: BorderRadius.circular(
                                           999,
                                         ),

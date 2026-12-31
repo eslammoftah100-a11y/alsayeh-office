@@ -55,12 +55,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'فشل المثبّت' }
           Copy-Item build/installer/alsayeh-setup.exe "alsayeh-$tag-setup.exe"
           "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
-      - name: تثبيت صامت للتأكد
+      - name: التثبيت فوق التجريبية السابقة والفتح والإغلاق
         shell: pwsh
-        run: |
-          $p = Start-Process "alsayeh-$env:TAG-setup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
-          if (-not $p.WaitForExit(180000)) { throw 'المثبّت لم ينتهِ' }
-          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Alsayeh\alsayeh_office.exe")) { throw 'لم يُثبَّت' }
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/verify-windows.ps1 -NewSetup "alsayeh-$env:TAG-setup.exe" -OldTag win-v1.51-law6-test5
+      - name: لقطات الاختبار
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-shots
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 7
       - name: نشر إصدار تجريبي
         shell: pwsh
         env:

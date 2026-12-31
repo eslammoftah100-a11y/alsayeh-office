@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,26 +35,66 @@ Future<void> openPreview(BuildContext context, Widget page, {String? id}) async 
 }
 
 /// تظليل العنصر المعروض في المعاينة.
-class PreviewMark extends StatelessWidget {
+class PreviewMark extends StatefulWidget {
   const PreviewMark({super.key, required this.id, required this.child, this.radius = 16});
   final String id;
   final Widget child;
   final double radius;
+
+  /// وقت آخر فتح للمعاينة: القائمة تضيق، فيُمرَّر العنصر المختار ليبقى ظاهراً.
+  static DateTime openedAt = DateTime(0);
+
+  @override
+  State<PreviewMark> createState() => _PreviewMarkState();
+}
+
+class _PreviewMarkState extends State<PreviewMark> {
+  ValueNotifier<String?>? _sel;
+  Timer? _timer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sel = isDesktop ? PreviewScope.of(context)?.selected : null;
+    if (sel == _sel) return;
+    _sel?.removeListener(_changed);
+    _sel = sel?..addListener(_changed);
+    _changed();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _sel?.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    _timer?.cancel();
+    if (_sel?.value != widget.id || DateTime.now().difference(PreviewMark.openedAt) > const Duration(seconds: 1)) return;
+    _timer = Timer(const Duration(milliseconds: 460), () async {
+      for (final policy in [ScrollPositionAlignmentPolicy.keepVisibleAtEnd, ScrollPositionAlignmentPolicy.keepVisibleAtStart]) {
+        if (!mounted) return;
+        await Scrollable.ensureVisible(context, duration: const Duration(milliseconds: 200), alignmentPolicy: policy);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scope = isDesktop ? PreviewScope.of(context) : null;
-    if (scope == null) return child;
+    final sel = _sel;
+    if (sel == null) return widget.child;
     final p = AppPalette.of(context);
     return ValueListenableBuilder<String?>(
-      valueListenable: scope.selected,
-      child: child,
-      builder: (_, sel, child) => DecoratedBox(
+      valueListenable: sel,
+      child: widget.child,
+      builder: (_, v, child) => DecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: sel == id
+        decoration: v == widget.id
             ? BoxDecoration(
                 color: p.gold.withValues(alpha: 0.12),
                 border: Border.all(color: p.gold, width: 2),
-                borderRadius: BorderRadius.circular(radius),
+                borderRadius: BorderRadius.circular(widget.radius),
               )
             : const BoxDecoration(),
         child: child,
@@ -161,4 +203,73 @@ class _WheelZoomListState extends State<WheelZoomList> {
       );
     },
   );
+}
+
+/// «إغلاق المعاينة»: يغلق المعاينة وحدها من زر في رأسها.
+class PaneClose extends InheritedWidget {
+  const PaneClose({super.key, required this.close, required super.child});
+  final VoidCallback close;
+  static PaneClose? of(BuildContext context) => context.getInheritedWidgetOfExactType<PaneClose>();
+  @override
+  bool updateShouldNotify(PaneClose old) => false;
+}
+
+/// أقل عرض للمعاينة وللقائمة عند سحب الفاصل.
+const double kPaneMin = 400, kListMin = 420;
+
+/// عرض المعاينة من نسبتها، بحد أدنى لكل جانب.
+double paneWidthFor(double total, double ratio) {
+  final most = total - kListMin;
+  if (most <= kPaneMin) return most < 0 ? 0 : most;
+  return (total * ratio).clamp(kPaneMin, most);
+}
+
+/// الفاصل بين السجل والمعاينة: يُسحب يميناً ويساراً، ونقرتان ترجعان المقاس الأصلي.
+class PaneSplitter extends StatefulWidget {
+  const PaneSplitter({super.key, required this.onDrag, required this.onEnd, required this.onReset});
+
+  /// موجب = المعاينة (يساراً) أعرض.
+  final ValueChanged<double> onDrag;
+  final VoidCallback onEnd, onReset;
+  @override
+  State<PaneSplitter> createState() => _PaneSplitterState();
+}
+
+class _PaneSplitterState extends State<PaneSplitter> {
+  bool _over = false, _drag = false;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final on = _over || _drag;
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeLeftRight,
+      onEnter: (_) => setState(() => _over = true),
+      onExit: (_) => setState(() => _over = false),
+      child: GestureDetector(
+        key: const Key('pane-splitter'),
+        behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: (_) => setState(() => _drag = true),
+        onHorizontalDragUpdate: (d) => widget.onDrag(d.delta.dx),
+        onHorizontalDragEnd: (_) {
+          setState(() => _drag = false);
+          widget.onEnd();
+        },
+        onDoubleTap: widget.onReset,
+        child: Container(
+          width: 10,
+          height: double.infinity,
+          color: p.bg,
+          alignment: Alignment.center,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(width: on ? 3 : 1, color: on ? p.gold : p.line),
+              Container(width: 6, height: 46, decoration: BoxDecoration(color: on ? p.gold : p.mut.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(3))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

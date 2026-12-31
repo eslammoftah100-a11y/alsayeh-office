@@ -44,6 +44,7 @@ class ThemesScreen extends StatelessWidget {
                     children: [
                       for (final e in kWindowSizes.entries)
                         ChoiceChip(
+                          mouseCursor: WidgetStateMouseCursor.clickable,
                           label: Text(e.value),
                           selected: s.windowSize == e.key,
                           onSelected: (_) {
@@ -563,6 +564,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                           children: [
                             for (var i = 0; i < list.length; i++)
                               InkWell(
+                                mouseCursor: WidgetStateMouseCursor.clickable,
                                 onTap:
                                     s.canAny([
                                       'holidays.edit',

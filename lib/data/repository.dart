@@ -157,6 +157,9 @@ abstract class OfficeRepository {
   void setCredentials(String? phone, String? passwordHash);
   Future<void> sync();
 
+  /// قبل إغلاق البرنامج: إتمام كل ما لم يُكتب أو يُرفع بعد.
+  Future<void> drain();
+
   /// وصف حالة المزامنة للعرض.
   String get syncSummary;
 

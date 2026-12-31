@@ -321,6 +321,29 @@ class AppPalette extends ThemeExtension<AppPalette> {
       redSoft: Color(0xFF3A2430),
       navBg: Color(0xFF0B357A),
     ),
+    // «كحلي» نهاري وليلي (آخر القائمة، فلا يتغير ترتيب المظاهر السابقة).
+    _day(
+      id: 'navy_day',
+      name: 'كحلي · نهاري',
+      hd: const Color(0xFF1E2547),
+      deep: const Color(0xFF131833),
+      bg: const Color(0xFFF3F3F1),
+      ink: const Color(0xFF1D2024),
+      mut: const Color(0xFF5A606B),
+      chip: const Color(0xFFECECE8),
+      line: const Color(0xFFE2E2DE),
+    ),
+    _night(
+      id: 'navy_night',
+      name: 'كحلي · ليلي',
+      hd: const Color(0xFF1E2547),
+      bg: const Color(0xFF0F1226),
+      card: const Color(0xFF1D2340),
+      ink: const Color(0xFFF0F1F8),
+      mut: const Color(0xFFAAB0CA),
+      nav: const Color(0xFF151A33),
+      chip: const Color(0xFF2A3156),
+    ),
   ];
 
   static AppPalette byId(String id) =>
@@ -372,6 +395,14 @@ ThemeData buildTheme(AppPalette p) {
     ),
     dividerColor: p.line,
     splashFactory: InkRipple.splashFactory,
+    // الكمبيوتر: علامة اليد على كل ما يُضغط.
+    textButtonTheme: const TextButtonThemeData(style: ButtonStyle(mouseCursor: WidgetStateMouseCursor.clickable)),
+    filledButtonTheme: const FilledButtonThemeData(style: ButtonStyle(mouseCursor: WidgetStateMouseCursor.clickable)),
+    elevatedButtonTheme: const ElevatedButtonThemeData(style: ButtonStyle(mouseCursor: WidgetStateMouseCursor.clickable)),
+    outlinedButtonTheme: const OutlinedButtonThemeData(style: ButtonStyle(mouseCursor: WidgetStateMouseCursor.clickable)),
+    iconButtonTheme: const IconButtonThemeData(style: ButtonStyle(mouseCursor: WidgetStateMouseCursor.clickable)),
+    checkboxTheme: const CheckboxThemeData(mouseCursor: WidgetStateMouseCursor.clickable),
+    listTileTheme: const ListTileThemeData(mouseCursor: WidgetStateMouseCursor.clickable),
     datePickerTheme: DatePickerThemeData(
       backgroundColor: p.surf,
       headerBackgroundColor: p.ch,
@@ -406,6 +437,7 @@ ThemeData buildTheme(AppPalette p) {
       modalBackgroundColor: p.bg,
     ),
     switchTheme: SwitchThemeData(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       thumbColor: WidgetStateProperty.all(Colors.white),
       trackColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected) ? p.gold : p.chl,

@@ -343,6 +343,7 @@ class _TaxFileView extends StatelessWidget {
                       ),
                       const Gap(8),
                       InkWell(
+                        mouseCursor: WidgetStateMouseCursor.clickable,
                         onTap: () => _clientsSheet(context, s, f),
                         child: Row(
                           children: [
@@ -519,6 +520,7 @@ class _Law6Checks extends StatelessWidget {
       final auto = law6AutoCheck(key, f, s.requests);
       final on = law6Checked(key, f, s.requests);
       return InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         onTap: !editable || auto != null
             ? null
             : () async {
@@ -994,6 +996,7 @@ class _TaxTagsScreenState extends State<TaxTagsScreen> {
           side: BorderSide(color: sel ? p.gold : p.line, width: sel ? 1.5 : 1),
         ),
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(12),
           onTap: () => setState(() => sel ? on.remove(t) : on.add(t)),
           child: SizedBox(
@@ -1262,6 +1265,7 @@ class ExistingFileHint extends StatelessWidget {
                 children: [
                   for (final f in hits)
                     ActionChip(
+                      mouseCursor: WidgetStateMouseCursor.clickable,
                       label: Row(mainAxisSize: MainAxisSize.min, children: [
                         Flexible(child: Text('${f.title} · ${f.regNo.isEmpty ? f.codeLabel : f.regNo}', style: txt(FS.cap, p.ink, w: FontWeight.w600))),
                         Law6Badge(f.id, padding: const EdgeInsetsDirectional.only(start: 6)),
@@ -1946,6 +1950,7 @@ class _TypeChip extends StatelessWidget {
         side: BorderSide(color: on ? p.gold : p.line, width: on ? 1.5 : 1),
       ),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
@@ -2107,6 +2112,7 @@ class _LegalFileView extends StatelessWidget {
                       Divider(color: p.line, height: 1),
                       const Gap(8),
                       InkWell(
+                        mouseCursor: WidgetStateMouseCursor.clickable,
                         onTap: () => _clientsSheet(context, s, f),
                         child: Row(
                           children: [

@@ -210,6 +210,9 @@ class LocalRepository implements OfficeRepository {
   void setCredentials(String? phone, String? passwordHash) {}
   @override
   Future<void> sync() async {}
+
+  @override
+  Future<void> drain() => _queue;
   @override
   String get syncSummary => 'البيانات على هذا الجهاز فقط';
 

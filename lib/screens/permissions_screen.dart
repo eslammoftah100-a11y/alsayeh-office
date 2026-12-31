@@ -86,6 +86,7 @@ class PermGrid extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         InkWell(
+                          mouseCursor: WidgetStateMouseCursor.clickable,
                           onTap: ro ? null : () => _toggleRow(ps),
                           child: Row(
                             children: [
@@ -154,6 +155,7 @@ class _PermBox extends StatelessWidget {
       color: on ? p.ch : p.surf,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
@@ -960,6 +962,7 @@ class QuickChip extends StatelessWidget {
       color: p.chip,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         borderRadius: BorderRadius.circular(999),
         onTap: onTap,
         child: Padding(

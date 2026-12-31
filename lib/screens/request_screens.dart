@@ -30,6 +30,7 @@ import '../services/refund_excel.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
+import '../widgets/logo.dart';
 import '../widgets/ui.dart';
 import '../widgets/secure_delete.dart' show kWhoAll, kUndoNever;
 import 'docs_screen.dart';
@@ -84,6 +85,8 @@ class OfficeLogoSeg extends StatelessWidget {
     final s = context.watch<AppState>();
     return Seg(
       key: const Key('office-logo-seg'),
+      height: isDesktop ? 28 : 40,
+      pad: isDesktop ? 2 : 4,
       options: const [kWithOfficeLogo, kNoOfficeLogo],
       selected: s.officeLogoOnForms ? kWithOfficeLogo : kNoOfficeLogo,
       onChanged: (o) {
@@ -210,7 +213,7 @@ class _FormPreviewScreenState extends State<FormPreviewScreen> {
     final imgs = _pages.images;
     return Scaffold(
       backgroundColor: Colors.black,
-      bottomNavigationBar: isDesktop && widget.def != null ? DownloadForms(def: widget.def!, values: widget.values, name: widget.name) : null,
+      bottomNavigationBar: isDesktop && widget.def != null ? DownloadForms(def: widget.def!, values: widget.values, name: widget.name, merged: true) : null,
       body: Column(
         children: [
           TopHeader(
@@ -223,7 +226,7 @@ class _FormPreviewScreenState extends State<FormPreviewScreen> {
           ),
           if (widget.def != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+              padding: isDesktop ? const EdgeInsets.fromLTRB(12, 4, 12, 2) : const EdgeInsets.fromLTRB(12, 10, 12, 4),
               child: OfficeLogoSeg(onChanged: _relogo),
             ),
           Expanded(
@@ -328,7 +331,9 @@ class RequestTemplatesScreen extends StatelessWidget {
             title: 'قوالب الطلبات',
             sub: '${all.length} قالب · ${s.visibleRequests.length} طلب مقدَّم',
             right: [
-              if (s.can('requests.templates'))
+              if (s.can('requests.templates') && isDesktop)
+                BackWord(key: const Key('add-template'), label: 'إضافة قالب', icon: 'plus', onTap: () => pushFull(context, const CustomTemplateScreen())),
+              if (s.can('requests.templates') && !isDesktop)
                 HBtn(
                   icon: 'plus',
                   label: 'إضافة نموذج',
@@ -337,9 +342,13 @@ class RequestTemplatesScreen extends StatelessWidget {
             ],
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
+            child: LayoutBuilder(builder: (context, box) {
+              final wide = isDesktop && box.maxWidth > 1000;
+              final children = <Widget>[
+                if (wide) ...[
+                  _OfficeBanner(templates: all.length, sections: cats.length, sent: s.visibleRequests.length),
+                  const Gap(12),
+                ],
                 const NoteBox(icon: 'info', text: kTemplatesGuide),
                 const Gap(10),
                 AppCard(
@@ -388,18 +397,100 @@ class RequestTemplatesScreen extends StatelessWidget {
                     },
                   ),
                 ],
-                for (final c in cats) ...[
-                  const Gap(14),
-                  SectionTitle(c, size: FS.sub),
-                  const Gap(6),
-                  for (final d in all.where((x) => catOf(x) == c)) ...[
-                    TemplateTile(def: d),
-                    const Gap(8),
+                if (wide)
+                  _twoColumns(cats, (c) => all.where((x) => catOf(x) == c).toList())
+                else
+                  for (final c in cats) ...[
+                    const Gap(14),
+                    SectionTitle(c, size: FS.sub),
+                    const Gap(6),
+                    for (final d in all.where((x) => catOf(x) == c)) ...[
+                      TemplateTile(def: d),
+                      const Gap(8),
+                    ],
                   ],
-                ],
+              ];
+              const pad = EdgeInsets.all(16);
+              // الكمبيوتر: كل القوالب مبنية، ليبقى المختار ظاهراً بعد تضييق القائمة.
+              return isDesktop
+                  ? SingleChildScrollView(padding: pad, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children))
+                  : ListView(padding: pad, children: children);
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// الأقسام في عمودين متوازنين، وكل قسم كاملاً في عموده.
+Widget _twoColumns(List<String> cats, List<FormDef> Function(String) of) {
+  final cols = [<Widget>[], <Widget>[]];
+  final size = [0.0, 0.0];
+  for (final c in cats) {
+    final k = size[0] <= size[1] ? 0 : 1;
+    final items = of(c);
+    size[k] += items.length + 0.6;
+    cols[k].addAll([
+      const Gap(14),
+      SectionTitle(c, size: FS.sub),
+      const Gap(6),
+      for (final d in items) ...[TemplateTile(def: d), const Gap(8)],
+    ]);
+  }
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cols[0])),
+      const Gap(14),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cols[1])),
+    ],
+  );
+}
+
+/// شريط المكتب أعلى القوالب عندما تكون المعاينة مغلقة.
+class _OfficeBanner extends StatelessWidget {
+  const _OfficeBanner({required this.templates, required this.sections, required this.sent});
+  final int templates, sections, sent;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    Widget stat(int n, String label) => Container(
+      width: 130,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.gold.withValues(alpha: 0.45)),
+      ),
+      child: Column(children: [Text('$n', style: head(FS.h2, p.gold)), Text(label, style: txt(FS.cap, p.onch))]),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: AlignmentDirectional.centerStart, end: AlignmentDirectional.centerEnd, colors: [p.ch, p.deep]),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: p.gold, width: 1.2),
+      ),
+      child: Row(
+        children: [
+          const LogoPanel(width: 92),
+          const Gap(20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('مكتب السايح', style: head(FS.h2 + 8, p.onch)),
+                Container(width: 70, height: 2.5, color: p.gold, margin: const EdgeInsets.symmetric(vertical: 6)),
+                Text('للاستشارات والمنازعات الضريبية والقانونية', style: txt(FS.data, p.onch)),
               ],
             ),
           ),
+          stat(templates, 'قالب'),
+          const Gap(10),
+          stat(sections, 'قسم'),
+          const Gap(10),
+          stat(sent, 'طلب مقدَّم'),
         ],
       ),
     );
@@ -792,6 +883,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
                 children: [
                   for (final f in hits)
                     ActionChip(
+                      mouseCursor: WidgetStateMouseCursor.clickable,
                       label: Row(mainAxisSize: MainAxisSize.min, children: [
                         Flexible(child: Text('${f.title} · ${f.codeLabel}', style: txt(FS.cap, p.ink, w: FontWeight.w600))),
                         Law6Badge(f.id, padding: const EdgeInsetsDirectional.only(start: 6)),
@@ -1171,6 +1263,10 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   }
 
   Future<void> _preview() async {
+    if (isDesktop) {
+      setState(() => _live = !_live);
+      return;
+    }
     await showFormPreview(context, def, _cleanValues(), title.text);
   }
 
@@ -1228,23 +1324,61 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   Widget build(BuildContext context) {
     final form = _form(context);
     if (!isDesktop) return form;
-    final width = MediaQuery.sizeOf(context).width;
-    return Row(
-      textDirection: TextDirection.rtl,
-      children: [
-        Expanded(child: form),
-        SizedBox(
-          width: (width * context.select<AppState, double>((s) => s.paneFraction)).clamp(420.0, 760.0),
-          child: ValueListenableBuilder(
-            valueListenable: _typed,
-            builder: (_, _, _) => _LiveFormPreview(def: def, values: _cleanValues()),
-          ),
-        ),
-      ],
+    final s = context.read<AppState>();
+    final byStep = context.select<AppState, double>((s) => s.paneFraction);
+    return LayoutBuilder(
+      builder: (context, c) => ValueListenableBuilder<double?>(
+        valueListenable: s.paneRatio,
+        builder: (context, ratio, _) {
+          final paneWidth = paneWidthFor(c.maxWidth, ratio ?? byStep);
+          return Row(
+            textDirection: TextDirection.rtl,
+            children: [
+              Expanded(child: form),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: _live ? 1 : 0),
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeInOutCubic,
+                builder: (context, v, _) => v == 0
+                    ? const SizedBox()
+                    : SizedBox(
+                        width: paneWidth * v,
+                        child: ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.centerRight,
+                            minWidth: paneWidth,
+                            maxWidth: paneWidth,
+                            child: Row(
+                              textDirection: TextDirection.rtl,
+                              children: [
+                                PaneSplitter(
+                                  // من القيمة الحالية لا من آخر رسم، حتى لا تضيع حركة بين إطارين.
+                        onDrag: (dx) => s.paneRatio.value = paneWidthFor(c.maxWidth, (paneWidthFor(c.maxWidth, s.paneRatio.value ?? byStep) + dx) / c.maxWidth) / c.maxWidth,
+                                  onEnd: s.savePaneRatio,
+                                  onReset: () => s.setPaneRatio(null),
+                                ),
+                                Expanded(
+                                  child: ValueListenableBuilder(
+                                    valueListenable: _typed,
+                                    builder: (_, _, _) => _LiveFormPreview(def: def, values: _cleanValues(), onClose: () => setState(() => _live = false)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 
-  @override
+  /// الكمبيوتر: المعاينة الحية مخفية حتى يضغط «معاينة».
+  bool _live = false;
+
   Widget _form(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
@@ -1687,6 +1821,7 @@ class RequestDetailScreen extends StatelessWidget {
                     children: [
                       for (final st in ReqStatus.all)
                         ChoiceChip(
+                          mouseCursor: WidgetStateMouseCursor.clickable,
                           label: Text(ReqStatus.label(st), style: txt(FS.meta, st == r.status ? Colors.white : p.ink, w: FontWeight.w600)),
                           selected: st == r.status,
                           selectedColor: _statusColor(p, st),
@@ -1707,6 +1842,7 @@ class RequestDetailScreen extends StatelessWidget {
                           },
                         ),
                       ActionChip(
+                        mouseCursor: WidgetStateMouseCursor.clickable,
                         avatar: AppIcon('cal', color: p.ink, size: 15),
                         label: Text('تاريخ التقديم', style: txt(FS.meta, p.ink)),
                         backgroundColor: p.chip,
@@ -1910,10 +2046,12 @@ class _CustomTemplateScreenState extends State<CustomTemplateScreen> {
 
 /// على الكمبيوتر: PDF وWord من المعاينة، بشعار المكتب وبدونه، وExcel لبيانات رد الضريبة.
 class DownloadForms extends StatelessWidget {
-  const DownloadForms({super.key, required this.def, required this.values, required this.name});
+  const DownloadForms({super.key, required this.def, required this.values, required this.name, this.merged = false});
   final FormDef def;
   final FValues values;
   final String name;
+  /// صف واحد، والتحميل يتبع اختيار الشعار الظاهر أعلى المعاينة.
+  final bool merged;
 
   Future<void> _save(BuildContext context, {required bool word, required bool logo}) async {
     final bytes = await _busy(context, 'جارٍ التجهيز…', () async => word
@@ -1939,6 +2077,30 @@ class DownloadForms extends StatelessWidget {
         Expanded(child: OBtn('${word ? 'Word' : 'PDF'} بدون شعار', icon: 'download', onTap: () => _save(context, word: word, logo: false))),
       ],
     );
+    if (merged) {
+      final logo = context.watch<AppState>().officeLogoOnForms;
+      final buttons = <Widget>[
+        if (values.isEmpty && s.can('requests.add')) PBtn('ملء الطلب', icon: 'edit', height: 40, onTap: () => startRequest(context, def)),
+        OBtn('تحميل PDF', icon: 'download', height: 40, onTap: () => _save(context, word: false, logo: logo)),
+        OBtn('تحميل Word', icon: 'download', height: 40, onTap: () => _save(context, word: true, logo: logo)),
+        if (sheet != null)
+          OBtn('تحميل Excel', icon: 'table', height: 40, onTap: () async {
+            if (await saveAs('$name.xlsx', refundSheetXlsx(sheet, values))) doneToast('تم حفظ الملف');
+          }),
+      ];
+      return Container(
+        color: p.bg,
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+        child: Row(
+          children: [
+            for (final (i, b) in buttons.indexed) ...[
+              if (i > 0) const Gap(8),
+              Expanded(child: b),
+            ],
+          ],
+        ),
+      );
+    }
     return Container(
       color: p.bg,
       padding: const EdgeInsets.all(12),
@@ -1967,7 +2129,8 @@ class DownloadForms extends StatelessWidget {
 
 /// معاينة حية على اليسار أثناء ملء الطلب: يُعاد الرسم بعد توقف الكتابة.
 class _LiveFormPreview extends StatefulWidget {
-  const _LiveFormPreview({required this.def, required this.values});
+  const _LiveFormPreview({required this.def, required this.values, required this.onClose});
+  final VoidCallback onClose;
   final FormDef def;
   final FValues values;
   @override
@@ -2029,10 +2192,19 @@ class _LiveFormPreviewState extends State<_LiveFormPreview> {
     final pages = _pages;
     return Scaffold(
       backgroundColor: p.bg,
-      bottomNavigationBar: DownloadForms(def: widget.def, values: widget.values, name: _defaultTitle(widget.def, widget.values)),
+      bottomNavigationBar: DownloadForms(def: widget.def, values: widget.values, name: _defaultTitle(widget.def, widget.values), merged: true),
       body: Column(
         children: [
-          const Padding(padding: EdgeInsets.all(12), child: OfficeLogoSeg()),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Row(
+              children: [
+                const Expanded(child: OfficeLogoSeg()),
+                const Gap(8),
+                BackWord(label: 'إغلاق المعاينة', icon: 'x', onTap: widget.onClose),
+              ],
+            ),
+          ),
           Expanded(
             child: _failed
                 ? Center(child: Text('تعذّر رسم المعاينة', style: txt(FS.meta, p.red)))

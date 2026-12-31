@@ -30,6 +30,7 @@ Future<void> main() async {
   );
   AppState.onDone = (m) => doneToast(m);
   runApp(ChangeNotifierProvider.value(value: state, child: const AlsayehApp()));
+  onQuit = state.shutdown;
   await initWindow();
   // المقاس المحفوظ يُطبَّق فوراً لا بعد تحميل البيانات، حتى لا تتغير النافذة وهي مرسومة.
   await applyWindowSize(await savedWindowSize());

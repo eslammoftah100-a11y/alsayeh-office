@@ -830,6 +830,16 @@ class SyncRepository implements OfficeRepository {
     return changed;
   }
 
+  @override
+  Future<void> drain() async {
+    _timer?.cancel();
+    final pending = _debounce?.isActive ?? false;
+    _debounce?.cancel();
+    await local.drain();
+    // تعديل لم تبدأ مزامنته بعد، أو مزامنة جارية: تُستكمل. بلا إنترنت يبقى في صندوق الانتظار المحفوظ.
+    if (pending || _running != null) await sync();
+  }
+
   void dispose() {
     _timer?.cancel();
     _debounce?.cancel();

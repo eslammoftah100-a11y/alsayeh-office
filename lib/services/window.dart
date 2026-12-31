@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
@@ -15,16 +18,32 @@ class _CloseGuard with WindowListener {
   void onWindowClose() async {
     final context = appNavigator.currentContext;
     if (context == null) {
-      await windowManager.destroy();
+      await _quit();
       return;
     }
     if (_asking) return;
     _asking = true;
     final ok = await confirm(context, 'هل تريد الخروج من البرنامج؟', 'هتقفل البرنامج، وبياناتك محفوظة وتسجيل دخولك يبقى كما هو.', yes: 'خروج');
     _asking = false;
-    if (ok) await windowManager.destroy();
+    if (ok) await _quit();
+  }
+
+  /// تختفي النافذة فوراً، ثم يُستكمل الحفظ والمزامنة، ثم ينتهي البرنامج.
+  Future<void> _quit() async {
+    // مهلة قصوى حتى لا تبقى العملية معلقة في الخلفية.
+    Timer(const Duration(seconds: 30), () => exit(0));
+    try {
+      await windowManager.hide();
+    } catch (_) {}
+    try {
+      await onQuit?.call().timeout(const Duration(seconds: 25));
+    } catch (_) {}
+    await windowManager.destroy();
   }
 }
+
+/// ما يُستكمل بعد اختفاء النافذة وقبل إنهاء البرنامج.
+Future<void> Function()? onQuit;
 
 final _closeGuard = _CloseGuard();
 

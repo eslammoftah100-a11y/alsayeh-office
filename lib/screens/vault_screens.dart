@@ -375,6 +375,7 @@ class _VaultAccountScreenState extends State<VaultAccountScreen> {
 
     // أيقونة وتحتها كلمتها («نسخ»، «إظهار») لتكون واضحة.
     Widget labeledIcon(String icon, String text, VoidCallback onTap) => InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: ConstrainedBox(

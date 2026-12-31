@@ -1138,6 +1138,7 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
           side: BorderSide(color: on ? p.gold : p.line, width: on ? 1.5 : 1),
         ),
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(14),
           onTap: () => setState(() => sel = k),
           onDoubleTap: () =>
@@ -1217,6 +1218,7 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
                   )
                 else
                   InkWell(
+                    mouseCursor: WidgetStateMouseCursor.clickable,
                     borderRadius: BorderRadius.circular(999),
                     onTap: s.can('deadlines.edit')
                         ? () async {
@@ -1662,6 +1664,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
   ) {
     final p = AppPalette.of(context);
     return InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       onTap: () async {
         final r = await pickFromList(
           context,
@@ -1796,6 +1799,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
             ),
             if (multiTax)
               InkWell(
+                mouseCursor: WidgetStateMouseCursor.clickable,
                 borderRadius: BorderRadius.circular(999),
                 onTap: () => setState(() {
                   multiTax = false;
@@ -1819,7 +1823,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
               Semantics(
                 button: true,
                 selected: taxSel.contains(t),
-                child: GestureDetector(
+                child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
                   onTap: () => tap(t),
                   onLongPress: () => hold(t),
                   child: AnimatedContainer(
@@ -1859,7 +1863,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                       ],
                     ),
                   ),
-                ),
+                )),
               ),
             Semantics(
               button: true,

@@ -72,6 +72,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
       sub = 'آخر ميعاد ${dmy(r.effectiveDue)}';
     }
     return InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       onTap:
           context.read<AppState>().canAny(['returns.submit', 'returns.extend'])
           ? () => _actions(context, r)
@@ -438,6 +439,7 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
                     Row(
                       children: [
                         InkWell(
+                          mouseCursor: WidgetStateMouseCursor.clickable,
                           onTap: () async {
                             final r = await pickFromList(
                               context,

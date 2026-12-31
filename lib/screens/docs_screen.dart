@@ -1131,6 +1131,7 @@ class DocsScreen extends StatelessWidget {
       color: gold ? p.gold : p.ch2,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: SizedBox(

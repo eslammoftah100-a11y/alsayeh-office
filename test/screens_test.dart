@@ -279,7 +279,7 @@ void main() {
     await shot(t, '26d_themes_pairs', () => const ThemesScreen(), theme: 'eta_day', act: (t) async {
       await t.pump(const Duration(milliseconds: 300));
       final ids = AppPalette.all.map((p) => p.id).toList();
-      expect(ids, ['charcoal_day', 'charcoal_night', 'blue_day', 'blue_night', 'green_day', 'green_night', 'eta_day', 'eta_night']);
+      expect(ids, ['charcoal_day', 'charcoal_night', 'blue_day', 'blue_night', 'green_day', 'green_night', 'eta_day', 'eta_night', 'navy_day', 'navy_night']);
       expect(find.text('أزرق وأخضر · نهاري'), findsWidgets); // في الرأس وفي القائمة
       // النهاري يميناً وجنبه الليلي في نفس السطر
       final d = t.getCenter(find.text('فحمي · نهاري'));

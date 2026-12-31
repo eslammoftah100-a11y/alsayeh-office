@@ -376,6 +376,7 @@ class _CallBtn extends StatelessWidget {
           side: BorderSide(color: p.gold.withValues(alpha: 0.55)),
         ),
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: ConstrainedBox(
@@ -670,7 +671,7 @@ Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact =
                 runSpacing: 8,
                 children: [
                   for (final k in kTaxLinkIcons.keys)
-                    GestureDetector(
+                    MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
                       key: Key('taxicon-$k'),
                       onTap: () => set(() {
                         icon = k;
@@ -684,7 +685,7 @@ Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact =
                         ),
                         child: TaxLinkBadge(icon: k, size: 40),
                       ),
-                    ),
+                    )),
                 ],
               ),
               const Gap(14),
