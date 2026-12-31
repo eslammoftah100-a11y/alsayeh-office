@@ -2150,7 +2150,7 @@ class _AppFieldState extends State<AppField> {
         ],
       ),
     );
-    return Column(
+    return TabStop(child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -2205,8 +2205,17 @@ class _AppFieldState extends State<AppField> {
         ],
         if (widget.footer != null) ...[const Gap(3), widget.footer!],
       ],
-    );
+    ));
   }
+}
+
+/// محطة لمفتاح Tab: خانة إدخال، أو أزرار الحفظ أسفل النموذج ([last]) وتأتي بعد كل الخانات.
+class TabStop extends StatelessWidget {
+  const TabStop({super.key, this.last = false, required this.child});
+  final bool last;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// شريط أزرار سفلي ثابت.
@@ -2224,7 +2233,7 @@ class BottomActions extends StatelessWidget {
         16,
         10 + MediaQuery.viewPaddingOf(context).bottom * 0,
       ),
-      child: Row(
+      child: TabStop(last: true, child: Row(
         children: [
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0) const Gap(8),
@@ -2234,7 +2243,7 @@ class BottomActions extends StatelessWidget {
             ),
           ],
         ],
-      ),
+      )),
     );
   }
 }

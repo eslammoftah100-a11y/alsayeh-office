@@ -278,6 +278,92 @@ void main() {
     expect(find.textContaining('سجل العملاء ('), findsNothing);
   });
 
+  testWidgets('1.54: Tab walks every field of a long request in order, then preview, then save', (t) async {
+    await boot(t, const MainShell(), backspace: true);
+    final def = state.requestTemplates.reduce((a, b) => a.inputs.length >= b.inputs.length ? a : b);
+    MainShellState.current!.openIn(4, RequestFillScreen(templateId: def.id));
+    await settle(t);
+    String label() {
+      final c = FocusManager.instance.primaryFocus!.context!;
+      final f = c.findAncestorWidgetOfExactType<AppField>();
+      if (f != null) return f.label;
+      String? b;
+      c.visitAncestorElements((e) {
+        if (e.widget is OBtn) b = (e.widget as OBtn).text;
+        if (e.widget is PBtn) b = (e.widget as PBtn).text;
+        return b == null;
+      });
+      return b ?? '${c.widget}';
+    }
+
+    Future<String> tab({bool back = false}) async {
+      if (back) await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      if (back) await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      return label();
+    }
+
+    final seen = <String>[];
+    for (var i = 0; i < 80; i++) {
+      final l = await tab();
+      seen.add(l);
+      if (l == 'حفظ في الملف') break;
+    }
+    debugPrint('TAB ${def.title}: ${seen.join(' | ')}');
+    expect(seen.first, 'اسم الطلب');
+    expect(seen.sublist(seen.length - 3), ['ملاحظات', 'معاينة', 'حفظ في الملف']);
+    // كل خانة في القالب مرّ عليها Tab.
+    for (final i in def.inputs.where((i) => i.when == null)) {
+      expect(seen, contains(i.label), reason: i.label);
+    }
+    expect(await tab(back: true), 'معاينة');
+    expect(await tab(back: true), 'ملاحظات');
+    final rest = <String>[];
+    for (var i = 0; i < seen.length - 3; i++) {
+      rest.add(await tab(back: true));
+    }
+    expect(rest, seen.sublist(0, seen.length - 3).reversed.toList());
+    expect(find.byType(RequestFillScreen), findsOneWidget);
+  });
+
+  testWidgets('1.54: on every request template Tab reaches each field, then preview and save', (t) async {
+    await boot(t, const MainShell(), backspace: true);
+    final bad = <String>[];
+    for (final def in state.requestTemplates) {
+      MainShellState.current!.openIn(4, RequestFillScreen(key: ValueKey(def.id), templateId: def.id));
+      await settle(t);
+      final seen = <String>[];
+      for (var i = 0; i < 320; i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        for (var k = 0; k < 6; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        final c = FocusManager.instance.primaryFocus!.context!;
+        final f = c.findAncestorWidgetOfExactType<AppField>();
+        String? b = f?.label;
+        if (b == null) {
+          c.visitAncestorElements((e) {
+            if (e.widget is OBtn) b = (e.widget as OBtn).text;
+            if (e.widget is PBtn) b = (e.widget as PBtn).text;
+            return b == null;
+          });
+        }
+        seen.add(b ?? '?');
+        if (b == 'حفظ في الملف') break;
+      }
+      final missing = [for (final i in def.inputs) if (i.when == null && !seen.contains(i.label)) i.label];
+      final end = seen.length > 2 ? seen.sublist(seen.length - 2).join(',') : seen.join(',');
+      if (missing.isNotEmpty || end != 'معاينة,حفظ في الملف') bad.add('${def.title}: ناقص $missing، النهاية $end');
+      MainShellState.current!.back();
+      await settle(t);
+    }
+    debugPrint('TEMPLATES ${state.requestTemplates.length} BAD ${bad.join(' / ')}');
+    expect(bad, isEmpty);
+  });
+
   testWidgets('files: the file opens in the left pane, the splitter resizes and remembers, close button hides it', (t) async {
     await boot(t, const MainShell());
     await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);

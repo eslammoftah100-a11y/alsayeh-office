@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../screens/shell.dart';
 import '../services/window.dart';
 import 'side_rail.dart';
+import 'ui.dart';
 
 /// الكمبيوتر: التحكم بلوحة المفاتيح في كل الشاشات من مكان واحد.
 /// الأسهم تنقل التحديد حسب موضع العناصر على الشاشة، وEnter يضغط المحدد، وBackspace يرجع خطوة.
@@ -200,6 +201,109 @@ class _KeyboardNavState extends State<KeyboardNav> {
     _refresh();
   }
 
+  // ───────── Tab داخل النماذج ─────────
+
+  static TabStop? _stopOf(FocusNode n) => n.context?.findAncestorWidgetOfExactType<TabStop>();
+
+  /// محطات النموذج المعروض بترتيب القراءة: من أعلى لأسفل ومن اليمين لليسار، ثم أزرار الحفظ.
+  /// محطة واحدة لكل خانة (خانة الكتابة لا أيقونة الميكروفون).
+  List<FocusNode> _stops(ModalRoute<Object?> route) {
+    final byStop = <TabStop, FocusNode>{};
+    final buttons = <FocusNode>[];
+    for (final n in FocusManager.instance.rootScope.descendants) {
+      if (n is FocusScopeNode || !n.canRequestFocus || n.skipTraversal || _rect(n) == null) continue;
+      final stop = _stopOf(n);
+      if (stop == null || ModalRoute.of(n.context!) != route) continue;
+      if (stop.last) {
+        buttons.add(n);
+      } else if (!byStop.containsKey(stop) || _isField(n)) {
+        byStop[stop] = n;
+      }
+    }
+    int order(FocusNode a, FocusNode b) {
+      final ra = _rect(a)!, rb = _rect(b)!;
+      // خانات الصف الواحد قد تختلف قممها قليلاً.
+      if ((ra.top - rb.top).abs() > 24) return ra.top.compareTo(rb.top);
+      return rb.right.compareTo(ra.right);
+    }
+
+    return [...byStop.values.toList()..sort(order), ...buttons..sort(order)];
+  }
+
+  /// النموذج الذي فيه المؤشر، وإلا النموذج الظاهر.
+  ModalRoute<Object?>? _formRoute() {
+    final now = FocusManager.instance.primaryFocus;
+    if (now?.context != null && _stopOf(now!) != null) return ModalRoute.of(now.context!);
+    for (final n in FocusManager.instance.rootScope.descendants) {
+      if (n is FocusScopeNode || _rect(n) == null) continue;
+      final stop = _stopOf(n);
+      if (stop != null && !stop.last && _onScreen(n)) return ModalRoute.of(n.context!);
+    }
+    return null;
+  }
+
+  bool _tabbing = false;
+
+  Future<void> _tab(ModalRoute<Object?> route, bool back) async {
+    if (_tabbing) return;
+    _tabbing = true;
+    try {
+      ScrollPosition? page;
+      for (final n in _stops(route)) {
+        if (!_stopOf(n)!.last) {
+          page = Scrollable.maybeOf(n.context!, axis: Axis.vertical)?.position;
+          break;
+        }
+      }
+      final from = FocusManager.instance.primaryFocus;
+      // القائمة لا تبني إلا القريب من الظاهر: تُمرَّر حتى تظهر الخانة التالية.
+      for (var tries = 0; tries < 30 && mounted; tries++) {
+        final stops = _stops(route);
+        if (stops.isEmpty) return;
+        var i = from == null ? -1 : stops.indexOf(from);
+        if (i < 0 && from?.context != null) {
+          // المؤشر على أيقونة داخل الخانة (ميكروفون مثلاً): تُحسب من خانتها.
+          final stop = _stopOf(from!);
+          i = stops.indexWhere((n) => stop != null && _stopOf(n) == stop);
+        }
+        final to = i < 0 ? (back ? stops.length - 1 : 0) : i + (back ? -1 : 1);
+        final next = to >= 0 && to < stops.length ? stops[to] : null;
+        final onButtons = i >= 0 && _stopOf(stops[i])!.last;
+        double? jump;
+        if (page != null) {
+          final step = page.viewportDimension * 0.7;
+          if (!back && i >= 0 && !onButtons && (next == null || _stopOf(next)!.last) && page.pixels < page.maxScrollExtent - 0.5) {
+            jump = math.min(page.maxScrollExtent, page.pixels + step);
+          } else if (!back && (next == null || i < 0) && page.pixels > 0.5) {
+            // بعد الحفظ، أو أول ضغطة: من أول النموذج.
+            jump = 0;
+          } else if (back && onButtons && (next == null || !_stopOf(next)!.last) && page.pixels < page.maxScrollExtent - 0.5) {
+            jump = page.maxScrollExtent;
+          } else if (back && !onButtons && i >= 0 && next == null && page.pixels > 0.5) {
+            jump = math.max(0, page.pixels - step);
+          }
+        }
+        if (jump != null) {
+          page!.jumpTo(jump);
+          await WidgetsBinding.instance.endOfFrame;
+          continue;
+        }
+        final target = next ?? (back ? stops.last : stops.first);
+        _last = target;
+        target.requestFocus();
+        if (!_stopOf(target)!.last) {
+          await Scrollable.ensureVisible(target.context!, alignment: 0.4, duration: const Duration(milliseconds: 140));
+        }
+        if (!mounted) return;
+        setState(() => _active = true);
+        _refresh();
+        return;
+      }
+    } finally {
+      _tabbing = false;
+    }
+  }
+
   // ───────── المفاتيح ─────────
 
   static final _arrows = {
@@ -214,7 +318,15 @@ class _KeyboardNavState extends State<KeyboardNav> {
   KeyEventResult _onKey(KeyEvent e) {
     if (e is KeyUpEvent || !mounted) return KeyEventResult.ignored;
     final k = HardwareKeyboard.instance;
-    if (k.isControlPressed || k.isAltPressed || k.isMetaPressed || _typing) return KeyEventResult.ignored;
+    if (k.isControlPressed || k.isAltPressed || k.isMetaPressed) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.tab) {
+      final route = _formRoute();
+      // النوافذ وشاشة الدخول بلا شريط حفظ: يبقى Tab المعتاد حتى يصل لأزرارها.
+      if (route == null || !_stops(route).any((n) => _stopOf(n)!.last)) return KeyEventResult.ignored;
+      _tab(route, k.isShiftPressed);
+      return KeyEventResult.handled;
+    }
+    if (_typing) return KeyEventResult.ignored;
     final d = _arrows[e.logicalKey];
     if (d != null) {
       // التقويم له تنقله الخاص بالأسهم.
