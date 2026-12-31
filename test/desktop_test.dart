@@ -15,6 +15,8 @@ import 'package:alsayeh_office/screens/shell.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:alsayeh_office/widgets/desktop.dart';
 import 'package:alsayeh_office/widgets/side_rail.dart';
+import 'package:alsayeh_office/widgets/logo.dart';
+import 'package:alsayeh_office/main.dart';
 import 'package:alsayeh_office/widgets/ui.dart' show MicDot;
 import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
 import 'package:flutter/gestures.dart';
@@ -88,6 +90,43 @@ void main() {
     expect(rail.width, 100);
     expect(find.byKey(const Key('pane-splitter')).hitTestable(), findsNothing);
     await snap(t, '01_home');
+  });
+
+  testWidgets('1.53: logo fixed on the rail, icons start under the top bar, version at the bottom, calm page change', (t) async {
+    await boot(t, const MainShell());
+    final rail = find.byType(SideRail);
+    expect(find.descendant(of: rail, matching: find.byType(LogoTile)), findsOneWidget);
+    expect(find.byType(LogoTile), findsOneWidget);
+    expect(t.getRect(find.byKey(const Key('rail-0'))).top, greaterThanOrEqualTo(homeHeaderHeight.value));
+    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.53')), findsOneWidget);
+    expect(t.getRect(find.text('الإصدار 1.53')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    await t.tap(find.byKey(const Key('rail-2')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    // صورة الشاشة السابقة تبقى تحت الجديدة أثناء الظهور.
+    expect(find.byWidgetPredicate((w) => w is RawImage && w.fit == BoxFit.fill && w.image != null), findsOneWidget);
+    await settle(t);
+    await snap(t, '02_files');
+    // أصغر نافذة: الأيقونات والإصدار بلا تداخل.
+    t.view.physicalSize = const Size(1100, 700);
+    await settle(t);
+    expect(t.getRect(find.text('الإصدار 1.53')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('1.53: the splash holds with its logo already decoded, then the app fades in over it', (t) async {
+    await t.runAsync(precacheSplashLogo);
+    splashHold.value = true;
+    addTearDown(() => splashHold.value = false);
+    await boot(t, const RootGate());
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(t.widget<RawImage>(find.descendant(of: find.byType(SplashScreen), matching: find.byType(RawImage))).image, isNotNull);
+    splashHold.value = false;
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 140));
+    expect(find.byType(SplashScreen), findsOneWidget);
+    await settle(t);
+    expect(find.byType(SplashScreen), findsNothing);
   });
 
   testWidgets('files: the file opens in the left pane, the splitter resizes and remembers, close button hides it', (t) async {

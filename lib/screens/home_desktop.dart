@@ -7,8 +7,8 @@ import '../core/palette.dart';
 import '../data/models.dart';
 import '../logic/dates.dart';
 import '../state/app_state.dart';
-import '../widgets/logo.dart';
 import '../widgets/nav.dart';
+import '../widgets/side_rail.dart';
 import '../widgets/ui.dart';
 import 'file_screen.dart';
 import 'forms_screen.dart';
@@ -71,10 +71,9 @@ class _DesktopHomeState extends State<DesktopHome> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // الشعار انتقل إلى أعلى الشريط الجانبي.
           Row(
             children: [
-              const LogoTile(size: 92, shadow: false),
-              const Gap(14),
               Expanded(
                 flex: 4,
                 child: Column(
@@ -311,7 +310,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       backgroundColor: p.bg,
       body: Column(
         children: [
-          header,
+          ReportHeight(to: homeHeaderHeight, child: header),
           Expanded(
             child: Stack(
               children: [

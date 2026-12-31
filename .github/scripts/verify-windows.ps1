@@ -23,6 +23,8 @@ public static class Win {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
 }
 "@
 function Shot($name) {
@@ -47,6 +49,40 @@ function Launch() {
   if ($p.MainWindowHandle -eq 0) { throw 'لم تظهر النافذة' }
   Start-Sleep 15
   return $p
+}
+
+# عدد النقاط الغامقة في وسط النافذة: صفر = مربع أبيض بلا شعار.
+function LogoPixels($h, $name) {
+  $r = New-Object Win+RECT
+  [Win]::GetWindowRect($h, [ref]$r) | Out-Null
+  $cx = [int](($r.L + $r.R) / 2); $cy = [int](($r.T + $r.B) / 2)
+  $bmp = New-Object System.Drawing.Bitmap 140, 140
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($cx - 70, $cy - 70, 0, 0, $bmp.Size)
+  $n = 0
+  for ($x = 0; $x -lt 140; $x += 2) { for ($y = 0; $y -lt 140; $y += 2) { $c = $bmp.GetPixel($x, $y); if (($c.R + $c.G + $c.B) -lt 420) { $n++ } } }
+  $bmp.Save("$PWD\shots\$name.png"); $g.Dispose(); $bmp.Dispose()
+  return $n
+}
+# أول ثانية من ظهور النافذة.
+function Opening($label) {
+  $p = Start-Process $exe -PassThru
+  $h = [IntPtr]::Zero
+  for ($i = 0; $i -lt 1200; $i++) { Start-Sleep -Milliseconds 25; $p.Refresh(); $h = $p.MainWindowHandle; if ($h -ne 0 -and [Win]::IsWindowVisible($h)) { break } }
+  if ($h -eq 0) { throw 'لم تظهر النافذة' }
+  [Win]::SetForegroundWindow($h) | Out-Null
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  $seen = @()
+  foreach ($at in 100, 350, 600, 850, 1100) {
+    while ($sw.ElapsedMilliseconds -lt $at) { Start-Sleep -Milliseconds 10 }
+    $ms = $sw.ElapsedMilliseconds
+    $n = LogoPixels $h "$label-$at"
+    Write-Host "$label — بعد $ms ms من ظهور النافذة: نقاط الشعار $n"
+    $seen += $n
+  }
+  Stop-Process -Id $p.Id -Force
+  Start-Sleep 2
+  return $seen
 }
 
 # 1) السابقة (الأساسية): تثبيت، ثم بيانات توضيحية ودخول محفوظ، ثم فتح.
@@ -78,6 +114,10 @@ function Check($stage) {
   "$stage — البيانات والدخول باقيان"
 }
 Check 'السابقة مفتوحة'
+Stop-Process -Id $p.Id -Force
+Start-Sleep 3
+Opening 'السابقة' | Out-Null
+$p = Launch
 $oldVersion = (Get-Item $exe).VersionInfo.ProductVersion
 
 # 2) الجديدة والسابقة مفتوحة، بنفس أمر التحديث من داخل البرنامج (البرنامج يخرج فور تشغيل المثبّت).
@@ -95,6 +135,10 @@ if ($run[0].MainWindowTitle -match 'تجريب') { throw 'العنوان تجر�
 Check 'بعد التحديث'
 $run | Stop-Process -Force
 Start-Sleep 2
+
+# شعار الفتح في الجديدة (والسابقة للمقارنة سُجّلت قبل التحديث).
+$seen = @(Opening 'الجديدة')
+if (($seen | Where-Object { $_ -lt 200 }).Count) { throw "مربع الفتح ظهر بلا شعار: $($seen -join ', ')" }
 
 # 3) فتح ثم إغلاق من زر النافذة وتأكيد «خروج» (بلوحة المفاتيح).
 $p = Launch

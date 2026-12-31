@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'services/window.dart';
 import 'core/platform.dart';
 import 'dart:ui' show PointerDeviceKind;
@@ -29,12 +31,43 @@ Future<void> main() async {
         : SyncRepository(local, HttpSyncTransport(kSyncUrl)),
   );
   AppState.onDone = (m) => doneToast(m);
+  if (isDesktop) {
+    // الشعار يُجهَّز قبل أول إطار (والنافذة لا تظهر إلا به)، والمظهر المحفوظ من البداية.
+    state.themeId = (await SharedPreferences.getInstance()).getString('themeId') ?? state.themeId;
+    await precacheSplashLogo();
+    splashHold.value = true;
+  }
   runApp(ChangeNotifierProvider.value(value: state, child: const AlsayehApp()));
+  if (isDesktop) {
+    unawaited(WidgetsBinding.instance.waitUntilFirstFrameRasterized
+        .then((_) => Future<void>.delayed(kSplashMin))
+        .then((_) => splashHold.value = false));
+  }
   onQuit = state.shutdown;
   await initWindow();
   // المقاس المحفوظ يُطبَّق فوراً لا بعد تحميل البيانات، حتى لا تتغير النافذة وهي مرسومة.
   await applyWindowSize(await savedWindowSize());
   await state.init();
+}
+
+/// الكمبيوتر: تبقى شاشة الشعار هذه المدة على الأقل، والبيانات تُحمَّل وراءها.
+const kSplashMin = Duration(milliseconds: 1500);
+final splashHold = ValueNotifier<bool>(false);
+
+/// يفك صورة شعار الفتح ويبقيها في الذاكرة، فلا يظهر مربعها فارغاً.
+Future<void> precacheSplashLogo() {
+  final done = Completer<void>();
+  final stream = const AssetImage('assets/images/logo_light.png').resolve(ImageConfiguration.empty);
+  late final ImageStreamListener listener;
+  listener = ImageStreamListener((image, _) {
+    image.dispose();
+    stream.removeListener(listener);
+    if (!done.isCompleted) done.complete();
+  }, onError: (_, _) {
+    if (!done.isCompleted) done.complete();
+  });
+  stream.addListener(listener);
+  return done.future.timeout(const Duration(seconds: 3), onTimeout: () {});
 }
 
 class AlsayehApp extends StatelessWidget {
@@ -43,7 +76,7 @@ class AlsayehApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final pal = s.ready ? s.palette : AppPalette.all.first;
+    final pal = s.ready || isDesktop ? s.palette : AppPalette.all.first;
     return MaterialApp(
       title: kTrialBuild ? 'السايح تجريبية' : 'السايح',
       navigatorKey: appNavigator,
@@ -77,6 +110,26 @@ class RootGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
+    if (!isDesktop) return _screen(s);
+    // الشاشة التالية تظهر بهدوء فوق شعار الفتح دون إطار فارغ بينهما.
+    return ValueListenableBuilder<bool>(
+      valueListenable: splashHold,
+      builder: (context, hold, _) {
+        final splash = hold || !s.ready;
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 280),
+          switchInCurve: Curves.easeInOutCubic,
+          transitionBuilder: (child, a) => child.key == const ValueKey('splash') ? child : FadeTransition(opacity: a, child: child),
+          layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          child: splash
+              ? const SplashScreen(key: ValueKey('splash'))
+              : KeyedSubtree(key: const ValueKey('app'), child: _screen(s)),
+        );
+      },
+    );
+  }
+
+  Widget _screen(AppState s) {
     if (!s.ready) return const SplashScreen();
     if (!s.firstOpenDone) return const WelcomeScreen();
     if (s.needsSetup) return const OwnerSetupScreen();

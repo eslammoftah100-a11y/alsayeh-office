@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import '../services/window.dart';
 import 'new_file_screen.dart';
 import 'search_screen.dart';
@@ -56,30 +58,59 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
     setState(() => _closing = false);
   }
 
-  late final _page = AnimationController(vsync: this, duration: const Duration(milliseconds: 440), value: 1);
+  late final _page = AnimationController(vsync: this, duration: const Duration(milliseconds: 280), value: 1);
 
-  /// الكمبيوتر: شريط التنقل يمين الشاشة، وكل قسم (ومنها «الخيارات») يفتح صفحته كاملة.
+  /// صورة الشاشة السابقة تبقى تحت الجديدة حتى تكتمل، فلا يظهر فراغ ولا وميض.
+  ui.Image? _old;
+  final _snapKey = GlobalKey();
+
+  void _snapshot() {
+    _old?.dispose();
+    _old = null;
+    final box = _snapKey.currentContext?.findRenderObject();
+    if (box is! RenderRepaintBoundary) return;
+    try {
+      _old = box.toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context));
+    } catch (_) {}
+  }
+
+  /// الكمبيوتر: شريط التنقل يمين الشاشة، وكل قسم يظهر بهدوء فوق السابق.
   Widget _railLayout(Widget body) {
     if (!isDesktop) return body;
-    return Row(
-      textDirection: TextDirection.rtl,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SideRail(selected: index, onTap: (i) => select(i, reset: true)),
-        Expanded(
-          child: ClipRect(
-            child: AnimatedBuilder(
-              animation: _page,
-              child: body,
-              builder: (_, child) {
-                final v = Curves.easeOutCubic.transform(_page.value);
-                return Opacity(opacity: (v * 1.4).clamp(0.0, 1.0), child: Transform.translate(offset: Offset(90 * (1 - v), 0), child: child));
-              },
+    final p = AppPalette.of(context);
+    return LayoutBuilder(builder: (context, box) => ValueListenableBuilder<double>(
+      valueListenable: homeHeaderHeight,
+      builder: (context, header, _) {
+        final geo = RailGeometry.fit(box.maxHeight, header);
+        return Row(
+          textDirection: TextDirection.rtl,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SideRail(geo: geo, selected: index, onTap: (i) => select(i, reset: true)),
+            Expanded(
+              child: RepaintBoundary(
+                key: _snapKey,
+                child: AnimatedBuilder(
+                  animation: _page,
+                  child: body,
+                  builder: (_, child) {
+                    final moving = _page.value < 1;
+                    // الشجرة واحدة دائماً حتى لا تُعاد الشاشة من أولها عند انتهاء الحركة.
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (moving && _old != null) RawImage(image: _old, fit: BoxFit.fill) else const SizedBox(),
+                        Opacity(opacity: moving ? Curves.easeInOutCubic.transform(_page.value) : 1, child: ColoredBox(color: p.bg, child: child)),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
-    );
+          ],
+        );
+      },
+    ));
   }
 
   static const _app = MethodChannel('alsayeh/app');
@@ -95,6 +126,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
   void dispose() {
     UpdateController.I.removeListener(_onUpdate);
     _page.dispose();
+    _old?.dispose();
     if (current == this) current = null;
     super.dispose();
   }
@@ -303,6 +335,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
 
   void select(int i, {bool reset = false}) {
     final changed = i != index;
+    if (changed && isDesktop) _snapshot();
     if (i == index || reset) {
       _keys[i].currentState?.popUntil((r) => r.isFirst);
       _panes[i].currentState?.popUntil((r) => r.isFirst);
