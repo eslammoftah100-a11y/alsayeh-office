@@ -1,10 +1,10 @@
 {
- "version": "1.51",
- "build": 51,
- "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/win-v1.51-law6-test5/alsayeh-win-v1.51-law6-test5-setup.exe",
+ "version": "1.52",
+ "build": 52,
+ "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/win-v1.52-law6-test6/alsayeh-win-v1.52-law6-test6-setup.exe",
  "notes": [
-  "قبول طلب الانضمام أو العدول يغيّر قانون الملف تلقائياً",
-  "تعديلات قائمتي التحقق",
-  "تحديث النسخة التجريبية من داخلها"
+  "شريط التنقل يمين الشاشة، و«الخيارات» صفحة كاملة",
+  "المعاينة عند الضغط، بفاصل يُسحب وزر «إغلاق المعاينة»",
+  "زر «إضافة قالب»، ومظهر «كحلي»، وإغلاق أسرع"
  ]
 }
