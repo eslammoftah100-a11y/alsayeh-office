@@ -821,7 +821,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
         actions: [
           TextButton(onPressed: () => popSelf(c, false), child: Text('رجوع', style: txt(FS.body, p.mut, w: FontWeight.w700))),
           if (block == null)
-            TextButton(onPressed: () => popSelf(c, true), child: Text('متابعة', style: txt(FS.body, p.goldt, w: FontWeight.w700))),
+            EnterTarget(label: 'متابعة', onEnter: () => popSelf(c, true), child: TextButton(onPressed: () => popSelf(c, true), child: Text('متابعة', style: txt(FS.body, p.goldt, w: FontWeight.w700)))),
         ],
       ),
     );
@@ -1836,7 +1836,7 @@ class RequestDetailScreen extends StatelessWidget {
                               builder: (c) => AlertDialog(
                                 title: Text('تنبيه', style: head(FS.h2, p.ink)),
                                 content: Text(warn, style: txt(FS.body, p.mut, height: 1.6)),
-                                actions: [TextButton(onPressed: () => popSelf(c), child: Text('حسناً', style: txt(FS.body, p.goldt, w: FontWeight.w700)))],
+                                actions: [EnterTarget(label: 'موافق', onEnter: () => popSelf(c), child: TextButton(onPressed: () => popSelf(c), child: Text('حسناً', style: txt(FS.body, p.goldt, w: FontWeight.w700))))],
                               ),
                             );
                           },

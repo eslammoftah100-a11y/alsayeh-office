@@ -21,6 +21,8 @@ import 'package:alsayeh_office/widgets/desktop.dart';
 import 'package:alsayeh_office/widgets/side_rail.dart';
 import 'package:alsayeh_office/widgets/title_bar.dart';
 import 'package:alsayeh_office/data/releases.dart';
+import 'package:alsayeh_office/screens/login_screen.dart';
+import 'package:alsayeh_office/screens/vault_screens.dart';
 import 'package:alsayeh_office/widgets/logo.dart';
 import 'package:alsayeh_office/main.dart';
 import 'package:alsayeh_office/widgets/ui.dart';
@@ -598,6 +600,164 @@ void main() {
     expect(kShownReleases.first.shown, ['تبويب «المواعيد» صار اسمه «النماذج»، والصفحة «النماذج والمواعيد»']);
     debugDesktop = true;
     expect(kShownReleases.length, kReleases.length);
+  });
+
+  testWidgets('1.55: Enter logs in from either field, once', (t) async {
+    await boot(t, const LoginScreen(), backspace: true);
+    await settle(t);
+    final fields = find.byType(TextField);
+    await t.enterText(fields.first, '01111058099');
+    await t.enterText(fields.last, 'غلط');
+    await t.tap(fields.first);
+    await t.pump();
+    await t.testTextInput.receiveAction(TextInputAction.next);
+    await settle(t);
+    // الخانة الأولى أرسلت الدخول فعلاً: ظهر رد التحقق.
+    expect(find.byWidgetPredicate((w) => w is Text && (w.data ?? '').contains('غير')), findsWidgets);
+  });
+
+  testWidgets('1.55: Enter presses the one main button of a password form and of a confirm, never a delete', (t) async {
+    await boot(t, const Scaffold(body: SizedBox()), backspace: true);
+    final ctx = appNavigator.currentContext!;
+
+    // فتح مدير الحسابات: كلمة سر ثم Enter.
+    appNavigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: VaultUnlockForm())));
+    await settle(t);
+    final pin = find.byType(TextField);
+    await t.enterText(pin, '0000');
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(t);
+    expect(t.widgetList<AppField>(find.byType(AppField)).single.error, isNotNull);
+    appNavigator.currentState!.pop();
+    await settle(t);
+
+    // تأكيد عادي: Enter يؤكد، وضغطه المستمر لا يكرر.
+    var answer = confirm(ctx, 'خروج؟', 'نص', yes: 'خروج');
+    await settle(t);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await t.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await settle(t);
+    expect(await answer, isTrue);
+
+    // التحديد على «إلغاء»: Enter يضغطه هو.
+    answer = confirm(ctx, 'خروج؟', 'نص', yes: 'خروج');
+    await settle(t);
+    Focus.of(t.element(find.text('إلغاء'))).requestFocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(t);
+    expect(await answer, isFalse);
+
+    // الحذف: Enter وحده لا ينفذه.
+    var done = false;
+    confirm(ctx, 'حذف الملف؟', 'نص', yes: 'متابعة الحذف', danger: true).then((v) => done = true);
+    await settle(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(t);
+    expect(done, isFalse);
+    expect(find.text('متابعة الحذف'), findsOneWidget);
+    appNavigator.currentState!.pop();
+    await settle(t);
+
+    // خانة متعددة السطور: لا يُضغط زر النافذة.
+    var saved = 0;
+    final note = TextEditingController();
+    showAppSheet<void>(ctx, title: 'ملاحظة', children: (c) => [
+      AppField(label: 'ملاحظات', controller: note, multiline: true, mic: false),
+      AppField(label: 'العنوان', controller: TextEditingController(), mic: false),
+      PBtn('تأكيد', onTap: () => saved++),
+      PBtn('حذف', onTap: () => saved += 100),
+    ]);
+    await settle(t);
+    await t.tap(find.byType(TextField).first);
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(t);
+    expect(saved, 0);
+    await t.showKeyboard(find.byType(TextField).last);
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(t);
+    expect(saved, 1);
+  });
+
+  testWidgets('1.55: Tab on the rail opens each section in turn and wraps, Shift+Tab goes back', (t) async {
+    await boot(t, const MainShell(), backspace: true);
+    await t.runAsync(() => state.markWhatsNewSeen());
+    await settle(t);
+    int now() => MainShellState.current!.index;
+    String? marked() {
+      final c = FocusManager.instance.primaryFocus?.context;
+      return c?.findAncestorWidgetOfExactType<SideRail>() == null ? null : 'rail';
+    }
+
+    Future<void> tab({bool shift = false}) async {
+      if (shift) await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      if (shift) await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await settle(t);
+    }
+
+    expect(now(), 0);
+    for (final want in [1, 2, 3, 4, 0, 1]) {
+      await tab();
+      expect(now(), want);
+      expect(marked(), 'rail');
+      expect(FocusManager.instance.primaryFocus!.rect.center.dy, closeTo(t.getCenter(find.byKey(Key('rail-$want'))).dy, 4));
+    }
+    await tab(shift: true);
+    expect(now(), 0);
+    await tab(shift: true);
+    expect(now(), 4);
+    // ضغط سريع متتابع: بلا تراكم في الرجوع.
+    for (var i = 0; i < 7; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    await settle(t);
+    expect(now(), 1);
+    expect(MainShellState.current!.back(), isFalse);
+  });
+
+  testWidgets('1.55: Tab stays inside every open entry screen and keeps what was typed', (t) async {
+    await boot(t, const MainShell(), backspace: true);
+    await t.runAsync(() => state.markWhatsNewSeen());
+    await settle(t);
+    final shell = MainShellState.current!;
+    for (final (section, add) in [(1, 'عميل جديد'), (2, 'ملف جديد'), (3, 'تسجيل نموذج أو قرار أو حكم')]) {
+      await t.tap(find.byKey(Key('rail-$section')));
+      await settle(t);
+      await t.tap(find.textContaining(add).last);
+      await settle(t);
+      // نافذة اختيار أولاً (نوع العميل أو الملف أو النموذج) إن وُجدت، ثم الخانات.
+      final fields = find.byType(TextField).hitTestable();
+      var typed = false;
+      for (var i = 0; i < 30; i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        await settle(t);
+        expect(shell.index, section, reason: '$add: ضغطة $i');
+        final c = FocusManager.instance.primaryFocus?.context;
+        expect(c?.findAncestorWidgetOfExactType<SideRail>(), isNull, reason: '$add: ضغطة $i');
+        final e = c?.findAncestorWidgetOfExactType<EditableText>();
+        if (!typed && e != null && !e.readOnly && c!.findAncestorWidgetOfExactType<HeaderSearch>() == null) {
+          e.controller.text = 'كلام مكتوب';
+          typed = true;
+        } else if (typed && i == 29) {
+          expect(fields.evaluate().isNotEmpty, isTrue);
+        }
+      }
+      // الخروج بزر رئيسي يرجع Tab للتنقل بين الأقسام.
+      while (appNavigator.currentState!.canPop()) {
+        appNavigator.currentState!.pop();
+        await settle(t);
+      }
+      await t.tap(find.byKey(const Key('rail-0')));
+      await settle(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await settle(t);
+      expect(shell.index, 1, reason: 'بعد $add');
+    }
   });
 }
 

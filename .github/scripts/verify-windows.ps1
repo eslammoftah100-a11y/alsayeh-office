@@ -25,6 +25,15 @@ public static class Win {
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
 }
 "@
 function Shot($name) {
@@ -147,6 +156,72 @@ Start-Sleep 2
 $seen = @(Opening 'الجديدة')
 if (@($seen | Where-Object { $_.empty }).Count) { throw 'ظهر مربع الفتح فارغاً' }
 if (@($seen | Where-Object { $_.at -ge 350 -and $_.n -lt 200 }).Count) { throw 'الشعار لم يظهر في ثانية الفتح' }
+
+# شريط العنوان المرسوم: بلا شريط ويندوز، وأزراره تعمل، والنافذة المكبرة غير مقصوصة.
+function ClientBox($h) {
+  $c = New-Object Win+RECT; [Win]::GetClientRect($h, [ref]$c) | Out-Null
+  $p = New-Object Win+POINT; [Win]::ClientToScreen($h, [ref]$p) | Out-Null
+  return @{ x = $p.X; y = $p.Y; w = $c.R; h = $c.B }
+}
+function Click($x, $y) {
+  [Win]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 150
+  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60
+  [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
+}
+# زر من اليمين: 0 إغلاق، 1 تكبير، 2 تصغير (عرضه 46 وحدة، وارتفاع الشريط 36).
+function BarButton($h, $i) {
+  $s = [Win]::GetDpiForWindow($h) / 96.0; $b = ClientBox $h
+  Click ([int]($b.x + $b.w - (23 + 46 * $i) * $s)) ([int]($b.y + 18 * $s))
+  Start-Sleep 2
+}
+$p = Launch
+$h = $p.MainWindowHandle
+[Win]::SetForegroundWindow($h) | Out-Null
+$p.Refresh()
+if ($p.MainWindowTitle -ne 'مكتب السايح للاستشارات والمنازعات الضريبية والقانونية') { throw "اسم النافذة: $($p.MainWindowTitle)" }
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$b = ClientBox $h
+"مكبرة: $([Win]::IsZoomed($h)) — داخل النافذة $($b.x),$($b.y) $($b.w)x$($b.h) — مساحة العمل $($screen.X),$($screen.Y) $($screen.Width)x$($screen.Height)"
+if (-not [Win]::IsZoomed($h)) { throw 'لم تفتح مكبرة' }
+if ($b.y -lt $screen.Y -or $b.x -lt $screen.X -or ($b.y + $b.h) -gt ($screen.Y + $screen.Height) -or ($b.x + $b.w) -gt ($screen.X + $screen.Width)) { throw 'محتوى النافذة المكبرة مقصوص' }
+if ($b.y -gt ($screen.Y + 2)) { throw 'بقي شريط ويندوز فوق البرنامج' }
+Shot '6-title-bar'
+BarButton $h 1
+if ([Win]::IsZoomed($h)) { throw 'زر الاستعادة لا يعمل' }
+Shot '7-restored'
+$s = [Win]::GetDpiForWindow($h) / 96.0; $b = ClientBox $h
+"مستعادة: $($b.w)x$($b.h) عند $($b.x),$($b.y)"
+# نقرتان على الشريط للتكبير.
+$x = [int]($b.x + $b.w / 2); $y = [int]($b.y + 18 * $s)
+Click $x $y; Click $x $y; Start-Sleep 2
+if (-not [Win]::IsZoomed($h)) { throw 'نقرتان على الشريط لا تكبران' }
+BarButton $h 1
+# السحب من الشريط يحرك النافذة.
+$b = ClientBox $h; $x = [int]($b.x + $b.w / 2); $y = [int]($b.y + 18 * $s)
+[Win]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 200
+[Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+foreach ($i in 1..10) { [Win]::SetCursorPos($x + 4 * $i, $y + 3 * $i) | Out-Null; [Win]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+[Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
+$m = ClientBox $h
+"بعد السحب: $($m.x),$($m.y) (كانت $($b.x),$($b.y))"
+if ($m.x -eq $b.x -and $m.y -eq $b.y) { throw 'السحب من الشريط لا يحرك النافذة' }
+# F11 ملء الشاشة ثم الرجوع.
+[System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 3; Shot '8-full'
+$f = ClientBox $h
+"ملء الشاشة: $($f.x),$($f.y) $($f.w)x$($f.h)"
+[System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 3
+$r = ClientBox $h
+if ($r.w -ge $f.w -and $r.h -ge $f.h) { throw 'لم يرجع من ملء الشاشة' }
+BarButton $h 2
+if (-not [Win]::IsIconic($h)) { throw 'زر التصغير لا يعمل' }
+[Win]::ShowWindow($h, 9) | Out-Null; Start-Sleep 2
+BarButton $h 0
+Shot '9-close-confirm'
+if (-not [Win]::IsWindowVisible($h)) { throw 'زر الإغلاق أغلق بلا تأكيد' }
+# Enter يؤكد «خروج».
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+if (-not $p.WaitForExit(35000)) { throw 'زر الإغلاق ثم Enter لم يغلق البرنامج' }
+"أزرار الشريط والسحب والتكبير وملء الشاشة وEnter على تأكيد الخروج: تعمل"
 
 # 3) فتح ثم Alt+F4 وتأكيد «خروج» (بلوحة المفاتيح).
 $p = Launch

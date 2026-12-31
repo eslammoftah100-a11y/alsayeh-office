@@ -298,7 +298,8 @@ class _LoginScreenState extends State<LoginScreen>
                                   hintText: 'رقم التليفون',
                                   hintStyle: txt(FS.sub, p.onch2),
                                 ),
-                                onSubmitted: (_) => _pwFocus.requestFocus(),
+                                // الكمبيوتر: Enter يدخل متى كانت كلمة المرور مكتوبة.
+                                onSubmitted: (_) => isDesktop && _pw.text.isNotEmpty ? _login() : _pwFocus.requestFocus(),
                               ),
                             ),
                           ),

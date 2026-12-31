@@ -211,7 +211,7 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
                   ),
                 ],
                 const Gap(18),
-                GoldBtn('حفظ والدخول', onTap: _save),
+                EnterTarget(label: 'حفظ والدخول', onEnter: _save, child: GoldBtn('حفظ والدخول', onTap: _save)),
                 const Gap(16),
                 Center(
                   child: Text(

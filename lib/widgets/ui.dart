@@ -755,6 +755,39 @@ class _TapGuardState extends State<TapGuard> {
       widget.builder(widget.onTap == null ? null : _run);
 }
 
+/// الكمبيوتر: الزر الأساسي في الشاشة أو النافذة، يضغطه Enter (lib/widgets/keyboard_nav.dart).
+class EnterTarget extends StatefulWidget {
+  const EnterTarget({super.key, required this.label, required this.onEnter, required this.child});
+  final String label;
+  final VoidCallback? onEnter;
+  final Widget child;
+
+  static final all = <EnterTargetState>{};
+
+  /// الحذف والمسح لا يُنفَّذان بـEnter إلا بعد تحديد زرهما نفسه.
+  static bool destructive(String label) => label.contains('حذف') || label.contains('مسح') || label.contains('بداية جديدة');
+
+  @override
+  State<EnterTarget> createState() => EnterTargetState();
+}
+
+class EnterTargetState extends State<EnterTarget> {
+  @override
+  void initState() {
+    super.initState();
+    EnterTarget.all.add(this);
+  }
+
+  @override
+  void dispose() {
+    EnterTarget.all.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// زر أساسي فحمي.
 class PBtn extends StatelessWidget {
   const PBtn(
@@ -801,7 +834,10 @@ class PBtn extends StatelessWidget {
       ),
       child: TapGuard(
         onTap: _asked(context),
-        builder: (tap) => InkWell(
+        builder: (tap) => EnterTarget(
+          label: text,
+          onEnter: tap,
+          child: InkWell(
           mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(14),
           onTap: tap,
@@ -829,6 +865,7 @@ class PBtn extends StatelessWidget {
                 ),
               ],
             ),
+          ),
           ),
         ),
       ),
@@ -2391,11 +2428,15 @@ Future<bool> confirm(
           onPressed: () => popSelf(c, false),
           child: Text('إلغاء', style: txt(FS.body, p.mut, w: FontWeight.w600)),
         ),
-        TextButton(
-          onPressed: () => popSelf(c, true),
-          child: Text(
-            yes,
-            style: txt(FS.body, danger ? p.red : p.goldt, w: FontWeight.w700),
+        EnterTarget(
+          label: yes,
+          onEnter: danger ? null : () => popSelf(c, true),
+          child: TextButton(
+            onPressed: () => popSelf(c, true),
+            child: Text(
+              yes,
+              style: txt(FS.body, danger ? p.red : p.goldt, w: FontWeight.w700),
+            ),
           ),
         ),
       ],
