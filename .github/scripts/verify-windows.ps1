@@ -61,8 +61,14 @@ function LogoPixels($h, $name) {
   $g.CopyFromScreen($cx - 70, $cy - 70, 0, 0, $bmp.Size)
   $n = 0
   for ($x = 0; $x -lt 140; $x += 2) { for ($y = 0; $y -lt 140; $y += 2) { $c = $bmp.GetPixel($x, $y); if (($c.R + $c.G + $c.B) -lt 420) { $n++ } } }
-  $bmp.Save("$PWD\shots\$name.png"); $g.Dispose(); $bmp.Dispose()
-  return $n
+  $bmp.Save("$PWD\shots\$name.png")
+  # لون داخل موضع المربع، ولون الخلفية خارجه: المربع الفارغ = أبيض في الوسط يختلف عما حوله.
+  $in = $bmp.GetPixel(12, 70)
+  $g.CopyFromScreen($cx + 200, $cy, 0, 0, (New-Object System.Drawing.Size 1, 1))
+  $out = $bmp.GetPixel(0, 0)
+  $g.Dispose(); $bmp.Dispose()
+  $emptyBox = ($n -lt 200) -and (($in.R + $in.G + $in.B) -ge 750) -and ([Math]::Abs(($in.R + $in.G + $in.B) - ($out.R + $out.G + $out.B)) -gt 9)
+  return @{ n = $n; empty = $emptyBox; info = "الوسط $($in.R),$($in.G),$($in.B) — الخارج $($out.R),$($out.G),$($out.B)" }
 }
 # أول ثانية من ظهور النافذة.
 function Opening($label) {
@@ -73,12 +79,13 @@ function Opening($label) {
   [Win]::SetForegroundWindow($h) | Out-Null
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $seen = @()
-  foreach ($at in 100, 350, 600, 850, 1100) {
+  foreach ($at in 60, 130, 200, 270, 350, 600, 850, 1100) {
     while ($sw.ElapsedMilliseconds -lt $at) { Start-Sleep -Milliseconds 10 }
     $ms = $sw.ElapsedMilliseconds
-    $n = LogoPixels $h "$label-$at"
-    Write-Host "$label — بعد $ms ms من ظهور النافذة: نقاط الشعار $n"
-    $seen += $n
+    $r = LogoPixels $h "$label-$at"
+    Write-Host "$label — بعد $ms ms من ظهور النافذة: نقاط الشعار $($r.n) — مربع فارغ: $($r.empty) — $($r.info)"
+    $r.at = $at
+    $seen += $r
   }
   Stop-Process -Id $p.Id -Force
   Start-Sleep 2
@@ -138,7 +145,8 @@ Start-Sleep 2
 
 # شعار الفتح في الجديدة (والسابقة للمقارنة سُجّلت قبل التحديث).
 $seen = @(Opening 'الجديدة')
-if (($seen | Where-Object { $_ -lt 200 }).Count) { throw "مربع الفتح ظهر بلا شعار: $($seen -join ', ')" }
+if (@($seen | Where-Object { $_.empty }).Count) { throw 'ظهر مربع الفتح فارغاً' }
+if (@($seen | Where-Object { $_.at -ge 350 -and $_.n -lt 200 }).Count) { throw 'الشعار لم يظهر في ثانية الفتح' }
 
 # 3) فتح ثم إغلاق من زر النافذة وتأكيد «خروج» (بلوحة المفاتيح).
 $p = Launch
