@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:alsayeh_office/core/palette.dart';
@@ -13,7 +14,9 @@ import 'package:alsayeh_office/screens/settings_screens.dart';
 import 'package:alsayeh_office/screens/shell.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:alsayeh_office/widgets/desktop.dart';
+import 'package:alsayeh_office/widgets/side_rail.dart';
 import 'package:alsayeh_office/widgets/ui.dart' show MicDot;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,33 +80,70 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  testWidgets('home: dock in the middle, no preview until something opens', (t) async {
+  testWidgets('home: side rail on the right, no preview until something opens', (t) async {
     await boot(t, const MainShell());
-    expect(find.byType(PreviewPlaceholder), findsOneWidget);
-    expect(t.getSize(find.byType(PreviewPlaceholder, skipOffstage: false).first).width, 0);
+    final rail = t.getRect(find.byType(SideRail));
+    expect(rail.right, 1600);
+    expect(rail.width, 100);
+    expect(find.byKey(const Key('pane-splitter')).hitTestable(), findsNothing);
     await snap(t, '01_home');
   });
 
-  testWidgets('files: the file opens in the left pane and the list stays', (t) async {
+  testWidgets('files: the file opens in the left pane, the splitter resizes and remembers, close button hides it', (t) async {
     await boot(t, const MainShell());
     await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await t.sendKeyEvent(LogicalKeyboardKey.digit3);
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await settle(t);
+    expect(find.byKey(const Key('pane-splitter')).hitTestable(), findsNothing);
     await t.tap(find.byType(FileTile).first);
     await settle(t);
     expect(find.byType(FileScreen), findsOneWidget);
     expect(find.byType(FilesScreen), findsOneWidget);
     expect(t.getCenter(find.byType(FileScreen)).dx, lessThan(t.getCenter(find.byType(FilesScreen)).dx));
     await snap(t, '02_files');
+
+    final splitter = find.byKey(const Key('pane-splitter'));
+    final start = t.getRect(splitter).right;
+    await t.drag(splitter, const Offset(150, 0), kind: PointerDeviceKind.mouse);
+    await settle(t);
+    expect(t.getRect(splitter).right, closeTo(start + 150, 2));
+    // الحد الأدنى للقائمة وللمعاينة.
+    await t.drag(splitter, const Offset(2000, 0), kind: PointerDeviceKind.mouse);
+    await settle(t);
+    expect(t.getRect(splitter).right, closeTo(1500 - kListMin, 1));
+    await t.drag(splitter, const Offset(-2000, 0), kind: PointerDeviceKind.mouse);
+    await settle(t);
+    expect(t.getRect(splitter).right, closeTo(kPaneMin, 1));
+    await t.runAsync(() async {
+      expect((await SharedPreferences.getInstance()).getDouble('paneRatio'), closeTo(kPaneMin / 1500, 0.001));
+    });
+    // نقرتان: المقاس الأصلي.
+    await t.tap(splitter);
+    await t.pump(const Duration(milliseconds: 80));
+    await t.tap(splitter);
+    await settle(t);
+    expect(t.getRect(splitter).right, closeTo(start, 2));
+    expect(state.paneRatio.value, isNull);
+
+    await t.tap(find.text('إغلاق المعاينة'));
+    await settle(t);
+    expect(find.byType(FileScreen), findsNothing);
+    expect(splitter.hitTestable(), findsNothing);
+    expect(t.getSize(find.byType(FilesScreen)).width, closeTo(1500, 1));
+
+    // Esc يغلقها أيضاً.
+    await t.tap(find.byType(FileTile).first);
+    await settle(t);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t);
     expect(find.byType(FileScreen), findsNothing);
+    expect(find.byType(FilesScreen), findsOneWidget);
   });
 
   testWidgets('clients: preview on the left, no contacts import', (t) async {
     await boot(t, const MainShell());
-    MainShellState.current!.select(1);
+    await t.tap(find.byKey(const Key('rail-1')));
     await settle(t);
     expect(find.text('من جهات الاتصال'), findsNothing);
     await t.tap(find.text(state.clients.first.name).first);
@@ -112,55 +152,85 @@ void main() {
     await snap(t, '03_clients');
   });
 
-  testWidgets('templates: blank form previews on the left with PDF and Word, with and without the logo', (t) async {
+  testWidgets('templates: add button by the title; the blank form previews with one download row that follows the logo choice', (t) async {
     await boot(t, const MainShell());
     MainShellState.current!.openIn(4, const RequestTemplatesScreen());
     await settle(t);
+    expect(find.byKey(const Key('add-template')), findsOneWidget);
+    expect(find.text('إضافة قالب'), findsOneWidget);
+    await snap(t, '04_templates_closed');
     await t.tap(find.byType(TemplateTile).first);
     await settle(t);
     expect(find.byType(FormPreviewScreen), findsOneWidget);
-    for (final b in ['PDF بشعار المكتب', 'PDF بدون شعار', 'Word بشعار المكتب', 'Word بدون شعار', 'ملء الطلب']) {
+    for (final b in ['ملء الطلب', 'تحميل PDF', 'تحميل Word', 'إغلاق المعاينة', 'إضافة قالب']) {
       expect(find.text(b), findsOneWidget, reason: b);
     }
-    await snap(t, '04_templates');
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    // المعاينة تفتح بمقاسها كاملاً.
+    expect(t.getRect(find.byKey(const Key('pane-splitter'))).right, closeTo(1500 * 0.42, 1));
+    await snap(t, '05_templates');
   });
 
-  testWidgets('filling a request: live preview beside the fields, and no microphone', (t) async {
+  testWidgets('filling a request: the live preview slides in on demand, and no microphone', (t) async {
     await boot(t, RequestFillScreen(templateId: 'eta-1-appeal-petition', fileId: 'f1'));
+    expect(find.text('تحميل PDF'), findsNothing);
+    await t.tap(find.byTooltip('معاينة'));
     await settle(t);
-    expect(find.text('PDF بشعار المكتب'), findsOneWidget);
+    expect(find.text('تحميل PDF'), findsOneWidget);
     expect(find.byType(MicDot), findsNothing);
-    await snap(t, '05_fill');
+    await snap(t, '06_fill');
+    await t.tap(find.text('إغلاق المعاينة'));
+    await settle(t);
+    expect(find.text('تحميل PDF'), findsNothing);
   });
 
-  testWidgets('side menu slides from the left; admin screens get no preview and a back button', (t) async {
+  testWidgets('options is a full page without scrolling, and permissions pages keep it selected', (t) async {
     await boot(t, const MainShell());
     MainShellState.current!.toggleMenu();
     await settle(t);
-    final menu = t.getRect(find.byType(MoreScreen));
-    expect(menu.left, closeTo(0, 1));
-    expect(menu.width, lessThanOrEqualTo(420));
-    await snap(t, '06_menu');
+    expect(t.getRect(find.byType(MoreScreen)).width, closeTo(1500, 1));
+    expect(find.descendant(of: find.byType(MoreScreen), matching: find.byType(Scrollable)), findsNothing);
+    await snap(t, '07_options');
     await t.tap(find.text('التقارير'));
     await settle(t);
     expect(find.byType(ReportsScreen), findsOneWidget);
-    expect(t.getSize(find.byType(ReportsScreen)).width, closeTo(1600, 1));
+    expect(MainShellState.current!.index, 4);
+    expect(t.getSize(find.byType(ReportsScreen)).width, closeTo(1500, 1));
     expect(find.text('رجوع'), findsWidgets);
+  });
+
+  testWidgets('options fits the smallest window with the largest font', (t) async {
+    await boot(t, const MainShell());
+    t.view.physicalSize = const Size(1100, 700);
+    MainShellState.current!.toggleMenu();
+    await settle(t);
+    await snap(t, '08_options_small');
   });
 
   testWidgets('library: the preview side is wider than the list', (t) async {
     await boot(t, const MainShell());
     MainShellState.current!.openHere(const LibraryScreen());
     await settle(t);
-    expect(t.getSize(find.byType(LibraryScreen)).width, closeTo(640, 2));
-    await snap(t, '07_library');
+    expect(t.getSize(find.byType(LibraryScreen)).width, closeTo(1500, 2));
+    await snap(t, '09_library');
   });
 
   testWidgets('deadlines tab', (t) async {
     await boot(t, const MainShell());
     MainShellState.current!.select(3);
     await settle(t);
-    await snap(t, '08_deadlines');
+    await snap(t, '10_deadlines');
+  });
+
+  testWidgets('closing: everything written is on disk before the program ends', (t) async {
+    await boot(t, const MainShell());
+    await t.runAsync(() async {
+      unawaited(state.setPaneRatio(0.5));
+      await state.shutdown();
+    });
+    expect(state.requestFilesPending, isEmpty);
   });
 }
 

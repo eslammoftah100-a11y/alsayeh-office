@@ -14,6 +14,7 @@ import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/update_sheet.dart';
 import '../widgets/ui.dart';
+import '../widgets/side_rail.dart';
 import 'clients_screen.dart';
 import 'files_screen.dart';
 import 'forms_screen.dart';
@@ -35,9 +36,51 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => MainShellState();
 }
 
-class MainShellState extends State<MainShell> {
+class MainShellState extends State<MainShell> with TickerProviderStateMixin {
   static MainShellState? current;
   int index = 0;
+
+  bool _closing = false;
+  int _closeRun = 0;
+
+  /// «إغلاق المعاينة»: تنزلق للخارج وحدها، وتعود القائمة لكامل الشاشة.
+  Future<void> _closePane() async {
+    final i = index;
+    final run = ++_closeRun;
+    setState(() => _closing = true);
+    await Future<void>.delayed(const Duration(milliseconds: 440));
+    if (!mounted || run != _closeRun) return;
+    _panes[i].currentState?.popUntil((r) => r.isFirst);
+    _shown[i] = 1;
+    _selected[i].value = null;
+    setState(() => _closing = false);
+  }
+
+  late final _page = AnimationController(vsync: this, duration: const Duration(milliseconds: 440), value: 1);
+
+  /// الكمبيوتر: شريط التنقل يمين الشاشة، وكل قسم (ومنها «الخيارات») يفتح صفحته كاملة.
+  Widget _railLayout(Widget body) {
+    if (!isDesktop) return body;
+    return Row(
+      textDirection: TextDirection.rtl,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SideRail(selected: index, onTap: (i) => select(i, reset: true)),
+        Expanded(
+          child: ClipRect(
+            child: AnimatedBuilder(
+              animation: _page,
+              child: body,
+              builder: (_, child) {
+                final v = Curves.easeOutCubic.transform(_page.value);
+                return Opacity(opacity: (v * 1.4).clamp(0.0, 1.0), child: Transform.translate(offset: Offset(90 * (1 - v), 0), child: child));
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   static const _app = MethodChannel('alsayeh/app');
 
@@ -51,6 +94,7 @@ class MainShellState extends State<MainShell> {
   @override
   void dispose() {
     UpdateController.I.removeListener(_onUpdate);
+    _page.dispose();
     if (current == this) current = null;
     super.dispose();
   }
@@ -91,8 +135,6 @@ class MainShellState extends State<MainShell> {
   final _selected = List.generate(5, (_) => ValueNotifier<String?>(null));
   late final _listObs = List.generate(5, (i) => _RouteObserver(() => _listChanged(i)));
   late final _paneObs = List.generate(5, (i) => _RouteObserver(() => _paneChanged(i)));
-  bool _menu = false;
-
   void _later(VoidCallback f) => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted) f();
   });
@@ -130,10 +172,14 @@ class MainShellState extends State<MainShell> {
       openHere(page);
       return;
     }
+    _closeRun++;
+    if (_closing) setState(() => _closing = false);
+    PreviewMark.openedAt = DateTime.now();
     _owner[i] = _listObs[i].depth;
     _selected[i].value = id;
     _panes[i].currentState?.pushAndRemoveUntil(
       PageRouteBuilder(
+        settings: const RouteSettings(name: 'preview'),
         pageBuilder: (_, _, _) => page,
         transitionDuration: const Duration(milliseconds: 220),
         transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
@@ -142,22 +188,26 @@ class MainShellState extends State<MainShell> {
     );
   }
 
-  /// الرجوع: القائمة الجانبية، ثم المعاينة، ثم القائمة.
+  /// الرجوع: المعاينة أولاً ثم القائمة.
   bool _back() {
-    if (_menu) {
-      setState(() => _menu = false);
+    final pane = isDesktop ? _panes[index].currentState : null;
+    if (pane != null && pane.canPop()) {
+      if (_shown[index] == 2) {
+        _closePane();
+      } else {
+        pane.maybePop();
+      }
       return true;
     }
-    for (final nav in [if (isDesktop) _panes[index].currentState, _keys[index].currentState]) {
-      if (nav != null && nav.canPop()) {
-        nav.maybePop();
-        return true;
-      }
+    final nav = _keys[index].currentState;
+    if (nav != null && nav.canPop()) {
+      nav.maybePop();
+      return true;
     }
     return false;
   }
 
-  bool _visible(int i) => _previewList(i) || _shown[i] > 1;
+  bool _visible(int i) => _shown[i] > 1;
 
   Widget _tab(int i, Widget root, double width) {
     Widget list = Navigator(
@@ -168,96 +218,61 @@ class MainShellState extends State<MainShell> {
     if (!isDesktop) return list;
     return Builder(
       builder: (context) {
-        final p = AppPalette.of(context);
-        // المكتبة: المعاينة 60% والقائمة 40%.
+        // المكتبة: المعاينة أعرض ما لم يسحب المستخدم الفاصل (مقاس واحد لكل الشاشات بعد السحب).
         final library = _listObs[i].top is LibraryScreen;
-        final fraction = library ? 0.6 : context.select<AppState, double>((s) => s.paneFraction);
-        final most = width - 420;
-        final paneWidth = (width * fraction).clamp(0.0, most < 0 ? 0.0 : most);
-        return Row(
-          textDirection: TextDirection.rtl,
-          children: [
-            // القائمة يميناً، والمعاينة يساراً.
-            Expanded(child: PreviewScope(open: showPreview, selected: _selected[i], child: list)),
-            SizedBox(
-              width: _visible(i) ? paneWidth : 0,
-              child: ClipRect(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(border: Border(right: BorderSide(color: p.line))),
-                  child: Navigator(
-                    key: _panes[i],
-                    observers: [_paneObs[i]],
-                    onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => const PreviewPlaceholder()),
+        final s = context.read<AppState>();
+        final byStep = context.select<AppState, double>((s) => s.paneFraction);
+        return ValueListenableBuilder<double?>(
+          valueListenable: s.paneRatio,
+          builder: (context, ratio, _) {
+            final paneWidth = paneWidthFor(width, ratio ?? (library ? 0.6 : byStep));
+            return Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                // القائمة يميناً، والمعاينة يساراً.
+                Expanded(child: PreviewScope(open: showPreview, selected: _selected[i], child: list)),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: _visible(i) && !(_closing && i == index) ? 1 : 0),
+                  duration: const Duration(milliseconds: 420),
+                  curve: Curves.easeInOutCubic,
+                  child: Row(
+                    textDirection: TextDirection.rtl,
+                    children: [
+                      PaneSplitter(
+                        // من القيمة الحالية لا من آخر رسم، حتى لا تضيع حركة بين إطارين.
+                        onDrag: (dx) => s.paneRatio.value = paneWidthFor(width, (paneWidthFor(width, s.paneRatio.value ?? (library ? 0.6 : byStep)) + dx) / width) / width,
+                        onEnd: s.savePaneRatio,
+                        onReset: () => s.setPaneRatio(null),
+                      ),
+                      Expanded(
+                        child: PaneClose(
+                          close: _closePane,
+                          child: Navigator(
+                            key: _panes[i],
+                            observers: [_paneObs[i]],
+                            onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => const PreviewPlaceholder()),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  /// الكمبيوتر: «الخيارات» قائمة تنزلق من اليسار فوق التطبيق بربع الشاشة، وظل خفيف خلفها.
-  Widget _sideMenu(Widget body) {
-    if (!isDesktop) return body;
-    return LayoutBuilder(
-      builder: (context, c) {
-        final w = (c.maxWidth * 0.25).clamp(320.0, 420.0);
-        return Stack(
-          children: [
-            Positioned.fill(child: body),
-            Positioned.fill(
-              child: IgnorePointer(
-                ignoring: !_menu,
-                child: GestureDetector(
-                  key: const Key('menu-barrier'),
-                  onTap: () => setState(() => _menu = false),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    color: _menu ? const Color(0x400A0B0D) : const Color(0x000A0B0D),
-                  ),
-                ),
-              ),
-            ),
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              left: _menu ? 0 : -w - 30,
-              top: 0,
-              bottom: 0,
-              width: w,
-              child: DecoratedBox(
-                decoration: const BoxDecoration(boxShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 26)]),
-                child: Opacity(
-                  opacity: 0.97,
-                  child: PushRedirect(
-                    open: (page) {
-                      setState(() => _menu = false);
-                      final nav = _keys[index].currentState!;
-                      nav.popUntil((r) => r.isFirst);
-                      return nav.push<Object?>(MaterialPageRoute(builder: (_) => page));
-                    },
-                    child: ExcludeFocus(
-                      excluding: !_menu,
-                      child: _menu || _menuBuilt ? const MoreScreen() : const SizedBox(),
+                  builder: (_, v, child) => SizedBox(
+                    width: paneWidth * v,
+                    child: ClipRect(
+                      child: OverflowBox(alignment: Alignment.centerRight, minWidth: paneWidth, maxWidth: paneWidth, child: child),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         );
       },
     );
   }
 
-  bool _menuBuilt = false;
-
-  void toggleMenu() => setState(() {
-    _menu = !_menu;
-    _menuBuilt = true;
-  });
+  /// «الخيارات» على الكمبيوتر صفحة كاملة.
+  void toggleMenu() => select(4, reset: isDesktop);
 
   /// اختصارات لوحة المفاتيح.
   Map<ShortcutActivator, VoidCallback> get _shortcuts {
@@ -287,7 +302,7 @@ class MainShellState extends State<MainShell> {
   final List<int> _history = [];
 
   void select(int i, {bool reset = false}) {
-    _menu = false;
+    final changed = i != index;
     if (i == index || reset) {
       _keys[i].currentState?.popUntil((r) => r.isFirst);
       _panes[i].currentState?.popUntil((r) => r.isFirst);
@@ -298,6 +313,7 @@ class MainShellState extends State<MainShell> {
         ..add(index);
     }
     setState(() => index = i);
+    if (changed && isDesktop) _page.forward(from: 0);
   }
 
   /// يفتح شاشة داخل التبويب الحالي، فيرجع منها للشاشة التي جاء منها.
@@ -349,7 +365,7 @@ class MainShellState extends State<MainShell> {
       },
       child: _withShortcuts(Scaffold(
         backgroundColor: p.bg,
-        body: _sideMenu(LayoutBuilder(
+        body: _railLayout(LayoutBuilder(
           builder: (context, c) => IndexedStack(
             index: index,
             children: [for (var i = 0; i < 5; i++) _tab(i, roots[i], c.maxWidth)],
@@ -382,7 +398,7 @@ class MainShellState extends State<MainShell> {
                   ],
                 ),
               ),
-            _dock(p, Container(
+            if (!isDesktop) Container(
               // الشريط الفاتح («أزرق وأخضر» النهاري) بخط رفيع فوقه يفصله عن الصفحة.
               decoration: BoxDecoration(
                 color: p.navBg,
@@ -399,11 +415,12 @@ class MainShellState extends State<MainShell> {
                   for (var i = 0; i < 5; i++)
                     Expanded(
                       child: Semantics(
-                        selected: i == _dockIndex,
+                        selected: i == index,
                         button: true,
                         label: _items[i].$2,
                         child: InkWell(
-                          onTap: () => isDesktop && i == 4 ? toggleMenu() : select(i),
+                          mouseCursor: WidgetStateMouseCursor.clickable,
+                          onTap: () => select(i),
                           child: SizedBox(
                             height: 52,
                             child: Column(
@@ -414,12 +431,12 @@ class MainShellState extends State<MainShell> {
                                   width: 52,
                                   height: 30,
                                   decoration: BoxDecoration(
-                                    color: i == _dockIndex
+                                    color: i == index
                                         ? p.gold.withValues(alpha: 0.16)
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(15),
                                     border: Border.all(
-                                      color: i == _dockIndex
+                                      color: i == index
                                           ? p.gold
                                           : Colors.transparent,
                                       width: 1.5,
@@ -428,9 +445,9 @@ class MainShellState extends State<MainShell> {
                                   alignment: Alignment.center,
                                   child: AppIcon(
                                     _items[i].$1,
-                                    color: i == _dockIndex ? p.gold : p.navMut,
+                                    color: i == index ? p.gold : p.navMut,
                                     size: 21,
-                                    weight: i == _dockIndex ? 2 : 1.8,
+                                    weight: i == index ? 2 : 1.8,
                                   ),
                                 ),
                                 const Gap(3),
@@ -438,8 +455,8 @@ class MainShellState extends State<MainShell> {
                                   _items[i].$2,
                                   style: txt(
                                     FS.cap,
-                                    i == _dockIndex ? p.gold : p.navMut,
-                                    w: i == _dockIndex
+                                    i == index ? p.gold : p.navMut,
+                                    w: i == index
                                         ? FontWeight.w700
                                         : FontWeight.w400,
                                   ),
@@ -452,31 +469,12 @@ class MainShellState extends State<MainShell> {
                     ),
                 ],
               ),
-            )),
+            ),
           ],
         ),
       )),
     );
   }
-
-  int get _dockIndex => _menu ? 4 : index;
-
-  /// على الكمبيوتر: الأيقونات السفلية بنفس شكلها في شريط عائم بالمنتصف.
-  Widget _dock(AppPalette p, Widget bar) => !isDesktop
-      ? bar
-      : ColoredBox(
-          color: p.bg,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 10),
-            child: Center(
-              heightFactor: 1,
-              child: SizedBox(
-                width: 600,
-                child: ClipRRect(borderRadius: BorderRadius.circular(24), child: bar),
-              ),
-            ),
-          ),
-        );
 
   Widget _withShortcuts(Widget child) => !isDesktop
       ? child

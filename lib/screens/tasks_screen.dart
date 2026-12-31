@@ -357,6 +357,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                   ),
                 ),
                 child: InkWell(
+                  mouseCursor: WidgetStateMouseCursor.clickable,
                   customBorder: const StadiumBorder(),
                   onTap: () => setState(() => due = o.$2),
                   child: Padding(
@@ -1188,6 +1189,7 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
             ),
           ),
           child: InkWell(
+            mouseCursor: WidgetStateMouseCursor.clickable,
             borderRadius: BorderRadius.circular(16),
             onTap: () => setState(() => wa = isWa),
             child: Padding(
@@ -1334,6 +1336,7 @@ class _UrgeTaskScreenState extends State<UrgeTaskScreen> {
                 side: BorderSide(color: p.gold, width: 1.5),
               ),
               child: InkWell(
+                mouseCursor: WidgetStateMouseCursor.clickable,
                 borderRadius: BorderRadius.circular(14),
                 onTap: () async {
                   if (wa) {

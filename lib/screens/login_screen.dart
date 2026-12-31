@@ -316,6 +316,7 @@ class _LoginScreenState extends State<LoginScreen>
                                     ? 'إخفاء كلمة المرور'
                                     : 'إظهار كلمة المرور',
                                 child: InkWell(
+                                  mouseCursor: WidgetStateMouseCursor.clickable,
                                   customBorder: const CircleBorder(),
                                   onTap: () => setState(() => _show = !_show),
                                   child: SizedBox(
@@ -379,6 +380,7 @@ class _LoginScreenState extends State<LoginScreen>
                           side: BorderSide(color: p.chl),
                         ),
                         child: InkWell(
+                          mouseCursor: WidgetStateMouseCursor.clickable,
                           borderRadius: BorderRadius.circular(16),
                           onTap: _btn == _Btn.idle ? _bio : null,
                           child: SizedBox(
@@ -492,7 +494,7 @@ class _LoginButtonState extends State<_LoginButton> {
     return Semantics(
       button: true,
       label: 'دخول',
-      child: GestureDetector(
+      child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => setState(() => _down = true),
         onTapCancel: () => setState(() => _down = false),
@@ -527,7 +529,7 @@ class _LoginButtonState extends State<_LoginButton> {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }

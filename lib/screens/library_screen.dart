@@ -483,6 +483,7 @@ class LibraryItemMenu extends StatelessWidget {
       child: Tooltip(
         message: 'خيارات',
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           key: Key('lib-menu-$name'),
           borderRadius: BorderRadius.circular(20),
           onTap: () => showMenuActions(context, title: name, actions: actions()),

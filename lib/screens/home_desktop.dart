@@ -373,6 +373,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       color: p.ch2,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
@@ -414,6 +415,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     color: p.surf,
     borderRadius: BorderRadius.circular(18),
     child: InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       borderRadius: BorderRadius.circular(18),
       onTap: a.$3,
       child: Padding(
@@ -442,6 +444,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       color: p.surf,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         borderRadius: BorderRadius.circular(18),
         onTap: a.$3,
         child: Padding(
@@ -492,6 +495,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       color: bg ?? p.bg,
       borderRadius: BorderRadius.circular(13),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         borderRadius: BorderRadius.circular(13),
         onTap: onTap,
         child: Padding(
@@ -534,6 +538,7 @@ class _FourWeeks extends StatelessWidget {
       final isToday = d == t;
       return Expanded(
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           onTap: n > 0 ? onDay : null,
           borderRadius: BorderRadius.circular(10),
           child: Container(

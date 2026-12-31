@@ -38,7 +38,7 @@ class Law6Badge extends StatelessWidget {
     final text = ok ? accepted : pending;
     final badge = Padding(
       padding: padding,
-      child: GestureDetector(
+      child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
@@ -56,7 +56,7 @@ class Law6Badge extends StatelessWidget {
           style: txt(FS.cap, ok ? const Color(0xFF1F6B3A) : const Color(0xFF7C8A81), w: FontWeight.w700, height: 1.25),
         ),
       ),
-      ),
+      )),
     );
     return left ? Align(alignment: AlignmentDirectional.centerEnd, heightFactor: 1, child: badge) : badge;
   }

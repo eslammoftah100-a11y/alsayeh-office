@@ -45,7 +45,7 @@ class MoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = AppPalette.of(context);
-    if (base.dark) return _body(context);
+    if (base.dark || isDesktop) return _body(context);
     final t = Theme.of(context);
     return Theme(
       data: t.copyWith(extensions: [base.lightPanel()]),
@@ -281,6 +281,7 @@ class MoreScreen extends StatelessWidget {
         ],
       ),
     ];
+    if (isDesktop) return _page(context, groups);
     Widget row(_MoreItem it, bool first) {
       if (it.biometric) {
         return Container(
@@ -337,6 +338,7 @@ class MoreScreen extends StatelessWidget {
       return Material(
         color: Colors.transparent,
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           onTap: it.onTap,
           child: Container(
             constraints: const BoxConstraints(minHeight: 50),
@@ -404,6 +406,7 @@ class MoreScreen extends StatelessWidget {
         ),
         children: [
           InkWell(
+            mouseCursor: WidgetStateMouseCursor.clickable,
             borderRadius: BorderRadius.circular(16),
             onTap: () => push(context, const ProfileScreen()),
             child: Row(
@@ -463,6 +466,7 @@ class MoreScreen extends StatelessWidget {
               side: BorderSide(color: p.chl),
             ),
             child: InkWell(
+              mouseCursor: WidgetStateMouseCursor.clickable,
               borderRadius: BorderRadius.circular(16),
               onTap: () async {
                 if (await confirm(
@@ -498,6 +502,259 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// الكمبيوتر: «الخيارات» صفحة كاملة، كل البنود الحقيقية في شاشة واحدة بلا تمرير.
+Widget _page(BuildContext context, List<(String, List<_MoreItem>)> groups) {
+  final p = AppPalette.of(context);
+  final s = context.watch<AppState>();
+  final me = s.me!;
+  Widget line(_MoreItem it, bool last) => Padding(
+    key: Key('opt-${it.title}'),
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: _OptButton(
+      onTap: it.onTap,
+      builder: (over) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final title = txt(FS.data, p.ink, w: FontWeight.w600);
+            final sub = txt(FS.cap, p.mut);
+            double wide(String t, TextStyle st) => (TextPainter(
+              text: TextSpan(text: t, style: st),
+              textDirection: TextDirection.rtl,
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1,
+            )..layout()).width;
+            // المساحة المتبقية للوصف؛ يصغر قليلاً ليبقى في نفس السطر، ولا يظهر إن لزم تصغيره كثيراً.
+            final room = c.maxWidth - wide(it.title, title) - 92;
+            final showSub = it.sub.isNotEmpty && room >= wide(it.sub, sub) * 0.82;
+            return Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(color: over ? (p.dark ? p.surf : Colors.white) : p.chip, borderRadius: BorderRadius.circular(11)),
+                  alignment: Alignment.center,
+                  child: AppIcon(it.icon, color: it.highlight ? p.grn : p.gold, size: 18),
+                ),
+                const Gap(10),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(it.title, maxLines: 1, softWrap: false, style: title)),
+                  ),
+                ),
+                if (showSub) ...[
+                  const Gap(8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: room),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(it.sub, maxLines: 1, softWrap: false, style: sub)),
+                  ),
+                ],
+                const Gap(8),
+                AppIcon('chev', color: p.goldt, size: 14),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+  Widget column(String name, List<_MoreItem> items, int slots) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(
+        height: 40,
+        child: Center(
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(name, maxLines: 1, style: head(FS.h2, p.goldt))),
+        ),
+      ),
+      Expanded(
+        child: Container(
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(p.gold.withValues(alpha: 0.10), p.surf),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: p.gold, width: 1.3),
+          ),
+          clipBehavior: Clip.antiAlias,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < items.length; i++) Expanded(child: line(items[i], i == items.length - 1 && items.length == slots)),
+              if (items.length < slots)
+                Expanded(
+                  flex: slots - items.length,
+                  child: slots - items.length < 3 ? const SizedBox() : Center(
+                    child: Opacity(
+                      opacity: 0.14,
+                      child: Padding(padding: const EdgeInsets.all(24), child: Image.asset(p.dark ? 'assets/images/mark_dark.png' : 'assets/images/mark_light.png', fit: BoxFit.contain)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+  final shown = [for (final g in groups) if (g.$2.isNotEmpty) g];
+  final slots = shown.fold<int>(0, (m, g) => g.$2.length > m ? g.$2.length : m);
+  return Scaffold(
+    backgroundColor: p.bg,
+    body: Column(
+      children: [
+        Container(
+          decoration: BoxDecoration(color: p.ch, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22))),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Row(
+            children: [
+              Text('الخيارات', style: head(FS.title, p.onch)),
+              const Spacer(),
+              InkWell(
+                mouseCursor: WidgetStateMouseCursor.clickable,
+                onTap: () => push(context, const ProfileScreen()),
+                child: Row(
+                  children: [
+                    Avatar(text: me.initial, photo: me.photoPath, size: 42, borderColor: p.gold),
+                    const Gap(10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(me.name, style: txt(FS.data, p.onch, w: FontWeight.w700)),
+                        Text('${me.job} · صفحتي الشخصية', style: txt(FS.cap, p.gold)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const Gap(18),
+              OBtnWrap(
+                onTap: () async {
+                  if (await confirm(context, 'هل تريد تسجيل الخروج؟', 'هترجع لشاشة الدخول.', yes: 'خروج')) await s.logout();
+                },
+              ),
+            ],
+          ),
+        ),
+        const UpdateAvailableCard(),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, g) in shown.take(2).indexed) ...[
+                  if (i > 0) const Gap(12),
+                  Expanded(child: column(g.$1, g.$2, g.$2.length)),
+                ],
+                // العمود الثالث مقسوم: الجزءان القصيران فوق بعضهما، ثم الشعار.
+                if (shown.length > 2) ...[
+                  const Gap(12),
+                  Expanded(child: LayoutBuilder(builder: (context, c) {
+                    const head0 = 40.0;
+                    final count = shown.skip(2).fold<int>(0, (n, g) => n + g.$2.length);
+                    // ارتفاع السطر مثل سطور العمودين الآخرين، ويصغر إن لزم ليتسع العمود.
+                    final full = (c.maxHeight - head0 - 12) / slots;
+                    final fit = (c.maxHeight - (head0 + 12 + 12) * (shown.length - 2) - 8) / count;
+                    final h = full < fit ? full : fit;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, g) in shown.skip(2).indexed) ...[
+                          if (i > 0) const Gap(12),
+                          SizedBox(height: head0 + h * g.$2.length + 12, child: column(g.$1, g.$2, g.$2.length)),
+                        ],
+                        Expanded(
+                          child: Center(
+                            child: Opacity(
+                              opacity: p.dark ? 0.85 : 0.16,
+                              child: Padding(padding: const EdgeInsets.all(8), child: Image.asset(p.dark ? 'assets/images/mark_dark.png' : 'assets/images/mark_light.png', fit: BoxFit.contain)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  })),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// صف «الخيارات» كزر مستقل، وعند مرور الماوس «رمادي ناعم» يناسب المظهر.
+class _OptButton extends StatefulWidget {
+  const _OptButton({required this.onTap, required this.builder});
+  final VoidCallback? onTap;
+  final Widget Function(bool over) builder;
+  @override
+  State<_OptButton> createState() => _OptButtonState();
+}
+
+class _OptButtonState extends State<_OptButton> {
+  bool _over = false;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    // نهاري ≈ #EDEDEA بلمسة من لون المظهر، وليلي أفتح قليلاً من لون الزر.
+    final gray = p.dark ? Color.alphaBlend(Colors.white.withValues(alpha: 0.11), p.surf) : Color.alphaBlend(p.ch.withValues(alpha: 0.03), const Color(0xFFF3F3F0));
+    final edge = !_over
+        ? p.gold.withValues(alpha: 0.45)
+        : (p.dark ? Colors.white.withValues(alpha: 0.28) : Color.alphaBlend(p.ch.withValues(alpha: 0.10), const Color(0xFFDCDCD8)));
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      decoration: BoxDecoration(
+        color: _over ? gray : p.surf,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: edge),
+        boxShadow: [BoxShadow(color: const Color(0x22000000), blurRadius: _over ? 7 : 4, offset: Offset(0, _over ? 3 : 2))],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          hoverColor: Colors.transparent,
+          mouseCursor: WidgetStateMouseCursor.clickable,
+          onHover: (v) => setState(() => _over = v),
+          onTap: widget.onTap,
+          child: widget.builder(_over),
+        ),
+      ),
+    );
+  }
+}
+
+class OBtnWrap extends StatelessWidget {
+  const OBtnWrap({super.key, required this.onTap});
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Material(
+      color: p.ch2,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          child: Row(
+            children: [
+              const AppIcon('logout', color: Color(0xFFF08A7E), size: 17),
+              const Gap(8),
+              Text('تسجيل الخروج', style: txt(FS.body, const Color(0xFFF08A7E), w: FontWeight.w700)),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1382,6 +1639,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                               color: p.grn,
                               borderRadius: BorderRadius.circular(16),
                               child: InkWell(
+                                mouseCursor: WidgetStateMouseCursor.clickable,
                                 key: const Key('update-ready'),
                                 borderRadius: BorderRadius.circular(16),
                                 onTap: () async {
@@ -1433,6 +1691,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                               side: BorderSide(color: p.gold, width: 1.5),
                             ),
                             child: InkWell(
+                              mouseCursor: WidgetStateMouseCursor.clickable,
                               borderRadius: BorderRadius.circular(16),
                               onTap: busy
                                   ? null
@@ -1567,6 +1826,7 @@ class UpdateAvailableCard extends StatelessWidget {
             color: p.grn,
             borderRadius: BorderRadius.circular(20),
             child: InkWell(
+              mouseCursor: WidgetStateMouseCursor.clickable,
               key: const Key('update-available-card'),
               borderRadius: BorderRadius.circular(20),
               onTap: () async {

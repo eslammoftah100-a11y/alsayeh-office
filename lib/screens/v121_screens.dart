@@ -259,6 +259,7 @@ class ContactTile extends StatelessWidget {
             Tooltip(
               message: 'حذف التواصل',
               child: InkResponse(
+                mouseCursor: WidgetStateMouseCursor.clickable,
                 radius: 20,
                 onTap: () => deleteContactAsk(context, log),
                 child: Padding(

@@ -13,6 +13,7 @@ import '../services/contact.dart';
 import '../services/speech.dart';
 import '../state/app_state.dart';
 import 'package:provider/provider.dart';
+import 'desktop.dart';
 import 'nav.dart';
 
 const _shadow = [
@@ -138,7 +139,13 @@ class TopHeader extends StatelessWidget {
               ),
               for (final r in right) ...[const Gap(8), r],
               // الكمبيوتر: زر «رجوع» واضح أعلى اليسار.
-              if (showBack && isDesktop) ...[const Gap(10), BackWord(onTap: onBack ?? () => backSelf(context))],
+              if (showBack && isDesktop) ...[
+                const Gap(10),
+                if (PaneClose.of(context) != null && ModalRoute.of(context)?.settings.name == 'preview')
+                  BackWord(label: 'إغلاق المعاينة', icon: 'x', onTap: PaneClose.of(context)!.close)
+                else
+                  BackWord(onTap: onBack ?? () => backSelf(context)),
+              ],
             ],
           ),
           if (badge != null) Align(alignment: AlignmentDirectional.centerEnd, child: badge),
@@ -151,7 +158,8 @@ class TopHeader extends StatelessWidget {
 
 /// زر «رجوع» بسهم وكلمة (الكمبيوتر).
 class BackWord extends StatelessWidget {
-  const BackWord({super.key, required this.onTap, this.bg, this.fg});
+  const BackWord({super.key, required this.onTap, this.bg, this.fg, this.label = 'رجوع', this.icon = 'back'});
+  final String label, icon;
   final VoidCallback onTap;
   final Color? bg;
   final Color? fg;
@@ -160,12 +168,13 @@ class BackWord extends StatelessWidget {
     final p = AppPalette.of(context);
     return Semantics(
       button: true,
-      label: 'رجوع',
+      label: label,
       excludeSemantics: true,
       child: Material(
         color: bg ?? p.ch2,
         borderRadius: BorderRadius.circular(22),
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(22),
           onTap: onTap,
           child: Padding(
@@ -174,9 +183,9 @@ class BackWord extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               textDirection: TextDirection.ltr,
               children: [
-                AppIcon('back', color: fg ?? p.gold, size: 17),
+                AppIcon(icon, color: fg ?? p.gold, size: 17),
                 const Gap(8),
-                Text('رجوع', style: txt(FS.body, fg ?? p.onch, w: FontWeight.w700)),
+                Text(label, style: txt(FS.body, fg ?? p.onch, w: FontWeight.w700)),
               ],
             ),
           ),
@@ -254,6 +263,7 @@ class HBtn extends StatelessWidget {
           color: bg ?? p.ch2,
           shape: const CircleBorder(),
           child: InkWell(
+            mouseCursor: WidgetStateMouseCursor.clickable,
             customBorder: const CircleBorder(),
             onTap: onTap,
             child: SizedBox(
@@ -482,6 +492,7 @@ class AppCard extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
+            mouseCursor: WidgetStateMouseCursor.clickable,
             borderRadius: BorderRadius.circular(radius),
             onTap: onTap,
             child: Padding(padding: padding, child: child),
@@ -560,6 +571,7 @@ class DashTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: CustomPaint(
@@ -625,6 +637,7 @@ class DashedButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: CustomPaint(
@@ -749,6 +762,7 @@ class PBtn extends StatelessWidget {
       child: TapGuard(
         onTap: _asked(context),
         builder: (tap) => InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(14),
           onTap: tap,
           child: SizedBox(
@@ -810,6 +824,7 @@ class OBtn extends StatelessWidget {
       child: TapGuard(
         onTap: onTap,
         builder: (tap) => InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(14),
           onTap: tap,
           child: SizedBox(
@@ -889,6 +904,7 @@ class _TileBtnState extends State<TileBtn> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(16),
           onTapDown: (_) => setState(() => on = true),
           onTapCancel: () => setState(() => on = false),
@@ -961,6 +977,7 @@ class GoldBtn extends StatelessWidget {
       color: p.gold,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         borderRadius: BorderRadius.circular(16),
         onTap: busy ? null : onTap,
         child: SizedBox(
@@ -1009,6 +1026,7 @@ class ActionPill extends StatelessWidget {
         color: c.withValues(alpha: 0.10),
         shape: StadiumBorder(side: BorderSide(color: c.withValues(alpha: 0.45))),
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           customBorder: const StadiumBorder(),
           onTap: onTap,
           child: ConstrainedBox(
@@ -1059,6 +1077,7 @@ class IBtn extends StatelessWidget {
           color: bg ?? p.chip,
           shape: const CircleBorder(),
           child: InkWell(
+            mouseCursor: WidgetStateMouseCursor.clickable,
             customBorder: const CircleBorder(),
             onTap: onTap,
             child: SizedBox(
@@ -1264,6 +1283,7 @@ class FooterCredit extends StatelessWidget {
           button: true,
           label: label,
           child: InkWell(
+            mouseCursor: WidgetStateMouseCursor.clickable,
             customBorder: const CircleBorder(),
             onTap: onTap,
             child: SizedBox(
@@ -1384,6 +1404,7 @@ class LinkText extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return InkWell(
+      mouseCursor: WidgetStateMouseCursor.clickable,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1447,7 +1468,10 @@ class Seg extends StatelessWidget {
     required this.options,
     required this.selected,
     required this.onChanged,
+    this.height = 40,
+    this.pad = 4,
   });
+  final double height, pad;
   final List<String> options;
   final String selected;
   final ValueChanged<String> onChanged;
@@ -1455,7 +1479,7 @@ class Seg extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: EdgeInsets.all(pad),
       decoration: BoxDecoration(
         color: p.chip,
         borderRadius: BorderRadius.circular(14),
@@ -1472,7 +1496,7 @@ class Seg extends StatelessWidget {
                   onTap: () => onChanged(options[i]),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
-                    height: 40,
+                    height: height,
                     decoration: BoxDecoration(
                       color: options[i] == selected ? p.ch : Colors.transparent,
                       borderRadius: BorderRadius.circular(11),
@@ -1702,7 +1726,7 @@ class MicButton extends StatelessWidget {
         return Semantics(
           button: true,
           label: live ? 'إيقاف الاستماع' : 'إدخال بالصوت',
-          child: GestureDetector(
+          child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () async {
               final base = controller.text;
@@ -1723,7 +1747,7 @@ class MicButton extends StatelessWidget {
               height: 44,
               child: Center(child: MicDot(live: live)),
             ),
-          ),
+          )),
         );
       },
     );
@@ -2001,6 +2025,7 @@ class _AppFieldState extends State<AppField> {
           ],
           if (widget.obscure && !isPicker)
             InkResponse(
+              mouseCursor: WidgetStateMouseCursor.clickable,
               onTap: () => setState(() => _show = !_show),
               radius: 20,
               child: Padding(
@@ -2051,6 +2076,7 @@ class _AppFieldState extends State<AppField> {
         Gap(c ? 4 : 6),
         isPicker
             ? InkWell(
+                mouseCursor: WidgetStateMouseCursor.clickable,
                 borderRadius: BorderRadius.circular(14),
                 onTap: widget.lock ? null : widget.onTap,
                 child: box,
@@ -2375,6 +2401,7 @@ class OptRow extends StatelessWidget {
         ),
       ),
       child: InkWell(
+        mouseCursor: WidgetStateMouseCursor.clickable,
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
@@ -2462,6 +2489,7 @@ Future<String?> pickFromList(
                     )
                   else
                     InkWell(
+                      mouseCursor: WidgetStateMouseCursor.clickable,
                       onTap: () => popSelf(c, o),
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 44),
@@ -2496,6 +2524,7 @@ Future<String?> pickFromList(
                 if (addLabel != null) ...[
                   Divider(color: p.line, height: 9),
                   InkWell(
+                    mouseCursor: WidgetStateMouseCursor.clickable,
                     onTap: () => popSelf(c, '__add__'),
                     child: SizedBox(
                       height: 44,
@@ -2912,6 +2941,7 @@ class CardOptionsBtn extends StatelessWidget {
       child: Tooltip(
         message: 'خيارات',
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           borderRadius: BorderRadius.circular(20),
           onTap: () => showMenuActions(context, title: title, sub: sub, actions: actions()),
           child: SizedBox(
@@ -2952,6 +2982,7 @@ class QuickChips extends StatelessWidget {
                 color: p.chip,
                 shape: const StadiumBorder(),
                 child: InkWell(
+                  mouseCursor: WidgetStateMouseCursor.clickable,
                   customBorder: const StadiumBorder(),
                   onTap: () {
                     final cur = controller.text.trim();
