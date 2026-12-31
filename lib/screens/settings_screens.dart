@@ -79,7 +79,7 @@ class ThemesScreen extends StatelessWidget {
                   mainAxisSpacing: 12,
                   childAspectRatio: 0.62,
                   children: [
-                    for (final t in AppPalette.all)
+                    for (final t in AppPalette.all.where((t) => isDesktop || !t.id.startsWith('navy')))
                       _ThemeMini(
                         t: t,
                         selected: t.id == s.themeId,

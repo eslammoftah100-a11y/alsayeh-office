@@ -6,10 +6,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/platform.dart';
+import '../widgets/title_bar.dart';
 import '../widgets/ui.dart';
 
 /// متصفح التطبيق، لإظهار تأكيد الخروج من خارج الشاشات.
 final appNavigator = GlobalKey<NavigatorState>();
+
+/// شريط العنوان المرسوم من البرنامج مفعّل (على ويندوز فقط، لا في الاختبارات).
+final customTitleBar = ValueNotifier<bool>(false);
+
+/// ملء الشاشة: يختفي شريط العنوان.
+final windowFullScreen = ValueNotifier<bool>(false);
 
 /// زر إغلاق نافذة ويندوز (X): يسأل قبل الخروج.
 class _CloseGuard with WindowListener {
@@ -59,7 +66,10 @@ const Map<String, String> kWindowSizes = {
 Future<void> initWindow() async {
   if (!isDesktop) return;
   await windowManager.ensureInitialized();
-  await windowManager.setTitle('السايح — إدارة المكتب');
+  await windowManager.setTitle(kWindowTitle);
+  // ويندوز 10 لا يلوّن شريطه، فيُخفى ويرسمه البرنامج (lib/widgets/title_bar.dart).
+  await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: false);
+  customTitleBar.value = true;
   await windowManager.setMinimumSize(const Size(1100, 700));
   windowManager.addListener(_closeGuard);
   await windowManager.setPreventClose(true);
@@ -76,6 +86,7 @@ Future<void> applyWindowSize(String v) async {
   if (!isDesktop) return;
   try {
     await windowManager.setFullScreen(v == 'full');
+    windowFullScreen.value = v == 'full';
     if (v == 'full') return;
     if (v == 'auto') return await windowManager.maximize();
     final wh = v.split('x').map(double.parse).toList();
@@ -87,5 +98,7 @@ Future<void> applyWindowSize(String v) async {
 
 Future<void> toggleFullScreen() async {
   if (!isDesktop) return;
-  await windowManager.setFullScreen(!await windowManager.isFullScreen());
+  final full = !await windowManager.isFullScreen();
+  await windowManager.setFullScreen(full);
+  windowFullScreen.value = full;
 }

@@ -328,7 +328,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
     ('home', 'الرئيسية'),
     ('users', 'العملاء'),
     ('folder', 'الملفات'),
-    ('cal', 'المواعيد'),
+    ('cal', 'النماذج'),
     ('grid', 'الخيارات'),
   ];
 

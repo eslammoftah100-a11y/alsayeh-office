@@ -21,6 +21,7 @@ import 'screens/guide_screens.dart';
 import 'state/app_state.dart';
 import 'widgets/keyboard_nav.dart';
 import 'widgets/logo.dart';
+import 'widgets/title_bar.dart';
 import 'widgets/ui.dart';
 
 Future<void> main() async {
@@ -97,7 +98,9 @@ class AlsayehApp extends StatelessWidget {
         final scale = (mq.textScaler.scale(1) * s.fontScale).clamp(0.8, 1.5);
         return MediaQuery(
           data: mq.copyWith(textScaler: TextScaler.linear(scale)),
-          child: isDesktop ? KeyboardNav(child: child ?? const SizedBox.shrink()) : child ?? const SizedBox.shrink(),
+          child: isDesktop
+              ? TitleFrame(palette: s.palette, child: KeyboardNav(child: child ?? const SizedBox.shrink()))
+              : child ?? const SizedBox.shrink(),
         );
       },
       home: const RootGate(),

@@ -42,7 +42,7 @@ const _d = PermAction('delete', 'حذف');
 
 const kPermGroups = [
   'العملاء والملفات',
-  'المواعيد',
+  'النماذج',
   'المستندات',
   'المهام',
   'المكتبة والدليل والبريد',
@@ -88,33 +88,33 @@ const List<PermSection> kPermSections = [
     _d,
     PermAction('systems', 'إضافة المنظومات'),
   ]),
-  PermSection('returns', 'الإقرارات', 'المواعيد', [
+  PermSection('returns', 'الإقرارات', 'النماذج', [
     _v,
     PermAction('submit', 'تسجيل التقديم'),
     PermAction('extend', 'مد الميعاد'),
   ]),
-  PermSection('forms', 'النماذج', 'المواعيد', [
+  PermSection('forms', 'النماذج', 'النماذج', [
     _v,
     _a,
     _e,
     _d,
     PermAction('appeal', 'تم الطعن ومد الميعاد'),
   ]),
-  PermSection('exams', 'نماذج الفحص', 'المواعيد', [
+  PermSection('exams', 'نماذج الفحص', 'النماذج', [
     _v,
     _a,
     _e,
     _d,
     PermAction('done', 'تم الفحص ومد المهلة'),
   ]),
-  PermSection('decisions', 'قرارات اللجان', 'المواعيد', [
+  PermSection('decisions', 'قرارات اللجان', 'النماذج', [
     _v,
     _a,
     _e,
     _d,
     PermAction('suit', 'تم الطعن وبيانات الدعوى'),
   ]),
-  PermSection('rulings', 'أحكام المحاكم', 'المواعيد', [
+  PermSection('rulings', 'أحكام المحاكم', 'النماذج', [
     _v,
     _a,
     _e,

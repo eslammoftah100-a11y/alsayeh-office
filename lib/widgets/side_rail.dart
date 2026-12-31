@@ -7,7 +7,7 @@ import '../services/update_service.dart';
 import 'logo.dart';
 import 'ui.dart';
 
-const kRailItems = [('home', 'الرئيسية'), ('users', 'العملاء'), ('folder', 'الملفات'), ('cal', 'المواعيد'), ('grid', 'الخيارات')];
+const kRailItems = [('home', 'الرئيسية'), ('users', 'العملاء'), ('folder', 'الملفات'), ('cal', 'النماذج'), ('grid', 'الخيارات')];
 
 /// لون رقم الإصدار: بيج هادئ على الشريط الداكن.
 const kRailBeigeDim = Color(0xFFBFB08F);

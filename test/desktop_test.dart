@@ -19,6 +19,8 @@ import 'package:alsayeh_office/screens/shell.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:alsayeh_office/widgets/desktop.dart';
 import 'package:alsayeh_office/widgets/side_rail.dart';
+import 'package:alsayeh_office/widgets/title_bar.dart';
+import 'package:alsayeh_office/data/releases.dart';
 import 'package:alsayeh_office/widgets/logo.dart';
 import 'package:alsayeh_office/main.dart';
 import 'package:alsayeh_office/widgets/ui.dart';
@@ -104,8 +106,8 @@ void main() {
     expect(find.descendant(of: rail, matching: find.byType(LogoTile)), findsOneWidget);
     expect(find.byType(LogoTile), findsOneWidget);
     expect(t.getRect(find.byKey(const Key('rail-0'))).top, greaterThanOrEqualTo(homeHeaderHeight.value));
-    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.54')), findsOneWidget);
-    expect(t.getRect(find.text('الإصدار 1.54')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.55')), findsOneWidget);
+    expect(t.getRect(find.text('الإصدار 1.55')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     await t.tap(find.byKey(const Key('rail-2')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
@@ -116,7 +118,7 @@ void main() {
     // أصغر نافذة: الأيقونات والإصدار بلا تداخل.
     t.view.physicalSize = const Size(1100, 700);
     await settle(t);
-    expect(t.getRect(find.text('الإصدار 1.54')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(t.getRect(find.text('الإصدار 1.55')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     expect(t.takeException(), isNull);
   });
 
@@ -554,6 +556,48 @@ void main() {
       await state.shutdown();
     });
     expect(state.requestFilesPending, isEmpty);
+  });
+
+  testWidgets('1.55: the tab is «النماذج», and the drawn title bar follows the theme without taking focus', (t) async {
+    customTitleBar.value = true;
+    addTearDown(() => customTitleBar.value = windowFullScreen.value = false);
+    await boot(t, const SizedBox());
+    await t.runAsync(() => state.markWhatsNewSeen());
+    await t.pumpWidget(ChangeNotifierProvider.value(value: state, child: const AlsayehApp()));
+    t.view.physicalSize = const Size(1100, 660);
+    await settle(t);
+    final bar = find.byKey(const Key('title-bar'));
+    expect(t.getRect(bar), const Rect.fromLTWH(0, 0, 1100, kTitleBarHeight));
+    expect(find.descendant(of: bar, matching: find.text(kWindowTitle)), findsOneWidget);
+    expect(kWindowTitle, 'مكتب السايح للاستشارات والمنازعات الضريبية والقانونية');
+    // الأزرار يميناً بترتيب ويندوز، والاسم يساراً.
+    final x = [for (final k in ['win-min', 'win-max', 'win-close']) t.getCenter(find.byKey(Key(k))).dx];
+    expect(x, [985, 1031, 1077]);
+    expect(t.getTopLeft(find.text(kWindowTitle)).dx, lessThan(60));
+    expect(find.descendant(of: bar, matching: find.byType(Focus)), findsNothing);
+    expect(find.descendant(of: find.byType(SideRail), matching: find.text('النماذج')), findsOneWidget);
+    expect(find.text('المواعيد'), findsNothing);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/d_title_home.png'));
+    expect(t.widget<Material>(bar).color, state.palette.ch);
+    await t.runAsync(() => state.setTheme('navy_night'));
+    await settle(t);
+    expect(t.widget<Material>(bar).color, state.palette.ch);
+    await t.runAsync(() => state.setTheme('blue_day'));
+    await t.tap(find.byKey(const Key('rail-3')));
+    await settle(t);
+    expect(find.textContaining('النماذج والمواعيد'), findsWidgets);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/d_title_forms.png'));
+    windowFullScreen.value = true;
+    await settle(t);
+    expect(bar, findsNothing);
+  });
+
+  testWidgets('1.55: mobile keeps its own release notes and no navy theme', (t) async {
+    debugDesktop = false;
+    expect(kShownReleases.map((r) => r.version).take(2), ['1.55', '1.51']);
+    expect(kShownReleases.first.shown, ['تبويب «المواعيد» صار اسمه «النماذج»، والصفحة «النماذج والمواعيد»']);
+    debugDesktop = true;
+    expect(kShownReleases.length, kReleases.length);
   });
 }
 
