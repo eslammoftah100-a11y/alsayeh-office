@@ -256,7 +256,7 @@ class _TaxFileView extends StatelessWidget {
               tags: [
                 for (final t in f.typeNames) TaxTag(t),
                 if (f.law6 && f.law6End == null)
-                  GestureDetector(
+                  Tap(
                     onTap: () => showLaw6Notes(context, f),
                     child: TaxTag(law6Accepted(f, s.requests) ? 'ق6 لسنة 2025' : 'ق6 · ${ReqStatus.label(law6StatusOf(f, s.requests))}'),
                   ),

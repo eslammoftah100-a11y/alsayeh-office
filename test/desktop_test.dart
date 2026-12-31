@@ -1,3 +1,7 @@
+import 'package:alsayeh_office/data/models.dart';
+import 'package:alsayeh_office/services/window.dart';
+import 'package:alsayeh_office/widgets/nav.dart';
+import 'package:alsayeh_office/widgets/keyboard_nav.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -17,7 +21,7 @@ import 'package:alsayeh_office/widgets/desktop.dart';
 import 'package:alsayeh_office/widgets/side_rail.dart';
 import 'package:alsayeh_office/widgets/logo.dart';
 import 'package:alsayeh_office/main.dart';
-import 'package:alsayeh_office/widgets/ui.dart' show MicDot;
+import 'package:alsayeh_office/widgets/ui.dart';
 import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -47,7 +51,7 @@ void main() {
   setUp(() => debugDesktop = true);
   tearDown(() => debugDesktop = null);
 
-  Future<void> boot(WidgetTester tester, Widget home) async {
+  Future<void> boot(WidgetTester tester, Widget home, {bool backspace = false}) async {
     tester.view.physicalSize = const Size(1600, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -65,6 +69,8 @@ void main() {
           locale: const Locale('ar', 'EG'),
           supportedLocales: const [Locale('ar', 'EG')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          navigatorKey: backspace ? appNavigator : null,
+          builder: backspace ? (_, child) => KeyboardNav(child: child!) : null,
           home: home,
         ),
       ),
@@ -98,8 +104,8 @@ void main() {
     expect(find.descendant(of: rail, matching: find.byType(LogoTile)), findsOneWidget);
     expect(find.byType(LogoTile), findsOneWidget);
     expect(t.getRect(find.byKey(const Key('rail-0'))).top, greaterThanOrEqualTo(homeHeaderHeight.value));
-    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.53')), findsOneWidget);
-    expect(t.getRect(find.text('الإصدار 1.53')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.54')), findsOneWidget);
+    expect(t.getRect(find.text('الإصدار 1.54')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     await t.tap(find.byKey(const Key('rail-2')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
@@ -110,7 +116,7 @@ void main() {
     // أصغر نافذة: الأيقونات والإصدار بلا تداخل.
     t.view.physicalSize = const Size(1100, 700);
     await settle(t);
-    expect(t.getRect(find.text('الإصدار 1.53')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(t.getRect(find.text('الإصدار 1.54')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     expect(t.takeException(), isNull);
   });
 
@@ -127,6 +133,149 @@ void main() {
     expect(find.byType(SplashScreen), findsOneWidget);
     await settle(t);
     expect(find.byType(SplashScreen), findsNothing);
+  });
+
+  testWidgets('1.54: one layout for the three lists, counts follow the chosen section', (t) async {
+    await boot(t, const MainShell());
+    Future<void> go(int i) async {
+      await t.tap(find.byKey(Key('rail-$i')));
+      await settle(t);
+    }
+
+    double header() => t.getSize(find.byType(TopHeader).hitTestable().first).height;
+    double card() => t.getSize(find.byType(AppCard).hitTestable().first).height;
+    final heights = <double>{}, cards = <double>{};
+    await go(1);
+    expect(find.text('سجل العملاء (${state.clients.length})'), findsOneWidget);
+    heights.add(header());
+    cards.add(card());
+    await snap(t, '03_clients_list');
+    await t.tap(find.text('شركات').hitTestable());
+    await settle(t);
+    expect(find.text('الشركات (${state.clients.where((c) => c.type == ClientType.company).length})'), findsOneWidget);
+    await go(2);
+    final open = state.visibleFiles.where((f) => !f.archived);
+    expect(find.text('سجل الملفات (${open.length})'), findsOneWidget);
+    heights.add(header());
+    cards.add(card());
+    await snap(t, '02_files_list');
+    await t.tap(find.text('ضريبية').hitTestable());
+    await settle(t);
+    expect(find.text('الملفات الضريبية (${open.where((f) => f.isTax).length})'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byType(HeaderTools), matching: find.byType(TextField)).hitTestable(), 'zzzz');
+    await settle(t);
+    expect(find.text('الملفات الضريبية (0)'), findsOneWidget);
+    await go(3);
+    final ids = state.visibleFiles.map((f) => f.id).toSet();
+    final forms = state.forms.where((f) => ids.contains(f.fileId));
+    expect(find.text('النماذج والمواعيد (${forms.length})'), findsOneWidget);
+    expect(find.textContaining('اسحب الصفحة'), findsNothing);
+    heights.add(header());
+    cards.add(card());
+    await snap(t, '06_dates_list');
+    await t.tap(find.text('مواعيد تقترب').hitTestable());
+    await settle(t);
+    expect(find.text('مواعيد تقترب (${forms.where((f) => !f.done && f.appealable).length})'), findsOneWidget);
+    expect(heights, hasLength(1));
+    expect(cards, hasLength(1));
+    // أضيق نافذة: لا تراكب ولا فيض.
+    t.view.physicalSize = const Size(1100, 700);
+    await settle(t);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('1.54: Backspace goes back one step, never from a text field, never on repeat', (t) async {
+    await boot(t, const MainShell(), backspace: true);
+    await t.sendKeyEvent(LogicalKeyboardKey.backspace);
+    pushFull(t.element(find.byType(MainShell)), const Scaffold(body: Center(child: TextField(key: Key('field')))));
+    await settle(t);
+    pushFull(t.element(find.byKey(const Key('field'))), const Scaffold(body: Text('second')));
+    await settle(t);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.backspace);
+    await t.sendKeyRepeatEvent(LogicalKeyboardKey.backspace);
+    await t.sendKeyRepeatEvent(LogicalKeyboardKey.backspace);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.backspace);
+    await settle(t);
+    expect(find.text('second'), findsNothing);
+    expect(find.byKey(const Key('field')), findsOneWidget);
+    await t.tap(find.byKey(const Key('field')));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await settle(t);
+    expect(find.byKey(const Key('field')), findsOneWidget);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await settle(t);
+    expect(find.byKey(const Key('field')), findsNothing);
+    // داخل القسم: يغلق المعاينة مثل Esc.
+    await t.tap(find.byKey(const Key('rail-2')));
+    await settle(t);
+    await t.tap(find.byType(FileTile).first);
+    await settle(t);
+    expect(find.byType(FileScreen), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await settle(t);
+    expect(find.byType(FileScreen), findsNothing);
+  });
+
+  testWidgets('1.54: arrows move the mark and Enter opens, on every section and inside a file', (t) async {
+    await boot(t, const MainShell(), backspace: true);
+    Future<void> key(LogicalKeyboardKey k) async {
+      await t.sendKeyEvent(k);
+      await settle(t);
+    }
+
+    Rect mark() => t.getRect(find.byKey(KeyboardNav.markKey));
+    // لا إطار لمن يستعمل الماوس فقط.
+    expect(find.byKey(KeyboardNav.markKey), findsNothing);
+    for (final i in [1, 2, 3, 4, 0]) {
+      await t.tap(find.byKey(Key('rail-$i')));
+      await settle(t);
+      expect(find.byKey(KeyboardNav.markKey), findsNothing, reason: 'section $i');
+      await key(LogicalKeyboardKey.arrowDown);
+      expect(find.byKey(KeyboardNav.markKey), findsOneWidget, reason: 'section $i');
+      var before = mark();
+      expect(before.right, lessThanOrEqualTo(1500), reason: 'starts in the content, section $i');
+      await key(LogicalKeyboardKey.arrowDown);
+      expect(mark().top, greaterThan(before.top), reason: 'down, section $i');
+    }
+    // الملفات: Enter يفتح المحدد، والأسهم يميناً تصل للشريط، وBackspace يغلق المعاينة.
+    await t.tap(find.byKey(const Key('rail-2')));
+    await settle(t);
+    await key(LogicalKeyboardKey.arrowDown);
+    final row = mark();
+    await snap(t, '07_keyboard_files');
+    await key(LogicalKeyboardKey.enter);
+    expect(find.byType(FileScreen), findsOneWidget);
+    await snap(t, '08_keyboard_open');
+    await key(LogicalKeyboardKey.arrowDown);
+    await key(LogicalKeyboardKey.arrowLeft);
+    final inside = mark();
+    expect(inside.left, lessThan(row.right), reason: 'inside the file');
+    await key(LogicalKeyboardKey.backspace);
+    expect(find.byType(FileScreen), findsNothing);
+    await key(LogicalKeyboardKey.arrowDown);
+    expect(find.byKey(KeyboardNav.markKey), findsOneWidget);
+    await key(LogicalKeyboardKey.arrowRight);
+    expect(mark().left, greaterThan(1400), reason: 'right reaches the rail');
+    // القوائم العلوية: يمين يعني يمين الشاشة.
+    await t.tap(find.byKey(const Key('rail-1')));
+    await settle(t);
+    await key(LogicalKeyboardKey.arrowDown);
+    // صعوداً حتى أزرار القوائم.
+    for (var i = 0; i < 12 && mark().height > 40; i++) {
+      await key(LogicalKeyboardKey.arrowUp);
+    }
+    expect(mark().height, 36, reason: 'reaches the header lists');
+    for (var i = 0; i < 3; i++) {
+      await key(LogicalKeyboardKey.arrowRight);
+    }
+    final chip = mark();
+    await key(LogicalKeyboardKey.arrowLeft);
+    expect(mark().center.dx, lessThan(chip.center.dx));
+    await key(LogicalKeyboardKey.enter);
+    expect(find.textContaining('سجل العملاء ('), findsNothing);
   });
 
   testWidgets('files: the file opens in the left pane, the splitter resizes and remembers, close button hides it', (t) async {

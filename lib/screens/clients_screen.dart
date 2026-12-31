@@ -31,6 +31,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
   final _q = TextEditingController();
   String _filter = 'الكل';
   static const _filters = ['الكل', 'شركات', 'أفراد', 'مكاتب محاسبة'];
+  static const _titles = {'الكل': 'سجل العملاء', 'شركات': 'الشركات', 'أفراد': 'الأفراد', 'مكاتب محاسبة': 'مكاتب المحاسبة'};
 
   List<Client> _list(AppState s, [String? filter]) {
     final f0 = filter ?? _filter;
@@ -68,6 +69,13 @@ class _ClientsScreenState extends State<ClientsScreen> {
   Future<void> _open(BuildContext context, Client c) async =>
       openPreview(context, ClientDetailScreen(clientId: c.id), id: 'c-${c.id}');
 
+  Widget _searchBox() => HeaderSearch(
+        controller: _q,
+        hint: 'بحث بالاسم أو التليفون أو رقم الملف',
+        active: _q.text.isNotEmpty,
+        onChanged: (_) => setState(() {}),
+      );
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -80,11 +88,12 @@ class _ClientsScreenState extends State<ClientsScreen> {
       body: Column(
         children: [
           TopHeader(
-            title: 'سجل العملاء',
-            sub: clientsCount(s.clients.length),
+            // الكمبيوتر: العدد بين قوسين بعد العنوان ويتبع القسم المختار.
+            title: isDesktop ? '${_titles[_filter]} (${list.length})' : 'سجل العملاء',
+            sub: isDesktop ? null : clientsCount(s.clients.length),
             showBack: false,
             right: [
-              if (s.can('export.lists'))
+              if (!isDesktop && s.can('export.lists'))
                 HBtn(
                   icon: 'export',
                   label: 'تصدير سجل العملاء',
@@ -92,14 +101,20 @@ class _ClientsScreenState extends State<ClientsScreen> {
                       showExportSheet(context, clientsReport(s, list, _filter)),
                 ),
             ],
-            extra: HeaderSearch(
-              controller: _q,
-              hint: 'بحث بالاسم أو التليفون أو رقم الملف',
-              active: _q.text.isNotEmpty,
-              onChanged: (_) => setState(() {}),
-            ),
+            extra: isDesktop
+                ? HeaderTools(
+                    options: _filters,
+                    selected: _filter,
+                    onChanged: (v) => setState(() => _filter = v),
+                    controller: _q,
+                    hint: 'بحث بالاسم أو التليفون أو رقم الملف',
+                    onSearch: (_) => setState(() {}),
+                    exportLabel: 'تصدير سجل العملاء',
+                    onExport: s.can('export.lists') ? () => showExportSheet(context, clientsReport(s, list, _filter)) : null,
+                  )
+                : _searchBox(),
           ),
-          Padding(
+          if (!isDesktop) Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
             child: FilterChips(
               options: _filters,
@@ -116,7 +131,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
               builder: (context, tab) {
                 final list = _list(s, tab);
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  padding: EdgeInsets.fromLTRB(16, isDesktop ? 14 : 10, 16, 16),
                   children: [
                     if (list.isEmpty)
                       const EmptyState(
@@ -125,9 +140,9 @@ class _ClientsScreenState extends State<ClientsScreen> {
                       ),
                     for (final c in list) ...[
                       PreviewMark(id: 'c-${c.id}', child: AppCard(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                        padding: EdgeInsets.fromLTRB(12, isDesktop ? 10 : 8, 12, isDesktop ? 10 : 8),
                         onTap: () => _open(context, c),
-                        child: Row(
+                        child: recordBox(Row(
                           children: [
                             Avatar(text: c.initial),
                             const Gap(12),
@@ -158,7 +173,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                                   s.startContact(c.id, k, c.phone),
                             ),
                           ],
-                        ),
+                        )),
                       )),
                       const Gap(10),
                     ],

@@ -562,7 +562,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                       'قبل الميعاد بيوم',
                       'يوم الميعاد',
                     ])
-                      GestureDetector(
+                      Tap(
                         onTap: () => setState(
                           () => reminders.contains(r)
                               ? reminders.remove(r)

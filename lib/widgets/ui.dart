@@ -243,7 +243,9 @@ class HBtn extends StatelessWidget {
     this.badge,
     this.bg,
     this.fg,
+    this.size = 44,
   });
+  final double size;
   final String icon;
   final String label;
   final VoidCallback? onTap;
@@ -267,8 +269,8 @@ class HBtn extends StatelessWidget {
             customBorder: const CircleBorder(),
             onTap: onTap,
             child: SizedBox(
-              width: 44,
-              height: 44,
+              width: size,
+              height: size,
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,
@@ -454,6 +456,44 @@ class DoneDot extends StatelessWidget {
       decoration: BoxDecoration(color: p.wab, shape: BoxShape.circle),
       alignment: Alignment.center,
       child: AppIcon('check', color: p.grn, size: 22, weight: 2.4),
+    );
+  }
+}
+
+/// الكمبيوتر: ارتفاع واحد لسطور العملاء والملفات والمواعيد.
+const double kRecordHeight = 68;
+Widget recordBox(Widget child) => isDesktop ? ConstrainedBox(constraints: const BoxConstraints(minHeight: kRecordHeight), child: child) : child;
+
+/// مثل GestureDetector، ويزيد على الكمبيوتر أنه يُحدد بالأسهم ويُضغط بـEnter.
+class Tap extends StatelessWidget {
+  const Tap({super.key, this.onTap, this.onLongPress, this.onTapDown, this.onTapUp, this.onTapCancel, this.behavior, required this.child});
+  final VoidCallback? onTap, onLongPress, onTapCancel;
+  final GestureTapDownCallback? onTapDown;
+  final GestureTapUpCallback? onTapUp;
+  final HitTestBehavior? behavior;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final touch = GestureDetector(
+      behavior: behavior,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      onTapDown: onTapDown,
+      onTapUp: onTapUp,
+      onTapCancel: onTapCancel,
+      child: child,
+    );
+    if (!isDesktop || onTap == null) return touch;
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+          onTap!();
+          return null;
+        }),
+      },
+      child: touch,
     );
   }
 }
@@ -1492,7 +1532,7 @@ class Seg extends StatelessWidget {
               child: Semantics(
                 selected: options[i] == selected,
                 button: true,
-                child: GestureDetector(
+                child: Tap(
                   onTap: () => onChanged(options[i]),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
@@ -1571,7 +1611,7 @@ class FilterChips extends StatelessWidget {
             if (i > 0) const Gap(6),
             _KeepVisible(
               active: options[i] == selected,
-              child: GestureDetector(
+              child: Tap(
                 onTap: () => onChanged(options[i]),
                 child: Container(
                   height: 36,
@@ -1640,6 +1680,63 @@ class _KeepVisibleState extends State<_KeepVisible> {
 }
 
 /// حقل بحث فوق الهيدر.
+/// الكمبيوتر: سطر واحد في الرأس، القوائم يميناً وخانة البحث وزر المشاركة في أقصى اليسار بارتفاع أزرارها.
+class HeaderTools extends StatelessWidget {
+  const HeaderTools({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+    required this.controller,
+    required this.hint,
+    required this.onSearch,
+    this.exportLabel = '',
+    this.onExport,
+  });
+  final List<String> options;
+  final String selected;
+  final ValueChanged<String> onChanged;
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onSearch;
+  final String exportLabel;
+  final VoidCallback? onExport;
+
+  static const _h = 36.0;
+
+  @override
+  Widget build(BuildContext context) {
+    // عرض القوائم كما ستُرسم، وما يبقى للبحث: يضيق البحث أولاً ثم تُمرَّر القوائم.
+    var chips = 6.0 * (options.length - 1);
+    for (final o in options) {
+      final t = TextPainter(
+        text: TextSpan(text: o, style: txt(FS.meta, Colors.white, w: FontWeight.w600)),
+        textDirection: TextDirection.rtl,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      chips += t.width + 32;
+    }
+    return LayoutBuilder(
+      builder: (context, box) {
+        final button = onExport == null ? 0.0 : _h + 8;
+        final search = (box.maxWidth - chips - button - 16).clamp(150.0, 370.0);
+        return Row(
+          children: [
+            Expanded(child: FilterChips(options: options, selected: selected, onChanged: onChanged)),
+            const Gap(10),
+            SizedBox(
+              width: search,
+              child: HeaderSearch(controller: controller, hint: hint, height: _h, active: controller.text.isNotEmpty, onChanged: onSearch),
+            ),
+            if (onExport != null) ...[const Gap(8), HBtn(icon: 'export', label: exportLabel, size: _h, onTap: onExport)],
+          ],
+        );
+      },
+    );
+  }
+}
+
 class HeaderSearch extends StatelessWidget {
   const HeaderSearch({
     super.key,
@@ -1652,7 +1749,9 @@ class HeaderSearch extends StatelessWidget {
     this.readOnly = false,
     this.onTap,
     this.focusNode,
+    this.height = 46,
   });
+  final double height;
   final bool autofocus;
   final bool readOnly; // شريط يفتح شاشة البحث عند الضغط
   final VoidCallback? onTap;
@@ -1666,7 +1765,7 @@ class HeaderSearch extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     return Container(
-      height: 46,
+      height: height,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: p.ch2,
@@ -1698,7 +1797,7 @@ class HeaderSearch extends StatelessWidget {
             ),
           ),
           if (controller.text.isNotEmpty)
-            GestureDetector(
+            Tap(
               onTap: () {
                 controller.clear();
                 onChanged?.call('');
@@ -1726,7 +1825,7 @@ class MicButton extends StatelessWidget {
         return Semantics(
           button: true,
           label: live ? 'إيقاف الاستماع' : 'إدخال بالصوت',
-          child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
+          child: MouseRegion(cursor: SystemMouseCursors.click, child: Tap(
             behavior: HitTestBehavior.opaque,
             onTap: () async {
               final base = controller.text;
@@ -2756,7 +2855,7 @@ class BodySearch extends StatelessWidget {
             ),
           ),
           if (active)
-            GestureDetector(
+            Tap(
               onTap: () {
                 controller.clear();
                 onChanged('');

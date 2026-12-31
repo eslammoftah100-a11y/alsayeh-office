@@ -671,7 +671,7 @@ Future<String?> editTaxLink(BuildContext context, {TaxLink? link, bool contact =
                 runSpacing: 8,
                 children: [
                   for (final k in kTaxLinkIcons.keys)
-                    MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
+                    MouseRegion(cursor: SystemMouseCursors.click, child: Tap(
                       key: Key('taxicon-$k'),
                       onTap: () => set(() {
                         icon = k;

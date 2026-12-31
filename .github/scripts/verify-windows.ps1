@@ -148,14 +148,14 @@ $seen = @(Opening 'الجديدة')
 if (@($seen | Where-Object { $_.empty }).Count) { throw 'ظهر مربع الفتح فارغاً' }
 if (@($seen | Where-Object { $_.at -ge 350 -and $_.n -lt 200 }).Count) { throw 'الشعار لم يظهر في ثانية الفتح' }
 
-# 3) فتح ثم إغلاق من زر النافذة وتأكيد «خروج» (بلوحة المفاتيح).
+# 3) فتح ثم Alt+F4 وتأكيد «خروج» (بلوحة المفاتيح).
 $p = Launch
 Shot '2-new-open'
 $closed = $false
 foreach ($tabs in 2, 1, 3) {
   [Win]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
   $h = $p.MainWindowHandle
-  [Win]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+  [System.Windows.Forms.SendKeys]::SendWait('%{F4}')
   Start-Sleep 3
   if ($tabs -eq 2) { Shot '3-confirm' }
   [System.Windows.Forms.SendKeys]::SendWait(('{TAB}' * $tabs))

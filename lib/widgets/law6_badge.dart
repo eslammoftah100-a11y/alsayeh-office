@@ -38,7 +38,7 @@ class Law6Badge extends StatelessWidget {
     final text = ok ? accepted : pending;
     final badge = Padding(
       padding: padding,
-      child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
+      child: MouseRegion(cursor: SystemMouseCursors.click, child: Tap(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(

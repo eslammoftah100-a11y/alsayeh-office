@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import '../widgets/law6_badge.dart';
 import '../widgets/desktop.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,36 +53,51 @@ class _FilesScreenState extends State<FilesScreen> {
   }
 
   static const _tabs = ['الكل', 'ضريبية', 'قانونية', 'الأرشيف'];
+  static const _titles = {'الكل': 'سجل الملفات', 'ضريبية': 'الملفات الضريبية', 'قانونية': 'الملفات القانونية', 'الأرشيف': 'أرشيف الملفات'};
+
+  Widget _searchBox() => HeaderSearch(
+        controller: _q,
+        hint: 'الاسم أو رقم الملف أو رقم التسجيل',
+        active: _q.text.isNotEmpty,
+        onChanged: (_) => setState(() {}),
+      );
 
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
-    final q = _q.text.trim();
     final list = _listFor(s, _filter);
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
           TopHeader(
-            title: widget.standalone ? 'نتائج البحث' : 'الملفات',
-            sub: filesCount(list.length),
+            title: isDesktop
+                ? '${widget.standalone ? 'نتائج البحث' : _titles[_filter]} (${list.length})'
+                : (widget.standalone ? 'نتائج البحث' : 'الملفات'),
+            sub: isDesktop ? null : filesCount(list.length),
             showBack: widget.standalone,
             right: [
-              HBtn(
+              if (!isDesktop) HBtn(
                 icon: 'export',
                 label: 'تصدير قائمة الملفات',
                 onTap: () => showExportSheet(context, filesReport(s, list)),
               ),
             ],
-            extra: HeaderSearch(
-              controller: _q,
-              hint: 'الاسم أو رقم الملف أو رقم التسجيل',
-              active: q.isNotEmpty,
-              onChanged: (_) => setState(() {}),
-            ),
+            extra: isDesktop
+                ? HeaderTools(
+                    options: _tabs,
+                    selected: _filter,
+                    onChanged: (v) => setState(() => _filter = v),
+                    controller: _q,
+                    hint: 'الاسم أو رقم الملف أو رقم التسجيل',
+                    onSearch: (_) => setState(() {}),
+                    exportLabel: 'تصدير قائمة الملفات',
+                    onExport: () => showExportSheet(context, filesReport(s, list)),
+                  )
+                : _searchBox(),
           ),
-          Padding(
+          if (!isDesktop) Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
             child: FilterChips(
               options: _tabs,
@@ -98,7 +114,7 @@ class _FilesScreenState extends State<FilesScreen> {
               builder: (context, tab) {
                 final list = _listFor(s, tab);
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  padding: EdgeInsets.fromLTRB(16, isDesktop ? 14 : 10, 16, 16),
                   children: [
                     if (list.isEmpty)
                       const EmptyState(
@@ -137,7 +153,7 @@ class FileTile extends StatelessWidget {
     return PreviewMark(id: 'f-${f.id}', child: AppCard(
       opacity: f.closed ? 0.7 : 1,
       onTap: () => openPreview(context, FileScreen(fileId: f.id), id: 'f-${f.id}'),
-      child: Row(
+      child: recordBox(Row(
         children: [
           Container(
             width: 48,
@@ -207,7 +223,7 @@ class FileTile extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      )),
     ));
   }
 }

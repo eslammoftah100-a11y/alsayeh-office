@@ -124,7 +124,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 runSpacing: 8,
                 children: [
                   for (final k in kLibraryCategories)
-                    GestureDetector(
+                    Tap(
                       onTap: () => set(() => cat = k),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -269,7 +269,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 runSpacing: 8,
                 children: [
                   for (final k in kLibraryCategories)
-                    GestureDetector(
+                    Tap(
                       onTap: () => set(() => cat = k),
                       child: Container(
                         padding: const EdgeInsets.symmetric(

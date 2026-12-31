@@ -239,6 +239,8 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
     return false;
   }
 
+  bool back() => _back();
+
   bool _visible(int i) => _shown[i] > 1;
 
   Widget _tab(int i, Widget root, double width) {

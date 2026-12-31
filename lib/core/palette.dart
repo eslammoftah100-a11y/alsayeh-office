@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'platform.dart';
 
 /// ألوان الهوية المعتمدة (التصور v2). الذهبي للتفاعل في كل الثيمات، ما عدا «أزرق وأخضر» فالأخضر مكانه.
 @immutable
@@ -369,6 +370,8 @@ const Color kCream = Color(0xFFFBF8F2);
 ThemeData buildTheme(AppPalette p) {
   final base = ThemeData(
     useMaterial3: true,
+    // تحديد لوحة المفاتيح على الكمبيوتر هادئ؛ الإطار يرسمه KeyboardNav.
+    focusColor: isDesktop ? const Color(0x0A808080) : null,
     brightness: p.dark ? Brightness.dark : Brightness.light,
     fontFamily: kBodyFont,
     scaffoldBackgroundColor: p.bg,

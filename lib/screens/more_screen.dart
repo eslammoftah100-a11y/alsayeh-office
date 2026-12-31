@@ -1146,7 +1146,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    GestureDetector(
+                    Tap(
                       onTap: _photo,
                       child: Semantics(
                         button: true,

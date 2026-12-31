@@ -43,7 +43,7 @@ class UploadIcon extends StatelessWidget {
       label: active.isEmpty
           ? 'تم الرفع'
           : 'جاري الرفع: ${elementsCount(active.length)}',
-      child: GestureDetector(
+      child: Tap(
         onTap: () => showUploadPanel(context),
         child: SizedBox(
           width: 44,

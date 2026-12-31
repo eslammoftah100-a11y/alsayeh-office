@@ -494,7 +494,7 @@ class _LoginButtonState extends State<_LoginButton> {
     return Semantics(
       button: true,
       label: 'دخول',
-      child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
+      child: MouseRegion(cursor: SystemMouseCursors.click, child: Tap(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => setState(() => _down = true),
         onTapCancel: () => setState(() => _down = false),

@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import '../widgets/law6_badge.dart';
 import '../widgets/desktop.dart';
 import 'package:flutter/services.dart';
@@ -144,25 +145,38 @@ class _FormsScreenState extends State<FormsScreen> {
       body: Column(
         children: [
           TopHeader(
-            title: perFile ? 'النماذج والقرارات والأحكام' : 'النماذج والمواعيد',
+            title: isDesktop
+                ? '${perFile ? (filter == 'الكل' ? 'النماذج والقرارات والأحكام' : filter) : (filter == 'كل النماذج' ? 'النماذج والمواعيد' : filter)} (${list.length})'
+                : (perFile ? 'النماذج والقرارات والأحكام' : 'النماذج والمواعيد'),
             sub: perFile
                 ? 'ملف ${file.codeLabel} · ${file.title}'
-                : 'مرتبة حسب أقرب ميعاد · اسحب الصفحة يميناً ويساراً',
+                : (isDesktop ? null : 'مرتبة حسب أقرب ميعاد · اسحب الصفحة يميناً ويساراً'),
             badge: Law6Badge(file?.id, padding: const EdgeInsets.only(top: 6)),
             showBack: widget.standalone || perFile,
             right: [
-              if (s.can('export.lists'))
+              if (!isDesktop && s.can('export.lists'))
                 HBtn(
                   icon: 'export',
                   label: 'تصدير المواعيد',
                   onTap: () => showExportSheet(context, formsReport(s, list)),
                 ),
             ],
-            extra: FilterChips(
-              options: perFile ? _fileTabs : _mainTabs,
-              selected: filter,
-              onChanged: _goTo,
-            ),
+            extra: isDesktop
+                ? HeaderTools(
+                    options: perFile ? _fileTabs : _mainTabs,
+                    selected: filter,
+                    onChanged: _goTo,
+                    controller: _q,
+                    hint: 'اسم، رقم قرار أو دعوى، رقم تسجيل',
+                    onSearch: (_) => setState(() {}),
+                    exportLabel: 'تصدير المواعيد',
+                    onExport: s.can('export.lists') ? () => showExportSheet(context, formsReport(s, list)) : null,
+                  )
+                : FilterChips(
+                    options: perFile ? _fileTabs : _mainTabs,
+                    selected: filter,
+                    onChanged: _goTo,
+                  ),
           ),
           Expanded(
             child: PageView.builder(
@@ -178,13 +192,13 @@ class _FormsScreenState extends State<FormsScreen> {
                   key: PageStorageKey('forms-${_tabs[pi]}'),
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                   children: [
-                    BodySearch(
+                    if (!isDesktop) BodySearch(
                       controller: _q,
                       hint:
                           'بحث في هذا القسم: اسم، رقم قرار أو دعوى، رقم تسجيل',
                       onChanged: (_) => setState(() {}),
                     ),
-                    const Gap(12),
+                    if (!isDesktop) const Gap(12),
                     if (perFile)
                       for (final sec in _sections) ...[
                         SectionTitle(
@@ -342,10 +356,8 @@ class FormCard extends StatelessWidget {
           ? Border.all(color: p.red, width: 1.5)
           : null,
       onTap: () => showFormDetail(context, f),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      child: LayoutBuilder(builder: (context, box) {
+        final head = Row(
             children: [
               lead,
               const Gap(12),
@@ -376,12 +388,8 @@ class FormCard extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-          const Gap(8),
-          Divider(color: p.line, height: 1),
-          const Gap(8),
-          Row(
-            children: [
+          );
+        final cells = <Widget>[
               Expanded(child: Kv(f.baseDateLabel, dm(f.noticeDate))),
               Expanded(
                 child: d == null
@@ -412,10 +420,22 @@ class FormCard extends StatelessWidget {
                             : '${f.impact}${RegExp(r'^[0-9,.]+$').hasMatch(f.impact) ? ' ج' : ''}',
                       ),
               ),
-            ],
-          ),
-        ],
-      ),
+        ];
+        // الكمبيوتر العريض: التواريخ بجوار الاسم في سطر واحد بارتفاع سطور العملاء والملفات.
+        if (isDesktop && box.maxWidth >= 760) {
+          return recordBox(Row(children: [Expanded(flex: 4, child: head), for (final c in cells) c]));
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            head,
+            const Gap(8),
+            Divider(color: p.line, height: 1),
+            const Gap(8),
+            Row(children: cells),
+          ],
+        );
+      }),
     ));
   }
 }
@@ -890,7 +910,7 @@ Future<FormKind?> askNewKind(
                     runSpacing: 8,
                     children: [
                       for (final t in kTaxTypes)
-                        GestureDetector(
+                        Tap(
                           onTap: () => set(() {
                             fixedTax = t;
                             taxErr = null;
@@ -1823,7 +1843,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
               Semantics(
                 button: true,
                 selected: taxSel.contains(t),
-                child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
+                child: MouseRegion(cursor: SystemMouseCursors.click, child: Tap(
                   onTap: () => tap(t),
                   onLongPress: () => hold(t),
                   child: AnimatedContainer(
@@ -1867,7 +1887,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
               ),
             Semantics(
               button: true,
-              child: GestureDetector(
+              child: Tap(
                 onTap: () async {
                   final n = (await askText(
                     context,

@@ -1,0 +1,304 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../screens/shell.dart';
+import '../services/window.dart';
+import 'side_rail.dart';
+
+/// الكمبيوتر: التحكم بلوحة المفاتيح في كل الشاشات من مكان واحد.
+/// الأسهم تنقل التحديد حسب موضع العناصر على الشاشة، وEnter يضغط المحدد، وBackspace يرجع خطوة.
+/// داخل خانات الكتابة تبقى المفاتيح للكتابة، وAlt+F4 يبقى لنظام ويندوز (ويمر بتأكيد الخروج).
+class KeyboardNav extends StatefulWidget {
+  const KeyboardNav({super.key, required this.child});
+  final Widget child;
+
+  /// إطار التحديد (للاختبارات).
+  static const markKey = Key('keyboard-mark');
+
+  @override
+  State<KeyboardNav> createState() => _KeyboardNavState();
+}
+
+class _KeyboardNavState extends State<KeyboardNav> {
+  /// الإطار يظهر لمن يستعمل لوحة المفاتيح فقط.
+  bool _active = false;
+  Rect? _mark;
+  FocusNode? _last;
+
+  /// ما فُتح منه بـEnter، ليعود التحديد إليه بعد الرجوع.
+  final List<FocusNode> _openers = [];
+
+  static _KeyboardNavState? _current;
+  static bool _hooked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _current = this;
+    FocusManager.instance.addEarlyKeyEventHandler(_onKey);
+    FocusManager.instance.addListener(_refresh);
+    if (!_hooked) {
+      _hooked = true;
+      // الإطار يتبع العنصر أثناء التمرير والحركة.
+      WidgetsBinding.instance.addPersistentFrameCallback((_) => _current?._refresh());
+    }
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
+    FocusManager.instance.removeListener(_refresh);
+    if (_current == this) _current = null;
+    super.dispose();
+  }
+
+  bool _pending = false;
+  void _refresh() {
+    if (_pending || (!_active && _mark == null)) return;
+    _pending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pending = false;
+      if (!mounted) return;
+      final n = FocusManager.instance.primaryFocus;
+      final r = _active && n != null && _isControl(n) && !_isField(n) ? _rect(n) : null;
+      if (r != _mark) setState(() => _mark = r);
+    });
+  }
+
+  // ───────── العناصر ─────────
+
+  static bool _isField(FocusNode n) {
+    final c = n.context;
+    if (c == null) return false;
+    final w = c.widget;
+    return w is EditableText || c.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  /// المؤشر في خانة قابلة للتعديل: المفاتيح للكتابة حتى لو كانت فارغة.
+  static bool get _typing {
+    final c = FocusManager.instance.primaryFocus?.context;
+    if (c == null) return false;
+    final w = c.widget;
+    final field = w is EditableText ? w : c.findAncestorWidgetOfExactType<EditableText>();
+    return field != null && !field.readOnly;
+  }
+
+  static Rect? _rect(FocusNode n) {
+    final c = n.context;
+    if (c == null || !c.mounted) return null;
+    final ro = c.findRenderObject();
+    if (ro is! RenderBox || !ro.attached || !ro.hasSize || ro.size.isEmpty) return null;
+    return Rect.fromPoints(ro.localToGlobal(Offset.zero), ro.localToGlobal(ro.size.bottomRight(Offset.zero)));
+  }
+
+  /// عنصر يُضغط أو يُكتب فيه، لا حاوية تغطي الشاشة.
+  bool _isControl(FocusNode n) {
+    if (n is FocusScopeNode || !n.canRequestFocus || n.skipTraversal) return false;
+    final r = _rect(n);
+    if (r == null) return false;
+    final s = MediaQuery.sizeOf(context);
+    return r.width * r.height < s.width * s.height * 0.3 && r.height < s.height * 0.6;
+  }
+
+  /// ظاهر فعلاً: ليس تحت نافذة ولا في قسم مخفي.
+  bool _onScreen(FocusNode n) {
+    final r = _rect(n);
+    if (r == null) return false;
+    final target = n.context!.findRenderObject();
+    final result = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(result, r.center, View.of(context).viewId);
+    for (final e in result.path) {
+      var o = e.target is RenderObject ? e.target as RenderObject : null;
+      while (o != null) {
+        if (o == target) return true;
+        o = o.parent;
+      }
+    }
+    return false;
+  }
+
+  Iterable<FocusNode> get _controls => FocusManager.instance.rootScope.descendants.where(_isControl);
+
+  FocusNode? get _selected {
+    for (final n in [FocusManager.instance.primaryFocus, _last]) {
+      if (n != null && n.context != null && _isControl(n) && _onScreen(n)) return n;
+    }
+    return null;
+  }
+
+  /// أول سطر في محتوى الشاشة: الأعلى ثم الأيمن.
+  FocusNode? _first() {
+    final all = _controls.where((n) => !_isField(n) && _onScreen(n)).toList();
+    if (all.isEmpty) return null;
+    int rank(FocusNode n) {
+      final c = n.context!;
+      if (c.findAncestorWidgetOfExactType<SideRail>() != null) return 2;
+      return Scrollable.maybeOf(c)?.axisDirection == AxisDirection.down ? 0 : 1;
+    }
+
+    all.sort((a, b) {
+      final k = rank(a).compareTo(rank(b));
+      if (k != 0) return k;
+      final ra = _rect(a)!, rb = _rect(b)!;
+      final t = ra.top.round().compareTo(rb.top.round());
+      return t != 0 ? t : rb.right.compareTo(ra.right);
+    });
+    return all.first;
+  }
+
+  FocusNode? _next(FocusNode from, TraversalDirection d) {
+    final f = _rect(from)!;
+    final list = Scrollable.maybeOf(from.context!);
+    final vertical = d == TraversalDirection.up || d == TraversalDirection.down;
+    FocusNode? best;
+    var score = double.infinity;
+    for (final n in _controls) {
+      if (n == from) continue;
+      final field = _isField(n);
+      if (field && !vertical) continue;
+      final r = _rect(n)!;
+      final ahead = switch (d) {
+        TraversalDirection.down => r.center.dy - f.center.dy,
+        TraversalDirection.up => f.center.dy - r.center.dy,
+        TraversalDirection.right => r.center.dx - f.center.dx,
+        TraversalDirection.left => f.center.dx - r.center.dx,
+      };
+      // عنصر في نفس الصف لا يُعد تحت أو فوق، والعكس.
+      final clear = switch (d) {
+        TraversalDirection.down => r.top >= f.center.dy,
+        TraversalDirection.up => r.bottom <= f.center.dy,
+        TraversalDirection.right => r.left >= f.center.dx,
+        TraversalDirection.left => r.right <= f.center.dx,
+      };
+      if (ahead <= 1 || !clear) continue;
+      final gap = vertical
+          ? math.max(0.0, math.max(r.left - f.right, f.left - r.right))
+          : math.max(0.0, math.max(r.top - f.bottom, f.top - r.bottom));
+      final off = vertical ? (r.center.dx - f.center.dx).abs() : (r.center.dy - f.center.dy).abs();
+      final s = ahead + gap * 4 + off * 0.1 + (field ? 400 : 0);
+      if (s >= score) continue;
+      // خارج مجال الرؤية لا يُقبل إلا في نفس القائمة (تتمرر معه).
+      if (!_onScreen(n) && !(list != null && Scrollable.maybeOf(n.context!) == list)) continue;
+      best = n;
+      score = s;
+    }
+    return best;
+  }
+
+  void _select(FocusNode n, [TraversalDirection? d]) {
+    _last = n;
+    n.requestFocus();
+    Scrollable.ensureVisible(
+      n.context!,
+      duration: const Duration(milliseconds: 140),
+      alignmentPolicy: d == TraversalDirection.up ? ScrollPositionAlignmentPolicy.keepVisibleAtStart : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    setState(() => _active = true);
+    _refresh();
+  }
+
+  // ───────── المفاتيح ─────────
+
+  static final _arrows = {
+    LogicalKeyboardKey.arrowUp: TraversalDirection.up,
+    LogicalKeyboardKey.arrowDown: TraversalDirection.down,
+    LogicalKeyboardKey.arrowLeft: TraversalDirection.left,
+    LogicalKeyboardKey.arrowRight: TraversalDirection.right,
+  };
+
+  static bool _isEnter(LogicalKeyboardKey k) => k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+
+  KeyEventResult _onKey(KeyEvent e) {
+    if (e is KeyUpEvent || !mounted) return KeyEventResult.ignored;
+    final k = HardwareKeyboard.instance;
+    if (k.isControlPressed || k.isAltPressed || k.isMetaPressed || _typing) return KeyEventResult.ignored;
+    final d = _arrows[e.logicalKey];
+    if (d != null) {
+      // التقويم له تنقله الخاص بالأسهم.
+      if (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<CalendarDatePicker>() != null) {
+        return KeyEventResult.ignored;
+      }
+      final from = _selected;
+      // بعد الماوس: أول ضغطة تُظهر التحديد على مكانه.
+      final to = from == null ? _first() : (_active ? _next(from, d) : from);
+      if (to != null) _select(to, d);
+      return KeyEventResult.handled;
+    }
+    if (_isEnter(e.logicalKey)) {
+      // الاستمرار على Enter لا يكرر الضغط، فلا يؤكد حذفاً من غير قصد.
+      if (e is KeyRepeatEvent) return KeyEventResult.handled;
+      final n = FocusManager.instance.primaryFocus;
+      if (n != null && _isControl(n)) _openers.add(n);
+      return KeyEventResult.ignored;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.escape) {
+      _restore();
+      return KeyEventResult.ignored;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.backspace) {
+      if (e is KeyRepeatEvent) return KeyEventResult.handled;
+      final root = appNavigator.currentState;
+      if (root == null) return KeyEventResult.ignored;
+      // صفحة كاملة أو نافذة فوق الشاشة، وإلا فالرجوع داخل القسم كما يفعل Esc.
+      var done = root.canPop();
+      if (done) {
+        root.maybePop();
+      } else {
+        done = MainShellState.current?.back() ?? false;
+      }
+      if (done) _restore();
+      return done ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// بعد الرجوع: إن ضاع التحديد يعود إلى العنصر الذي فُتح منه.
+  void _restore() {
+    if (!_active) return;
+    Future<void>.delayed(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      final now = FocusManager.instance.primaryFocus;
+      while (_openers.isNotEmpty) {
+        final n = _openers.removeLast();
+        if (n.context != null && _isControl(n) && _onScreen(n)) {
+          if (now == null || !_isControl(now) || !_onScreen(now)) _select(n);
+          return;
+        }
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Listener(
+      onPointerDown: (_) {
+        if (_active) setState(() => _active = false);
+        if (_mark != null) setState(() => _mark = null);
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          if (_mark case final r?)
+            Positioned.fromRect(
+              rect: r,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: KeyboardNav.markKey,
+                  decoration: BoxDecoration(
+                    color: dark ? const Color(0x1FFFFFFF) : const Color(0x1C6E6E68),
+                    borderRadius: BorderRadius.circular(math.min(16, r.height / 2)),
+                    border: Border.all(color: const Color(0xFFB9975B), width: 1.8),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

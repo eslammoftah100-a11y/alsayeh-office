@@ -87,7 +87,7 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
                 ),
               ),
               if (obscure)
-                GestureDetector(
+                Tap(
                   onTap: () => setState(() => _show = !_show),
                   behavior: HitTestBehavior.opaque,
                   child: Padding(

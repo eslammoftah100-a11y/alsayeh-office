@@ -62,7 +62,7 @@ class UpdateStrip extends StatelessWidget {
           return Semantics(
             button: true,
             label: 'جاري تنزيل التحديث',
-            child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
+            child: MouseRegion(cursor: SystemMouseCursors.click, child: Tap(
               behavior: HitTestBehavior.opaque,
               onTap: () => showUpdateSheet(context, c.info!),
               child: Container(
@@ -108,7 +108,7 @@ class UpdateStrip extends StatelessWidget {
           return Semantics(
             button: true,
             label: 'التحديث جاهز للتثبيت',
-            child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
+            child: MouseRegion(cursor: SystemMouseCursors.click, child: Tap(
               behavior: HitTestBehavior.opaque,
               onTap: c.install,
               child: Container(

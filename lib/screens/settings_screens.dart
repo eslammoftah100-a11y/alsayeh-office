@@ -220,7 +220,7 @@ class _ThemeMini extends StatelessWidget {
         ],
       ),
     );
-    return GestureDetector(
+    return Tap(
       onTap: onTap,
       child: Column(
         children: [
@@ -517,7 +517,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                     for (final y in years)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(start: 6),
-                        child: GestureDetector(
+                        child: Tap(
                           onTap: () => setState(() => year = y),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
@@ -1060,7 +1060,7 @@ class SettingsScreen extends StatelessWidget {
                     runSpacing: 6,
                     children: [
                       for (final j in s.jobs) Pill(j),
-                      GestureDetector(
+                      Tap(
                         onTap: () async {
                           final n = await askText(
                             context,

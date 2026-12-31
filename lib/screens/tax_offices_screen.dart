@@ -210,7 +210,7 @@ class OfficeCard extends StatelessWidget {
               ),
               if (o.address.isNotEmpty) ...[
                 const Gap(8),
-                GestureDetector(
+                Tap(
                   onTap: () => openOfficeMap(o),
                   child: Container(
                     height: 36,
