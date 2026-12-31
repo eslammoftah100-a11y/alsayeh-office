@@ -212,9 +212,13 @@ $f = ClientBox $h
 [System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 3
 $r = ClientBox $h
 if ($r.w -ge $f.w -and $r.h -ge $f.h) { throw 'لم يرجع من ملء الشاشة' }
+# شاشة المشغّل أصغر من النافذة المستعادة: تُكبَّر ليبقى زرا الإغلاق والتكبير داخلها.
+[Win]::ShowWindow($h, 3) | Out-Null; Start-Sleep 2
 BarButton $h 2
 if (-not [Win]::IsIconic($h)) { throw 'زر التصغير لا يعمل' }
-[Win]::ShowWindow($h, 9) | Out-Null; Start-Sleep 2
+[Win]::ShowWindow($h, 9) | Out-Null; [Win]::SetForegroundWindow($h) | Out-Null; Start-Sleep 2
+$b = ClientBox $h
+if (($b.x + $b.w) -gt ($screen.X + $screen.Width)) { throw 'زر الإغلاق خارج الشاشة في الفحص' }
 BarButton $h 0
 Shot '9-close-confirm'
 if (-not [Win]::IsWindowVisible($h)) { throw 'زر الإغلاق أغلق بلا تأكيد' }
