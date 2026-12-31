@@ -16,6 +16,7 @@ import 'package:alsayeh_office/state/app_state.dart';
 import 'package:alsayeh_office/widgets/desktop.dart';
 import 'package:alsayeh_office/widgets/side_rail.dart';
 import 'package:alsayeh_office/widgets/ui.dart' show MicDot;
+import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -173,6 +174,54 @@ void main() {
     await snap(t, '05_templates');
   });
 
+  testWidgets('the two download buttons save a PDF and a Word file that follow the logo choice', (t) async {
+    final picker = _FakePicker();
+    final old = FilePickerPlatform.instance;
+    FilePickerPlatform.instance = picker;
+    addTearDown(() => FilePickerPlatform.instance = old);
+    await boot(t, const MainShell());
+    MainShellState.current!.openIn(4, const RequestTemplatesScreen());
+    await settle(t);
+    await t.tap(find.byType(TemplateTile).first);
+    await settle(t);
+    // المعاينة تكمل انزلاقها قبل الضغط.
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    for (final b in ['تحميل PDF', 'تحميل Word']) {
+      // رسالة «تم حفظ الملف» أسفل الشاشة تغطي الأزرار لحظات.
+      await t.pump(const Duration(seconds: 8));
+      await settle(t);
+      final before = picker.sizes.length;
+      await t.tap(find.text(b));
+      for (var i = 0; i < 20 && picker.sizes.length == before; i++) {
+        await settle(t);
+      }
+      expect(picker.sizes.length, before + 1, reason: b);
+    }
+    await t.pump(const Duration(seconds: 8));
+    await settle(t);
+    await t.tap(find.text(kNoOfficeLogo));
+    await settle(t);
+    for (final b in ['تحميل PDF', 'تحميل Word']) {
+      // رسالة «تم حفظ الملف» أسفل الشاشة تغطي الأزرار لحظات.
+      await t.pump(const Duration(seconds: 8));
+      await settle(t);
+      final before = picker.sizes.length;
+      await t.tap(find.text(b));
+      for (var i = 0; i < 20 && picker.sizes.length == before; i++) {
+        await settle(t);
+      }
+      expect(picker.sizes.length, before + 1, reason: b);
+    }
+    final names = picker.saved.keys.toList();
+    expect(picker.sizes.length, 4, reason: '$names');
+    expect(picker.saved.length, 4, reason: 'بشعار وبدونه بأسماء مختلفة: $names');
+    expect(names.where((n) => n.endsWith('.pdf')), hasLength(2));
+    expect(names.where((n) => n.endsWith('.docx')), hasLength(2));
+    expect(String.fromCharCodes(picker.saved[names.firstWhere((n) => n.endsWith('.pdf'))]!.take(4)), '%PDF');
+  });
+
   testWidgets('filling a request: the live preview slides in on demand, and no microphone', (t) async {
     await boot(t, RequestFillScreen(templateId: 'eta-1-appeal-petition', fileId: 'f1'));
     expect(find.text('تحميل PDF'), findsNothing);
@@ -238,5 +287,28 @@ Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
     await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
+class _FakePicker extends FilePickerPlatform {
+  final saved = <String, Uint8List>{};
+  final sizes = <int>[];
+  @override
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    String? dialogTitle,
+    String? initialDirectory,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileSaving,
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    saved[fileName] = bytes;
+    sizes.add(bytes.length);
+    return Uri.file('/tmp/$fileName');
   }
 }

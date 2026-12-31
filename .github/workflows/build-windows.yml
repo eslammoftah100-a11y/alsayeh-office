@@ -55,11 +55,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'فشل المثبّت' }
           Copy-Item build/installer/alsayeh-setup.exe "alsayeh-$tag-setup.exe"
           "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
-      - name: التثبيت فوق التجريبية السابقة والفتح والإغلاق
+      - name: التثبيت فوق الأساسية السابقة والفتح والإغلاق
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./.github/scripts/verify-windows.ps1 -NewSetup "alsayeh-$env:TAG-setup.exe" -OldTag win-v1.51-law6-test5
+        run: ./.github/scripts/verify-windows.ps1 -NewSetup "alsayeh-$env:TAG-setup.exe" -OldTag win-v1.51
       - name: لقطات الاختبار
         if: always()
         uses: actions/upload-artifact@v4
@@ -68,9 +68,8 @@ jobs:
           path: shots
           if-no-files-found: ignore
           retention-days: 7
-      - name: نشر إصدار تجريبي
+      - name: نشر الإصدار
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create $env:TAG "alsayeh-$env:TAG-setup.exe" --prerelease --target $env:GITHUB_SHA --title "السايح ويندوز $env:TAG" --notes "نسخة تجريبية للكمبيوتر"
+        run: gh release create $env:TAG "alsayeh-$env:TAG-setup.exe" --latest=false --target $env:GITHUB_SHA --title "السايح ويندوز $env:TAG" --notes "نسخة الكمبيوتر"

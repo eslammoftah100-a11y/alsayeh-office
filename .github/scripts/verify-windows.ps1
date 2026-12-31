@@ -1,9 +1,20 @@
-# اختبار على مشغّل ويندوز: تثبيت فوق التجريبية السابقة، حفظ البيانات، فتح، إغلاق.
+# اختبار على مشغّل ويندوز للأساسية: تثبيت فوق السابقة، بقاء البيانات والدخول، فتح، إغلاق.
+# خادم المكتب محجوب على المشغّل قبل أي فتح، والبيانات المستخدمة توضيحية.
 param([string]$NewSetup, [string]$OldTag)
 $ErrorActionPreference = 'Stop'
-$exe = "$env:LOCALAPPDATA\Programs\AlsayehTrial\alsayeh_office.exe"
-$data = "$env:APPDATA\com.eslammoftah\alsayeh_office_trial"
+$exe = "$env:LOCALAPPDATA\Programs\Alsayeh\alsayeh_office.exe"
+$data = "$env:APPDATA\com.eslammoftah\alsayeh_office"
 New-Item -ItemType Directory -Force shots | Out-Null
+
+# 0) حجب خادم المكتب تماماً.
+$hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+foreach ($h in 'script.google.com', 'script.googleusercontent.com') { Add-Content $hosts "`r`n127.0.0.1 $h`r`n::1 $h" }
+ipconfig /flushdns | Out-Null
+foreach ($h in 'script.google.com', 'script.googleusercontent.com') {
+  $ips = [System.Net.Dns]::GetHostAddresses($h) | ForEach-Object IPAddressToString
+  if ($ips | Where-Object { $_ -ne '127.0.0.1' -and $_ -ne '::1' }) { throw "لم يُحجب $h" }
+}
+"خادم المكتب محجوب على المشغّل"
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -38,26 +49,52 @@ function Launch() {
   return $p
 }
 
-# 1) السابقة: تثبيت وفتح لتُنشئ بياناتها.
+# 1) السابقة (الأساسية): تثبيت، ثم بيانات توضيحية ودخول محفوظ، ثم فتح.
 gh release download $OldTag -p '*.exe' -D old
 Install (Get-ChildItem old\*.exe).FullName
 $p = Launch
-Shot '1-old'
 Stop-Process -Id $p.Id -Force
 Start-Sleep 3
 $prefs = "$data\shared_preferences.json"
-if (Test-Path $prefs) { $j = Get-Content $prefs -Raw | ConvertFrom-Json } else { New-Item -ItemType Directory -Force $data | Out-Null; $j = New-Object psobject }
-$set = @{ 'flutter.firstOpenDone' = $true; 'flutter.sessionUserId' = 'm1'; 'flutter.lastSeenBuild-m1' = 99; 'flutter.lastBackupAt' = (Get-Date).ToString('s'); 'flutter.paneRatio' = 0.5; 'flutter.verifyMarker' = 'kept' }
+if (-not (Test-Path $data)) { throw "لم يُنشأ مجلد البيانات: $data" }
+New-Item -ItemType Directory -Force "$data\alsayeh" | Out-Null
+Copy-Item .github\scripts\fixture-data.json "$data\alsayeh\data.json" -Force
+if (Test-Path $prefs) { $j = Get-Content $prefs -Raw | ConvertFrom-Json } else { $j = New-Object psobject }
+$set = @{ 'flutter.firstOpenDone' = $true; 'flutter.sessionUserId' = 'm1'; 'flutter.lastSeenBuild-m1' = 99; 'flutter.lastBackupAt' = (Get-Date).ToString('s'); 'flutter.paneStep' = 2; 'flutter.verifyMarker' = 'kept' }
 foreach ($k in $set.Keys) { $j | Add-Member -NotePropertyName $k -NotePropertyValue $set[$k] -Force }
 $j | ConvertTo-Json -Compress | Set-Content $prefs -Encoding ascii
-$before = @(Get-ChildItem $data -Recurse -File | ForEach-Object FullName)
-"ملفات البيانات قبل التثبيت: $($before.Count)"
+function Ids() { $d = Get-Content "$data\alsayeh\data.json" -Raw -Encoding utf8 | ConvertFrom-Json; ($d.PSObject.Properties | ForEach-Object { $c = $_.Name; @($_.Value) | ForEach-Object { "$c/$($_.id)" } }) | Sort-Object }
+$seed = @(Ids)
+"سجلات البيانات التوضيحية: $($seed.Count)"
+$p = Launch
+Shot '1-old'
+function Check($stage) {
+  $now = @(Ids)
+  $lost = @($seed | Where-Object { $now -notcontains $_ })
+  if ($lost.Count) { throw "$stage — ضاعت سجلات: $($lost[0..4] -join ', ')" }
+  $raw = Get-Content $prefs -Raw
+  if ($raw -notmatch 'verifyMarker') { throw "$stage — ضاعت الإعدادات" }
+  if ($raw -notmatch '"flutter.sessionUserId":\s*"m1"') { throw "$stage — لم يبق الدخول" }
+  "$stage — البيانات والدخول باقيان"
+}
+Check 'السابقة مفتوحة'
+$oldVersion = (Get-Item $exe).VersionInfo.ProductVersion
 
-# 2) الجديدة فوقها.
-Install (Resolve-Path $NewSetup).Path
-foreach ($f in $before) { if (-not (Test-Path $f)) { throw "ضاع ملف بعد التثبيت: $f" } }
-if ((Get-Content $prefs -Raw) -notmatch 'verifyMarker') { throw 'ضاعت الإعدادات بعد التثبيت' }
-"التثبيت فوق السابقة: البيانات باقية"
+# 2) الجديدة والسابقة مفتوحة، بنفس أمر التحديث من داخل البرنامج (البرنامج يخرج فور تشغيل المثبّت).
+$u = Start-Process (Resolve-Path $NewSetup).Path -ArgumentList '/SILENT','/CLOSEAPPLICATIONS' -PassThru
+Stop-Process -Id $p.Id -Force
+if (-not $u.WaitForExit(180000)) { throw 'المثبّت لم ينتهِ' }
+Start-Sleep 20
+Shot '2-after-update'
+$run = @(Get-Process alsayeh_office -ErrorAction SilentlyContinue)
+if (-not $run.Count) { throw 'لم يفتح البرنامج بعد التحديث' }
+$newVersion = (Get-Item $exe).VersionInfo.ProductVersion
+"الإصدار قبل: $oldVersion — بعد: $newVersion — العنوان: $($run[0].MainWindowTitle)"
+if ($newVersion -eq $oldVersion) { throw 'لم يتغير الإصدار' }
+if ($run[0].MainWindowTitle -match 'تجريب') { throw 'العنوان تجريبي' }
+Check 'بعد التحديث'
+$run | Stop-Process -Force
+Start-Sleep 2
 
 # 3) فتح ثم إغلاق من زر النافذة وتأكيد «خروج» (بلوحة المفاتيح).
 $p = Launch
@@ -87,8 +124,7 @@ foreach ($tabs in 2, 1, 3) {
 }
 if (-not $closed) { Shot '4-not-closed'; throw 'لم يكتمل الإغلاق من نافذة التأكيد' }
 if (Get-Process alsayeh_office -ErrorAction SilentlyContinue) { throw 'بقيت عملية في الخلفية' }
-if ((Get-Content $prefs -Raw) -notmatch 'paneRatio') { throw 'لم يُحفظ المقاس' }
-"المقاس المحفوظ باقٍ بعد الإغلاق"
+Check 'بعد الإغلاق'
 
 # 4) فتح ثانٍ.
 $p = Launch

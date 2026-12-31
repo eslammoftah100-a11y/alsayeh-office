@@ -272,6 +272,22 @@ void main() {
     expect((a.repo as SyncRepository).pending, 0);
   });
 
+  test('1.52: closing right after a save pushes it before the program ends', () async {
+    final server = FakeServer();
+    SharedPreferences.setMockInitialValues({'firstOpenDone': true, 'biometricAsked': true});
+    final dir = Directory.systemTemp.createTempSync('alsayeh_sync_close');
+    final a = AppState(repository: SyncRepository(LocalRepository(rootOverride: dir), server), demoMode: false);
+    await a.init();
+    await a.createOwner(name: 'م', phone: kOwnerPhone, password: '123456');
+    await a.repo.sync();
+    await a.saveClient(Client(id: 'late', name: 'حفظ قبل الإغلاق'));
+    expect(server.rows['clients']!.containsKey('late'), isFalse); // لم تبدأ مزامنته بعد
+    await a.shutdown();
+    expect(server.rows['clients']!.containsKey('late'), isTrue);
+    expect((a.repo as SyncRepository).pending, 0);
+    (a.repo as SyncRepository).dispose();
+  });
+
   test('attachment upload and download on another device, lockout', () async {
     final server = FakeServer();
     final a = await device(server, 'a3');
