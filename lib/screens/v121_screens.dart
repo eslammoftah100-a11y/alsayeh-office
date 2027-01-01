@@ -729,6 +729,7 @@ class DebtTile extends StatelessWidget {
               ],
             ),
           ),
+          const Gap(6),
           AppIcon('chev', color: p.mut, size: 16),
         ],
       ),

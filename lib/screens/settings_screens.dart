@@ -256,7 +256,7 @@ class _ThemeMini extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (t.id == 'charcoal_day') ...[
+              if (t.id == AppState.defaultTheme) ...[
                 const Gap(4),
                 Pill(
                   'الافتراضي',

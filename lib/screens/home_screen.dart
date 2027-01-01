@@ -390,6 +390,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ],
                                 ),
                               ),
+                              const Gap(6),
                               // 1.21: «أضف لتقويمي» على كل موعد.
                               AddToCalendarBtn(
                                 title: '${u.title} · ${u.sub}',

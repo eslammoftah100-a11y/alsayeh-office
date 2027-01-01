@@ -512,6 +512,25 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
   }
 }
 
+/// سطر واحد يصغر قليلاً ليسع حتى تبقى الكروت بارتفاع واحد؛ لو احتاج أصغر من 80% ينزل لسطر ثانٍ.
+class _OneLine extends StatelessWidget {
+  const _OneLine(this.text, this.style);
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final t = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.rtl, textScaler: MediaQuery.textScalerOf(context))..layout();
+      final w = t.width;
+      t.dispose();
+      final child = Text(text, style: style, maxLines: w * 0.8 <= c.maxWidth ? 1 : null, softWrap: w * 0.8 > c.maxWidth);
+      if (w <= c.maxWidth || w * 0.8 > c.maxWidth) return child;
+      return FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: child);
+    },
+  );
+}
+
 class _ObligationCard extends StatelessWidget {
   const _ObligationCard({required this.r});
   final ReturnDue r;
@@ -539,7 +558,7 @@ class _ObligationCard extends StatelessWidget {
     );
     final name = Text(r.file.title, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis);
     final details = [
-      Text('كود ${r.file.codeLabel} · ${r.title}', style: txt(FS.cap, p.mut)),
+      _OneLine('كود ${r.file.codeLabel} · ${r.title}', txt(FS.cap, p.mut)),
       late
           ? Text(
               'كان آخر ميعاد ${dm(r.effectiveDue)} · متأخر ${daysWord(lateDays)}',

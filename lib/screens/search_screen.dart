@@ -355,6 +355,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                     ],
                                   ),
                                 ),
+                                const Gap(4),
                                 AppIcon('chev', color: p.mut, size: 16),
                               ],
                             ),

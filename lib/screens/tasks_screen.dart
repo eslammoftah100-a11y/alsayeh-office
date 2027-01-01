@@ -1062,7 +1062,8 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                             name: Row(
                               children: [
                                 Flexible(child: HiText(m?.name ?? '', style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                if ((m?.job ?? '').isNotEmpty) ...[
+                                // الموبايل بشارة: الوظيفة تُترك لاسم العضو حتى يُقرأ.
+                                if ((m?.job ?? '').isNotEmpty && (isDesktop || !Law6Badge.shows(s, f?.id))) ...[
                                   const Gap(6),
                                   Flexible(child: Text(m!.job, style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis)),
                                 ],
