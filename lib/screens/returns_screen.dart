@@ -524,9 +524,8 @@ class _OneLine extends StatelessWidget {
       final t = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.rtl, textScaler: MediaQuery.textScalerOf(context))..layout();
       final w = t.width;
       t.dispose();
-      final child = Text(text, style: style, maxLines: w * 0.8 <= c.maxWidth ? 1 : null, softWrap: w * 0.8 > c.maxWidth);
-      if (w <= c.maxWidth || w * 0.8 > c.maxWidth) return child;
-      return FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: child);
+      final k = w <= c.maxWidth ? 1.0 : (c.maxWidth - 1) / w * 0.985;
+      return k < 0.8 ? Text(text, style: style) : Text(text, style: style.copyWith(fontSize: style.fontSize! * k), maxLines: 1);
     },
   );
 }

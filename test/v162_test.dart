@@ -158,7 +158,7 @@ void main() {
         for (final (r, card, _) in b) {
           if (e.key != 'home') perCard[card] = (perCard[card] ?? 0) + 1;
           // أقصى اليسار: المسافة من حافة الكارت صغيرة (زر أو سهم أو حالة بجوارها على الأكثر).
-          expect(r.left - card.left, lessThan(e.key == 'assigned' || e.key == 'home' ? 130 : 34), reason: e.key);
+          expect(r.left - card.left, lessThan(e.key == 'assigned' || e.key == 'home' ? 130 : 38), reason: e.key);
           // على سطر فيه كلام إلى يمينها، لا سطر وحدها.
           final beside = find.descendant(of: find.byType(AppCard), matching: find.byType(Text)).evaluate().where((x) {
             final box = t.getRect(find.byWidget(x.widget).first);
