@@ -165,7 +165,10 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     final f = s.file(widget.fileId);
     // العنوان أصغر قليلاً وكاملاً في سطر واحد، والأزرار في السطر الأسفل يساراً.
     final buttons = <Widget>[
-      if (checked && s.vaultUnlocked && s.can('vault.add')) HBtn(icon: 'plus', label: 'حساب جديد', onTap: () => _newAccount(context, s)),
+      if (checked && s.vaultUnlocked && s.can('vault.add'))
+        isDesktop
+            ? AddWord('حساب جديد', key: const Key('add-account'), onTap: () => _newAccount(context, s))
+            : HBtn(icon: 'plus', label: 'حساب جديد', onTap: () => _newAccount(context, s)),
       if (checked && s.vaultUnlocked && s.isOwner)
         OptionsBtn(title: kVaultTitle, actions: () => [MenuAction('lock', 'تغيير كلمة سر الخزنة', '4 أرقام، وتُطلب مرة على كل جهاز', () => push(context, const VaultPinScreen(change: true)))]),
     ];
@@ -176,7 +179,9 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       badge: Law6Badge(f?.id, padding: const EdgeInsets.only(top: 6)),
       titleScale: 0.86,
       fitTitle: true,
-      extra: buttons.isEmpty
+      // الكمبيوتر: الأزرار أعلى اليسار بجوار «رجوع» كباقي الشاشات.
+      right: isDesktop ? buttons : const [],
+      extra: isDesktop || buttons.isEmpty
           ? null
           : Row(
               children: [

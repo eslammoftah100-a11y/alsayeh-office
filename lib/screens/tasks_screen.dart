@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../core/icons.dart';
 import '../core/palette.dart';
+import '../core/platform.dart';
 import '../data/models.dart';
 import '../data/permissions.dart';
 import '../logic/dates.dart';
@@ -977,6 +978,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                   label: 'تصدير المهام المسندة',
                   onTap: () => showExportSheet(context, tasksReport(s, list)),
                 ),
+              if (isDesktop) AddWord('إسناد مهمة جديدة', key: const Key('add-task'), onTap: () => pushFull(context, const AssignTaskScreen())),
             ],
             extra: FilterChips(
               options: tabs,
@@ -1015,7 +1017,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
               },
             ),
           ),
-          BottomActions(
+          if (!isDesktop) BottomActions(
             children: [
               PBtn(
                 'إسناد مهمة جديدة',

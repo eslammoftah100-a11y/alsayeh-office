@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../core/icons.dart';
 import '../core/palette.dart';
+import '../core/platform.dart';
 import '../data/models.dart';
 import '../logic/dates.dart';
 import '../services/calendar.dart';
@@ -555,6 +556,12 @@ class DebtsScreen extends StatefulWidget {
 
 class _DebtsScreenState extends State<DebtsScreen> {
   String tab = 'مفتوحة';
+
+  Future<void> _addDebt(BuildContext context) async {
+    final f = await chooseFile(context, taxOnly: true, title: 'مديونية على أي ملف؟');
+    if (f != null && context.mounted) pushFull(context, DebtFormScreen(fileId: f.id));
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -573,19 +580,9 @@ class _DebtsScreenState extends State<DebtsScreen> {
             sub: '${open.length} مديونية مفتوحة · ${egp(total)}',
             right: [
               if (s.can('collection.add'))
-                HBtn(
-                  icon: 'plus',
-                  label: 'مديونية جديدة',
-                  onTap: () async {
-                    final f = await chooseFile(
-                      context,
-                      taxOnly: true,
-                      title: 'مديونية على أي ملف؟',
-                    );
-                    if (f != null && context.mounted)
-                      pushFull(context, DebtFormScreen(fileId: f.id));
-                  },
-                ),
+                isDesktop
+                    ? AddWord('مديونية جديدة', key: const Key('add-debt'), onTap: () => _addDebt(context))
+                    : HBtn(icon: 'plus', label: 'مديونية جديدة', onTap: () => _addDebt(context)),
             ],
           ),
           Expanded(

@@ -485,9 +485,10 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
       backgroundColor: p.deep,
       body: Column(
         children: [
-          const DeepHeader(
+          DeepHeader(
             title: 'الإجازات الرسمية',
             sub: 'يضيفها المالك أو مدير المكتب',
+            right: [if (isDesktop && s.can('holidays.add')) AddWord('إضافة إجازة', key: const Key('add-holiday'), onTap: () => _edit(context))],
           ),
           Expanded(
             child: ListView(
@@ -700,7 +701,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
               ],
             ),
           ),
-          if (s.can('holidays.add'))
+          if (!isDesktop && s.can('holidays.add'))
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
               child: OBtn(

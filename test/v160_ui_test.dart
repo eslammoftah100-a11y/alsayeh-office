@@ -7,10 +7,13 @@ import 'package:alsayeh_office/screens/forms_screen.dart';
 import 'package:alsayeh_office/screens/library_screen.dart';
 import 'package:alsayeh_office/screens/mail_screen.dart';
 import 'package:alsayeh_office/screens/search_screen.dart';
+import 'package:alsayeh_office/screens/settings_screens.dart';
 import 'package:alsayeh_office/screens/shell.dart';
 import 'package:alsayeh_office/screens/tasks_screen.dart';
 import 'package:alsayeh_office/screens/tax_guide_screen.dart';
 import 'package:alsayeh_office/screens/tax_offices_screen.dart';
+import 'package:alsayeh_office/screens/v121_screens.dart';
+import 'package:alsayeh_office/screens/vault_screens.dart';
 import 'package:alsayeh_office/widgets/nav.dart';
 import 'package:alsayeh_office/widgets/side_rail.dart';
 import 'package:alsayeh_office/widgets/ui.dart';
@@ -19,7 +22,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'frame_seam_test.dart' show open, grab;
+import 'frame_seam_test.dart' show open, grab, shots;
 import 'layout_test.dart' as u;
 import 'screens_test.dart' show loadFonts;
 
@@ -280,4 +283,71 @@ void main() {
       expect(find.byType(SideRail), findsOneWidget);
     });
   }
+
+  testWidgets('1.60: أزرار الإضافة أعلى اليسار بجوار «رجوع» في باقي الصفحات، ولا زر أسفلها', (t) async {
+    await open(t, 'navy_day', 1.25, size);
+    final shell = MainShellState.current!;
+    await rail(t, 4);
+    for (final (page, key, label, opens) in <(Widget, String, String, String)>[
+      (const HolidaysScreen(), 'add-holiday', 'إضافة إجازة', 'إضافة إجازة'),
+      (const AssignedTasksScreen(), 'add-task', 'إسناد مهمة جديدة', 'إسناد مهمة'),
+      (const DebtsScreen(), 'add-debt', 'مديونية جديدة', 'مديونية على أي ملف؟'),
+      (const TaxGuideScreen(), 'add-link', 'رابط جديد', 'رابط جديد'),
+    ]) {
+      shell.openHere(page);
+      await wait(t);
+      final b = find.byKey(Key(key)).hitTestable();
+      expect(b, findsOneWidget, reason: label);
+      expect(find.text(label).hitTestable(), findsOneWidget, reason: label);
+      final back = t.getRect(find.widgetWithText(BackWord, 'رجوع').hitTestable().first), r = t.getRect(b);
+      expect(r.center.dy, closeTo(back.center.dy, 1), reason: label);
+      expect(r.left - back.right, inInclusiveRange(0, 20), reason: label);
+      expect(find.byType(BottomActions).hitTestable(), findsNothing, reason: label);
+      if (shots.isNotEmpty) await grab(t, key);
+      await t.tap(b);
+      await wait(t);
+      expect(find.text(opens).hitTestable(), findsWidgets, reason: label);
+      expect(find.byType(BackWord).hitTestable(), findsWidgets);
+      await t.tap(find.byType(BackWord).hitTestable().last);
+      await wait(t);
+      await rail(t, 4);
+    }
+  });
+
+  testWidgets('1.60: زر الإضافة لمن له الصلاحية فقط، وعلى الموبايل مكانه كما هو', (t) async {
+    await open(t, 'navy_day', 1.25, size);
+    await t.runAsync(() => u.s.setVaultPin('2468'));
+    await rail(t, 4);
+    MainShellState.current!.openHere(const VaultScreen());
+    await wait(t);
+    final acc = find.byKey(const Key('add-account')).hitTestable();
+    expect(acc, findsOneWidget);
+    expect(t.getRect(acc).center.dy, closeTo(t.getRect(find.widgetWithText(BackWord, 'رجوع').hitTestable().first).center.dy, 1));
+    if (shots.isNotEmpty) await grab(t, 'add-account');
+    await rail(t, 4);
+
+    u.s.me = u.s.members.firstWhere((m) => m.active && !(u.s.me = m, u.s.can('holidays.add')).$2);
+    for (final (page, key) in <(Widget, String)>[(const HolidaysScreen(), 'add-holiday'), (const TaxGuideScreen(), 'add-link')]) {
+      MainShellState.current!.openHere(page);
+      await wait(t);
+      expect(find.byKey(Key(key)), findsNothing);
+      await rail(t, 4);
+    }
+
+    u.s.me = u.s.members.firstWhere((m) => m.id == 'm1');
+    debugDesktop = false;
+    t.view.physicalSize = const Size(1080, 2340);
+    t.view.devicePixelRatio = 2.75;
+    for (final (page, key, label) in <(Widget, String, String)>[
+      (const HolidaysScreen(), 'add-holiday', 'إضافة إجازة'),
+      (const AssignedTasksScreen(), 'add-task', 'إسناد مهمة جديدة'),
+    ]) {
+      await t.pumpWidget(u.host(KeyedSubtree(key: UniqueKey(), child: page), 1));
+      await wait(t);
+      expect(find.byKey(Key(key)), findsNothing);
+      expect(t.getRect(find.text(label).hitTestable()).center.dy, greaterThan(700), reason: label);
+    }
+    await t.pumpWidget(const SizedBox());
+    await wait(t, 10);
+  });
 }

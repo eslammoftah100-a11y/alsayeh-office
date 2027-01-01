@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/icons.dart';
 import '../core/palette.dart';
+import '../core/platform.dart';
 import '../data/tax_links.dart';
 import '../logic/search.dart';
 import '../services/contact.dart';
@@ -122,6 +123,12 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    final addLabel = tab == 'الروابط'
+        ? 'رابط جديد'
+        : tab == 'التطبيقات'
+        ? 'تطبيق جديد'
+        : 'وسيلة اتصال';
+    void add() => editTaxLink(context, contact: tab == 'الاتصال', app: tab == 'التطبيقات');
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -132,15 +139,7 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
             extra: FilterChips(options: const ['الروابط', 'التطبيقات', 'الاتصال'], selected: tab, onChanged: (t) => setState(() => tab = t)),
             right: [
               if (s.canEditTaxLinks)
-                HBtn(
-                  icon: 'plus',
-                  label: tab == 'الروابط'
-                      ? 'رابط جديد'
-                      : tab == 'التطبيقات'
-                      ? 'تطبيق جديد'
-                      : 'وسيلة اتصال',
-                  onTap: () => editTaxLink(context, contact: tab == 'الاتصال', app: tab == 'التطبيقات'),
-                ),
+                isDesktop ? AddWord(addLabel, key: const Key('add-link'), onTap: add) : HBtn(icon: 'plus', label: addLabel, onTap: add),
             ],
           ),
           Expanded(

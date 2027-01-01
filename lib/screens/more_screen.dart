@@ -788,16 +788,19 @@ extension on (String, String, String, VoidCallback) {
 
 /// رأس الشاشات الفاخرة (عن المكتب، عن التطبيق، الإجازات).
 class DeepHeader extends StatelessWidget {
-  const DeepHeader({super.key, required this.title, this.sub});
+  const DeepHeader({super.key, required this.title, this.sub, this.right = const []});
   final String title;
   final String? sub;
+
+  /// أزرار أعلى اليسار على الكمبيوتر.
+  final List<Widget> right;
   @override
   Widget build(BuildContext context) {
     // الكمبيوتر: رأس كباقي الصفحات بلون المظهر، فيتوحد إطار الصفحة مع القائمة
     if (isDesktop) {
       return Theme(
         data: buildTheme(context.watch<AppState>().palette),
-        child: TopHeader(title: title, sub: sub),
+        child: TopHeader(title: title, sub: sub, right: right),
       );
     }
     final p = AppPalette.of(context);
