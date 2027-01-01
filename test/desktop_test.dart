@@ -111,8 +111,8 @@ void main() {
     expect(find.descendant(of: rail, matching: find.byType(LogoTile)), findsOneWidget);
     expect(find.byType(LogoTile), findsOneWidget);
     expect(t.getRect(find.byKey(const Key('rail-0'))).top, greaterThanOrEqualTo(homeHeaderHeight.value));
-    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.56')), findsOneWidget);
-    expect(t.getRect(find.text('الإصدار 1.56')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.57')), findsOneWidget);
+    expect(t.getRect(find.text('الإصدار 1.57')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     await t.tap(find.byKey(const Key('rail-2')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
@@ -123,7 +123,7 @@ void main() {
     // أصغر نافذة: الأيقونات والإصدار بلا تداخل.
     t.view.physicalSize = const Size(1100, 700);
     await settle(t);
-    expect(t.getRect(find.text('الإصدار 1.56')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(t.getRect(find.text('الإصدار 1.57')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     expect(t.takeException(), isNull);
   });
 
@@ -811,7 +811,7 @@ void main() {
     await t.tap(find.byKey(const Key('rail-5')));
     await settle(t);
     expect(MainShellState.current!.index, 5);
-    expect(find.text('قوالب الطلبات').hitTestable(), findsOneWidget);
+    expect(find.textContaining('قوالب الطلبات (').hitTestable(), findsOneWidget);
     expect(find.text('رجوع').hitTestable(), findsNothing);
     // من «الخيارات»: تُفتح في القسم نفسه.
     await t.tap(find.byKey(const Key('rail-4')));
@@ -819,7 +819,7 @@ void main() {
     await t.tap(find.byKey(const Key('opt-قوالب الطلبات')));
     await settle(t);
     expect(MainShellState.current!.index, 5);
-    expect(find.text('قوالب الطلبات').hitTestable(), findsOneWidget);
+    expect(find.textContaining('قوالب الطلبات (').hitTestable(), findsOneWidget);
   });
 
   testWidgets('1.56: the large-centre name is shortened only where the field cannot hold it', (t) async {
@@ -841,6 +841,81 @@ void main() {
       MainShellState.current!.back();
       await settle(t);
     }
+  });
+
+  testWidgets('1.57: templates page is a list page, keeps tab, search and scroll around the preview', (t) async {
+    await boot(t, const MainShell());
+    await t.tap(find.byKey(const Key('rail-5')));
+    await settle(t);
+    final n = state.requestTemplates.length;
+    expect(find.text('قوالب الطلبات ($n)'), findsOneWidget);
+    expect(find.text('مكتب السايح'), findsNothing);
+    expect(find.byKey(const Key('add-template')).hitTestable(), findsOneWidget);
+    expect(find.text('الطلبات المقدمة (${state.visibleRequests.length})'), findsOneWidget);
+    // قسم وبحث، ثم معاينة وإغلاقها: يبقيان كما هما.
+    final d = state.requestTemplates.firstWhere((x) => x.title == 'طلب تسوية أوجه الخلاف');
+    await t.tap(find.text(d.category).first);
+    await settle(t);
+    await t.enterText(find.byType(TextField).hitTestable().first, 'تسوية');
+    await settle(t);
+    await t.tap(find.text(d.title));
+    await settle(t);
+    expect(find.byType(FormPreviewScreen), findsOneWidget);
+    expect(find.byTooltip('الأقسام'), findsOneWidget);
+    await t.tap(find.text('إغلاق المعاينة'));
+    await settle(t);
+    expect(find.byType(FormPreviewScreen), findsNothing);
+    expect(find.text('قوالب الطلبات (1)'), findsOneWidget);
+    expect(find.text('تسوية'), findsOneWidget);
+    // تبويب الطلبات المقدمة يفتح القائمة نفسها بمرشح النوع.
+    await t.enterText(find.byType(TextField).hitTestable().first, '');
+    await settle(t);
+    await t.tap(find.text('الطلبات المقدمة (${state.visibleRequests.length})'));
+    await settle(t);
+    expect(find.text('الطلبات المقدمة (${state.visibleRequests.length})'), findsWidgets);
+  });
+
+  testWidgets('1.57: smallest window, narrowest list: nothing overflows, rail stays put, scroll is kept', (t) async {
+    customTitleBar.value = true;
+    addTearDown(() => customTitleBar.value = false);
+    await boot(t, const MainShell(), backspace: true);
+    await t.runAsync(() => state.markWhatsNewSeen());
+    await settle(t);
+    t.view.physicalSize = const Size(1100, 700);
+    await t.tap(find.byKey(const Key('rail-5')));
+    await settle(t);
+    final rail = t.getRect(find.byKey(const Key('rail-4')));
+    await t.drag(find.byType(SingleChildScrollView).hitTestable().last, const Offset(0, -500));
+    await settle(t);
+    ScrollPosition pos() => Scrollable.of(t.element(find.byType(TemplateTile).first)).position;
+    final before = pos().pixels;
+    expect(before, greaterThan(0));
+    final eye = find.byType(TemplateTile).hitTestable().at(1);
+    await t.tap(eye);
+    await settle(t);
+    await t.drag(find.byKey(const Key('pane-splitter')).hitTestable(), const Offset(600, 0));
+    await settle(t);
+    expect(t.takeException(), isNull);
+    expect(t.getRect(find.byKey(const Key('rail-4'))), rail);
+    await snap(t, '20_templates_min');
+    await t.tap(find.text('إغلاق المعاينة'));
+    await settle(t);
+    expect(pos().pixels, greaterThan(0));
+    // في صفحات الأقسام يبقى Tab للتنقل بين الأقسام، والأسهم تحرك الإطار داخل الصفحة: مطابق لما عليه التركيز.
+    var framed = 0;
+    for (var i = 0; i < 16; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t);
+      final mark = find.byKey(KeyboardNav.markKey);
+      if (mark.evaluate().isEmpty) continue;
+      final f = FocusManager.instance.primaryFocus!;
+      final box = f.context!.findRenderObject() as RenderBox;
+      final r = box.localToGlobal(Offset.zero) & box.size;
+      final m = t.getRect(mark);
+      expect((m.center - r.center).distance, lessThan(8), reason: 'stop $i $r $m');
+      framed++;
+    }
+    expect(framed, greaterThan(0));
   });
 }
 

@@ -59,7 +59,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./.github/scripts/verify-windows.ps1 -NewSetup "alsayeh-$env:TAG-setup.exe" -OldTag win-v1.55
+        run: ./.github/scripts/verify-windows.ps1 -NewSetup "alsayeh-$env:TAG-setup.exe" -OldTag win-v1.56
       - name: لقطات الاختبار
         if: always()
         uses: actions/upload-artifact@v4

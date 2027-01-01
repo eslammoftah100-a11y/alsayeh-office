@@ -30,7 +30,6 @@ import '../services/refund_excel.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
 import '../widgets/pickers.dart';
-import '../widgets/logo.dart';
 import '../widgets/ui.dart';
 import '../widgets/secure_delete.dart' show kWhoAll, kUndoNever;
 import 'docs_screen.dart';
@@ -328,6 +327,7 @@ class RequestTemplatesScreen extends StatelessWidget {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     if (!s.can('requests.view')) return const NoAccessScreen(title: 'قوالب الطلبات');
+    if (isDesktop) return const _DesktopTemplates();
     final all = s.requestTemplates;
     final cats = <String>[];
     for (final d in all) {
@@ -341,13 +341,9 @@ class RequestTemplatesScreen extends StatelessWidget {
         children: [
           TopHeader(
             title: 'قوالب الطلبات',
-            // الكمبيوتر: لا «رجوع» حين تكون الصفحة نفسها قسماً من الشريط.
-            showBack: !isDesktop || Navigator.of(context).canPop(),
             sub: '${all.length} قالب · ${s.visibleRequests.length} طلب مقدَّم',
             right: [
-              if (s.can('requests.templates') && isDesktop)
-                BackWord(key: const Key('add-template'), label: 'إضافة قالب', icon: 'plus', onTap: () => pushFull(context, const CustomTemplateScreen())),
-              if (s.can('requests.templates') && !isDesktop)
+              if (s.can('requests.templates'))
                 HBtn(
                   icon: 'plus',
                   label: 'إضافة نموذج',
@@ -356,13 +352,8 @@ class RequestTemplatesScreen extends StatelessWidget {
             ],
           ),
           Expanded(
-            child: LayoutBuilder(builder: (context, box) {
-              final wide = isDesktop && box.maxWidth > 1000;
+            child: Builder(builder: (context) {
               final children = <Widget>[
-                if (wide) ...[
-                  _OfficeBanner(templates: all.length, sections: cats.length, sent: s.visibleRequests.length),
-                  const Gap(12),
-                ],
                 const NoteBox(icon: 'info', text: kTemplatesGuide),
                 const Gap(10),
                 AppCard(
@@ -391,7 +382,7 @@ class RequestTemplatesScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!isDesktop && s.isOwner && s.demoTargetFiles.isNotEmpty && s.demoMissing > 0) ...[
+                if (s.isOwner && s.demoTargetFiles.isNotEmpty && s.demoMissing > 0) ...[
                   const Gap(8),
                   OptRow(
                     icon: 'plus',
@@ -411,24 +402,17 @@ class RequestTemplatesScreen extends StatelessWidget {
                     },
                   ),
                 ],
-                if (wide)
-                  _twoColumns(cats, (c) => all.where((x) => catOf(x) == c).toList())
-                else
-                  for (final c in cats) ...[
-                    const Gap(14),
-                    SectionTitle(c, size: FS.sub),
-                    const Gap(6),
-                    for (final d in all.where((x) => catOf(x) == c)) ...[
-                      TemplateTile(def: d),
-                      const Gap(8),
-                    ],
+                for (final c in cats) ...[
+                  const Gap(14),
+                  SectionTitle(c, size: FS.sub),
+                  const Gap(6),
+                  for (final d in all.where((x) => catOf(x) == c)) ...[
+                    TemplateTile(def: d),
+                    const Gap(8),
                   ],
+                ],
               ];
-              const pad = EdgeInsets.all(16);
-              // الكمبيوتر: كل القوالب مبنية، ليبقى المختار ظاهراً بعد تضييق القائمة.
-              return isDesktop
-                  ? SingleChildScrollView(padding: pad, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children))
-                  : ListView(padding: pad, children: children);
+              return ListView(padding: const EdgeInsets.all(16), children: children);
             }),
           ),
         ],
@@ -437,74 +421,132 @@ class RequestTemplatesScreen extends StatelessWidget {
   }
 }
 
-/// الأقسام في عمودين متوازنين، وكل قسم كاملاً في عموده.
-Widget _twoColumns(List<String> cats, List<FormDef> Function(String) of) {
-  final cols = [<Widget>[], <Widget>[]];
-  final size = [0.0, 0.0];
-  for (final c in cats) {
-    final k = size[0] <= size[1] ? 0 : 1;
-    final items = of(c);
-    size[k] += items.length + 0.6;
-    cols[k].addAll([
-      const Gap(14),
-      SectionTitle(c, size: FS.sub),
-      const Gap(6),
-      for (final d in items) ...[TemplateTile(def: d), const Gap(8)],
-    ]);
-  }
-  return Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cols[0])),
-      const Gap(14),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cols[1])),
-    ],
-  );
+/// الكمبيوتر: نفس هيكل «العملاء» و«الملفات» (عنوان بعدد، وقوائم وبحث في الرأس).
+class _DesktopTemplates extends StatefulWidget {
+  const _DesktopTemplates();
+  @override
+  State<_DesktopTemplates> createState() => _DesktopTemplatesState();
 }
 
-/// شريط المكتب أعلى القوالب عندما تكون المعاينة مغلقة.
-class _OfficeBanner extends StatelessWidget {
-  const _OfficeBanner({required this.templates, required this.sections, required this.sent});
-  final int templates, sections, sent;
+class _DesktopTemplatesState extends State<_DesktopTemplates> {
+  static const _all = 'الكل', _sent = '\u0001sent';
+  final _q = TextEditingController();
+  String _tab = _all, _type = 'الكل';
+
+  static String _catOf(FormDef d) => d.category.isEmpty ? 'أخرى' : d.category;
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    Widget stat(int n, String label) => Container(
-      width: 130,
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.gold.withValues(alpha: 0.45)),
-      ),
-      child: Column(children: [Text('$n', style: head(FS.h2, p.gold)), Text(label, style: txt(FS.cap, p.onch))]),
-    );
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(begin: AlignmentDirectional.centerStart, end: AlignmentDirectional.centerEnd, colors: [p.ch, p.deep]),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: p.gold, width: 1.2),
-      ),
-      child: Row(
+    final s = context.watch<AppState>();
+    final all = s.requestTemplates;
+    final cats = <String>[];
+    for (final d in all) {
+      if (!cats.contains(_catOf(d))) cats.add(_catOf(d));
+    }
+    final sentAll = s.visibleRequests;
+    final sentLabel = 'الطلبات المقدمة (${sentAll.length})';
+    final tabs = [_all, sentLabel, ...cats];
+    final current = _tab == _sent ? sentLabel : (tabs.contains(_tab) ? _tab : _all);
+    final q = _q.text.trim();
+    List<FormDef> templates(String tab) => [
+          for (final d in all)
+            if ((tab == _all || _catOf(d) == tab) && (q.isEmpty || textMatches(d.title, q) || textMatches(d.formNo, q))) d,
+        ];
+    final types = <String>['الكل'];
+    for (final r in sentAll) {
+      final t = requestTypeName(s, r);
+      if (!types.contains(t)) types.add(t);
+    }
+    if (!types.contains(_type)) _type = 'الكل';
+    final sent = [
+      for (final r in sentAll)
+        if ((_type == 'الكل' || requestTypeName(s, r) == _type) && (q.isEmpty || textMatches(r.title, q) || textMatches(s.file(r.fileId)?.title ?? '', q))) r,
+    ];
+    void pick(String v) => setState(() => _tab = v == sentLabel ? _sent : v);
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(
         children: [
-          const LogoPanel(width: 92),
-          const Gap(20),
+          TopHeader(
+            title: _tab == _sent ? 'الطلبات المقدمة (${sent.length})' : 'قوالب الطلبات (${templates(current).length})',
+            showBack: Navigator.of(context).canPop(),
+            right: [
+              if (s.can('requests.templates'))
+                BackWord(key: const Key('add-template'), label: 'إضافة قالب', icon: 'plus', onTap: () => pushFull(context, const CustomTemplateScreen())),
+            ],
+            // العرض الكامل: القوائم والبحث في سطر. وبعد التضييق: الأقسام في قائمة واحدة والبحث تحتها، فلا يختفي شيء.
+            extra: LayoutBuilder(builder: (context, box) {
+              final hint = _tab == _sent ? 'بحث باسم الطلب أو الملف' : 'بحث باسم القالب أو رقم النموذج';
+              if (box.maxWidth >= 1150) {
+                return HeaderTools(options: tabs, selected: current, onChanged: pick, controller: _q, hint: hint, onSearch: (_) => setState(() {}));
+              }
+              final section = cats.contains(current) ? current : null;
+              final short = box.maxWidth < 640;
+              final sentShort = short ? 'المقدمة (${sentAll.length})' : sentLabel;
+              // سطر واحد بنفس ارتفاع العرض الكامل، فلا تتحرك أيقونات الشريط.
+              return Row(
+                children: [
+                  FilterChips(options: [_all, sentShort], selected: current == sentLabel ? sentShort : current, onChanged: (v) => pick(v == sentShort ? sentLabel : v)),
+                  const Gap(6),
+                  PopupMenuButton<String>(
+                    tooltip: 'الأقسام',
+                    onSelected: pick,
+                    itemBuilder: (_) => [for (final c in cats) PopupMenuItem(value: c, child: Text(c))],
+                    child: ExcludeFocus(child: IgnorePointer(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 170),
+                        child: FilterChips(options: [section ?? 'الأقسام'], selected: section ?? '', onChanged: (_) {}),
+                      ),
+                    )),
+                  ),
+                  const Gap(8),
+                  Expanded(child: HeaderSearch(controller: _q, hint: short ? 'بحث' : hint, height: 36, active: _q.text.isNotEmpty, onChanged: (_) => setState(() {}))),
+                ],
+              );
+            }),
+          ),
+          if (_tab == _sent && types.length > 2)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: FilterChips(options: types, selected: _type, onHeader: false, onChanged: (v) => setState(() => _type = v)),
+            ),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('مكتب السايح', style: head(FS.h2 + 8, p.onch)),
-                Container(width: 70, height: 2.5, color: p.gold, margin: const EdgeInsets.symmetric(vertical: 6)),
-                Text('للاستشارات والمنازعات الضريبية والقانونية', style: txt(FS.data, p.onch)),
-              ],
+            child: SwipeSections(
+              tabs: tabs,
+              selected: current,
+              onChanged: pick,
+              builder: (context, tab) {
+                const pad = EdgeInsets.fromLTRB(16, 14, 16, 16);
+                if (tab == sentLabel) {
+                  return ListView(
+                    padding: pad,
+                    children: [
+                      if (sent.isEmpty) const EmptyState(text: 'لا توجد طلبات مقدمة', icon: 'reqform'),
+                      for (final r in sent) ...[RequestTile(request: r, showFile: true), const Gap(8)],
+                    ],
+                  );
+                }
+                final list = templates(tab);
+                // القوالب كلها مبنية، ليبقى المختار ظاهراً بعد تضييق القائمة.
+                return SingleChildScrollView(
+                  padding: pad,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                        if (list.isEmpty) const EmptyState(text: 'لا توجد قوالب مطابقة', icon: 'reqform'),
+                        for (final c in cats)
+                          if (list.any((d) => _catOf(d) == c)) ...[
+                            if (tab == _all) ...[SectionTitle(c, size: FS.sub), const Gap(6)],
+                            for (final d in list.where((x) => _catOf(x) == c)) ...[TemplateTile(def: d), const Gap(8)],
+                            if (tab == _all) const Gap(6),
+                          ],
+                    ],
+                  ),
+                );
+              },
             ),
           ),
-          stat(templates, 'قالب'),
-          const Gap(10),
-          stat(sections, 'قسم'),
-          const Gap(10),
-          stat(sent, 'طلب مقدَّم'),
         ],
       ),
     );
