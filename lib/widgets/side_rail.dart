@@ -9,13 +9,31 @@ import 'ui.dart';
 
 const kRailItems = [('home', 'الرئيسية'), ('users', 'العملاء'), ('folder', 'الملفات'), ('cal', 'النماذج'), ('grid', 'الخيارات')];
 
+/// تبويب «الطلبات» (قوالب الطلبات) على الكمبيوتر، ويظهر في الشريط قبل «الخيارات».
+const kTemplatesTab = 5;
+
+/// ترتيب التبويبات في الشريط من أعلى لأسفل.
+List<int> railTabs(bool templates) => [0, 1, 2, 3, if (templates) kTemplatesTab, 4];
+
+(String, String) _railItem(int tab) => tab == kTemplatesTab ? ('reqform', 'الطلبات') : kRailItems[tab];
+
+/// موضع زر في الشريط، ويعرف به تنقل Tab أي تبويب يفتح.
+class RailSlot extends StatelessWidget {
+  const RailSlot({super.key, required this.tab, required this.child});
+  final int tab;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// لون رقم الإصدار: بيج هادئ على الشريط الداكن.
 const kRailBeigeDim = Color(0xFFBFB08F);
 
 /// الكمبيوتر: شريط التنقل رأسياً يمين الشاشة. القسم المختار لسان بلون صفحته ملتصق بها،
 /// وعند الانتقال ينزلق اللسان إلى الأيقونة الجديدة.
 class SideRail extends StatelessWidget {
-  const SideRail({super.key, required this.selected, required this.onTap, required this.geo});
+  const SideRail({super.key, required this.tabs, required this.selected, required this.onTap, required this.geo});
+  final List<int> tabs;
   final int selected;
   final ValueChanged<int> onTap;
 
@@ -25,11 +43,12 @@ class SideRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final now = tabs.indexOf(selected);
     return Container(
       width: 100,
       color: p.ch,
       child: TweenAnimationBuilder<double>(
-        tween: Tween(end: selected.toDouble()),
+        tween: Tween(end: now.toDouble()),
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
         builder: (context, at, _) => CustomPaint(
@@ -39,27 +58,29 @@ class SideRail extends StatelessWidget {
               // شعار المكتب ثابت أعلى الشريط في كل الشاشات.
               const Positioned(top: 14, left: 0, right: 0, child: Center(child: LogoTile(size: 78, shadow: false))),
               const Positioned(bottom: 8, left: 0, right: 0, child: _Version()),
-              for (var i = 0; i < kRailItems.length; i++)
+              for (var i = 0; i < tabs.length; i++)
                 Positioned(
                   top: geo.topOf(i),
                   left: 9,
                   right: 9,
                   height: geo.item,
-                  child: Semantics(
-                    selected: i == selected,
+                  child: RailSlot(
+                    tab: tabs[i],
+                    child: Semantics(
+                    selected: i == now,
                     button: true,
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        key: Key('rail-$i'),
+                        key: Key('rail-${tabs[i]}'),
                         mouseCursor: WidgetStateMouseCursor.clickable,
                         borderRadius: BorderRadius.circular(18),
                         // اللسان نفسه هو علامة الضغط؛ لا مربع رمادي فوقه.
                         splashColor: Colors.transparent,
                         highlightColor: Colors.transparent,
-                        hoverColor: i == selected ? Colors.transparent : p.onch.withValues(alpha: 0.08),
+                        hoverColor: i == now ? Colors.transparent : p.onch.withValues(alpha: 0.08),
                         focusColor: p.onch.withValues(alpha: 0.10),
-                        onTap: () => onTap(i),
+                        onTap: () => onTap(tabs[i]),
                         // اللون يتبع اللسان أثناء انزلاقه.
                         child: Builder(builder: (context) {
                           final k = (1 - (at - i).abs()).clamp(0.0, 1.0);
@@ -70,15 +91,16 @@ class SideRail extends StatelessWidget {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                AppIcon(kRailItems[i].$1, color: icon, size: 25, weight: i == selected ? 2.1 : 1.8),
+                                AppIcon(_railItem(tabs[i]).$1, color: icon, size: 25, weight: i == now ? 2.1 : 1.8),
                                 const Gap(6),
-                                Text(kRailItems[i].$2, maxLines: 1, style: txt(FS.cap, text, w: i == selected ? FontWeight.w700 : FontWeight.w400)),
+                                Text(_railItem(tabs[i]).$2, maxLines: 1, style: txt(FS.cap, text, w: i == now ? FontWeight.w700 : FontWeight.w400)),
                               ],
                             ),
                           );
                         }),
                       ),
                     ),
+                  ),
                   ),
                 ),
             ],
@@ -96,11 +118,11 @@ final homeHeaderHeight = ValueNotifier<double>(196);
 class RailGeometry {
   const RailGeometry(this.top, this.item, this.gap);
 
-  factory RailGeometry.fit(double height, double header) {
+  factory RailGeometry.fit(double height, double header, [int count = 6]) {
     final top = header + 20 < 108 ? 108.0 : header + 20;
     const gap = 8.0;
     // يبقى أسفل الأيقونات مكان لرقم الإصدار.
-    final item = ((height - top - 32 - gap * 4) / 5).clamp(44.0, 76.0);
+    final item = ((height - top - 32 - gap * (count - 1)) / count).clamp(44.0, 76.0);
     return RailGeometry(top, item, gap);
   }
 

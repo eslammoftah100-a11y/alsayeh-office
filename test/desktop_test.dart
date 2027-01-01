@@ -23,6 +23,7 @@ import 'package:alsayeh_office/widgets/title_bar.dart';
 import 'package:alsayeh_office/data/releases.dart';
 import 'package:alsayeh_office/screens/login_screen.dart';
 import 'package:alsayeh_office/screens/vault_screens.dart';
+
 import 'package:alsayeh_office/widgets/logo.dart';
 import 'package:alsayeh_office/main.dart';
 import 'package:alsayeh_office/widgets/ui.dart';
@@ -74,7 +75,9 @@ void main() {
           supportedLocales: const [Locale('ar', 'EG')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           navigatorKey: backspace ? appNavigator : null,
-          builder: backspace ? (_, child) => KeyboardNav(child: child!) : null,
+          builder: backspace
+              ? (_, child) => customTitleBar.value ? TitleFrame(palette: state.palette, child: KeyboardNav(child: child!)) : KeyboardNav(child: child!)
+              : null,
           home: home,
         ),
       ),
@@ -108,8 +111,8 @@ void main() {
     expect(find.descendant(of: rail, matching: find.byType(LogoTile)), findsOneWidget);
     expect(find.byType(LogoTile), findsOneWidget);
     expect(t.getRect(find.byKey(const Key('rail-0'))).top, greaterThanOrEqualTo(homeHeaderHeight.value));
-    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.55')), findsOneWidget);
-    expect(t.getRect(find.text('الإصدار 1.55')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.56')), findsOneWidget);
+    expect(t.getRect(find.text('الإصدار 1.56')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     await t.tap(find.byKey(const Key('rail-2')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
@@ -120,7 +123,7 @@ void main() {
     // أصغر نافذة: الأيقونات والإصدار بلا تداخل.
     t.view.physicalSize = const Size(1100, 700);
     await settle(t);
-    expect(t.getRect(find.text('الإصدار 1.55')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(t.getRect(find.text('الإصدار 1.56')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     expect(t.takeException(), isNull);
   });
 
@@ -262,7 +265,9 @@ void main() {
     await key(LogicalKeyboardKey.arrowDown);
     expect(find.byKey(KeyboardNav.markKey), findsOneWidget);
     await key(LogicalKeyboardKey.arrowRight);
-    expect(mark().left, greaterThan(1400), reason: 'right reaches the rail');
+    // على الشريط لا إطار (1.56)، بل تظليل الزر نفسه.
+    expect(find.byKey(KeyboardNav.markKey), findsNothing);
+    expect(FocusManager.instance.primaryFocus!.context!.findAncestorWidgetOfExactType<SideRail>(), isNotNull, reason: 'right reaches the rail');
     // القوائم العلوية: يمين يعني يمين الشاشة.
     await t.tap(find.byKey(const Key('rail-1')));
     await settle(t);
@@ -334,6 +339,11 @@ void main() {
   });
 
   testWidgets('1.54: on every request template Tab reaches each field, then preview and save', (t) async {
+    // 1.56: ومعه شريط العنوان، ويُقاس إطار التحديد على كل خانة وقائمة وزر.
+    customTitleBar.value = true;
+    addTearDown(() => customTitleBar.value = false);
+    var framed = 0;
+    final off = <String>[];
     await boot(t, const MainShell(), backspace: true);
     final bad = <String>[];
     for (final def in state.requestTemplates) {
@@ -356,6 +366,32 @@ void main() {
           });
         }
         seen.add(b ?? '?');
+        final n = FocusManager.instance.primaryFocus!;
+        final isText = c.widget is EditableText || c.findAncestorWidgetOfExactType<EditableText>() != null;
+        final mark = find.byKey(KeyboardNav.markKey);
+        if (isText) {
+          if (mark.evaluate().isNotEmpty) off.add('${def.title}/$b: إطار على خانة كتابة');
+        } else {
+          final ro = c.findRenderObject() as RenderBox;
+          var want = ro.localToGlobal(Offset.zero) & ro.size;
+          PBtn? main;
+          c.visitAncestorElements((e) {
+            if (e.widget is PBtn) main = e.widget as PBtn;
+            return main == null;
+          });
+          // الزر الأساسي: الإطار حول الزر كله.
+          if (main != null) want = t.getRect(find.byWidget(main!));
+          if (mark.evaluate().isEmpty) {
+            off.add('${def.title}/$b: بلا إطار');
+          } else {
+            final got = t.getRect(mark);
+            framed++;
+            if ((got.topLeft - want.topLeft).distance > 1 || (got.bottomRight - want.bottomRight).distance > 1) {
+              off.add('${def.title}/$b: $got بدل $want');
+            }
+          }
+          expect(n.context, isNotNull);
+        }
         if (b == 'حفظ في الملف') break;
       }
       final missing = [for (final i in def.inputs) if (i.when == null && !seen.contains(i.label)) i.label];
@@ -364,8 +400,10 @@ void main() {
       MainShellState.current!.back();
       await settle(t);
     }
-    debugPrint('TEMPLATES ${state.requestTemplates.length} BAD ${bad.join(' / ')}');
+    debugPrint('TEMPLATES ${state.requestTemplates.length} BAD ${bad.join(' / ')} FRAMED $framed');
     expect(bad, isEmpty);
+    expect(off, isEmpty);
+    expect(framed, greaterThan(state.requestTemplates.length * 2));
   });
 
   testWidgets('files: the file opens in the left pane, the splitter resizes and remembers, close button hides it', (t) async {
@@ -700,10 +738,12 @@ void main() {
     }
 
     expect(now(), 0);
-    for (final want in [1, 2, 3, 4, 0, 1]) {
+    for (final want in [1, 2, 3, 5, 4, 0, 1]) {
       await tab();
       expect(now(), want);
       expect(marked(), 'rail');
+      // لا إطار على القائمة الجانبية.
+      expect(find.byKey(KeyboardNav.markKey), findsNothing);
       expect(FocusManager.instance.primaryFocus!.rect.center.dy, closeTo(t.getCenter(find.byKey(Key('rail-$want'))).dy, 4));
     }
     await tab(shift: true);
@@ -711,7 +751,7 @@ void main() {
     await tab(shift: true);
     expect(now(), 4);
     // ضغط سريع متتابع: بلا تراكم في الرجوع.
-    for (var i = 0; i < 7; i++) {
+    for (var i = 0; i < 8; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await t.pump(const Duration(milliseconds: 20));
     }
@@ -757,6 +797,49 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
       await settle(t);
       expect(shell.index, 1, reason: 'بعد $add');
+    }
+  });
+
+  testWidgets('1.56: «الطلبات» sits before «الخيارات», opens the templates and stays marked from either entry', (t) async {
+    await boot(t, const MainShell(), backspace: true);
+    await t.runAsync(() => state.markWhatsNewSeen());
+    await settle(t);
+    final rail = find.byType(SideRail);
+    double y(String label) => t.getCenter(find.descendant(of: rail, matching: find.text(label))).dy;
+    expect(y('الطلبات'), greaterThan(y('النماذج')));
+    expect(y('الطلبات'), lessThan(y('الخيارات')));
+    await t.tap(find.byKey(const Key('rail-5')));
+    await settle(t);
+    expect(MainShellState.current!.index, 5);
+    expect(find.text('قوالب الطلبات').hitTestable(), findsOneWidget);
+    expect(find.text('رجوع').hitTestable(), findsNothing);
+    // من «الخيارات»: تُفتح في القسم نفسه.
+    await t.tap(find.byKey(const Key('rail-4')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('opt-قوالب الطلبات')));
+    await settle(t);
+    expect(MainShellState.current!.index, 5);
+    expect(find.text('قوالب الطلبات').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('1.56: the large-centre name is shortened only where the field cannot hold it', (t) async {
+    expect(officeForField(kLargeCentre, 32), kLargeCentreShort);
+    expect(officeForField('مركز كبار ومتوسطي الممولين وجه', 32), kLargeCentreShort);
+    expect(officeForField(kLargeCentre, 48), kLargeCentre);
+    expect(officeForField('مأمورية ضرائب العطارين', 32), 'مأمورية ضرائب العطارين');
+    debugDesktop = false;
+    expect(officeForField(kLargeCentre, 32), kLargeCentre);
+  });
+
+  testWidgets('1.56: a new request gets the short centre name in a narrow field', (t) async {
+    await boot(t, const MainShell(), backspace: true);
+    final file = state.visibleFiles.firstWhere((f) => f.mamuriya == kLargeCentre);
+    for (final id in ['dispute-termination', 'eta-1-appeal-petition']) {
+      MainShellState.current!.openIn(4, RequestFillScreen(key: ValueKey(id), templateId: id, fileId: file.id));
+      await settle(t);
+      expect(t.widgetList<EditableText>(find.byType(EditableText, skipOffstage: false)).map((e) => e.controller.text), contains(kLargeCentreShort), reason: id);
+      MainShellState.current!.back();
+      await settle(t);
     }
   });
 }

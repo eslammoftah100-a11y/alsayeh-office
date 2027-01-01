@@ -309,6 +309,18 @@ String _defaultTitle(FormDef d, Map<String, dynamic> v) {
 
 // ======================= القائمة الجانبية: قوالب الطلبات =======================
 
+const kLargeCentre = 'مركز كبار ومتوسطي الممولين وجه بحري';
+const kLargeCentreShort = 'مركز كبار ومتوسطي وجه بحري';
+
+/// الكمبيوتر: «مركز كبار ومتوسطي وجه بحري» في خانات النموذج التي لا تسع الاسم الكامل،
+/// ومنه ما قُصّ سابقاً. الاسم الكامل يبقى في بيانات الملف.
+String officeForField(String v, int? limit) {
+  if (!isDesktop || limit == null || limit >= kLargeCentre.length || limit < kLargeCentreShort.length) return v;
+  final t = v.trim();
+  return t.length > 20 && kLargeCentre.startsWith(t) ? kLargeCentreShort : v;
+}
+
+/// ملاحظة: القوالب نفسها مشتركة مع الموبايل، والتغيير في القيمة المكتوبة فقط.
 class RequestTemplatesScreen extends StatelessWidget {
   const RequestTemplatesScreen({super.key});
   @override
@@ -329,6 +341,8 @@ class RequestTemplatesScreen extends StatelessWidget {
         children: [
           TopHeader(
             title: 'قوالب الطلبات',
+            // الكمبيوتر: لا «رجوع» حين تكون الصفحة نفسها قسماً من الشريط.
+            showBack: !isDesktop || Navigator.of(context).canPop(),
             sub: '${all.length} قالب · ${s.visibleRequests.length} طلب مقدَّم',
             right: [
               if (s.can('requests.templates') && isDesktop)
@@ -767,6 +781,13 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
       recordId = widget.recordId;
     }
     limits = formInputLimits(def);
+    // الكمبيوتر: خانة المأمورية الأضيق (صحيفة الطعن، 24) تسع الاسم المختصر بتصغير خفيف في النموذج.
+    if (isDesktop) {
+      for (final i in def.inputs) {
+        final lim = limits[i.key];
+        if (i.src == FSrc.office && lim != null && lim >= 24 && lim < kLargeCentreShort.length) limits[i.key] = kLargeCentreShort.length;
+      }
+    }
     sheet = refundSheetOf(def.id);
     if (_gated && fileId != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -776,9 +797,19 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
     if (sheet != null) rows = math.max(1, sheet!.lastFilled(values));
     for (final i in def.inputs) {
       if (_isText(i.kind)) {
+        // طلب جديد فقط: المحفوظ يبقى كما كُتب.
+        if (ex == null && i.src == FSrc.office && values[i.key] != null) values[i.key] = officeForField('${values[i.key]}', limits[i.key]);
         final c = TextEditingController(text: '${values[i.key] ?? ''}');
         ctrls[i.key] = c
           ..addListener(() {
+            // الكمبيوتر: اسم المركز المختصر في الخانة التي لا تسع الاسم الكامل.
+            if (i.src == FSrc.office) {
+              final short = officeForField(c.text, limits[i.key]);
+              if (short != c.text) {
+                c.value = TextEditingValue(text: short, selection: TextSelection.collapsed(offset: short.length));
+                return;
+              }
+            }
             // الحد يُفرض أيضاً على ما يُكتب بالميكروفون: يُقطع عند آخر كلمة كاملة تسعها الخانة
             final lim = limits[i.key];
             if (lim != null && c.text.length > lim) {

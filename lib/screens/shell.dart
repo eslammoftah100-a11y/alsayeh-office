@@ -81,12 +81,13 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
     return LayoutBuilder(builder: (context, box) => ValueListenableBuilder<double>(
       valueListenable: homeHeaderHeight,
       builder: (context, header, _) {
-        final geo = RailGeometry.fit(box.maxHeight, header);
+        final tabs = railTabs(context.watch<AppState>().can('requests.view'));
+        final geo = RailGeometry.fit(box.maxHeight, header, tabs.length);
         return Row(
           textDirection: TextDirection.rtl,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SideRail(geo: geo, selected: index, onTap: (i) => select(i, reset: true)),
+            SideRail(geo: geo, tabs: tabs, selected: index, onTap: (i) => select(i, reset: true)),
             Expanded(
               child: RepaintBoundary(
                 key: _snapKey,
@@ -158,15 +159,15 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
     await SystemNavigator.pop();
   }
 
-  final _keys = List.generate(5, (_) => GlobalKey<NavigatorState>());
+  final _keys = List.generate(6, (_) => GlobalKey<NavigatorState>());
 
   // ===== الكمبيوتر: لوحة معاينة على اليسار لكل تبويب =====
-  final _panes = List.generate(5, (_) => GlobalKey<NavigatorState>());
-  final _shown = List.filled(5, 0); // عمق المعاينة
-  final _owner = List.filled(5, 0); // عمق القائمة وقت فتح المعاينة
-  final _selected = List.generate(5, (_) => ValueNotifier<String?>(null));
-  late final _listObs = List.generate(5, (i) => _RouteObserver(() => _listChanged(i)));
-  late final _paneObs = List.generate(5, (i) => _RouteObserver(() => _paneChanged(i)));
+  final _panes = List.generate(6, (_) => GlobalKey<NavigatorState>());
+  final _shown = List.filled(6, 0); // عمق المعاينة
+  final _owner = List.filled(6, 0); // عمق القائمة وقت فتح المعاينة
+  final _selected = List.generate(6, (_) => ValueNotifier<String?>(null));
+  late final _listObs = List.generate(6, (i) => _RouteObserver(() => _listChanged(i)));
+  late final _paneObs = List.generate(6, (i) => _RouteObserver(() => _paneChanged(i)));
   void _later(VoidCallback f) => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted) f();
   });
@@ -374,6 +375,8 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
       const FilesScreen(),
       const FormsScreen(),
       const MoreScreen(),
+      // الكمبيوتر: «الطلبات» في الشريط الجانبي.
+      isDesktop && context.select<AppState, bool>((s) => s.can('requests.view')) ? const RequestTemplatesScreen() : const SizedBox(),
     ];
     final alert = context.select<AppState, String?>((s) => s.repo.syncAlert);
     return PopScope(
@@ -403,7 +406,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
         body: _railLayout(LayoutBuilder(
           builder: (context, c) => IndexedStack(
             index: index,
-            children: [for (var i = 0; i < 5; i++) _tab(i, roots[i], c.maxWidth)],
+            children: [for (var i = 0; i < 6; i++) _tab(i, roots[i], c.maxWidth)],
           ),
         )),
         bottomNavigationBar: Column(

@@ -2,6 +2,8 @@ import '../widgets/desktop.dart';
 import '../core/platform.dart';
 import 'dart:async';
 import 'request_screens.dart';
+import 'shell.dart';
+import '../widgets/side_rail.dart';
 import 'dart:io';
 
 import 'package:image_picker/image_picker.dart';
@@ -114,7 +116,8 @@ class MoreScreen extends StatelessWidget {
               'reqform',
               'قوالب الطلبات',
               '${s.visibleRequests.length} طلب مقدَّم',
-              () => push(context, const RequestTemplatesScreen()),
+              // الكمبيوتر: تُفتح في تبويب «الطلبات» فيكون هو الملوَّن.
+              () => isDesktop ? MainShell.of(context)?.select(kTemplatesTab, reset: true) : push(context, const RequestTemplatesScreen()),
             ).item,
           // 1.34: مدير الحسابات وكلمات المرور (للمالك ومدير المكتب افتراضياً، ويُمنح بالصلاحية).
           if (s.can('vault.view'))

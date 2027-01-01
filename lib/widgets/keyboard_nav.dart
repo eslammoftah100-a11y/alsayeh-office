@@ -64,7 +64,11 @@ class _KeyboardNavState extends State<KeyboardNav> {
       _pending = false;
       if (!mounted) return;
       final n = FocusManager.instance.primaryFocus;
-      final r = _active && n != null && _isControl(n) && !_isField(n) ? _rect(n) : null;
+      // القائمة الجانبية بلا إطار: القسم المفتوح معلَّم بالأبيض.
+      var r = _active && n != null && _isControl(n) && !_isField(n) && !_inRail(n.context!) ? _rect(n) : null;
+      // الإطار يُرسم داخل هذه المساحة (تحت شريط العنوان)، و_rect بإحداثيات النافذة كلها.
+      final box = context.findRenderObject();
+      if (r != null && box is RenderBox && box.hasSize) r = r.shift(-box.localToGlobal(Offset.zero));
       if (r != _mark) setState(() => _mark = r);
     });
   }
@@ -424,6 +428,8 @@ class _KeyboardNavState extends State<KeyboardNav> {
     return KeyEventResult.handled;
   }
 
+  static int _tabOf(FocusNode n) => n.context!.findAncestorWidgetOfExactType<RailSlot>()!.tab;
+
   int _railRun = 0;
 
   /// على الأقسام بلا إدخال مفتوح: كل ضغطة Tab تفتح القسم التالي وتبقي التحديد على زره،
@@ -439,10 +445,10 @@ class _KeyboardNavState extends State<KeyboardNav> {
     final now = FocusManager.instance.primaryFocus;
     // بعد الماوس يبدأ من القسم المفتوح، لا من تحديد قديم.
     var i = !_active || now == null ? -1 : rail.indexOf(now);
-    if (i < 0) i = shell.index;
+    if (i < 0) i = rail.indexWhere((n) => _tabOf(n) == shell.index);
     final to = (i + (back ? -1 : 1)) % rail.length;
     final node = rail[to];
-    shell.select(to, reset: true);
+    shell.select(_tabOf(node), reset: true);
     _select(node);
     // الصفحة الجديدة قد تطلب التركيز لنفسها: يعود لزر القائمة.
     final run = ++_railRun;
@@ -494,7 +500,8 @@ class _KeyboardNavState extends State<KeyboardNav> {
       }
       final from = _selected;
       // بعد الماوس: أول ضغطة تُظهر التحديد على مكانه.
-      final to = from == null ? _first() : (_active ? _next(from, d) : from);
+      // وتحديد قديم على الشريط (بلا إطار) لا يُعتد به بعد الماوس: يبدأ من محتوى الصفحة.
+      final to = from == null || (!_active && _inRail(from.context!)) ? _first() : (_active ? _next(from, d) : from);
       if (to != null) _select(to, d);
       return KeyEventResult.handled;
     }
