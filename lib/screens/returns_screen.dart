@@ -222,9 +222,7 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                               children: [
                                 focus.effectiveDue.isBefore(t)
                                     ? LateDot(
-                                        days: t
-                                            .difference(focus.effectiveDue)
-                                            .inDays,
+                                        days: daysBetween(focus.effectiveDue, t),
                                         size: 60,
                                       )
                                     : Ring(
@@ -517,7 +515,7 @@ class _ObligationCard extends StatelessWidget {
     final s = context.read<AppState>();
     final t = today();
     final late = !r.submitted && r.effectiveDue.isBefore(t);
-    final lateDays = t.difference(r.effectiveDue).inDays;
+    final lateDays = daysBetween(r.effectiveDue, t);
     return AppCard(
       radius: 16,
       opacity: r.submitted ? 0.75 : 1,

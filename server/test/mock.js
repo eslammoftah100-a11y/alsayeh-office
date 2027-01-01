@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm'), crypto = require('crypto');
 exports.boot = (file, sleep) => {
   const wait = sleep || (() => {});
   const sheets = {}, props = {}, cache = {}; let uuid = 0, back = 0, unflushed = false, failOn = null, held = false;
-  const S = { sheets, props, cache, busy: false, flushedBeforeStamp: true, driveUnlocked: false, n: {} };
+  const S = { sheets, props, cache, busy: false, flushedBeforeStamp: true, driveUnlocked: false, n: {}, mails: [], mailFail: false };
   S.reset = () => { S.n = { reads: 0, writes: 0, locks: 0, props: 0 }; }; S.reset();
   const sh = (n) => (sheets[n] = sheets[n] || [['id', 'updated_at', 'deleted', 'data', 'synced_at']]);
   class D extends Date { constructor(...a) { a.length ? super(...a) : super(Date.now() - back); } static now() { return Date.now() - back; } }
@@ -26,13 +26,14 @@ exports.boot = (file, sleep) => {
       waitLock: () => { S.n.locks++; held = true; }, releaseLock: () => { held = false; } }) },
     ContentService: { MimeType: {}, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
     DriveApp: { getFolderById: () => ({ createFile: () => { wait('drive'); S.driveUnlocked = !held; return { getId: () => 'd' + (++uuid) }; } }), getFileById: () => ({ getBlob: () => ({ getBytes: () => [] }), setTrashed: () => {} }) },
-    Utilities: { base64Encode: () => '', base64EncodeWebSafe: (b) => Buffer.from(b).toString('base64url'), computeDigest: (a, t) => crypto.createHash('sha256').update(t).digest(), DigestAlgorithm: { SHA_256: 1 }, getUuid: () => 'uuid' + (++uuid), base64Decode: () => [], newBlob: () => ({}) },
+    Utilities: { sleep: () => {}, Charset: { UTF_8: 1 }, base64Encode: () => '', base64EncodeWebSafe: (b) => Buffer.from(b).toString('base64url'), computeDigest: (a, t) => crypto.createHash('sha256').update(t).digest(), DigestAlgorithm: { SHA_256: 1 }, getUuid: () => 'uuid' + (++uuid), base64Decode: () => [], newBlob: () => ({}) },
     PropertiesService: { getScriptProperties: () => ({
       getProperty: (k) => { S.n.props++; wait('prop'); return props[k] || null; },
       setProperty: (k, v) => { S.n.props++; wait('prop'); if (k === 'CHG14' && unflushed) S.flushedBeforeStamp = false; props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
-    Session: {}, GmailApp: {}, console, Date: D, JSON, Object, Array, String, Number, Math,
+    Session: {}, GmailApp: { sendEmail: (to, subject, body, o) => { if (S.mailFail) throw new Error('Gmail failed'); S.mails.push({ to, subject, body, html: o && o.htmlBody }); } }, Logger: { log: (t) => { S.logged = t; } }, console, Date: D, JSON, Object, Array, String, Number, Math,
   };
   vm.createContext(G); vm.runInContext(fs.readFileSync(file, 'utf8'), G);
+  S.fn = (name) => G[name];
   S.put = (c, d) => sh(c).push([d.id, 1, 0, JSON.stringify(d), 100]);
   S.raw = (text) => G.doPost({ postData: { contents: text } }).t;
   S.post = (b) => JSON.parse(S.raw(JSON.stringify(b)));

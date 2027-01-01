@@ -51,11 +51,18 @@ String relative(DateTime t) {
   if (diff.inMinutes < 60)
     return 'منذ ${diff.inMinutes} ${diff.inMinutes <= 10 ? 'دقائق' : 'دقيقة'}';
   if (dayOnly(t) == today()) return 'اليوم ${hm(t)}';
-  if (dayOnly(t) == today().subtract(const Duration(days: 1))) return 'أمس';
+  if (dayOnly(t) == addDays(today(), -1)) return 'أمس';
   return dm(t);
 }
 
-int daysLeft(DateTime due) => dayOnly(due).difference(today()).inDays;
+/// 1.59: حساب الأيام بالتقويم لا بالساعات، فلا يتحرك ميعاد مع تغيير الساعة (يوم من 23 أو 25 ساعة).
+DateTime addDays(DateTime d, int n) =>
+    DateTime(d.year, d.month, d.day + n, d.hour, d.minute, d.second, d.millisecond);
+int daysBetween(DateTime from, DateTime to) => DateTime.utc(to.year, to.month, to.day)
+    .difference(DateTime.utc(from.year, from.month, from.day))
+    .inDays;
+
+int daysLeft(DateTime due) => daysBetween(today(), due);
 
 /// قواعد العدد: 1 مفرد، 2 مثنى، 3–10 جمع، 11 فأكثر مفرد منصوب.
 String countAr(
@@ -173,14 +180,14 @@ class HolidayCalendar {
     var e = o;
     var guard = 0;
     while (isOff(e) && guard++ < 30) {
-      e = e.add(const Duration(days: 1));
+      e = addDays(e, 1);
     }
-    final alert = isOff(o) || isOff(o.subtract(const Duration(days: 1)));
+    final alert = isOff(o) || isOff(addDays(o, -1));
     return Due(original: o, effective: e, alert: alert);
   }
 
   Due fromNotice(DateTime notice, int days) =>
-      adjust(dayOnly(notice).add(Duration(days: days)));
+      adjust(addDays(dayOnly(notice), days));
 }
 
 DateTime lastDayOfMonth(int year, int month) => DateTime(year, month + 1, 0);

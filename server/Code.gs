@@ -1,6 +1,6 @@
 /**
  * وسيط مزامنة تطبيق السايح: يُنشر كتطبيق ويب من حساب المكتب (Execute as: me).
- * من النسخة 1.11: يقرأ أيضاً «بريد الضرائب» من جيميل المكتب (قراءة فقط، لا يرسل ولا يحذف ولا يعدّل أي رسالة).
+ * من النسخة 1.11: يقرأ أيضاً «بريد الضرائب» من جيميل المكتب (لا يحذف ولا يعدّل أي رسالة).
  * كل ورقة في الشيت = مجموعة بيانات: id | updated_at | deleted | data(JSON) | synced_at
  * كل طلب (عدا probe) يتحقق من رقم العضو وبصمة كلمة مروره، ويُقفل الرقم 15 دقيقة بعد 10 محاولات خاطئة.
  * من النسخة 1.19: صلاحيات لكل عضو (نفس جدول lib/data/permissions.dart). الخادم يرفض أي عملية خارج صلاحيات العضو،
@@ -23,9 +23,17 @@
  *  - ختم التغيير (CHG14 في Script Properties) يتحرك مع كل كتابة من الخادم، ومعه ختم كل ورقة فلا تُقرأ ورقة لم تتغير.
  *  - الرفع والتنزيل من Drive وقراءة البريد خارج القفل العام بعد التحقق من العضو.
  *  - حذف عضو نهائياً (team.delete): للمالك، ولمدير المكتب إن منحه المالك. يبقى اسم العضو فقط بجانب أعماله.
+ * من النسخة 1.59 (الإصدار 15 من الخادم):
+ *  - استعادة كلمة السر: كود من 6 أرقام على البريد المؤكد للعضو (recoverStart، recoverCheck، recoverSet)، وكود طوارئ للمالك
+ *    (emergencySet، emergencyUse). الكود لا يُحفظ إلا مجزّأ، صالح 10 دقائق و5 محاولات، والرد واحد سواء كان الرقم مسجلاً أم لا.
+ *  - البريد لا يُسجَّل ولا يتغيّر إلا بكود يصل إليه (emailStart، emailConfirm)، والمؤكد (emailOk) يكتبه الخادم وحده.
+ *  - الإرسال من بريد المكتب بنفس إذن جيميل المستخدم لبريد الضرائب (GmailApp).
+ *  - تعديل السجل نفسه من جهازين: الخادم يعيد النسخة الأحدث (conflicts) ليدمجها الجهاز بالخانة بدل أن تُمحى.
+ *  - جهاز أقدم من قانون 6 لا يمحو خاناته، والإشعارات القديمة تُنظَّف، والملف الكبير في السلة (filez) بسريته.
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
+var SERVER_V = 15; // رقم إصدار الخادم كما يراه التطبيق
 var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections', 'requests', 'reqTemplates', 'vault', 'taxLinks'];
 var MAX_CELL = 49000;
 var OWNER_PHONE = '01111058099'; // نفس kOwnerPhone في lib/core/build_flags.dart
@@ -218,6 +226,11 @@ function epoch() { return PropertiesService.getScriptProperties().getProperty('E
 function handle(req, release) {
   var action = req.action;
   if (action === 'probe') return { ok: true, empty: membersEmpty() };
+  // 1.59: استعادة كلمة السر قبل الدخول (لا كلمة سر معها). كل منها بحدوده داخل دالته.
+  if (action === 'recoverStart') return recoverStart(req, release);
+  if (action === 'recoverCheck') return recoverCheck(req);
+  if (action === 'recoverSet') return recoverSet(req);
+  if (action === 'emergencyUse') return emergencyUse(req);
   var a = auth(req);
   // الإعداد الأول (لا أعضاء بعد): أول من يدخل يُنشئ حساب المالك.
   var ctx = makeCtx(a.bootstrap ? { role: 'owner' } : a.member);
@@ -227,7 +240,10 @@ function handle(req, release) {
   if (release && (action === 'upload' || action === 'download' || action === 'mail')) release();
   var before = action === 'push' ? currentChg() : 0;
   // 1.43: حذف سجل النظام الأقدم من مدة الاحتفاظ (مرة كل ساعة على الأكثر، قبل السحب حتى لا يُرسل).
-  if (action === 'pull' || action === 'push') { try { pruneLog(false); } catch (x) {} }
+  if (action === 'pull' || action === 'push') { try { pruneLog(false); } catch (x) {} try { pruneNotices(); } catch (x) {} }
+  if (action === 'emailStart') return emailStart(req, ctx, release);
+  if (action === 'emailConfirm') return emailConfirm(req, ctx, release);
+  if (action === 'emergencySet') return emergencySet(req, ctx);
   if (action === 'pull') return pull(req, ctx);
   if (action === 'push') return push(req, ctx, before);
   if (action === 'upload') return upload(req, ctx);
@@ -355,6 +371,9 @@ function formSec(cat) { return cat === 'exam' ? 'exams' : cat === 'decision' ? '
 function formSpecial(cat) { return cat === 'exam' ? 'exams.done' : cat === 'decision' ? 'decisions.suit' : cat === 'ruling' ? 'rulings.appeal' : 'forms.appeal'; }
 function fileSec(kind) { return kind === 'legal' ? 'legalFiles' : 'taxFiles'; }
 
+/** 1.59: ملف في السلة: عادي، أو كبير مضغوط (filez) وأجزاؤه (filez-part). */
+function isTrashFile(t) { return t.kind === 'file' || t.kind === 'filez' || t.kind === 'filez-part'; }
+
 /** الملفات، ومن يرى كل ملف سري. */
 function fileIndex() {
   var files = {};
@@ -369,8 +388,8 @@ function fileIndex() {
   for (var q = 1; q < tr.length; q++) {
     if (Number(tr[q][2]) === 1) continue;
     var ti = parse(String(tr[q][3]));
-    var tf = ti && ti.kind === 'file' && ti.data ? (ti.data.file || ti.data) : null;
-    if (tf && tf.id && !files[String(tf.id)]) files[String(tf.id)] = tf;
+    var tf = ti && isTrashFile(ti) && ti.data ? (ti.data.file || ti.data) : null;
+    if (tf && tf.id && ti.kind !== 'filez-part' && !files[String(tf.id)]) files[String(tf.id)] = tf;
   }
   var taskFile = {};
   var assignees = {}; // ملف ← {عضو: true} (للملفات السرية من قبل 1.19 بلا قائمة)
@@ -422,7 +441,7 @@ function recFile(c, d, idx) {
     return '';
   }
   // 1.36: التطبيق يحفظ الملف المحذوف في data.file (وdata.id احتياطاً لسجلات قديمة).
-  if (c === 'trash') return d.kind === 'file' && d.data ? String((d.data.file && d.data.file.id) || d.data.id || '') : '';
+  if (c === 'trash') return isTrashFile(d) && d.data ? String((d.data.file && d.data.file.id) || d.data.id || '') : '';
   return d.fileId ? String(d.fileId) : d.trashedFileId ? String(d.trashedFileId) : '';
 }
 
@@ -718,7 +737,7 @@ function pull(req, ctx) {
   var chg = currentChg();
   if (learned) saveMeta();
   else CacheService.getScriptCache().put(CHG_KEY, String(chg), 21600);
-  return { ok: true, recs: recs, hid: Object.keys(vz.hid), vis: vz.vis, pv: permSig(ctx), epoch: epoch(), chg: chg, now: Date.now() };
+  return { ok: true, recs: recs, hid: Object.keys(vz.hid), vis: vz.vis, pv: permSig(ctx), epoch: epoch(), chg: chg, sv: SERVER_V, emg: ctx.owner ? !!emergencyRec() : undefined, now: Date.now() };
 }
 
 function push(req, ctx, before) {
@@ -727,6 +746,8 @@ function push(req, ctx, before) {
   ops.forEach(function (o) { (by[o.c] = by[o.c] || []).push(o); });
   var applied = 0, skipped = 0;
   var denied = [];
+  var conflicts = [];
+  var ver = Number(req.v) || 0;
   var stamp = nextStamp();
   var idx = ctx.owner ? null : fileIndex();
   var hid = ctx.owner ? {} : visibility(ctx, idx).hid;
@@ -777,9 +798,18 @@ function push(req, ctx, before) {
         var nm = parse(data);
         if (nm && !nm.passwordHash) { nm.passwordHash = oldRow.passwordHash; data = JSON.stringify(nm); }
       }
+      // 1.59: ما يحفظه الخادم كما هو رغم ما أرسله الجهاز (البريد المؤكد، خانات قانون 6، الإشعار المقروء).
+      var kept = false;
+      if (!o.d && !gone) {
+        var fixed = c === 'members' ? keepEmail(ctx, ver, o, oldRow, parse(data))
+          : c === 'files' ? keepLaw6(ver, oldRow, parse(data))
+          : c === 'notices' && oldRow && oldRow.read ? keepRead(parse(data)) : null;
+        if (fixed) { data = JSON.stringify(fixed.d); kept = fixed.changed; }
+      }
       // 1.36: ساعة هاتف متقدمة لا تجعل تعديله يغلب كل تعديل بعده.
       var u = Number(o.u);
       if (u > stamp + MAX_FUTURE_MS) u = stamp;
+      if (kept) u = Math.max(u, stamp, Number(rows[i] ? rows[i][1] : 0) + 1);
       if (gone) u = Math.max(u, Number(rows[i][1]) || 0);
       var row = [String(o.id), u, o.d ? 1 : 0, data, stamp];
       // 1.34: الأساسي في «دليل مصلحة الضرائب» يُفحص للمالك أيضاً (لا حذف ولا إخفاء).
@@ -789,6 +819,12 @@ function push(req, ctx, before) {
           return;
         }
       }
+      // 1.59: السجل تغيّر على الخادم بعد النسخة التي عدّلها هذا الجهاز: تُعاد له ليدمج التعديلين بالخانة.
+      if (!o.d && !gone && o.b !== undefined && o.b !== null && oldRow && Number(rows[i][1]) !== Number(o.b) &&
+          String(rows[i][3]) !== data && MERGE_COLS.indexOf(c) >= 0 && (ctx.owner || seesRec(ctx, c, oldRow, idx))) {
+        conflicts.push({ c: c, id: String(o.id), u: Number(rows[i][1]), data: String(rows[i][3]) });
+        return;
+      }
       if (i === undefined) {
         index[String(o.id)] = rows.length;
         rows.push(row);
@@ -796,6 +832,8 @@ function push(req, ctx, before) {
       } else if (Number(rows[i][1]) <= u) {
         rows[i] = row;
         applied++;
+        // الجهاز يسحب النسخة التي ثبّتها الخادم (رد تفهمه كل النسخ منذ 1.36، بلا رسالة).
+        if (kept) denied.push({ c: c, id: String(o.id), exists: true, reason: 'stale' });
       } else {
         skipped++;
       }
@@ -809,7 +847,314 @@ function push(req, ctx, before) {
   if (keepChanged) { try { pruneLog(true); } catch (x) {} } // 1.43: المدة الجديدة تُطبَّق فوراً
   commitChanges();
   // prev = الختم قبل هذا الرفع: لو كان هو ما عند الجهاز فلا جديد من غيره ولا يلزمه سحب.
-  return { ok: true, applied: applied, skipped: skipped, denied: denied, epoch: ep, prev: before || 0, chg: meta().t, s: stamp, now: Date.now() };
+  return { ok: true, applied: applied, skipped: skipped, denied: denied, conflicts: conflicts, epoch: ep, prev: before || 0, chg: meta().t, s: stamp, now: Date.now() };
+}
+
+// ---------------- 1.59: ما لا يمحوه جهاز آخر ----------------
+// الأقسام التي يدمج التطبيق تعديلاتها بالخانة (نفس SyncRepository.mergeCols).
+var MERGE_COLS = ['clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'collections', 'requests', 'contacts', 'taxLinks'];
+var LAW6_KEYS = ['law6', 'law6Date', 'law6Status', 'law6Turnover', 'law6Basis', 'law6Start', 'law6End', 'law6Checks'];
+
+/** جهاز قبل 1.58 (لا يرسل رقم نسخته) قد لا يعرف خانات قانون 6: غيابها من عنده ليس إلغاءً لها. */
+function keepLaw6(ver, old, nw) {
+  if (ver >= 158 || !old || !nw || !old.law6 || nw.law6 !== undefined) return null;
+  LAW6_KEYS.forEach(function (k) { if (old[k] !== undefined) nw[k] = old[k]; });
+  return { d: nw, changed: true };
+}
+
+function keepRead(nw) {
+  if (!nw || nw.read) return null;
+  nw.read = true;
+  return { d: nw, changed: false };
+}
+
+/**
+ * البريد المؤكد يكتبه الخادم وحده بعد الكود. يُقبل تغيير البريد في سجل العضو (غير مؤكد) فقط:
+ * ممن يدير بيانات العضو وبطلب صريح (em)، أو من نسخة أقدم من 1.59 ما دام البريد القديم غير مؤكد.
+ */
+function keepEmail(ctx, ver, o, old, nw) {
+  if (!nw) return null;
+  var was = JSON.stringify([nw.email || '', nw.emailOk === true]);
+  if (!old) {
+    delete nw.emailOk;
+  } else {
+    var a = String(old.email || ''), b = String(nw.email || '');
+    var byManager = o.em === 1 && String(o.id) !== ctx.id;
+    var byOld = ver < 159 && old.emailOk !== true;
+    if (a !== b && !byManager && !byOld) nw.email = a;
+    if (old.emailOk === true && String(nw.email || '') === a && a) nw.emailOk = true; else delete nw.emailOk;
+  }
+  return { d: nw, changed: !!old && was !== JSON.stringify([nw.email || '', nw.emailOk === true]) };
+}
+
+// ---------------- 1.59: البريد واستعادة كلمة السر ----------------
+var CODE_SEC = 600;          // صلاحية الكود 10 دقائق
+var CODE_TRIES = 5;          // محاولات الكود الواحد
+var CODE_GAP_SEC = 60;       // بين كود والذي بعده
+var CODES_PER_6H = 5;        // أكواد لكل رقم أو عضو كل 6 ساعات
+var MAIL_DAY_CAP = 60;       // كل رسائل الأكواد في اليوم (حد جيميل المجاني 100)
+var EMAIL_RE = /^[^@\s<>",;]+@[^@\s<>",;]+\.[^@\s<>",;]{2,}$/;
+
+function cacheGet(k) { return parse(CacheService.getScriptCache().get(k)); }
+function cachePut(k, v, sec) { CacheService.getScriptCache().put(k, JSON.stringify(v), sec); }
+function cacheDel(k) { CacheService.getScriptCache().remove(k); }
+
+function recSecret() {
+  var p = PropertiesService.getScriptProperties();
+  var s = p.getProperty('REC_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('REC_SECRET', s); }
+  return s;
+}
+function seal(kind, who, v) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, recSecret() + '|' + kind + '|' + who + '|' + v));
+}
+/** كود من 6 أرقام من معرّفات جوجل العشوائية (لا Math.random). */
+function newCode() {
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + recSecret());
+  var n = 0;
+  for (var i = 0; i < 6; i++) n = (n * 256 + ((Number(d[i]) + 256) % 256)) % 1000000007;
+  return ('000000' + (n % 1000000)).slice(-6);
+}
+function isHash(h) { return /^[0-9a-f]{64}$/.test(String(h || '')); }
+
+/** هل يُسمح بكود جديد الآن؟ الحد على الرقم نفسه سواء كان مسجلاً أم لا، فلا يكشف الرد شيئاً. */
+function codeAllowed(kind, who) {
+  var k = 'cq_' + kind + '_' + who;
+  var q = cacheGet(k) || { n: 0, at: 0 };
+  var now = Date.now();
+  if (q.n >= CODES_PER_6H || now - q.at < CODE_GAP_SEC * 1000) return false;
+  cachePut(k, { n: q.n + 1, at: now }, 21600);
+  return true;
+}
+/** حد الرسائل اليومي للمكتب كله. */
+function mailAllowed() {
+  var p = PropertiesService.getScriptProperties();
+  var day = new Date().toISOString().substring(0, 10);
+  var m = parse(p.getProperty('MAIL_DAY')) || {};
+  var n = m.d === day ? Number(m.n) || 0 : 0;
+  if (n >= MAIL_DAY_CAP) return false;
+  p.setProperty('MAIL_DAY', JSON.stringify({ d: day, n: n + 1 }));
+  return true;
+}
+function sendMail(to, subject, lines, code) {
+  var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var html = '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;color:#1e2547;line-height:1.9">' +
+    lines.map(function (l) { return '<p style="margin:0 0 10px">' + esc(l) + '</p>'; }).join('') +
+    (code ? '<p dir="ltr" style="font-size:30px;letter-spacing:8px;font-weight:bold;text-align:center;margin:18px 0">' + esc(code) + '</p>' : '') +
+    '<p style="margin:14px 0 0;color:#6b7280;font-size:13px">مكتب السايح للاستشارات والمنازعات الضريبية والقانونية</p></div>';
+  GmailApp.sendEmail(to, subject, lines.concat(code ? [code] : []).join('\n'), { htmlBody: html, name: 'مكتب السايح' });
+}
+
+function memberRows() {
+  var sh = sheet('members');
+  var last = sh.getLastRow();
+  return last > 1 ? sh.getRange(2, 1, last - 1, 5).getValues() : [];
+}
+/** العضو المفعّل صاحب الرقم (أو المعرّف): {i، d}. */
+function activeMember(test) {
+  var rows = memberRows();
+  for (var i = 0; i < rows.length; i++) {
+    if (Number(rows[i][2]) === 1) continue;
+    var d = parse(String(rows[i][3]));
+    if (d && d.active !== false && d.deleted !== true && test(d)) return { i: i, d: d, u: Number(rows[i][1]) || 0 };
+  }
+  return null;
+}
+/** يعدّل سجل عضو من الخادم نفسه، ويسجّل سطراً في سجل النظام. */
+function writeMember(m, patch, action) {
+  Object.keys(patch).forEach(function (k) { m.d[k] = patch[k]; });
+  var stamp = nextStamp();
+  var u = Math.max(stamp, m.u + 1);
+  mark('members', stamp);
+  sheet('members').getRange(m.i + 2, 1, 1, 5).setValues([[String(m.d.id), u, 0, JSON.stringify(m.d), stamp]]);
+  mark('log', stamp);
+  var id = 'srv-' + Utilities.getUuid().substring(0, 12);
+  sheet('log').appendRow([id, stamp, 0, JSON.stringify({ id: id, userId: m.d.id, action: action, at: new Date(stamp).toISOString() }), stamp]);
+  commitChanges();
+}
+
+/** محاولة كود: يعيد السجل عند الصحة ويلغي الكود، وإلا خطأ code، وبعد 5 محاولات يُقفل الكود. */
+function takeCode(key, kind, who, code) {
+  var r = cacheGet(key);
+  if (!r || Date.now() > r.exp) throw new Error('codeExpired');
+  if (r.h !== seal(kind, who, String(code || '').replace(/[^0-9]/g, ''))) {
+    r.n = (Number(r.n) || 0) + 1;
+    if (r.n >= CODE_TRIES) { cacheDel(key); throw new Error('codeLocked'); }
+    cachePut(key, r, Math.max(1, Math.ceil((r.exp - Date.now()) / 1000)));
+    throw new Error('codeWrong');
+  }
+  cacheDel(key);
+  return r;
+}
+
+/** «نسيت كلمة السر؟»: كود على البريد المؤكد. الرد واحد دائماً، والمدة متقاربة. */
+function recoverStart(req, release) {
+  var phone = normPhone(req.phone);
+  var same = { ok: true, sec: CODE_SEC, gap: CODE_GAP_SEC };
+  if (phone.length < 8 || phone.length > 15) return same;
+  if (!codeAllowed('rec', phone)) return same;
+  var m = activeMember(function (d) { return normPhone(d.phone) === phone; });
+  var to = m && m.d.emailOk === true && EMAIL_RE.test(String(m.d.email || '')) ? String(m.d.email) : '';
+  if (to && mailAllowed()) {
+    var code = newCode();
+    cachePut('rc_' + phone, { h: seal('rec', phone, code), n: 0, exp: Date.now() + CODE_SEC * 1000 }, CODE_SEC);
+    if (release) release();
+    try {
+      sendMail(to, 'كود استعادة كلمة السر', ['كود استعادة كلمة السر في تطبيق السايح، صالح 10 دقائق.', 'لا تعطِ الكود لأحد. لو لم تطلبه فتجاهل الرسالة، وكلمة السر تبقى كما هي.'], code);
+    } catch (x) { noteMailError(x); }
+  } else {
+    if (release) release();
+    Utilities.sleep(600 + Math.floor(Math.random() * 900));
+  }
+  return same;
+}
+
+/** آخر خطأ إرسال، للتشخيص من محرر السكربت فقط (لا يُرسل لأي جهاز). */
+function noteMailError(x) {
+  try { PropertiesService.getScriptProperties().setProperty('MAIL_ERR', new Date().toISOString() + ' ' + String(x && x.message ? x.message : x).substring(0, 300)); } catch (e) {}
+}
+
+function recoverCheck(req) {
+  var phone = normPhone(req.phone);
+  takeCode('rc_' + phone, 'rec', phone, req.code);
+  return recoverToken(phone, false);
+}
+function recoverToken(phone, emg) {
+  var t = Utilities.getUuid() + Utilities.getUuid();
+  cachePut('rt_' + phone, { h: seal('tok', phone, t), emg: emg, exp: Date.now() + CODE_SEC * 1000 }, CODE_SEC);
+  return { ok: true, token: t };
+}
+
+/** كلمة سر جديدة بعد كود صحيح. بعد كود الطوارئ يُلغى الكود والبريد القديم معاً. */
+function recoverSet(req) {
+  var phone = normPhone(req.phone);
+  var key = 'rt_' + phone;
+  var r = cacheGet(key);
+  if (!r || Date.now() > r.exp || r.h !== seal('tok', phone, String(req.token || ''))) throw new Error('codeExpired');
+  if (!isHash(req.nph)) throw new Error('bad request');
+  var m = activeMember(function (d) { return normPhone(d.phone) === phone && (!r.emg || d.role === 'owner'); });
+  if (!m) throw new Error('codeExpired');
+  cacheDel(key);
+  var patch = { passwordHash: String(req.nph), mustChangePassword: false };
+  if (r.emg) { patch.email = ''; patch.emailOk = false; }
+  writeMember(m, patch, r.emg ? 'استعادة كلمة السر بكود الطوارئ' : 'استعادة كلمة السر بكود البريد');
+  if (r.emg) PropertiesService.getScriptProperties().deleteProperty('EMG');
+  ['fail_' + phone, 'fail_' + phone + '_' + String(req.dev || '').substring(0, 64), 'ef_' + phone].forEach(cacheDel);
+  return { ok: true };
+}
+
+/** إثبات كلمة السر الحالية (5 محاولات كل 15 دقيقة). */
+function proveCurrent(req, ctx) {
+  var k = 'pf_' + ctx.id;
+  var n = Number(cacheGet(k) || 0);
+  if (n >= 5) throw new Error('tooMany');
+  if (!isHash(req.cur) || String(req.cur) !== String(ctx.me.passwordHash)) { cachePut(k, n + 1, 900); throw new Error('wrongCurrent'); }
+  cacheDel(k);
+}
+
+/** بريد جديد أو تأكيد المسجل: كود إلى البريد نفسه. القديم يبقى سارياً حتى يُؤكَّد الجديد. */
+function emailStart(req, ctx, release) {
+  if (!ctx.id) throw new Error('forbidden');
+  var email = String(req.email || '').trim();
+  if (!EMAIL_RE.test(email) || email.length > 120) throw new Error('badEmail');
+  // تأكيد البريد المسجل كما هو لا يلزمه كلمة السر؛ والجديد يلزمه.
+  if (email !== String(ctx.me.email || '') || ctx.me.emailOk === true) proveCurrent(req, ctx);
+  if (!codeAllowed('em', ctx.id)) throw new Error('tooSoon');
+  if (!mailAllowed()) throw new Error('mailCap');
+  var code = newCode();
+  cachePut('ec_' + ctx.id, { h: seal('em', ctx.id, code), email: email, n: 0, exp: Date.now() + CODE_SEC * 1000 }, CODE_SEC);
+  if (release) release();
+  try {
+    sendMail(email, 'كود تأكيد البريد', ['كود تأكيد هذا البريد في تطبيق السايح، صالح 10 دقائق.', 'بعد التأكيد يُستخدم البريد لاستعادة كلمة السر. لو لم تطلبه فتجاهل الرسالة.'], code);
+  } catch (x) { noteMailError(x); cacheDel('ec_' + ctx.id); throw new Error('mailFailed'); }
+  return { ok: true, sec: CODE_SEC, gap: CODE_GAP_SEC };
+}
+
+function emailConfirm(req, ctx, release) {
+  if (!ctx.id) throw new Error('forbidden');
+  var r = takeCode('ec_' + ctx.id, 'em', ctx.id, req.code);
+  var m = activeMember(function (d) { return String(d.id) === ctx.id; });
+  if (!m) throw new Error('forbidden');
+  var was = m.d.emailOk === true ? String(m.d.email || '') : '';
+  var changed = was && was.toLowerCase() !== r.email.toLowerCase();
+  writeMember(m, { email: r.email, emailOk: true }, changed ? 'تغيير البريد الإلكتروني وتأكيده' : 'تأكيد البريد الإلكتروني');
+  if (changed && mailAllowed()) {
+    if (release) release();
+    try {
+      sendMail(was, 'تغيّر البريد المسجل', ['تغيّر البريد المسجل لحسابك في تطبيق السايح، ولم يعد هذا البريد يُستخدم لاستعادة كلمة السر.', 'لو لم تغيّره بنفسك فكلّم مالك المكتب فوراً.'], '');
+    } catch (x) { noteMailError(x); }
+  }
+  return { ok: true, email: r.email };
+}
+
+// كود الطوارئ للمالك وحده: يُنشئه التطبيق ويعرضه مرة واحدة، ولا يصل الخادم منه إلا بصمة تُختم بسر الخادم.
+function emergencyRec() { return parse(PropertiesService.getScriptProperties().getProperty('EMG')); }
+
+function emergencySet(req, ctx) {
+  if (!ctx.owner || !ctx.id) throw new Error('forbidden');
+  proveCurrent(req, ctx);
+  if (!isHash(req.h)) throw new Error('bad request');
+  PropertiesService.getScriptProperties().setProperty('EMG', JSON.stringify({ h: seal('emg', ctx.id, req.h), at: Date.now() }));
+  var m = activeMember(function (d) { return String(d.id) === ctx.id; });
+  if (m) writeMember(m, {}, 'إنشاء كود طوارئ جديد');
+  return { ok: true };
+}
+
+function emergencyUse(req) {
+  var phone = normPhone(req.phone);
+  var k = 'ef_' + phone;
+  var n = Number(cacheGet(k) || 0);
+  if (n >= CODE_TRIES) throw new Error('codeLocked');
+  var m = activeMember(function (d) { return d.role === 'owner' && normPhone(d.phone) === phone; });
+  var e = emergencyRec();
+  if (!m || !e || !isHash(req.h) || e.h !== seal('emg', String(m.d.id), req.h)) {
+    cachePut(k, n + 1, 900);
+    throw new Error('codeWrong');
+  }
+  return recoverToken(phone, true);
+}
+
+/**
+ * آخر حل لو فقد المالك كلمة السر والبريد وكود الطوارئ معاً: يُشغَّل يدوياً من محرر السكربت بحساب جوجل المكتب فقط.
+ * يضع كلمة سر مؤقتة عشوائية للمالك ويكتبها في سجل التنفيذ (Logger) وحده، وعليه تغييرها عند أول دخول.
+ */
+function resetOwnerPassword() {
+  var m = activeMember(function (d) { return d.role === 'owner'; });
+  if (!m) throw new Error('no owner');
+  var tmp = 'S' + newCode() + 'x' + newCode();
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'alsayeh-office:' + tmp, Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < bytes.length; i++) hex += ('0' + ((Number(bytes[i]) + 256) % 256).toString(16)).slice(-2);
+  writeMember(m, { passwordHash: hex, mustChangePassword: true }, 'كلمة سر مؤقتة للمالك من حساب المكتب');
+  CacheService.getScriptCache().remove('fail_' + normPhone(m.d.phone));
+  Logger.log('كلمة السر المؤقتة للمالك: ' + tmp);
+}
+
+// ---------------- 1.59: تنظيف الإشعارات القديمة ----------------
+// نفس القاعدة في التطبيق (noticeExpired): المقروء بعد 60 يوماً، وغيره بعد 120، والمحذوف بعد 120.
+var DAY_MS = 24 * 60 * 60 * 1000;
+function pruneNotices() {
+  var props = PropertiesService.getScriptProperties();
+  var now = Date.now();
+  if (now - Number(props.getProperty('NOTICES_PRUNED_AT') || 0) < 12 * 60 * 60 * 1000) return 0;
+  props.setProperty('NOTICES_PRUNED_AT', String(now));
+  var sh = sheet('notices');
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var rows = sh.getRange(2, 1, last - 1, 5).getValues();
+  var keep = rows.filter(function (r) {
+    if (String(r[0]) === '') return false;
+    if (Number(r[2]) === 1) return now - Number(r[1]) < 120 * DAY_MS;
+    var d = parse(String(r[3]));
+    var at = d ? Date.parse(d.at) : 0;
+    if (!at) return now - Number(r[1]) < 120 * DAY_MS;
+    return now - at < (d.read ? 60 : 120) * DAY_MS;
+  });
+  if (keep.length === rows.length) return 0;
+  mark('notices', nextStamp());
+  sh.getRange(2, 1, last - 1, 5).clearContent();
+  if (keep.length) sh.getRange(2, 1, keep.length, 5).setValues(keep);
+  return rows.length - keep.length;
 }
 
 /**

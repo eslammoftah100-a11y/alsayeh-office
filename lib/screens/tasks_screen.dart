@@ -39,7 +39,7 @@ Widget taskRing(AppPalette p, TaskItem t, double size) {
   if (t.status == TaskStatus.done) return DoneDot(size: size);
   final left = daysLeft(t.due);
   if (left < 0) return LateDot(days: -left, size: size);
-  final total = t.due.difference(dayOnly(t.createdAt)).inDays.clamp(1, 999);
+  final total = daysBetween(t.createdAt, t.due).clamp(1, 999);
   return Ring(
     days: left,
     total: total,
@@ -194,7 +194,7 @@ Future<void> extendTaskDue(BuildContext context, TaskItem t) async {
           OptRow(
             icon: 'clock',
             title: d == 1 ? 'يوم واحد' : (d == 2 ? 'يومان' : daysCount(d)),
-            sub: 'المهلة الجديدة حتى ${wdmy(t.due.add(Duration(days: d)))}',
+            sub: 'المهلة الجديدة حتى ${wdmy(addDays(t.due, d))}',
             tint: p.ch,
             iconColor: p.gold,
             onTap: () => popSelf(c, d),
@@ -204,7 +204,7 @@ Future<void> extendTaskDue(BuildContext context, TaskItem t) async {
     },
   );
   if (r != null)
-    await s.setTaskDue(t, t.due.add(Duration(days: r)), extend: true);
+    await s.setTaskDue(t, addDays(t.due, r), extend: true);
 }
 
 /// تعديل المهلة بتاريخ جديد.
@@ -328,16 +328,16 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
   Widget _dueChips(AppPalette p, TaxForm? form, AppState s) {
     final now = today();
     final opts = <(String, DateTime)>[
-      ('3 أيام', now.add(const Duration(days: 3))),
-      ('أسبوع', now.add(const Duration(days: 7))),
-      ('15 يوماً', now.add(const Duration(days: 15))),
-      ('30 يوماً', now.add(const Duration(days: 30))),
+      ('3 أيام', addDays(now, 3)),
+      ('أسبوع', addDays(now, 7)),
+      ('15 يوماً', addDays(now, 15)),
+      ('30 يوماً', addDays(now, 30)),
     ];
     final fd = form != null && form.appealable
         ? s.formDue(form).effective
         : null;
-    if (fd != null && fd.isAfter(now.add(const Duration(days: 2))))
-      opts.add(('قبل آخر ميعاد بيومين', fd.subtract(const Duration(days: 2))));
+    if (fd != null && fd.isAfter(addDays(now, 2)))
+      opts.add(('قبل آخر ميعاد بيومين', addDays(fd, -2)));
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -531,12 +531,12 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                     dropdown: true,
                     value: due == null
                         ? ''
-                        : '${wdmy(due!)} · ${daysCount(due!.difference(today()).inDays.clamp(0, 9999))}',
+                        : '${wdmy(due!)} · ${daysCount(daysBetween(today(), due!).clamp(0, 9999))}',
                     placeholder: 'اختر المهلة',
                     onTap: () async {
                       final r = await pickDate(
                         context,
-                        initial: due ?? today().add(const Duration(days: 3)),
+                        initial: due ?? addDays(today(), 3),
                         first: today(),
                         help: 'آخر يوم في المهلة',
                       );

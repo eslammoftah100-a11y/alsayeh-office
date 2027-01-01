@@ -159,8 +159,8 @@ List<ReturnDue> generateReturns(
         final fyEnd = DateTime(
           fyStart.year + 1,
           fyStart.month,
-          fyStart.day,
-        ).subtract(const Duration(days: 1));
+          fyStart.day - 1,
+        );
         last = DateTime(fyEnd.year, fyEnd.month + 4, fyEnd.day);
         if (fyEnd.day == lastDayOfMonth(fyEnd.year, fyEnd.month).day)
           last = lastDayOfMonth(fyEnd.year, fyEnd.month + 4);

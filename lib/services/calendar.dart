@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../logic/dates.dart';
+
 const _app = MethodChannel('alsayeh/app');
 
 /// 1.21: «أضف لتقويمي»: يفتح شاشة موعد جديد في تقويم الموبايل مملوءة بالعنوان والتاريخ والتفاصيل،
@@ -28,7 +30,7 @@ Future<bool> addToCalendar({
   final uri = Uri.https('calendar.google.com', '/calendar/render', {
     'action': 'TEMPLATE',
     'text': title,
-    'dates': '${ymd(d)}/${ymd(d.add(const Duration(days: 1)))}',
+    'dates': '${ymd(d)}/${ymd(addDays(d, 1))}',
     'details': details,
   });
   try {

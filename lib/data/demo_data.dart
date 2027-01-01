@@ -17,7 +17,7 @@ String hashPassword(String password) =>
 /// السجلات التجريبية (النماذج/المهام/الإقرارات) إليه، ليُنشئ المالك الأعضاء بنفسه.
 Map<String, List<Map<String, dynamic>>> buildDemoData({bool withStaff = true}) {
   final t = today();
-  DateTime d(int days) => t.add(Duration(days: days));
+  DateTime d(int days) => addDays(t, days);
   final pw = hashPassword('123456');
 
   final allMembers = [
@@ -417,8 +417,8 @@ Map<String, List<Map<String, dynamic>>> buildDemoData({bool withStaff = true}) {
     final past = generateReturns(
       f,
       cal,
-      t.subtract(const Duration(days: 80)),
-      t.subtract(const Duration(days: 1)),
+      addDays(t, -80),
+      addDays(t, -1),
     );
     for (var i = 0; i < past.length; i++) {
       final r = past[i];
@@ -428,7 +428,7 @@ Map<String, List<Map<String, dynamic>>> buildDemoData({bool withStaff = true}) {
           id: 'r${ri++}',
           fileId: f.id,
           key: r.key,
-          submittedAt: r.due.effective.subtract(const Duration(days: 6)),
+          submittedAt: addDays(r.due.effective, -6),
           submittedBy: mm(ri.isEven ? 'm4' : 'm2'),
         ),
       );

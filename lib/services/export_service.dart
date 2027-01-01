@@ -680,7 +680,7 @@ Report obligationsReport(AppState s, List<ReturnDue> list, String sub) {
           list[i].submitted
               ? 'قُدِّم'
               : (list[i].effectiveDue.isBefore(today())
-                    ? 'متأخر ${daysCount(today().difference(list[i].effectiveDue).inDays)}'
+                    ? 'متأخر ${daysCount(daysBetween(list[i].effectiveDue, today()))}'
                     : 'لم يُقدَّم'),
         ],
     ],

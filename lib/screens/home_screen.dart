@@ -119,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final now = DateTime.now();
     final greet = now.hour < 12 ? 'صباح الخير' : 'مساء الخير';
     final up = s.upcoming();
-    final weekEnd = today().add(const Duration(days: 7));
+    final weekEnd = addDays(today(), 7);
     final thisWeek =
         up.where((u) => !u.due.isAfter(weekEnd)).length +
         s.myTasks
@@ -394,11 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               Ring(
                                 days: daysLeft(openMine.first.due)
                                     .clamp(0, 999),
-                                total: openMine.first.due
-                                    .difference(
-                                      dayOnly(openMine.first.createdAt),
-                                    )
-                                    .inDays
+                                total: daysBetween(openMine.first.createdAt, openMine.first.due)
                                     .clamp(1, 999),
                                 color: urgencyColor(
                                   p,

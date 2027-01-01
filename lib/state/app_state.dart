@@ -1472,8 +1472,8 @@ class AppState extends ChangeNotifier {
     if (f.isTax) {
       for (final r in returnsOf(
         f,
-        t.subtract(const Duration(days: lateWindowDays + 5)),
-        t.subtract(const Duration(days: 1)),
+        addDays(t, -(lateWindowDays + 5)),
+        addDays(t, -1),
       ).where(isLateReturn)) {
         out.add(
           ArchiveBlocker(
@@ -1597,19 +1597,18 @@ class AppState extends ChangeNotifier {
     return !r.submitted &&
         r.effectiveDue.isBefore(t) &&
         !r.effectiveDue.isBefore(
-          t.subtract(const Duration(days: lateWindowDays)),
+          addDays(t, -lateWindowDays),
         ) &&
         !r.effectiveDue.isBefore(
-          dayOnly(r.file.createdAt)
-              .subtract(const Duration(days: lateWindowDays)),
+          addDays(dayOnly(r.file.createdAt), -lateWindowDays),
         );
   }
 
   List<ReturnDue> get lateReturns {
     final t = today();
     return allReturns(
-      t.subtract(const Duration(days: lateWindowDays + 5)),
-      t.subtract(const Duration(days: 1)),
+      addDays(t, -(lateWindowDays + 5)),
+      addDays(t, -1),
     ).where(isLateReturn).toList();
   }
 
@@ -2649,7 +2648,7 @@ class AppState extends ChangeNotifier {
     }
     for (final task in myTasks.where((x) => x.status != TaskStatus.done)) {
       final left = daysLeft(task.due);
-      final total = task.due.difference(dayOnly(task.createdAt)).inDays;
+      final total = daysBetween(task.createdAt, task.due);
       if (left == 1 && task.reminders.contains('قبل الميعاد بيوم'))
         await once(
           'task:${task.id}:1',
@@ -3011,13 +3010,13 @@ class AppState extends ChangeNotifier {
   static DateTime lastBackupSlot(DateTime now) {
     final todaySlot = DateTime(now.year, now.month, now.day, backupHour);
     return now.isBefore(todaySlot)
-        ? todaySlot.subtract(const Duration(days: 1))
+        ? addDays(todaySlot, -1)
         : todaySlot;
   }
 
   /// موعد النسخة التلقائية القادمة.
   static DateTime nextBackupSlot(DateTime now) =>
-      lastBackupSlot(now).add(const Duration(days: 1));
+      addDays(lastBackupSlot(now), 1);
 
   /// نسخة تلقائية كل يوم 11 مساءً؛ لو التطبيق كان مقفولاً وقتها تُعمل عند أول فتح بعده.
   static bool backupDue(DateTime? last, DateTime now) =>
@@ -3973,9 +3972,9 @@ class AppState extends ChangeNotifier {
   WeeklySummary weeklySummary(DateTime slot) {
     // الإنجاز عن الأيام السبعة المنتهية في [slot]، والمتأخر والقادم كما هما الآن.
     final to = slot;
-    final from = to.subtract(const Duration(days: 7));
+    final from = addDays(to, -7);
     final t = today();
-    final next = t.add(const Duration(days: 7));
+    final next = addDays(t, 7);
     final overdue = <(String, String, DateTime)>[];
     for (final f in openForms) {
       final d = formDue(f).effective;

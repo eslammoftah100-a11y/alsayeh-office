@@ -1488,8 +1488,8 @@ class _AddFormScreenState extends State<AddFormScreen> {
     final fyEnd = DateTime(
       y + 1,
       file.fyStartMonth,
-      file.fyStartDay,
-    ).subtract(const Duration(days: 1));
+      file.fyStartDay - 1,
+    );
     final tp = parts(form.periodTo, fyEnd.day, fyEnd.month, fyEnd.year);
     fromD = TextEditingController(text: fp[0]);
     fromM = TextEditingController(text: fp[1]);
@@ -2338,7 +2338,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
                         final r = await pickDate(
                           context,
                           initial: form.noticeDate,
-                          last: today().add(const Duration(days: 30)),
+                          last: addDays(today(), 30),
                         );
                         if (r != null)
                           setState(() {

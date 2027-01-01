@@ -1574,8 +1574,7 @@ Map<String, int> formInputLimits(FormDef def, {String font = 'IBMPlexSansArabic'
 
 /// نهاية السنة المالية (يوم/شهر): اليوم السابق لبدايتها. 1/1 ← 31/12، 1/7 ← 30/6.
 String fyEndOf(int day, int month) {
-  final start = DateTime(2001, month, day); // سنة غير كبيسة
-  final end = start.subtract(const Duration(days: 1));
+  final end = DateTime(2001, month, day - 1); // سنة غير كبيسة
   return '${end.day}/${end.month}';
 }
 

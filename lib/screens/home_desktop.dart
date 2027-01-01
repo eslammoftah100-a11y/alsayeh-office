@@ -49,7 +49,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     final greet = now.hour < 12 ? 'صباح الخير' : 'مساء الخير';
     final name = me.name.startsWith('أ.') || me.name.startsWith('المستشار') ? me.name : 'أ. ${me.name}';
     final up = s.upcoming();
-    final weekEnd = today().add(const Duration(days: 7));
+    final weekEnd = addDays(today(), 7);
     final open = s.myTasks.where((t) => t.status != TaskStatus.done).toList();
     final late = open.where((t) => daysLeft(t.due) < 0).length;
     final thisWeek = up.where((u) => !u.due.isAfter(weekEnd)).length + open.where((t) => !t.due.isAfter(weekEnd)).length;
