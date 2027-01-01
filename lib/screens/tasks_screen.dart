@@ -1091,7 +1091,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                         () => editTaskDue(context, t),
                       ),
                     ],
-                    if (s.can('tasks.urge'))
+                    if (s.can('tasks.urge') && m?.deleted != true)
                       MenuAction(
                         'urgent',
                         'استعجال',
