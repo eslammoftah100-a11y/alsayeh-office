@@ -861,6 +861,10 @@ void main() {
     await t.tap(find.text(d.title));
     await settle(t);
     expect(find.byType(FormPreviewScreen), findsOneWidget);
+    // رسم المعاينة يطول على جهاز مشغول: ننتظر اكتماله.
+    for (var i = 0; i < 6 && find.byTooltip('الأقسام').evaluate().isEmpty; i++) {
+      await settle(t);
+    }
     expect(find.byTooltip('الأقسام'), findsOneWidget);
     await t.tap(find.text('إغلاق المعاينة'));
     await settle(t);

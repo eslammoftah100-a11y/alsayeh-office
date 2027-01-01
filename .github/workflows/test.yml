@@ -6,7 +6,7 @@ on:
     branches: ['claude/release-**']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   server:
@@ -36,9 +36,11 @@ jobs:
           flutter pub get
           if [ ${{ matrix.part }} = 0 ]; then flutter analyze --no-fatal-infos --no-fatal-warnings; fi
           flutter test --update-goldens --total-shards=4 --shard-index=${{ matrix.part }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screens-158-${{ matrix.part }}
-          path: build/screens/*158_*.png
-          if-no-files-found: ignore
+      # لقطات 1.58 على فرع مؤقت لمراجعتها بالعين.
+      - name: اللقطات
+        if: always() && matrix.part == 3
+        run: |
+          ls build/screens/*158_*.png || exit 0
+          mkdir /tmp/s && cp build/screens/*158_*.png /tmp/s && cd /tmp/s
+          git init -q -b ci-shots && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-shots

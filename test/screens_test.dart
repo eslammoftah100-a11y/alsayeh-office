@@ -4527,8 +4527,9 @@ void main() {
         await t.enterText(find.byType(TextField).last, '123456');
         await t.pump(const Duration(milliseconds: 600));
         await t.tap(find.text('تأكيد الحذف'));
-        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
-        for (var i = 0; i < 6; i++) {
+        // الحفظ كتابة حقيقية على القرص: نتبادل بين انتظارها ورسم الشاشة.
+        for (var i = 0; i < 12; i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
           await t.pump(const Duration(milliseconds: 150));
         }
         final gone = state.member('m3')!;
@@ -4608,7 +4609,7 @@ void main() {
     Member mgr(List<String>? perms) => Member(id: 'x', name: 'م', phone: '0', passwordHash: '', role: Role.manager, job: 'مدير المكتب', perms: perms);
     expect(effectivePerms(mgr(null)).contains(kTeamDelete), isFalse);
     expect(effectivePerms(mgr(['clients.view'])).contains(kTeamDelete), isFalse);
-    expect(effectivePerms(mgr([kTeamDelete, kTeamOff])), {kTeamDelete});
+    expect(effectivePerms(mgr([kTeamDelete, kTeamOff, kVaultOff])), {kTeamDelete});
     expect(storedPerms(mgr(null), {kTeamDelete}), containsAll([kTeamDelete, kTeamOff]));
     final staff = Member(id: 'z', name: 'ع', phone: '0', passwordHash: '', role: Role.staff, job: 'موظف', perms: [kTeamDelete]);
     expect(effectivePerms(staff), isEmpty);
