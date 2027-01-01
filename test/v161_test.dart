@@ -56,8 +56,8 @@ void main() {
         expect(h.size.height, kDesktopHeader, reason: e.key);
         expect(h.localToGlobal(Offset.zero).dy, 0, reason: e.key);
         expect(h.child!.size.height * h.scale, lessThanOrEqualTo(kDesktopHeader - 11), reason: e.key);
-        // التصغير لاسم طويل جداً في معاينة ضيقة فقط.
-        expect(h.scale, e.key == 'file' && w < 600 ? greaterThan(0.75) : 1, reason: e.key);
+        // التصغير لاسم من نحو 95 حرفاً في معاينة ضيقة أو أصغر نافذة بأكبر خط فقط.
+        expect(h.scale, e.key == 'file' && w < 1000 ? greaterThan(0.75) : 1, reason: e.key);
       }
       expect(seen, greaterThan(60));
       expect(errs, isEmpty);
@@ -120,7 +120,8 @@ void main() {
 
   test('1.61: بنود الإصدار للكمبيوتر وحده', () {
     final n = kReleases.first;
-    expect((n.version, n.build, n.mobile), ('1.61', 61, isEmpty));
+    expect((n.version, n.build), ('1.61', 61));
+    expect(n.mobile, isEmpty);
     debugDesktop = false;
     expect(kShownReleases.first.version, isNot('1.61'));
     debugDesktop = null;

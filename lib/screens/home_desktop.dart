@@ -425,7 +425,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(hint, style: txt(FS.cap, p.onch2)),
+                    Text(hint, style: txt(FS.cap, p.onch2), maxLines: 1, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
