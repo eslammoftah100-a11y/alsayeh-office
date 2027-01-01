@@ -82,6 +82,7 @@ class _TaxMailScreenState extends State<TaxMailScreen> {
                     ),
             ],
             extra: HeaderSearch(
+              section: 'mail',
               controller: _q,
               hint: 'ابحث باسم العميل أو رقم الملف أو الموضوع',
               active: q.isNotEmpty,
@@ -89,7 +90,7 @@ class _TaxMailScreenState extends State<TaxMailScreen> {
             ),
           ),
           Expanded(
-            child: ListView(
+            child: SearchScope(query: q, section: 'mail', child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 ..._status(context, s, p),
@@ -128,7 +129,7 @@ class _TaxMailScreenState extends State<TaxMailScreen> {
                     const Gap(10),
                   ],
               ],
-            ),
+            )),
           ),
         ],
       ),

@@ -14,29 +14,39 @@ class FieldEdited extends Notification {}
 class UnsavedGuard extends StatefulWidget {
   const UnsavedGuard({super.key, required this.child});
   final Widget child;
+
+  /// هل في شاشات هذا المتصفح كتابة لم تُحفظ؟ (الانتقال من القائمة الجانبية يسأل قبل ضياعها.)
+  static bool dirtyIn(NavigatorState? nav) => nav != null && _UnsavedGuardState._live.any((g) => g._dirty && Navigator.maybeOf(g.context) == nav);
+
+  static Future<bool> askLeave(BuildContext context) =>
+      confirm(context, 'الخروج بدون حفظ؟', 'ما كتبته في هذه الشاشة لم يُحفظ بعد، ويضيع لو خرجت الآن.', yes: 'خروج بدون حفظ', danger: true);
+
   @override
   State<UnsavedGuard> createState() => _UnsavedGuardState();
 }
 
 class _UnsavedGuardState extends State<UnsavedGuard> {
   bool _dirty = false, _asking = false;
+  static final _live = <_UnsavedGuardState>{};
 
   @override
   void initState() {
     super.initState();
     EditWatch.begin();
+    _live.add(this);
   }
 
   @override
   void dispose() {
     EditWatch.end();
+    _live.remove(this);
     super.dispose();
   }
 
   Future<void> _ask() async {
     if (_asking) return;
     _asking = true;
-    final go = await confirm(context, 'الخروج بدون حفظ؟', 'ما كتبته في هذه الشاشة لم يُحفظ بعد، ويضيع لو خرجت الآن.', yes: 'خروج بدون حفظ', danger: true);
+    final go = await UnsavedGuard.askLeave(context);
     _asking = false;
     // الحفظ يغلق الشاشة بـ popSelf مباشرة، فلا يمر من هنا.
     if (go && mounted) Navigator.of(context).pop();

@@ -282,6 +282,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 ? 'عميل أو ممول أو رقم تسجيل أو نموذج أو مهمة'
                 : '${hits.length} نتيجة',
             extra: HeaderSearch(
+              section: 'search',
               controller: _q,
               autofocus: true,
               hint: 'اكتب الاسم أو رقم التسجيل',
@@ -303,7 +304,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   )
                 : hits.isEmpty
                 ? const EmptyState(text: 'لا توجد نتائج مطابقة', icon: 'search')
-                : ListView(
+                : SearchScope(query: q, section: 'search', child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
@@ -368,7 +369,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         const Gap(8),
                       ],
                     ],
-                  ),
+                  )),
           ),
         ],
       ),

@@ -777,10 +777,11 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
               onChanged: (v) => setState(() => filter = v),
               builder: (context, tab) {
                 final list = listFor(tab);
-                return SearchScope(query: _q.text, child: ListView(
+                return SearchScope(query: _q.text, section: 'tasks', child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
                     BodySearch(
+                      section: 'tasks',
                       controller: _q,
                       hint: 'بحث في المهام: عنوان، موظف، ملف',
                       onChanged: (_) => setState(() {}),
@@ -990,10 +991,11 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
               onChanged: (v) => setState(() => filter = v),
               builder: (context, tab) {
                 final list = listFor(tab);
-                return SearchScope(query: _q.text, child: ListView(
+                return SearchScope(query: _q.text, section: 'tasks', child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
                     BodySearch(
+                      section: 'tasks',
                       controller: _q,
                       hint: 'بحث في المهام: عنوان، موظف، ملف',
                       onChanged: (_) => setState(() {}),

@@ -448,14 +448,18 @@ class _KeyboardNavState extends State<KeyboardNav> {
     if (i < 0) i = rail.indexWhere((n) => _tabOf(n) == shell.index);
     final to = (i + (back ? -1 : 1)) % rail.length;
     final node = rail[to];
-    shell.select(_tabOf(node), reset: true);
+    _openSection(shell, node);
+    return true;
+  }
+
+  Future<void> _openSection(MainShellState shell, FocusNode node) async {
+    if (!await shell.select(_tabOf(node), reset: true) || !mounted || node.context == null) return;
     _select(node);
     // الصفحة الجديدة قد تطلب التركيز لنفسها: يعود لزر القائمة.
     final run = ++_railRun;
     Future<void>.delayed(const Duration(milliseconds: 350), () {
       if (mounted && run == _railRun && _active && node.context != null) node.requestFocus();
     });
-    return true;
   }
 
   // ───────── المفاتيح ─────────

@@ -700,6 +700,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // 1.60 «آخر ما بحثت عنه»: لكل عضو ولكل قسم، على هذا الجهاز وحده بلا مزامنة.
+  static const kSearchesKept = 10;
+  String _searchKey(String section) => 'searches-${me?.id ?? ''}-$section';
+
+  List<String> searchesOf(String section) => prefs.getStringList(_searchKey(section)) ?? const [];
+
+  Future<void> addSearch(String section, String text) async {
+    final q = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (q.isEmpty || me == null) return;
+    await prefs.setStringList(_searchKey(section), [q, ...searchesOf(section).where((x) => normSearch(x) != normSearch(q))].take(kSearchesKept).toList());
+  }
+
+  Future<void> removeSearch(String section, String text) =>
+      prefs.setStringList(_searchKey(section), [for (final x in searchesOf(section)) if (x != text) x]);
+
+  Future<void> clearSearches(String section) => prefs.remove(_searchKey(section));
+
   Future<void> setTheme(String id) async {
     themeId = id;
     await prefs.setString('themeId', id);

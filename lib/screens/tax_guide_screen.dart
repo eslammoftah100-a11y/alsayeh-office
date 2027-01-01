@@ -163,10 +163,10 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
         .where((l) => kTaxLinkGroups.contains(l.group))
         .where((l) => text.isEmpty || textMatches(l.title, text) || textMatches(l.desc, text) || textMatches(l.group, text) || textMatches(l.caption, text))
         .toList();
-    return SearchScope(query: text, child: ListView(
+    return SearchScope(query: text, section: 'taxguide', child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        BodySearch(controller: q, hint: 'ابحث باسم الموقع أو وصفه', onChanged: (_) => setState(() {})),
+        BodySearch(section: 'taxguide', controller: q, hint: 'ابحث باسم الموقع أو وصفه', onChanged: (_) => setState(() {})),
         const Gap(6),
         if (list.isEmpty) EmptyState(text: text.isEmpty ? 'لا توجد روابط' : 'لا توجد روابط مطابقة', icon: 'link'),
         for (final g in kTaxLinkGroups) ...[

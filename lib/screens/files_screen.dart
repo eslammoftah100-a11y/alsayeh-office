@@ -56,6 +56,7 @@ class _FilesScreenState extends State<FilesScreen> {
   static const _titles = {'الكل': 'سجل الملفات', 'ضريبية': 'الملفات الضريبية', 'قانونية': 'الملفات القانونية', 'الأرشيف': 'أرشيف الملفات'};
 
   Widget _searchBox() => HeaderSearch(
+        section: 'files',
         controller: _q,
         hint: 'الاسم أو رقم الملف أو رقم التسجيل',
         active: _q.text.isNotEmpty,
@@ -68,7 +69,7 @@ class _FilesScreenState extends State<FilesScreen> {
     final s = context.watch<AppState>();
     final list = _listFor(s, _filter);
     void add() => pushFull(context, const NewFileScreen());
-    return SearchScope(query: _q.text, child: Scaffold(
+    return SearchScope(query: _q.text, section: 'files', child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
@@ -88,6 +89,7 @@ class _FilesScreenState extends State<FilesScreen> {
             ],
             extra: isDesktop
                 ? HeaderTools(
+                    section: 'files',
                     options: _tabs,
                     selected: _filter,
                     onChanged: (v) => setState(() => _filter = v),

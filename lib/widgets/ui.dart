@@ -18,6 +18,7 @@ import '../state/app_state.dart';
 import 'package:provider/provider.dart';
 import 'desktop.dart';
 import 'nav.dart';
+import 'search_history.dart';
 
 const _shadow = [
   BoxShadow(color: Color(0x1214161A), blurRadius: 10, offset: Offset(0, 2)),
@@ -635,7 +636,12 @@ class AppCard extends StatelessWidget {
           child: InkWell(
             mouseCursor: WidgetStateMouseCursor.clickable,
             borderRadius: BorderRadius.circular(radius),
-            onTap: onTap,
+            onTap: onTap == null
+                ? null
+                : () {
+                    SearchScope.opened(context);
+                    onTap!();
+                  },
             child: Padding(padding: padding, child: child),
           ),
         ),
@@ -1827,6 +1833,7 @@ class HeaderTools extends StatelessWidget {
     required this.controller,
     required this.hint,
     required this.onSearch,
+    this.section,
     this.exportLabel = '',
     this.onExport,
   });
@@ -1836,6 +1843,9 @@ class HeaderTools extends StatelessWidget {
   final TextEditingController controller;
   final String hint;
   final ValueChanged<String> onSearch;
+
+  /// اسم القسم في «آخر ما بحثت عنه».
+  final String? section;
   final String exportLabel;
   final VoidCallback? onExport;
 
@@ -1864,7 +1874,7 @@ class HeaderTools extends StatelessWidget {
             const Gap(10),
             SizedBox(
               width: search,
-              child: HeaderSearch(controller: controller, hint: hint, height: _h, active: controller.text.isNotEmpty, onChanged: onSearch),
+              child: HeaderSearch(controller: controller, hint: hint, height: _h, active: controller.text.isNotEmpty, onChanged: onSearch, section: section),
             ),
             if (onExport != null) ...[const Gap(8), HBtn(icon: 'export', label: exportLabel, size: _h, onTap: onExport)],
           ],
@@ -1887,7 +1897,11 @@ class HeaderSearch extends StatelessWidget {
     this.onTap,
     this.focusNode,
     this.height = 46,
+    this.section,
   });
+
+  /// الكمبيوتر: القسم الذي تُحفظ له آخر عمليات البحث.
+  final String? section;
   final double height;
   final bool autofocus;
   final bool readOnly; // شريط يفتح شاشة البحث عند الضغط
@@ -1899,7 +1913,20 @@ class HeaderSearch extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final bool active;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => section == null || !isDesktop
+      ? _field(context, focusNode, onSubmitted, onTap, active)
+      : SearchHistoryBox(
+          section: section!,
+          controller: controller,
+          onChanged: onChanged,
+          focusNode: focusNode,
+          builder: (focus, submit, tap, open) => _field(context, focus, (v) {
+            submit();
+            onSubmitted?.call(v);
+          }, tap, active || open),
+        );
+
+  Widget _field(BuildContext context, FocusNode? focusNode, ValueChanged<String>? onSubmitted, VoidCallback? onTap, bool active) {
     final p = AppPalette.of(context);
     return Container(
       height: height,
@@ -2951,8 +2978,19 @@ class EmptyState extends StatelessWidget {
 
 /// 1.59 الكمبيوتر: كلمة البحث الحالية في الشاشة؛ يقرؤها [HiText] ليبرزها داخل النتائج.
 class SearchScope extends InheritedWidget {
-  const SearchScope({super.key, required this.query, required super.child});
+  const SearchScope({super.key, required this.query, this.section, required super.child});
   final String query;
+
+  /// القسم الذي يُحفظ البحث له عند فتح نتيجة منه.
+  final String? section;
+
+  /// فُتحت نتيجة والبحث مكتوب: يُحفظ في «آخر ما بحثت عنه».
+  static void opened(BuildContext context) {
+    if (!isDesktop) return;
+    final scope = context.getInheritedWidgetOfExactType<SearchScope>();
+    if (scope?.section case final section?) context.read<AppState>().addSearch(section, scope!.query);
+  }
+
   static String of(BuildContext context) =>
       isDesktop ? (context.dependOnInheritedWidgetOfExactType<SearchScope>()?.query.trim() ?? '') : '';
   @override
@@ -3038,12 +3076,23 @@ class BodySearch extends StatelessWidget {
     required this.controller,
     required this.hint,
     required this.onChanged,
+    this.section,
   });
+  final String? section;
   final TextEditingController controller;
   final String hint;
   final ValueChanged<String> onChanged;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => section == null || !isDesktop
+      ? _field(context)
+      : SearchHistoryBox(
+          section: section!,
+          controller: controller,
+          onChanged: onChanged,
+          builder: (focus, submit, tap, open) => _field(context, focus: focus, submit: submit, tap: tap, open: open),
+        );
+
+  Widget _field(BuildContext context, {FocusNode? focus, VoidCallback? submit, VoidCallback? tap, bool open = false}) {
     final p = AppPalette.of(context);
     final active = controller.text.isNotEmpty;
     return Container(
@@ -3053,8 +3102,8 @@ class BodySearch extends StatelessWidget {
         color: p.surf,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: active ? p.gold : p.line,
-          width: active ? 1.5 : 1,
+          color: active || open ? p.gold : p.line,
+          width: active || open ? 1.5 : 1,
         ),
       ),
       child: Row(
@@ -3064,6 +3113,9 @@ class BodySearch extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focus,
+              onTap: tap,
+              onSubmitted: submit == null ? null : (_) => submit(),
               onChanged: onChanged,
               textInputAction: TextInputAction.search,
               style: txt(FS.body, p.ink),

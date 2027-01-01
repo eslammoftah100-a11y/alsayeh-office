@@ -20,6 +20,9 @@ import 'shell.dart';
 import 'tasks_screen.dart';
 import 'v121_screens.dart';
 
+/// يزيد كلما فُتحت الرئيسية من القائمة الجانبية: ترجع لأولها.
+final homeToTop = ValueNotifier<int>(0);
+
 /// رئيسية الكمبيوتر (التصميم المعتمد 2026-12-29): ترحيب وشعار أكبر، ثلاثة أرقام تُفتح،
 /// أزرار سريعة تصغر مع النزول، ثم المواعيد والمهام والإقرارات والتقويم وأحدث الملفات.
 class DesktopHome extends StatefulWidget {
@@ -34,8 +37,19 @@ class DesktopHome extends StatefulWidget {
 class _DesktopHomeState extends State<DesktopHome> {
   final _scroll = ScrollController();
 
+  void _top() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    homeToTop.addListener(_top);
+  }
+
   @override
   void dispose() {
+    homeToTop.removeListener(_top);
     _scroll.dispose();
     super.dispose();
   }
@@ -112,9 +126,9 @@ class _DesktopHomeState extends State<DesktopHome> {
           const Gap(14),
           Row(
             children: [
-              _stat(p, 'folder', '${files.length}', 'ملف نشط', 'اضغط لعرض الملفات', () => MainShell.of(context)?.select(2)),
+              _stat(p, 'folder', '${files.length}', 'ملف نشط', 'اضغط لعرض الملفات', () => MainShell.of(context)?.select(2, reset: true)),
               const Gap(14),
-              _stat(p, 'cal', '$thisWeek', 'مواعيد هذا الأسبوع', 'اضغط لعرض المواعيد', () => MainShell.of(context)?.select(3)),
+              _stat(p, 'cal', '$thisWeek', 'مواعيد هذا الأسبوع', 'اضغط لعرض المواعيد', () => MainShell.of(context)?.select(3, reset: true, filter: 'مواعيد تقترب')),
               const Gap(14),
               _stat(p, 'doc', '$decisions', 'قرارات لجان مفتوحة', 'اضغط لعرض القرارات', () => push(context, const FormsScreen(initialFilter: 'قرارات اللجان', standalone: true))),
             ],
@@ -128,7 +142,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       context,
       icon: 'cal',
       title: 'مواعيد تقترب',
-      link: ('عرض الكل', () => MainShell.of(context)?.select(3)),
+      link: ('عرض الكل', () => MainShell.of(context)?.select(3, reset: true, filter: 'مواعيد تقترب')),
       children: [
         if (up.isEmpty) const EmptyState(text: 'لا توجد مواعيد مفتوحة', icon: 'cal'),
         for (final u in up.take(4))
@@ -196,13 +210,13 @@ class _DesktopHomeState extends State<DesktopHome> {
       context,
       icon: 'cal',
       title: 'خلال 4 أسابيع',
-      children: [_FourWeeks(due: [for (final u in up) dayOnly(u.due)], onDay: () => MainShell.of(context)?.select(3))],
+      children: [_FourWeeks(due: [for (final u in up) dayOnly(u.due)], onDay: () => MainShell.of(context)?.select(3, reset: true, filter: 'مواعيد تقترب'))],
     );
     final newest = _card(
       context,
       icon: 'folder',
       title: 'أحدث الملفات',
-      link: ('عرض الكل', () => MainShell.of(context)?.select(2)),
+      link: ('عرض الكل', () => MainShell.of(context)?.select(2, reset: true)),
       children: [
         for (final f in latest.take(3))
           _row(

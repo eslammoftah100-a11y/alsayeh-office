@@ -345,6 +345,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 HeaderSearch(
+                  section: 'library',
                   controller: _q,
                   hint: 'ابحث في المكتبة بالاسم أو جزء منه',
                   active: q.isNotEmpty,
@@ -356,7 +357,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
           Expanded(
-            child: PageView.builder(
+            child: SearchScope(query: q, section: 'library', child: PageView.builder(
               controller: _pages,
               itemCount: _tabs.length,
               onPageChanged: (i) {
@@ -463,7 +464,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         },
                       );
               },
-            ),
+            )),
           ),
           if (!isDesktop && s.can('library.add'))
             BottomActions(

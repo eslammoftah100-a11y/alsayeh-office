@@ -52,7 +52,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
       return const NoAccessScreen(title: 'دليل المأموريات');
     final q = _q.text.trim();
     final list = _listFor(s, _filter);
-    return SearchScope(query: q, child: Scaffold(
+    return SearchScope(query: q, section: 'offices', child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
@@ -70,6 +70,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
               if (isDesktop && s.can('offices.add')) AddWord('إضافة مأمورية', key: const Key('add-office'), onTap: () => editTaxOffice(context)),
             ],
             extra: HeaderSearch(
+              section: 'offices',
               controller: _q,
               hint: 'اسم المأمورية أو العنوان أو المنطقة',
               active: q.isNotEmpty,

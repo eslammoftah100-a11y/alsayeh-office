@@ -70,6 +70,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
       openPreview(context, ClientDetailScreen(clientId: c.id), id: 'c-${c.id}');
 
   Widget _searchBox() => HeaderSearch(
+        section: 'clients',
         controller: _q,
         hint: 'بحث بالاسم أو التليفون أو رقم الملف',
         active: _q.text.isNotEmpty,
@@ -83,7 +84,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
     if (!s.can('clients.view'))
       return const NoAccessScreen(title: 'سجل العملاء', showBack: false);
     final list = _list(s);
-    return SearchScope(query: _q.text, child: Scaffold(
+    return SearchScope(query: _q.text, section: 'clients', child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
@@ -105,6 +106,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
             ],
             extra: isDesktop
                 ? HeaderTools(
+                    section: 'clients',
                     options: _filters,
                     selected: _filter,
                     onChanged: (v) => setState(() => _filter = v),

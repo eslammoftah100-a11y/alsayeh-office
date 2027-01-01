@@ -482,8 +482,10 @@ class _DesktopTemplatesState extends State<_DesktopTemplates> {
     ].join(' · ');
     final tplLabel = 'القوالب (${all.length})', sentLabel = 'الطلبات المقدمة (${sentAll.length})';
 
+    final section = _sent ? 'requests' : 'templates';
     return SearchScope(
       query: q,
+      section: section,
       child: Scaffold(
         backgroundColor: p.bg,
         body: Column(
@@ -526,6 +528,7 @@ class _DesktopTemplatesState extends State<_DesktopTemplates> {
                         onChanged: (v) => pick(back(v)),
                         controller: _q,
                         hint: hint,
+                        section: section,
                         onSearch: (_) => setState(() {}),
                       );
                     }
@@ -541,7 +544,7 @@ class _DesktopTemplatesState extends State<_DesktopTemplates> {
                           onChanged: pick,
                         ),
                         const Gap(8),
-                        Expanded(child: HeaderSearch(controller: _q, hint: box.maxWidth < 640 ? 'بحث' : hint, height: 36, active: _q.text.isNotEmpty, onChanged: (_) => setState(() {}))),
+                        Expanded(child: HeaderSearch(section: section, controller: _q, hint: box.maxWidth < 640 ? 'بحث' : hint, height: 36, active: _q.text.isNotEmpty, onChanged: (_) => setState(() {}))),
                       ],
                     );
                   }),

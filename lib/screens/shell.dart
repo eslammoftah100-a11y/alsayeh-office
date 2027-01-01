@@ -21,6 +21,7 @@ import '../widgets/side_rail.dart';
 import 'clients_screen.dart';
 import 'files_screen.dart';
 import 'forms_screen.dart';
+import 'home_desktop.dart' show homeToTop;
 import 'home_screen.dart';
 import 'more_screen.dart';
 import 'library_screen.dart';
@@ -185,6 +186,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
   final _owner = List.filled(6, 0); // عمق القائمة وقت فتح المعاينة
   final _selected = List.generate(6, (_) => ValueNotifier<String?>(null));
   late final _listObs = List.generate(6, (i) => _RouteObserver(() => _listChanged(i)));
+  final _epoch = List.filled(6, 0); // كل بداية جديدة للقسم
   late final _paneObs = List.generate(6, (i) => _RouteObserver(() => _paneChanged(i)));
   void _later(VoidCallback f) => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (mounted) f();
@@ -287,6 +289,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
                 // القائمة يميناً، والمعاينة يساراً.
                 Expanded(child: PreviewScope(open: showPreview, selected: _selected[i], child: list)),
                 TweenAnimationBuilder<double>(
+                  key: ValueKey(_epoch[i]),
                   tween: Tween(end: _visible(i) && !(_closing && i == index) ? 1 : 0),
                   duration: const Duration(milliseconds: 420),
                   curve: Curves.easeInOutCubic,
@@ -334,7 +337,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
     final s = context.read<AppState>();
     const digits = [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4, LogicalKeyboardKey.digit5];
     return {
-      for (var i = 0; i < 4; i++) SingleActivator(digits[i], control: true): () => select(i),
+      for (var i = 0; i < 4; i++) SingleActivator(digits[i], control: true): () => select(i, reset: true),
       SingleActivator(digits[4], control: true): toggleMenu,
       const SingleActivator(LogicalKeyboardKey.escape): _back,
       const SingleActivator(LogicalKeyboardKey.f11): toggleFullScreen,
@@ -356,7 +359,53 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
   /// التبويبات بترتيب فتحها، ليرجع زر الرجوع للتبويب السابق مباشرة لا للرئيسية.
   final List<int> _history = [];
 
-  void select(int i, {bool reset = false}) {
+  /// الكمبيوتر: [reset] يفتح القسم من بدايته (أول تبويب فيه أو [filter]، أول القائمة، بحث فارغ، بلا معاينة).
+  /// يرجع false لو بقي المستخدم مكانه لأن في الشاشة كتابة لم تُحفظ.
+  Future<bool> select(int i, {bool reset = false, String? filter}) async {
+    if (isDesktop && reset && !_asking) {
+      if (_dirty(index)) {
+        _asking = true;
+        final go = await UnsavedGuard.askLeave(context);
+        _asking = false;
+        if (!go || !mounted) return false;
+        _fresh(index);
+      }
+      // كتابة متروكة في القسم نفسه: يُفتح كما هو، ولا تضيع.
+      if (i != index && _dirty(i)) reset = false;
+    }
+    _select(i, reset, filter);
+    return true;
+  }
+
+  bool _asking = false;
+  bool _dirty(int i) => UnsavedGuard.dirtyIn(_keys[i].currentState) || UnsavedGuard.dirtyIn(_panes[i].currentState);
+
+  /// أول تبويب يُفتح به القسم (من اختصارات الرئيسية).
+  String? _want;
+
+  /// يبدأ القسم من جديد فوراً بلا حركة رجوع. الرئيسية تبقى كما هي وترجع لأولها فقط.
+  void _fresh(int i, [String? filter]) {
+    _closeRun++;
+    _closing = false;
+    _paneObs[i] = _RouteObserver(() => _paneChanged(i));
+    _panes[i] = GlobalKey<NavigatorState>();
+    _selected[i].value = null;
+    _shown[i] = 0;
+    _epoch[i]++;
+    if (i == 0) {
+      final nav = _keys[0].currentState;
+      for (final r in _listObs[0].above) {
+        nav?.removeRoute(r);
+      }
+      homeToTop.value++;
+      return;
+    }
+    _want = filter;
+    _listObs[i] = _RouteObserver(() => _listChanged(i));
+    _keys[i] = GlobalKey<NavigatorState>();
+  }
+
+  void _select(int i, bool reset, String? filter) {
     final changed = i != index;
     // التنقل المتتابع (Tab مضغوطاً) يفتح القسم فوراً: لا صورة لشاشة لم تكتمل، ولا كلام فوق كلام.
     final calm = _page.value == 1 && !_recent.isAnimating;
@@ -364,7 +413,9 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
       _recent.forward(from: 0);
       calm ? _snapshot() : _dropSnapshot();
     }
-    if (i == index || reset) {
+    if (isDesktop && reset) {
+      _fresh(i, filter);
+    } else if (i == index || reset) {
       _keys[i].currentState?.popUntil((r) => r.isFirst);
       _panes[i].currentState?.popUntil((r) => r.isFirst);
     }
@@ -398,7 +449,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
       const HomeScreen(),
       const ClientsScreen(),
       const FilesScreen(),
-      const FormsScreen(),
+      FormsScreen(initialFilter: _want ?? 'كل النماذج'),
       const MoreScreen(),
       // الكمبيوتر: «الطلبات» في الشريط الجانبي.
       isDesktop && context.select<AppState, bool>((s) => s.can('requests.view')) ? const RequestTemplatesScreen() : const SizedBox(),
@@ -553,6 +604,9 @@ class _RouteObserver extends NavigatorObserver {
   final Map<Route<dynamic>, Widget> _pages = {};
 
   int get depth => _stack.length;
+
+  /// الشاشات المفتوحة فوق الأولى، من الأعلى.
+  List<Route<dynamic>> get above => [..._stack.skip(1)].reversed.toList();
   Widget? get top => _stack.isEmpty ? null : _pages[_stack.last];
 
   void _add(Route route) {

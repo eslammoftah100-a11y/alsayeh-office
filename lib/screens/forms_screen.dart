@@ -146,7 +146,7 @@ class _FormsScreenState extends State<FormsScreen> {
       if (f != null && context.mounted) pushFull(context, AddFormTypeScreen(fileId: f.id));
     }
 
-    return SearchScope(query: _q.text, child: Scaffold(
+    return SearchScope(query: _q.text, section: 'forms', child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
@@ -170,6 +170,7 @@ class _FormsScreenState extends State<FormsScreen> {
             ],
             extra: isDesktop
                 ? HeaderTools(
+                    section: 'forms',
                     options: perFile ? _fileTabs : _mainTabs,
                     selected: filter,
                     onChanged: _goTo,
@@ -200,6 +201,7 @@ class _FormsScreenState extends State<FormsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                   children: [
                     if (!isDesktop) BodySearch(
+                      section: 'forms',
                       controller: _q,
                       hint:
                           'بحث في هذا القسم: اسم، رقم قرار أو دعوى، رقم تسجيل',
