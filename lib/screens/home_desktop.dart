@@ -8,7 +8,6 @@ import '../data/models.dart';
 import '../logic/dates.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
-import '../widgets/side_rail.dart';
 import '../widgets/ui.dart';
 import 'file_screen.dart';
 import 'forms_screen.dart';
@@ -81,60 +80,54 @@ class _DesktopHomeState extends State<DesktopHome> {
 
     final header = HeaderFrame(
       radius: 30,
-      right: false,
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      // الشعار انتقل إلى أعلى الشريط الجانبي.
+      child: Row(
         children: [
-          // الشعار انتقل إلى أعلى الشريط الجانبي.
-          Row(
-            children: [
-              Expanded(
-                flex: 4,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('${weekday(now)}، ${dm(now)} ${now.year}', style: txt(FS.meta, p.gold)),
-                    Text('$greet، $name', key: const Key('greeting'), style: head(FS.title + 3, p.onch), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    if (summary.isNotEmpty) Text(summary, style: txt(FS.meta, p.onch2), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
-              ),
-              const Gap(14),
-              Expanded(
-                flex: 4,
-                child: HeaderSearch(
-                  controller: TextEditingController(),
-                  hint: 'ابحث باسم العميل أو رقم التسجيل أو الملف',
-                  readOnly: true,
-                  onTap: () => push(context, const SearchScreen()),
-                ),
-              ),
-              const Gap(14),
-              HBtn(icon: s.isNight ? 'sun' : 'moon', label: s.isNight ? 'الوضع النهاري' : 'الوضع الليلي', onTap: s.toggleDayNight),
-              const Gap(8),
-              HBtn(
-                icon: 'bell',
-                label: 'الإشعارات${s.unreadCount > 0 ? '، ${s.unreadCount} جديدة' : ''}',
-                badge: s.unreadCount > 0 ? '${s.unreadCount}' : null,
-                onTap: () => showNotifications(context),
-              ),
-              const Gap(8),
-              HBtn(icon: 'grid', label: 'القائمة', onTap: () => MainShell.of(context)?.toggleMenu()),
-            ],
+          Expanded(
+            flex: 4,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${weekday(now)}، ${dm(now)} ${now.year}', style: txt(FS.meta, p.gold)),
+                Text('$greet، $name', key: const Key('greeting'), style: head(FS.title + 3, p.onch), maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (summary.isNotEmpty) Text(summary, style: txt(FS.meta, p.onch2), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ],
+            ),
           ),
           const Gap(14),
-          Row(
-            children: [
-              _stat(p, 'folder', '${files.length}', 'ملف نشط', 'اضغط لعرض الملفات', () => MainShell.of(context)?.select(2, reset: true)),
-              const Gap(14),
-              _stat(p, 'cal', '$thisWeek', 'مواعيد هذا الأسبوع', 'اضغط لعرض المواعيد', () => MainShell.of(context)?.select(3, reset: true, filter: 'مواعيد تقترب')),
-              const Gap(14),
-              _stat(p, 'doc', '$decisions', 'قرارات لجان مفتوحة', 'اضغط لعرض القرارات', () => push(context, const FormsScreen(initialFilter: 'قرارات اللجان', standalone: true))),
-            ],
+          Expanded(
+            flex: 4,
+            child: HeaderSearch(
+              controller: TextEditingController(),
+              hint: 'ابحث باسم العميل أو رقم التسجيل أو الملف',
+              readOnly: true,
+              onTap: () => push(context, const SearchScreen()),
+            ),
           ),
+          const Gap(14),
+          HBtn(icon: s.isNight ? 'sun' : 'moon', label: s.isNight ? 'الوضع النهاري' : 'الوضع الليلي', onTap: s.toggleDayNight),
+          const Gap(8),
+          HBtn(
+            icon: 'bell',
+            label: 'الإشعارات${s.unreadCount > 0 ? '، ${s.unreadCount} جديدة' : ''}',
+            badge: s.unreadCount > 0 ? '${s.unreadCount}' : null,
+            onTap: () => showNotifications(context),
+          ),
+          const Gap(8),
+          HBtn(icon: 'grid', label: 'القائمة', onTap: () => MainShell.of(context)?.toggleMenu()),
         ],
       ),
+    );
+    final stats = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _stat(p, 'folder', '${files.length}', 'ملف نشط', 'اضغط لعرض الملفات', () => MainShell.of(context)?.select(2, reset: true)),
+        const Gap(14),
+        _stat(p, 'cal', '$thisWeek', 'مواعيد هذا الأسبوع', 'اضغط لعرض المواعيد', () => MainShell.of(context)?.select(3, reset: true, filter: 'مواعيد تقترب')),
+        const Gap(14),
+        _stat(p, 'doc', '$decisions', 'قرارات لجان مفتوحة', 'اضغط لعرض القرارات', () => push(context, const FormsScreen(initialFilter: 'قرارات اللجان', standalone: true))),
+      ],
     );
 
     // ===== العمود الأول: المواعيد =====
@@ -321,18 +314,20 @@ class _DesktopHomeState extends State<DesktopHome> {
     );
 
     const full = 74.0, small = 58.0;
+    // 1.61: المستطيلات الثلاثة أول الصفحة الفاتحة، وارتفاعها يتبع حجم الخط.
+    final statH = 10 + 54 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
-          ReportHeight(to: homeHeaderHeight, child: header),
+          header,
           Expanded(
             child: Stack(
               children: [
                 ListView(
                   key: const Key('desktop-home'),
                   controller: _scroll,
-                  padding: EdgeInsets.fromLTRB(16, widget.actions.isEmpty ? 14 : full + 22, 16, 16),
+                  padding: EdgeInsets.fromLTRB(16, 12 + statH + (widget.actions.isEmpty ? 12 : full + 22), 16, 16),
                   children: [
                     columns([
                       [deadlines],
@@ -346,35 +341,49 @@ class _DesktopHomeState extends State<DesktopHome> {
                     ], const [4, 4, 3]),
                   ],
                 ),
-                if (widget.actions.isNotEmpty)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: ListenableBuilder(
-                      listenable: _scroll,
-                      builder: (context, _) {
-                        final off = _scroll.hasClients ? _scroll.offset : 0.0;
-                        final t = (off / 70).clamp(0.0, 1.0);
-                        return Container(
-                          // ركن الصفحة الأيسر ملفوف كباقي الشاشات، والرأس يظهر خلفه.
-                          decoration: BoxDecoration(color: p.bg, borderRadius: const BorderRadius.only(topLeft: Radius.circular(kPageCurve))),
-                          height: full + (small - full) * t + 20,
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: ListenableBuilder(
+                    listenable: _scroll,
+                    builder: (context, _) {
+                      final off = _scroll.hasClients ? _scroll.offset : 0.0;
+                      final t = (off / 70).clamp(0.0, 1.0);
+                      // ركنا الصفحة ملفوفان كباقي الشاشات، وخلفهما لون الرأس فلا يظهر ما يمر تحتهما.
+                      return Stack(
+                        children: [
+                          Positioned(top: 0, left: 0, right: 0, height: kPageCurve, child: ColoredBox(color: p.ch)),
+                          Container(
+                          decoration: BoxDecoration(color: p.bg, borderRadius: const BorderRadius.vertical(top: Radius.circular(kPageCurve))),
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: t > 0.5 ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
+                          child: Column(
                             children: [
-                              for (var i = 0; i < widget.actions.length; i++) ...[
-                                if (i > 0) const Gap(14),
-                                if (t > 0.5) _small(p, widget.actions[i]) else Expanded(child: _big(p, widget.actions[i])),
+                              SizedBox(height: statH, child: stats),
+                              if (widget.actions.isNotEmpty) ...[
+                                const Gap(12),
+                                SizedBox(
+                                  height: full + (small - full) * t,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: t > 0.5 ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (var i = 0; i < widget.actions.length; i++) ...[
+                                        if (i > 0) const Gap(14),
+                                        if (t > 0.5) _small(p, widget.actions[i]) else Expanded(child: _big(p, widget.actions[i])),
+                                      ],
+                                    ],
+                                  ),
+                                ),
                               ],
                             ],
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                        ],
+                      );
+                    },
                   ),
+                ),
               ],
             ),
           ),
@@ -392,7 +401,7 @@ class _DesktopHomeState extends State<DesktopHome> {
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
             children: [
               Container(
@@ -405,6 +414,7 @@ class _DesktopHomeState extends State<DesktopHome> {
               const Gap(12),
               Expanded(
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text.rich(

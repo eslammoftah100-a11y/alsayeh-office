@@ -71,6 +71,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
             ],
             extra: HeaderSearch(
               section: 'offices',
+              height: isDesktop ? 36 : 46,
               controller: _q,
               hint: 'اسم المأمورية أو العنوان أو المنطقة',
               active: q.isNotEmpty,

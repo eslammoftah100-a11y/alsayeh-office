@@ -149,8 +149,8 @@ void main() {
   }
 
   test('1.60: «ما الجديد»: بنود الكمبيوتر لا تظهر على الموبايل', () {
-    final n = kReleases.first;
-    expect((n.version, n.build), ('1.60', 60));
+    final n = kReleases.firstWhere((r) => r.version == '1.60');
+    expect(n.build, 60);
     debugDesktop = false;
     expect(n.shown, hasLength(3));
     expect(n.shown.join(), isNot(contains('Tab')));

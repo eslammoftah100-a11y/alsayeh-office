@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import '../widgets/law6_badge.dart';
 import 'dart:async';
 
@@ -283,6 +284,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 : '${hits.length} نتيجة',
             extra: HeaderSearch(
               section: 'search',
+              height: isDesktop ? 36 : 46,
               controller: _q,
               autofocus: true,
               hint: 'اكتب الاسم أو رقم التسجيل',

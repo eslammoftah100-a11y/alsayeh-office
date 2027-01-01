@@ -3,7 +3,7 @@ import '../core/platform.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,15 +62,20 @@ const double kPageStrip = 10;
 /// يقرّب المقاس لأقرب بكسل كامل على الشاشة بتكبيرها الحالي، فلا تبهت حافته.
 double snapPx(double v, double dpr) => (v * dpr).round() / dpr;
 
+/// 1.61 الكمبيوتر: ارتفاع الرأس الغامق واحد في كل الشاشات والصفحات الداخلية، فتبدأ الصفحة الفاتحة
+/// من نفس المكان وبنفس المقاس دائماً، مهما كان محتوى الرأس أو حجم الخط.
+const double kDesktopHeader = 109;
+
+/// [kDesktopHeader] على بكسل كامل، فتنتهي حافته عند أول الصفحة بلا خط باهت.
+double desktopHeaderHeight(double dpr) => (kDesktopHeader * dpr - 0.01).ceil() / dpr;
+
 /// خلفية رأس الشاشة. الموبايل: حوافه السفلية ملفوفة لأسفل بـ[radius].
-/// 1.59 الكمبيوتر: الصفحة نافذة ركناها العلويان ملفوفان، والرأس يحيط بهما؛ وبلا [right] يلتصق
-/// لسان «الرئيسية» بأعلى الصفحة في خط واحد.
+/// 1.59 الكمبيوتر: الصفحة نافذة ركناها العلويان ملفوفان، والرأس يحيط بهما، ومحتواه متوسط في ارتفاعه الثابت.
 class HeaderFrame extends StatelessWidget {
-  const HeaderFrame({super.key, required this.radius, required this.padding, required this.child, this.right = true});
+  const HeaderFrame({super.key, required this.radius, required this.padding, required this.child});
   final double radius;
   final EdgeInsets padding;
   final Widget child;
-  final bool right;
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -82,24 +87,29 @@ class HeaderFrame extends StatelessWidget {
       );
     }
     return CustomPaint(
-      painter: _PageCorners(p.ch, right),
-      child: _WholePixelHeight(dpr: MediaQuery.devicePixelRatioOf(context), child: Padding(padding: padding, child: child)),
+      painter: _PageCorners(p.ch),
+      child: _FixedHeader(
+        dpr: MediaQuery.devicePixelRatioOf(context),
+        child: Padding(padding: EdgeInsets.only(left: padding.left, right: padding.right), child: child),
+      ),
     );
   }
 }
 
-/// ارتفاع الرأس بكسل كامل دائماً، فتنتهي حافته عند أول الصفحة بلا خط باهت.
-class _WholePixelHeight extends SingleChildRenderObjectWidget {
-  const _WholePixelHeight({required this.dpr, required super.child});
+class _FixedHeader extends SingleChildRenderObjectWidget {
+  const _FixedHeader({required this.dpr, required super.child});
   final double dpr;
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderWholeHeight(dpr);
+  RenderObject createRenderObject(BuildContext context) => RenderFixedHeader(dpr);
   @override
-  void updateRenderObject(BuildContext context, _RenderWholeHeight o) => o.dpr = dpr;
+  void updateRenderObject(BuildContext context, RenderFixedHeader o) => o.dpr = dpr;
 }
 
-class _RenderWholeHeight extends RenderProxyBox {
-  _RenderWholeHeight(this._dpr);
+/// ارتفاع ثابت والمحتوى متوسط فيه. المحتوى الأطول من المساحة (اسم على ثلاثة أسطر في معاينة ضيقة
+/// وخط كبير) يصغر كله بالقدر اللازم فقط، فلا يُقطع منه شيء ولا تتحرك الصفحة.
+class RenderFixedHeader extends RenderBox with RenderObjectWithChildMixin<RenderBox> {
+  RenderFixedHeader(this._dpr);
+  static const _edge = 6.0;
   double _dpr;
   set dpr(double v) {
     if (v == _dpr) return;
@@ -107,19 +117,46 @@ class _RenderWholeHeight extends RenderProxyBox {
     markNeedsLayout();
   }
 
+  double scale = 1, _dy = 0;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(Size(constraints.maxWidth, desktopHeaderHeight(_dpr)));
+
   @override
   void performLayout() {
-    child!.layout(constraints, parentUsesSize: true);
-    final s = child!.size;
-    size = constraints.constrain(Size(s.width, (s.height * _dpr - 0.01).ceil() / _dpr));
+    final w = constraints.maxWidth, h = desktopHeaderHeight(_dpr);
+    for (scale = 1; ; scale -= 0.02) {
+      child!.layout(BoxConstraints.tightFor(width: w / scale), parentUsesSize: true);
+      if (child!.size.height * scale <= h - 2 * _edge + 0.5 || scale < 0.5) break;
+    }
+    size = constraints.constrain(Size(w, h));
+    _dy = snapPx((h - child!.size.height * scale) / 2 - 1, _dpr);
+  }
+
+  Matrix4 get _place => Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(0, _dy, 0);
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.multiply(_place);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintTransform(transform: _place, position: position, hitTest: (r, at) => child!.hitTest(r, position: at));
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (scale == 1) {
+      layer = null;
+      context.paintChild(child!, offset + Offset(0, _dy));
+    } else {
+      layer = context.pushTransform(needsCompositing, offset, _place, (c, o) => c.paintChild(child!, o), oldLayer: layer as TransformLayer?);
+    }
   }
 }
 
 /// ركنا الصفحة تحت الرأس مباشرة.
 class _PageCorners extends CustomPainter {
-  _PageCorners(this.color, this.right);
+  _PageCorners(this.color);
   final Color color;
-  final bool right;
   @override
   void paint(Canvas canvas, Size size) {
     const r = kPageCurve;
@@ -137,21 +174,19 @@ class _PageCorners extends CustomPainter {
         ..close(),
       paint,
     );
-    if (right) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(w, h - over)
-          ..lineTo(w - r, h - over)
-          ..lineTo(w - r, h)
-          ..arcToPoint(Offset(w, h + r), radius: const Radius.circular(r))
-          ..close(),
-        paint,
-      );
-    }
+    canvas.drawPath(
+      Path()
+        ..moveTo(w, h - over)
+        ..lineTo(w - r, h - over)
+        ..lineTo(w - r, h)
+        ..arcToPoint(Offset(w, h + r), radius: const Radius.circular(r))
+        ..close(),
+      paint,
+    );
   }
 
   @override
-  bool shouldRepaint(_PageCorners old) => old.color != color || old.right != right;
+  bool shouldRepaint(_PageCorners old) => old.color != color;
 }
 
 /// هيدر الشاشات الداخلية (فحمي، حواف سفلية 22).

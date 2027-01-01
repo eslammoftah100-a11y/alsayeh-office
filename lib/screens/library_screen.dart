@@ -341,7 +341,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
             title: 'المكتبة الضريبية والقانونية',
             sub: '${list.length} من ${all.length} مادة · خاصة بالمكتب',
             right: [if (isDesktop && s.can('library.add')) AddWord('إضافة إلى المكتبة', key: const Key('add-library'), onTap: () => _add(context))],
-            extra: Column(
+            // الكمبيوتر: الأقسام والبحث في سطر واحد كالعملاء والملفات.
+            extra: isDesktop
+                ? HeaderTools(
+                    section: 'library',
+                    options: _tabs,
+                    selected: _cat,
+                    onChanged: _goTo,
+                    controller: _q,
+                    hint: 'ابحث في المكتبة بالاسم أو جزء منه',
+                    onSearch: (_) => setState(() {}),
+                  )
+                : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 HeaderSearch(

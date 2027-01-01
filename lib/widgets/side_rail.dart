@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/icons.dart';
@@ -32,15 +31,12 @@ const kRailBeigeDim = Color(0xFFBFB08F);
 /// الكمبيوتر: شريط التنقل رأسياً يمين الشاشة. القسم المختار لسان بلون صفحته ملتصق بها،
 /// وعند الانتقال ينزلق اللسان إلى الأيقونة الجديدة.
 class SideRail extends StatelessWidget {
-  const SideRail({super.key, required this.tabs, required this.selected, required this.onTap, required this.geo, this.flush = false});
+  const SideRail({super.key, required this.tabs, required this.selected, required this.onTap, required this.geo});
   final List<int> tabs;
   final int selected;
   final ValueChanged<int> onTap;
 
-  /// الرئيسية نفسها ظاهرة: أعلى اللسان وأعلى الصفحة خط واحد بلا انحناءة فوقه.
-  final bool flush;
-
-  /// مواضع الأيقونات ثابتة في كل الشاشات، وأولها بمستوى أعلى صفحة الرئيسية.
+  /// مواضع الأيقونات ثابتة في كل الشاشات.
   final RailGeometry geo;
 
   @override
@@ -55,7 +51,7 @@ class SideRail extends StatelessWidget {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
         builder: (context, at, _) => CustomPaint(
-          painter: _Tab(geo.top + at * (geo.item + geo.gap), geo.item, p.bg, flush && at < 0.02),
+          painter: _Tab(geo.top + at * (geo.item + geo.gap), geo.item, p.bg),
           child: Stack(
             children: [
               // شعار المكتب ثابت أعلى الشريط في كل الشاشات.
@@ -114,18 +110,18 @@ class SideRail extends StatelessWidget {
   }
 }
 
-/// ارتفاع الشريط العلوي للرئيسية بعد رسمه (يتغير بحجم الخط).
-final homeHeaderHeight = ValueNotifier<double>(196);
-
-/// أماكن أيقونات الشريط حسب ارتفاع النافذة.
+/// أماكن أيقونات الشريط حسب ارتفاع النافذة: المجموعة متوسطة بين أول الصفحة وآخر النافذة،
+/// فالمسافة فوق «الرئيسية» تساوي المسافة تحت «الخيارات».
 class RailGeometry {
   const RailGeometry(this.top, this.item, this.gap);
 
   factory RailGeometry.fit(double height, double header, [int count = 6]) {
-    final top = header < 108 ? 108.0 : header;
     const gap = 8.0;
-    // يبقى أسفل الأيقونات مكان لرقم الإصدار.
-    final item = ((height - top - 32 - gap * (count - 1)) / count).clamp(44.0, 76.0);
+    // فوق أول لسان: ركن الصفحة، ثم جزء عمودي واضح، ثم انحناءة اللسان.
+    const edge = kPageCurve + 14 + kTabCurve;
+    final room = height - header;
+    final item = ((room - 2 * edge - gap * (count - 1)) / count).clamp(40.0, 72.0);
+    final top = header + (room - item * count - gap * (count - 1)) / 2;
     return RailGeometry(top, item, gap);
   }
 
@@ -133,39 +129,22 @@ class RailGeometry {
   double topOf(int i) => top + i * (item + gap);
 }
 
-/// يبلّغ ارتفاع ما بداخله بعد كل رسم.
-class ReportHeight extends SingleChildRenderObjectWidget {
-  const ReportHeight({super.key, required this.to, required super.child});
-  final ValueNotifier<double> to;
-  @override
-  RenderObject createRenderObject(BuildContext context) => _ReportHeight(to);
-}
-
-class _ReportHeight extends RenderProxyBox {
-  _ReportHeight(this.to);
-  final ValueNotifier<double> to;
-  @override
-  void performLayout() {
-    super.performLayout();
-    final h = size.height;
-    if (h != to.value) WidgetsBinding.instance.addPostFrameCallback((_) => to.value = h);
-  }
-}
+/// انحناءة اللسان عند التصاقه بالصفحة.
+const double kTabCurve = 24;
 
 /// لسان الأيقونة: ملتصق بالصفحة (حافة اليسار) بانحناءتين ناعمتين، ومستدير من الخارج.
 class _Tab extends CustomPainter {
-  _Tab(this.top, this.item, this.color, this.flush);
+  _Tab(this.top, this.item, this.color);
   final double top, item;
   final Color color;
-  final bool flush;
   @override
   void paint(Canvas canvas, Size size) {
-    const r = 24.0, out = 24.0;
+    const r = kTabCurve, out = 24.0;
     final bottom = top + item, right = size.width - 8;
     final path = Path()
-      ..moveTo(-1, flush ? top : top - r)
-      ..lineTo(0, flush ? top : top - r)
-      ..arcToPoint(Offset(flush ? 0 : r, top), radius: const Radius.circular(r), clockwise: false)
+      ..moveTo(-1, top - r)
+      ..lineTo(0, top - r)
+      ..arcToPoint(Offset(r, top), radius: const Radius.circular(r), clockwise: false)
       ..lineTo(right - out, top)
       ..quadraticBezierTo(right, top, right, top + out)
       ..lineTo(right, bottom - out)
@@ -178,7 +157,7 @@ class _Tab extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Tab old) => old.top != top || old.item != item || old.color != color || old.flush != flush;
+  bool shouldRepaint(_Tab old) => old.top != top || old.item != item || old.color != color;
 }
 
 /// رقم الإصدار في آخر الشريط، مقروءاً من البرنامج نفسه.

@@ -1,3 +1,4 @@
+import '../core/platform.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -83,6 +84,7 @@ class _TaxMailScreenState extends State<TaxMailScreen> {
             ],
             extra: HeaderSearch(
               section: 'mail',
+              height: isDesktop ? 36 : 46,
               controller: _q,
               hint: 'ابحث باسم العميل أو رقم الملف أو الموضوع',
               active: q.isNotEmpty,

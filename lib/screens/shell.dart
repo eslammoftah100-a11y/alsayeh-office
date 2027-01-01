@@ -90,16 +90,15 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     // 1.60: القائمة والرأس والشريط الأيسر قطعة واحدة: أرضية غامقة واحدة تحت كل شيء، وحافتا الصفحة
     // على بكسل كامل مهما كان تكبير ويندوز، فلا يظهر لون الصفحة بينها.
-    return ColoredBox(color: p.ch, child: LayoutBuilder(builder: (context, box) => ValueListenableBuilder<double>(
-      valueListenable: homeHeaderHeight,
-      builder: (context, header, _) {
+    return ColoredBox(color: p.ch, child: LayoutBuilder(
+      builder: (context, box) {
         final tabs = railTabs(context.watch<AppState>().can('requests.view'));
-        final geo = RailGeometry.fit(box.maxHeight, header, tabs.length);
+        final geo = RailGeometry.fit(box.maxHeight, desktopHeaderHeight(dpr), tabs.length);
         return Row(
           textDirection: TextDirection.rtl,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SideRail(geo: geo, tabs: tabs, selected: index, flush: index == 0 && _listObs[0].depth <= 1, onTap: (i) => select(i, reset: true)),
+            SideRail(geo: geo, tabs: tabs, selected: index, onTap: (i) => select(i, reset: true)),
             Expanded(
               child: RepaintBoundary(
                 key: _snapKey,
@@ -129,7 +128,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
           ],
         );
       },
-    )));
+    ));
   }
 
   static const _app = MethodChannel('alsayeh/app');

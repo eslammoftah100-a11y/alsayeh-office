@@ -89,12 +89,11 @@ int joints(WidgetTester t, Frame f, double dpr, AppPalette p) {
   final ch = p.ch.toARGB32() & 0xFFFFFF, bg = p.bg.toARGB32() & 0xFFFFFF;
   final strip = (10 * dpr).round(), rail = f.w - (100 * dpr).round();
   final head = t.getRect(find.byType(HeaderFrame).hitTestable().first);
-  final home = MainShellState.current!.index == 0;
   var n = 0;
   for (var y = (head.top * dpr).round(); y < ((head.bottom + 3) * dpr).floor(); y++) {
     if (!near(f.at(strip, y), ch)) n++;
-    if (!home && !near(f.at(rail - 1, y), ch)) n++;
-    if (!home && !near(f.at(rail, y), ch)) n++;
+    if (!near(f.at(rail - 1, y), ch)) n++;
+    if (!near(f.at(rail, y), ch)) n++;
   }
   final tab = t.getRect(find.byKey(Key('rail-${MainShellState.current!.index}')));
   for (var y = ((tab.top + 4) * dpr).ceil(); y < ((tab.bottom - 4) * dpr).floor(); y++) {

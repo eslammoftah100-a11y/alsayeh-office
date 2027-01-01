@@ -512,6 +512,9 @@ class MoreScreen extends StatelessWidget {
   }
 }
 
+/// ارتفاع سطر عنوان المجموعة في «الخيارات».
+const double _optHead = 36;
+
 /// الكمبيوتر: «الخيارات» صفحة كاملة، كل البنود الحقيقية في شاشة واحدة بلا تمرير.
 Widget _page(BuildContext context, List<(String, List<_MoreItem>)> groups) {
   final p = AppPalette.of(context);
@@ -573,7 +576,7 @@ Widget _page(BuildContext context, List<(String, List<_MoreItem>)> groups) {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SizedBox(
-        height: 40,
+        height: _optHead,
         child: Center(
           child: FittedBox(fit: BoxFit.scaleDown, child: Text(name, maxLines: 1, style: head(FS.h2, p.goldt))),
         ),
@@ -649,7 +652,7 @@ Widget _page(BuildContext context, List<(String, List<_MoreItem>)> groups) {
         const UpdateAvailableCard(),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            padding: const EdgeInsets.fromLTRB(14, 3, 14, 14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -661,7 +664,7 @@ Widget _page(BuildContext context, List<(String, List<_MoreItem>)> groups) {
                 if (shown.length > 2) ...[
                   const Gap(12),
                   Expanded(child: LayoutBuilder(builder: (context, c) {
-                    const head0 = 40.0;
+                    const head0 = _optHead;
                     final count = shown.skip(2).fold<int>(0, (n, g) => n + g.$2.length);
                     // ارتفاع السطر مثل سطور العمودين الآخرين، ويصغر إن لزم ليتسع العمود.
                     final full = (c.maxHeight - head0 - 12) / slots;
