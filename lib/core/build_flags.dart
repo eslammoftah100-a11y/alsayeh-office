@@ -6,8 +6,9 @@ const bool kDemoBuild = bool.fromEnvironment('DEMO');
 const String kOwnerPhone = '01111058099';
 
 /// رابط وسيط المزامنة (Google Apps Script المنشور من حساب المكتب). الرابط مفتوح لكن كل طلب يُتحقق فيه من رقم العضو وكلمة المرور. فارغ = بلا مزامنة (الجهاز فقط).
+/// هذا الفرع للتجريبية وحدها (لا يُدمج في الأساسية): TRIAL مفعّل دائماً.
 /// TRIAL=true للنسخة التجريبية وحدها: بلا خادم المكتب، وتُحدَّث من قناتها. الأساسية بدونه.
-const bool kTrialBuild = bool.fromEnvironment('TRIAL');
+const bool kTrialBuild = bool.fromEnvironment('TRIAL', defaultValue: true);
 
 const String kSyncUrl = kTrialBuild ? '' : String.fromEnvironment(
   'SYNC_URL',

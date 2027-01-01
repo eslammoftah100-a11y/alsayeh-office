@@ -25,6 +25,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      # فرع التجريبية لا ينشر إصداراً أساسياً أبداً.
+      - name: وسم تجريبي فقط
+        run: case "$TAG" in *test*) ;; *) echo "::error::هذا الفرع للتجريبية وحدها، والوسم يلزم أن يحتوي test"; exit 1 ;; esac
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
@@ -103,6 +107,13 @@ jobs:
           ls -la *.apk
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs "alsayeh-$TAG-all-phones.apk" | grep -E "SHA-256|Signer #1 certificate DN" | head -2
+          # العزل: لا يُنشر إلا بمعرّف التجريبية وبالمفتاح الثابت.
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          "$AAPT" dump badging "alsayeh-$TAG-all-phones.apk" > /tmp/badging.txt
+          grep -E "^package:|^application-label:" /tmp/badging.txt
+          grep -q "^package: name='com.eslammoftah.alsayeh.trial' " /tmp/badging.txt
+          "$APKSIGNER" verify --print-certs "alsayeh-$TAG-all-phones.apk" > /tmp/certs.txt
+          grep -qE "SHA-256 digest: 968c315c[0-9a-f]+4578$" /tmp/certs.txt
 
       - name: نشر الإصدار
         env:
