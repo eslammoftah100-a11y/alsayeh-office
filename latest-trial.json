@@ -1,10 +1,12 @@
 {
- "version": "1.51",
- "build": 51,
- "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.51-law6-test5/alsayeh-v1.51-law6-test5-all-phones.apk",
+ "version": "1.60",
+ "build": 60,
+ "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/v1.60-test1/alsayeh-v1.60-test1-all-phones.apk",
  "notes": [
-  "قبول طلب الانضمام أو العدول يغيّر قانون الملف تلقائياً",
-  "تعديلات قائمتي التحقق",
-  "تحديث النسخة التجريبية من داخلها"
+  "نفس محتوى الإصدار 1.60 المنشور، وكل ما تغيّر منذ 1.51",
+  "قوالب الطلبات: بيانات الممول والمأمورية تنزل تلقائياً، وترتيب واحد في كل القوالب",
+  "«الطلبات المقدمة»: تصدير القائمة PDF أو Excel",
+  "الإجازات الرسمية لعشر سنوات قادمة، وشريط التحديث في شاشة الدخول",
+  "بياناتك التجريبية تبقى كما هي"
  ]
 }
