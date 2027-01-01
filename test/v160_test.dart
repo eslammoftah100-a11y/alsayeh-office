@@ -155,7 +155,7 @@ void main() {
     expect(n.shown, hasLength(3));
     expect(n.shown.join(), isNot(contains('Tab')));
     debugDesktop = true;
-    expect(n.shown, hasLength(10));
+    expect(n.shown, hasLength(11));
     debugDesktop = null;
   });
 }
