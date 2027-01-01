@@ -228,6 +228,9 @@ class AppState extends ChangeNotifier {
 
   AppPalette get palette => AppPalette.byId(themeId);
 
+  /// 1.58: يتحرك مع كل تغيّر في حالة المزامنة، فتتحدث بطاقة «الخادم» وحدها بلا إعادة رسم التطبيق.
+  final syncTick = ValueNotifier<int>(0);
+
   Future<void> init() async {
     prefs = await SharedPreferences.getInstance();
     themeId = prefs.getString('themeId') ?? 'charcoal_day';
@@ -258,6 +261,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
     await repo.init();
     repo.onRemoteChange = _reload;
+    repo.onSyncStatus = () => syncTick.value++;
     repo.onUploaded = _onUploaded;
     repo.onOversize = (c, id) => _done(
       'لم يُرفع سجل لأنه أكبر من المسموح (${kMaxRecordChars ~/ 1000} ألف حرف). قصّر الملاحظات أو النص الطويل فيه ثم احفظه من جديد',

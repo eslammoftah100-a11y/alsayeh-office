@@ -6,7 +6,7 @@ const sheets = {};
 function mkSheet(name){ return sheets[name] = sheets[name] || {rows:[['id','u','d','data','s']]}; }
 const ctxObj = {
   SHEET_ID:'x', FOLDER_ID:'x',
-  SpreadsheetApp:{ openById:()=>({ getSheetByName:(n)=>sheetApi(n), insertSheet:(n)=>sheetApi(n) }) },
+  SpreadsheetApp:{ flush:()=>{}, openById:()=>({ getSheetByName:(n)=>sheetApi(n), insertSheet:(n)=>sheetApi(n) }) },
   CacheService:{ getScriptCache:()=>({get:()=>null, put:()=>{}, remove:()=>{}}) },
   LockService:{}, ContentService:{}, DriveApp:{ getFileById:()=>({getBlob:()=>({getBytes:()=>[]}), setTrashed:()=>{}}) },
   Utilities:{ base64Encode:()=>'', getUuid:()=>'uuid' }, Session:{}, GmailApp:{},

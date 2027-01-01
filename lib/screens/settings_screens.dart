@@ -1144,24 +1144,35 @@ class SettingsScreen extends StatelessWidget {
                         style: txt(FS.data, p.ink, w: FontWeight.w600),
                       ),
                       const Gap(4),
-                      Text(
-                        s.repo.isRemote
-                            ? 'متصل بحساب المكتب على جوجل. ${s.repo.syncSummary}'
-                            : 'غير مربوط: البيانات على هذا الجهاز فقط.',
-                        style: txt(FS.meta, p.mut, height: 1.6),
-                      ),
-                      if (s.repo.isRemote) ...[
-                        const Gap(8),
-                        OBtn(
-                          'مزامنة الآن',
-                          icon: 'refresh',
-                          onTap: () async {
-                            await s.repo.sync();
-                            if (!context.mounted) return;
-                            doneToast(s.repo.syncSummary, context: context);
-                          },
+                      ValueListenableBuilder(
+                        valueListenable: s.syncTick,
+                        builder: (context, _, _) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              s.repo.isRemote
+                                  ? 'مربوط بحساب المكتب على جوجل. ${s.repo.syncSummary}'
+                                  : 'غير مربوط: البيانات على هذا الجهاز فقط.',
+                              style: txt(FS.meta, p.mut, height: 1.6),
+                            ),
+                            if (s.repo.isRemote) ...[
+                              const Gap(8),
+                              OBtn(
+                                s.repo.syncing ? 'جارٍ المزامنة…' : 'مزامنة الآن',
+                                icon: 'refresh',
+                                onTap: () async {
+                                  await s.repo.sync();
+                                  if (!context.mounted) return;
+                                  doneToast(
+                                    s.repo.syncSummary,
+                                    context: context,
+                                  );
+                                },
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
+                      ),
                     ],
                   ),
                 ),

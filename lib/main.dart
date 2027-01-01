@@ -4,6 +4,7 @@ import 'services/window.dart';
 import 'core/platform.dart';
 import 'dart:ui' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:provider/provider.dart';
 
 import 'core/build_flags.dart';
@@ -49,6 +50,15 @@ Future<void> main() async {
   await initWindow();
   // المقاس المحفوظ يُطبَّق فوراً لا بعد تحميل البيانات، حتى لا تتغير النافذة وهي مرسومة.
   await applyWindowSize(await savedWindowSize());
+  // 1.58: المزامنة السريعة والتطبيق ظاهر فقط، ومزامنة فورية عند الرجوع إليه.
+  AppLifecycleListener(
+    onStateChange: (st) => state.repo.setForeground(
+      st == AppLifecycleState.resumed || st == AppLifecycleState.inactive,
+    ),
+  );
+  GestureBinding.instance.pointerRouter.addGlobalRoute(
+    (e) => state.repo.noteActivity(),
+  );
   await state.init();
 }
 

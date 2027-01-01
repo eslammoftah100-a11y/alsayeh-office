@@ -217,6 +217,15 @@ class LocalRepository implements OfficeRepository {
   String get syncSummary => 'البيانات على هذا الجهاز فقط';
 
   @override
+  bool get syncing => false;
+  @override
+  void Function()? onSyncStatus;
+  @override
+  void setForeground(bool on) {}
+  @override
+  void noteActivity() {}
+
+  @override
   String? get syncAlert => null;
 
   @override

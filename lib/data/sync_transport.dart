@@ -12,7 +12,7 @@ abstract class SyncTransport {
 class SyncException implements Exception {
   SyncException(this.code, [this.message = '']);
 
-  /// offline | auth | locked | server
+  /// offline | auth | locked | busy | server
   final String code;
   final String message;
   @override
@@ -26,6 +26,8 @@ class HttpSyncTransport implements SyncTransport {
 
   @override
   Future<Map<String, dynamic>> call(Map<String, dynamic> body) async {
+    // 1.58: السؤال الخفيف لا ينتظر طويلاً؛ يُعاد بعد ثوانٍ.
+    final limit = Duration(seconds: body['action'] == 'ping' ? 20 : 90);
     try {
       var res = await http
           .post(
@@ -33,14 +35,14 @@ class HttpSyncTransport implements SyncTransport {
             headers: {'Content-Type': 'text/plain;charset=utf-8'},
             body: jsonEncode(body),
           )
-          .timeout(const Duration(seconds: 90));
+          .timeout(limit);
       var hops = 0;
       while ({301, 302, 303, 307, 308}.contains(res.statusCode) && hops < 5) {
         final loc = res.headers['location'];
         if (loc == null) break;
         res = await http
             .get(Uri.parse(loc))
-            .timeout(const Duration(seconds: 90));
+            .timeout(limit);
         hops++;
       }
       if (res.statusCode != 200)
@@ -48,6 +50,7 @@ class HttpSyncTransport implements SyncTransport {
       final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       if (j['ok'] != true) {
         final e = '${j['error'] ?? ''}';
+        if (e == 'busy') throw SyncException('busy');
         if (e.contains('locked')) throw SyncException('locked');
         if (e.contains('auth')) throw SyncException('auth');
         throw SyncException('server', e);

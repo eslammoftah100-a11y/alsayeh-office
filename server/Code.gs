@@ -18,6 +18,10 @@
  *  - المالك يحذف السجل كله (clearLog)، و«سجل الحذف» (logPurge) يكتبه الخادم وحده: آخر حذف يدوي وآخر حذف تلقائي.
  *  - «إدارة الأعضاء» لمدير المكتب: team.add (إضافة عضو وتعديل بياناته)، team.stop (الإيقاف والتفعيل)،
  *    team.perms (الصلاحيات وقوالب الوظائف)، مفعّلة له افتراضياً والمالك يسحبها (team.off)، ولا يمنح صلاحية لا يملكها.
+ * من النسخة 1.58 (الإصدار 14 من الخادم): مزامنة أسرع.
+ *  - ping: سؤال خفيف «هل من جديد؟» يرد بختم آخر تغيير من الذاكرة المؤقتة، بلا قفل وبلا قراءة أي ورقة.
+ *  - ختم التغيير (CHG14 في Script Properties) يتحرك مع كل كتابة من الخادم، ومعه ختم كل ورقة فلا تُقرأ ورقة لم تتغير.
+ *  - الرفع والتنزيل من Drive وقراءة البريد خارج القفل العام بعد التحقق من العضو.
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
@@ -35,21 +39,101 @@ var FRESH_COLS = ['clients', 'files', 'forms', 'returns', 'attachments', 'tasks'
 function doGet() { return out({ ok: true, service: 'alsayeh-sync' }); }
 
 function doPost(e) {
+  var req;
+  try { req = JSON.parse(e.postData.contents); } catch (x) { return out({ ok: false, error: 'bad request' }); }
+  if (req.action === 'ping') {
+    var quick = pingFast(req);
+    if (quick) return out(quick);
+  }
   var lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  // الانتظار داخل الحماية: القفل المشغول يرد JSON (busy) بدل صفحة خطأ HTML.
+  if (!lock.tryLock(30000)) return out({ ok: false, error: 'busy' });
+  var held = true;
+  var release = function () { if (held) { held = false; lock.releaseLock(); } };
+  resetRun();
   try {
-    var req = JSON.parse(e.postData.contents);
-    return out(handle(req));
+    return out(handle(req, release));
   } catch (err) {
     return out({ ok: false, error: String(err && err.message ? err.message : err) });
   } finally {
-    lock.releaseLock();
+    // كتابة تمت ثم وقع خطأ بعدها: الختم يتحرك أيضاً، فلا يفوت جهازاً تغيير.
+    if (held) { try { commitChanges(); } catch (x) {} }
+    release();
   }
+}
+
+// ---------------- 1.58: ختم التغيير ----------------
+// {t: ختم آخر تغيير، c: {الورقة: ختم آخر تغيير فيها}}. الأصل في Script Properties، ونسخة t في الذاكرة المؤقتة.
+// لو رجع الخادم لإصدار قديم ثم عاد لهذا، يُحذف CHG14 أولاً (القديم يكتب بلا تحريك الختم).
+var CHG_KEY = 'CHG14';
+var PING_SESSION_SEC = 600;
+var META = null, DIRTY = null, BOOK = null;
+
+function resetRun() { META = null; DIRTY = null; BOOK = null; }
+
+function meta() {
+  if (META) return META;
+  var m = parse(PropertiesService.getScriptProperties().getProperty(CHG_KEY));
+  META = m && m.t && m.c ? m : { t: 0, c: {} };
+  return META;
+}
+
+function saveMeta() {
+  PropertiesService.getScriptProperties().setProperty(CHG_KEY, JSON.stringify(META));
+  CacheService.getScriptCache().put(CHG_KEY, String(META.t), 21600);
+}
+
+/** ختم جديد أكبر دائماً من كل ما قبله، ولو اختلفت ساعات خوادم جوجل بأجزاء من الثانية. */
+function nextStamp() { return Math.max(Date.now(), meta().t + 1); }
+
+/** يُستدعى قبل الكتابة في ورقة. */
+function mark(c, stamp) {
+  DIRTY = Math.max(DIRTY || 0, stamp);
+  meta().c[c] = Math.max(Number(meta().c[c] || 0), stamp);
+}
+
+/** يثبّت الكتابة في الشيت أولاً ثم يحرّك الختم، فلا يسحب جهاز قبل أن تظهر البيانات. */
+function commitChanges() {
+  if (!DIRTY) return;
+  SpreadsheetApp.flush();
+  meta().t = Math.max(meta().t, DIRTY);
+  DIRTY = null;
+  saveMeta();
+}
+
+function sessionKey(req) {
+  var raw = normPhone(req.phone) + '|' + String(req.ph || '') + '|' + String(req.dev || '').substring(0, 64);
+  return 'ses_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw));
+}
+
+/** رد فوري لجهاز تحقق الخادم منه خلال آخر 10 دقائق؛ null = يمر بالتحقق الكامل. لا يرد إلا بختم، بلا أي بيانات. */
+function pingFast(req) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var key = sessionKey(req);
+    var got = cache.getAll([key, CHG_KEY]);
+    if (!got[key]) return null;
+    var t = Number(got[CHG_KEY] || 0);
+    if (!t) {
+      var m = parse(PropertiesService.getScriptProperties().getProperty(CHG_KEY));
+      t = Number((m && m.t) || 0);
+    }
+    return t ? { ok: true, chg: t } : null;
+  } catch (x) {
+    return null;
+  }
+}
+
+/** أول تشغيل بعد النشر: ختم بداية. */
+function currentChg() {
+  commitChanges();
+  if (!meta().t) { meta().t = Date.now(); saveMeta(); }
+  return meta().t;
 }
 
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
-function ss() { return SpreadsheetApp.openById(SHEET_ID); }
+function ss() { return BOOK || (BOOK = SpreadsheetApp.openById(SHEET_ID)); }
 function sheet(c) {
   var sh = ss().getSheetByName(c);
   if (!sh) {
@@ -126,16 +210,21 @@ function auth(req) {
 /** رقم دورة البيانات: يتغير مع كل «بداية جديدة للمكتب»، فتمسح الهواتف بياناتها القديمة. */
 function epoch() { return PropertiesService.getScriptProperties().getProperty('EPOCH') || ''; }
 
-function handle(req) {
+function handle(req, release) {
   var action = req.action;
   if (action === 'probe') return { ok: true, empty: membersEmpty() };
   var a = auth(req);
   // الإعداد الأول (لا أعضاء بعد): أول من يدخل يُنشئ حساب المالك.
   var ctx = makeCtx(a.bootstrap ? { role: 'owner' } : a.member);
+  if (a.member) CacheService.getScriptCache().put(sessionKey(req), '1', PING_SESSION_SEC);
+  if (action === 'ping') return { ok: true, chg: currentChg() };
+  // 1.58: Drive والبريد بطيئان ولا يكتبان في الشيت، فلا تنتظرهما باقي الأجهزة.
+  if (release && (action === 'upload' || action === 'download' || action === 'mail')) release();
+  var before = action === 'push' ? currentChg() : 0;
   // 1.43: حذف سجل النظام الأقدم من مدة الاحتفاظ (مرة كل ساعة على الأكثر، قبل السحب حتى لا يُرسل).
   if (action === 'pull' || action === 'push') { try { pruneLog(false); } catch (x) {} }
   if (action === 'pull') return pull(req, ctx);
-  if (action === 'push') return push(req, ctx);
+  if (action === 'push') return push(req, ctx, before);
   if (action === 'upload') return upload(req, ctx);
   if (action === 'download') return download(req, ctx);
   if (action === 'deleteFile') return deleteFile(req, ctx);
@@ -566,13 +655,22 @@ function memberAllowed(ctx, id, isDel, old, nw) {
 function pull(req, ctx) {
   var since = Number(req.since || 0);
   var recs = [];
-  var idx = fileIndex();
-  var vz = visibility(ctx, idx);
+  // 1.58: المالك يرى كل شيء، فلا تلزمه قراءة الملفات والسلة والمهام والنماذج لمعرفة السري.
+  var idx = ctx.owner ? null : fileIndex();
+  var vz = ctx.owner ? { hid: {}, vis: undefined } : visibility(ctx, idx);
   var filter = Object.keys(vz.hid).length > 0;
+  commitChanges();
+  var known = meta().c, learned = false;
   COLS.forEach(function (c) {
     if (c === 'vault' && !can(ctx, 'vault.view')) return; // 1.34: الحسابات لا تُرسل إلا لمن له الاطلاع
     if (c === 'log' && !ctx.owner) return; // 1.36: سجل النظام للمالك وحده
+    // 1.58: ورقة لم تتغير بعد آخر سحب للجهاز لا تُقرأ.
+    if (since > 0 && known[c] !== undefined && known[c] <= since) return;
     var v = sheet(c).getDataRange().getValues();
+    if (known[c] === undefined) {
+      known[c] = v.slice(1).reduce(function (m, r) { return Math.max(m, Number(r[4]) || 0); }, 0);
+      learned = true;
+    }
     for (var i = 1; i < v.length; i++) {
       var s = Number(v[i][4]);
       if (s <= since) continue;
@@ -589,16 +687,19 @@ function pull(req, ctx) {
       recs.push({ c: c, id: String(v[i][0]), u: Number(v[i][1]), d: Number(v[i][2]) === 1, data: data, s: s });
     }
   });
-  return { ok: true, recs: recs, hid: Object.keys(vz.hid), vis: vz.vis, pv: permSig(ctx), epoch: epoch(), now: Date.now() };
+  var chg = currentChg();
+  if (learned) saveMeta();
+  else CacheService.getScriptCache().put(CHG_KEY, String(chg), 21600);
+  return { ok: true, recs: recs, hid: Object.keys(vz.hid), vis: vz.vis, pv: permSig(ctx), epoch: epoch(), chg: chg, now: Date.now() };
 }
 
-function push(req, ctx) {
+function push(req, ctx, before) {
   var ops = req.ops || [];
   var by = {};
   ops.forEach(function (o) { (by[o.c] = by[o.c] || []).push(o); });
   var applied = 0, skipped = 0;
   var denied = [];
-  var stamp = Date.now();
+  var stamp = nextStamp();
   var idx = ctx.owner ? null : fileIndex();
   var hid = ctx.owner ? {} : visibility(ctx, idx).hid;
   var ep = epoch();
@@ -610,6 +711,7 @@ function push(req, ctx) {
     var last = sh.getLastRow();
     var rows = last > 1 ? sh.getRange(2, 1, last - 1, 5).getValues() : [];
     var index = {};
+    var was = applied;
     rows.forEach(function (r, i) { index[String(r[0])] = i; });
     by[c].forEach(function (o) {
       // 1.43: «سجل الحذف» يكتبه الخادم وحده، فما يرسله أي هاتف (ولو من نسخة احتياطية قديمة) يُتجاهل.
@@ -654,11 +756,16 @@ function push(req, ctx) {
         skipped++;
       }
     });
-    if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows);
+    if (applied > was) {
+      mark(c, stamp);
+      sh.getRange(2, 1, rows.length, 5).setValues(rows);
+    }
     if (c === 'settings' && by[c].some(function (o) { return String(o.id) === 'logKeep'; })) keepChanged = true;
   });
   if (keepChanged) { try { pruneLog(true); } catch (x) {} } // 1.43: المدة الجديدة تُطبَّق فوراً
-  return { ok: true, applied: applied, skipped: skipped, denied: denied, epoch: ep, now: Date.now() };
+  commitChanges();
+  // prev = الختم قبل هذا الرفع: لو كان هو ما عند الجهاز فلا جديد من غيره ولا يلزمه سحب.
+  return { ok: true, applied: applied, skipped: skipped, denied: denied, epoch: ep, prev: before || 0, chg: meta().t, s: stamp, now: Date.now() };
 }
 
 /**
@@ -748,6 +855,8 @@ function settingValue(id) {
 
 /** يكتب إعداداً من الخادم نفسه، فيصل لكل الهواتف مع السحب التالي. */
 function setSettingValue(id, value, stamp) {
+  stamp = Math.max(stamp, nextStamp());
+  mark('settings', stamp);
   var st = sheet('settings');
   var last = st.getLastRow();
   var rows = last > 1 ? st.getRange(2, 1, last - 1, 5).getValues() : [];
@@ -787,6 +896,7 @@ function pruneLog(force) {
   var keep = rows.filter(function (r) { return String(r[0]) !== '' && Number(r[1]) >= cut; });
   var gone = rows.filter(function (r) { return String(r[0]) !== ''; }).length - keep.length;
   if (gone <= 0) return 0;
+  mark('log', nextStamp());
   sh.getRange(2, 1, last - 1, 5).clearContent();
   if (keep.length) sh.getRange(2, 1, keep.length, 5).setValues(keep);
   var info = logPurgeInfo();
@@ -806,6 +916,7 @@ function clearLog(req, ctx) {
   if (last >= 2) {
     var rows = sh.getRange(2, 1, last - 1, 5).getValues();
     n = rows.filter(function (r) { return String(r[0]) !== ''; }).length;
+    mark('log', nextStamp());
     sh.getRange(2, 1, last - 1, 5).clearContent();
   }
   var info = logPurgeInfo();
@@ -813,6 +924,7 @@ function clearLog(req, ctx) {
   info.manualBy = ctx.id;
   info.manualCount = n;
   setSettingValue('logPurge', info, now);
+  commitChanges();
   return { ok: true, n: n, logPurge: info, now: now };
 }
 
@@ -824,8 +936,9 @@ function clearLog(req, ctx) {
 function freshStart(req, ctx) {
   if (!ctx.owner) throw new Error('forbidden');
   if (Date.now() > FRESH_START_UNTIL) throw new Error('freshExpired');
-  var stamp = Date.now();
-  var started = stamp;
+  var stamp = nextStamp();
+  var started = Date.now();
+  FRESH_COLS.concat(['settings', 'log']).forEach(function (c) { mark(c, stamp); });
   var wiped = {};
   var remote = [];
   FRESH_COLS.forEach(function (c) {
@@ -861,6 +974,7 @@ function freshStart(req, ctx) {
   props.setProperty('EPOCH', ep);
   props.setProperty('FRESH_AT', String(stamp));
   sheet('log').appendRow(['fresh-' + stamp, stamp, 0, JSON.stringify({ id: 'fresh-' + stamp, userId: ctx.id, action: 'بداية جديدة للمكتب: مُسحت بيانات العملاء والملفات وما يتبعها', at: new Date(stamp).toISOString() }), stamp]);
+  commitChanges();
   // ملفات المرفقات الممسوحة إلى سلة Drive (تبقى فيها 30 يوماً)، في حدود وقت التشغيل.
   var trashed = 0;
   for (var k = 0; k < remote.length; k++) {

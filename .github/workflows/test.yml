@@ -1,0 +1,28 @@
+name: اختبارات الفرع
+
+# اختبارات فقط على فروع الإصدارات: بلا بناء ولا نشر.
+on:
+  push:
+    branches: ['claude/release-**']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: الخادم
+        run: for f in permissions v136 v143 v158; do node server/test/${f}_test.js server/Code.gs; done
+      - name: التطبيق
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test --update-goldens

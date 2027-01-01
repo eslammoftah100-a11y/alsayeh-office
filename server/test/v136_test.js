@@ -9,7 +9,7 @@ const cache = {};
 const driveTrashed = [];
 let uuid = 0;
 const ctxObj = {
-  SpreadsheetApp:{ openById:()=>({ getSheetByName:(n)=>sheetApi(n), insertSheet:(n)=>sheetApi(n) }) },
+  SpreadsheetApp:{ flush:()=>{}, openById:()=>({ getSheetByName:(n)=>sheetApi(n), insertSheet:(n)=>sheetApi(n) }) },
   CacheService:{ getScriptCache:()=>({get:(k)=>cache[k]||null, put:(k,v)=>{cache[k]=v;}, remove:(k)=>{delete cache[k];}}) },
   LockService:{}, ContentService:{},
   DriveApp:{ getFileById:(id)=>({getBlob:()=>({getBytes:()=>[]}), setTrashed:()=>{driveTrashed.push(id);}}) },

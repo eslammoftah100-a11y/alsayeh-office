@@ -52,6 +52,15 @@ class SyncRepository implements OfficeRepository {
 
   /// محاولات الرفع الفاشلة لكل ملف (لا يوقف ملف واحد كل ما بعده).
   final Map<String, int> _uploadFails = {};
+  final Map<String, DateTime> _uploadAfter = {};
+
+  /// 3 محاولات في كل فتح للتطبيق، بينها مهلة حتى لا تُستهلك كلها في عطل لحظي عند جوجل.
+  bool _canUpload(Map<String, dynamic> u) {
+    final path = '${u['path']}';
+    if ((_uploadFails[path] ?? 0) >= 3) return false;
+    final after = _uploadAfter[path];
+    return !autoSync || after == null || DateTime.now().isAfter(after);
+  }
 
   late File _metaFile;
   int _since = 0;
@@ -80,6 +89,46 @@ class SyncRepository implements OfficeRepository {
   Timer? _debounce;
   DateTime? lastSyncAt;
   String? lastError;
+
+  /// 1.58: آخر خطأ كان تأخراً في الرد والإنترنت موجود، لا انقطاعاً.
+  bool _timedOut = false;
+
+  @override
+  void Function()? onSyncStatus;
+  void _status() => onSyncStatus?.call();
+
+  @override
+  bool get syncing => _running != null;
+
+  void _fail(SyncException e) {
+    lastError = e.code;
+    _timedOut = e.code == 'offline' && e.message == 'timeout';
+  }
+
+  // ---- 1.58: السؤال الخفيف عن الجديد ----
+  /// مع تطبيق مفتوح أمام المستخدم، وبعد 10 دقائق بلا لمس ولا جديد.
+  static const pingEvery = Duration(seconds: 5);
+  static const pingIdle = Duration(seconds: 15);
+  static const idleAfter = Duration(minutes: 10);
+
+  /// خادم أقدم لا يعرف ping: الطريقة السابقة كل 45 ثانية، ويُجرَّب من جديد كل 10 دقائق.
+  static const legacyEvery = Duration(seconds: 45);
+  static const retryPing = Duration(minutes: 10);
+
+  /// مزامنة كاملة احتياطية ولو لم يتغير الختم.
+  static const safetyEvery = Duration(minutes: 5);
+
+  /// ختم آخر تغيير على الخادم وصل أثره لهذا الجهاز (null = غير معروف، فيُسحب).
+  int? _chg;
+  bool _caughtUp = false; // آخر رفع أثبت أن لا جديد من غير هذا الجهاز
+  DateTime? _noPingUntil;
+  DateTime _lastFull = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastTouch = DateTime.now();
+  DateTime? _lastTick;
+  bool _foreground = true;
+  bool _ticking = false;
+  bool _closed = false;
+  int _fails = 0;
   Future<void> _metaQueue = Future.value();
 
   @override
@@ -98,9 +147,23 @@ class SyncRepository implements OfficeRepository {
     final t = lastSyncAt == null
         ? 'لم تتم مزامنة بعد'
         : 'آخر مزامنة ${_hm(lastSyncAt!)}';
-    final off = lastError == 'offline' ? ' · لا يوجد اتصال' : '';
+    final why = switch (lastError) {
+      null => '',
+      'offline' => _timedOut
+          ? ' · الخادم تأخر في الرد وستُعاد المحاولة تلقائياً'
+          : ' · لا يوجد اتصال بالإنترنت',
+      'busy' => ' · الخادم مشغول وستُعاد المحاولة تلقائياً',
+      'device' => ' · تعذّر الحفظ على هذا الجهاز',
+      _ => ' · تعذّرت المزامنة لخطأ في الخادم وستُعاد المحاولة تلقائياً',
+    };
     final pend = pending > 0 ? ' · $pending في الانتظار' : '';
-    return '$t$off$pend';
+    final stuck = _uploads
+        .where((u) => (_uploadFails['${u['path']}'] ?? 0) >= 3)
+        .length;
+    final files = stuck > 0
+        ? ' · تعذّر رفع ${stuck == 1 ? 'مستند' : '$stuck مستندات'}، ويُعاد عند فتح التطبيق'
+        : '';
+    return '$t$why$pend$files';
   }
 
   String _hm(DateTime d) =>
@@ -142,8 +205,100 @@ class SyncRepository implements OfficeRepository {
       _dev = List.generate(16, (_) => r.nextInt(16).toRadixString(16)).join();
       await _saveMeta();
     }
-    if (autoSync)
-      _timer = Timer.periodic(const Duration(seconds: 45), (_) => sync());
+    _arm();
+  }
+
+  /// موعد السؤال التالي. بلا إنترنت يبقى سريعاً (المحاولة تفشل فوراً ولا تصل الخادم) فتعود المزامنة
+  /// خلال ثوانٍ من رجوعه؛ وعند تعثر الخادم نفسه يتباطأ حتى دقيقة.
+  Duration get nextTick {
+    // كلمة مرور مرفوضة أو قفل: لا تتكرر المحاولة بسرعة فتُحسب محاولات خاطئة.
+    if (lastError == 'auth' || lastError == 'locked')
+      return const Duration(seconds: 60);
+    if (_fails > 0 && (lastError != 'offline' || _timedOut))
+      return Duration(seconds: min(60, 5 << min(_fails, 4)));
+    if (_noPingUntil != null && DateTime.now().isBefore(_noPingUntil!))
+      return lastError == 'offline' ? pingEvery : legacyEvery;
+    return DateTime.now().difference(_lastTouch) > idleAfter
+        ? pingIdle
+        : pingEvery;
+  }
+
+  void _arm([Duration? after]) {
+    _timer?.cancel();
+    if (!autoSync || !_foreground || _closed) return;
+    _timer = Timer(after ?? nextTick, tick);
+  }
+
+  /// دورة واحدة: سؤال خفيف، ولا تُسحب البيانات إلا لو فيه جديد أو ما ينتظر الرفع.
+  Future<void> tick() async {
+    if (_ticking) return;
+    _ticking = true;
+    _lastTick = DateTime.now();
+    try {
+      if ((_phone ?? '').isEmpty || _running != null) return;
+      final now = DateTime.now();
+      final legacy = _noPingUntil != null && now.isBefore(_noPingUntil!);
+      final waiting =
+          _outbox.isNotEmpty ||
+          _uploads.any(_canUpload);
+      if (legacy ||
+          waiting ||
+          _chg == null ||
+          _needFull ||
+          now.difference(_lastFull) >= safetyEvery)
+        return await sync();
+      final phone = _phone;
+      try {
+        final r = await transport.call({..._creds(), 'action': 'ping'});
+        final c = (r['chg'] as num?)?.toInt();
+        if (_phone != phone) return;
+        if (c == null) {
+          _noPingUntil = now.add(retryPing);
+          return await sync();
+        }
+        if (c != _chg) {
+          _lastTouch = DateTime.now();
+          return await sync();
+        }
+        _fails = 0;
+        lastError = null;
+        lastSyncAt = DateTime.now();
+        _status();
+      } on SyncException catch (e) {
+        if (e.message.contains('unknown action')) {
+          _noPingUntil = now.add(retryPing);
+          return await sync();
+        }
+        _fails++;
+        _fail(e);
+        _status();
+      }
+    } finally {
+      _ticking = false;
+      _arm();
+    }
+  }
+
+  @override
+  void setForeground(bool on) {
+    if (_foreground == on) return;
+    _foreground = on;
+    if (!on) {
+      _timer?.cancel();
+      return;
+    }
+    _lastTouch = DateTime.now();
+    _fails = 0;
+    _arm(Duration.zero);
+  }
+
+  @override
+  void noteActivity() {
+    final now = DateTime.now();
+    final idle = now.difference(_lastTouch) > idleAfter;
+    _lastTouch = now;
+    if (idle && _foreground && (_lastTick == null || now.difference(_lastTick!) > pingEvery))
+      _arm(Duration.zero);
   }
 
   Future<void> _saveMeta() {
@@ -181,6 +336,7 @@ class SyncRepository implements OfficeRepository {
     final u = _clock();
     (_stamps[c] ??= {})[id] = u;
     _outbox['$c|$id'] = {'c': c, 'id': id, 'u': u, 'd': deleted, 'data': data};
+    _status();
   }
 
   /// 1.36: وقت الخادم في الرد يصحح ساعة الهاتف (فرق أكثر من دقيقة).
@@ -243,7 +399,8 @@ class SyncRepository implements OfficeRepository {
   void _kick() {
     if (!autoSync) return;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(seconds: 2), sync);
+    // 1.58: كل ما يُحفظ معاً (السجل وسطر سجل النظام) في رفعة واحدة، وبلا انتظار طويل.
+    _debounce = Timer(const Duration(milliseconds: 600), sync);
   }
 
   @override
@@ -332,6 +489,7 @@ class SyncRepository implements OfficeRepository {
       onProgress: (v) => onProgress?.call(wait ? v * 0.5 : v),
     );
     _uploads.add({'path': path, 'name': name, 'mime': _mimeOf(name)});
+    _status();
     await _saveMeta();
     if (!wait) {
       // يبدأ بعد أن يسجّل المستدعي المرفق، فيجده [onUploaded] عند اكتمال الرفع.
@@ -382,8 +540,7 @@ class SyncRepository implements OfficeRepository {
         onUploadFailed?.call('${u['name']}');
         continue;
       }
-      if ((_uploadFails['${u['path']}'] ?? 0) >= 3)
-        continue; // يُعاد في فتح التطبيق التالي
+      if (!_canUpload(u)) continue;
       try {
         onProgress?.call(0.7);
         final r = await transport.call({
@@ -398,7 +555,7 @@ class SyncRepository implements OfficeRepository {
         await _saveMeta();
         onUploaded?.call('${u['path']}', '${r['id']}');
       } on SyncException catch (e) {
-        lastError = e.code;
+        _fail(e);
         if (e.code == 'offline') return; // نكمل لاحقاً
         if (e.message.contains('tooLarge')) {
           _uploads.remove(u);
@@ -407,7 +564,9 @@ class SyncRepository implements OfficeRepository {
           continue;
         }
         // 1.36: ملف فشل رفعه لا يوقف ما بعده؛ يُعاد مع المزامنة التالية (3 مرات في كل فتح).
-        _uploadFails['${u['path']}'] = (_uploadFails['${u['path']}'] ?? 0) + 1;
+        final n = (_uploadFails['${u['path']}'] ?? 0) + 1;
+        _uploadFails['${u['path']}'] = n;
+        _uploadAfter['${u['path']}'] = DateTime.now().add(legacyEvery * n);
         continue;
       }
     }
@@ -441,7 +600,7 @@ class SyncRepository implements OfficeRepository {
         _fileIds[target] = remoteId;
         return target;
       } on SyncException catch (e) {
-        lastError = e.code;
+        _fail(e);
         return null;
       } finally {
         _downloads.remove(target);
@@ -489,6 +648,7 @@ class SyncRepository implements OfficeRepository {
       }
       _saveMetaSafe();
     }
+    if (_normPhone(phone ?? '') != _normPhone(_phone ?? '')) _chg = null;
     _phone = phone;
     _ph = passwordHash;
   }
@@ -517,7 +677,7 @@ class SyncRepository implements OfficeRepository {
       final r = await transport.call({'action': 'probe'});
       return r['empty'] == true;
     } on SyncException catch (e) {
-      lastError = e.code;
+      _fail(e);
       return null;
     }
   }
@@ -531,9 +691,11 @@ class SyncRepository implements OfficeRepository {
       lastSyncAt = DateTime.now();
       if (changed || _deniedChanged) onRemoteChange?.call();
       _deniedChanged = false;
+      _status();
       return null;
     } on SyncException catch (e) {
-      lastError = e.code;
+      _fail(e);
+      _status();
       return e.code;
     }
   }
@@ -568,7 +730,9 @@ class SyncRepository implements OfficeRepository {
       _again = true;
       return r;
     }
-    return _running = _runSync();
+    final run = _running = _runSync();
+    _status();
+    return run;
   }
 
   Future<void> _runSync() async {
@@ -579,20 +743,35 @@ class SyncRepository implements OfficeRepository {
       } while (_again);
     } finally {
       _running = null;
+      _status();
+      if (!_ticking) _arm();
     }
   }
 
   Future<void> _syncOnce() async {
     try {
+      _caughtUp = false;
       await _push();
-      final changed = await _pull();
-      await _flushUploads();
+      // 1.58: لو أثبت الرفع أن لا جديد من جهاز آخر فلا سحب: أسرع، والخادم يتفرغ للجهاز المنتظر.
+      final changed = _caughtUp && !_needFull ? false : await _pull();
       lastError = null;
+      _timedOut = false;
+      _fails = 0;
       lastSyncAt = DateTime.now();
       if (changed || _deniedChanged) onRemoteChange?.call();
       _deniedChanged = false;
+      await _flushUploads();
+      // خطأ ملف واحد لا يعني توقف المزامنة؛ يظهر عدده وحده. أما انقطاع الاتصال فيبقى سببه ظاهراً.
+      if (lastError == 'offline')
+        _fails++;
+      else
+        lastError = null;
     } on SyncException catch (e) {
-      lastError = e.code;
+      _fails++;
+      _fail(e);
+    } on FileSystemException {
+      _fails++;
+      lastError = 'device';
     }
   }
 
@@ -623,8 +802,10 @@ class SyncRepository implements OfficeRepository {
   }
 
   Future<void> _pushWith(String? phone, String? ph) async {
+    var first = true;
     while (_outbox.isNotEmpty) {
       if (_phone != phone) {
+        _caughtUp = false;
         _again = true; // الدورة التالية ترفع الباقي بالحساب الحالي
         return;
       }
@@ -647,7 +828,19 @@ class SyncRepository implements OfficeRepository {
         if (_outbox[k]?['u'] == o['u']) _outbox.remove(k);
       }
       await _applyDenied(r['denied']);
+      // 1.58: الختم قبل الرفع = ما عندنا: كل ما على الخادم وصلنا، عدا ما رفعناه نحن الآن.
+      final prev = (r['prev'] as num?)?.toInt();
+      final chg = (r['chg'] as num?)?.toInt();
+      final s = (r['s'] as num?)?.toInt();
+      final same = prev != null && chg != null && s != null && prev == _chg;
+      _caughtUp = same && (first || _caughtUp);
+      if (_caughtUp) {
+        _chg = chg;
+        if (chg != prev && s! > _since) _since = s;
+      }
+      first = false;
       await _saveMeta();
+      _status();
     }
   }
 
@@ -800,6 +993,10 @@ class SyncRepository implements OfficeRepository {
     }
     await _saveMeta();
     if (_needFull && !full) return await _pull(full: true) || changed;
+    _chg = (r['chg'] as num?)?.toInt();
+    // خادم أقدم بلا ختم: يبقى السحب كل 45 ثانية.
+    _noPingUntil = _chg == null ? DateTime.now().add(retryPing) : null;
+    _lastFull = DateTime.now();
     return changed;
   }
 
@@ -832,6 +1029,7 @@ class SyncRepository implements OfficeRepository {
 
   @override
   Future<void> drain() async {
+    _closed = true;
     _timer?.cancel();
     final pending = _debounce?.isActive ?? false;
     _debounce?.cancel();
@@ -841,6 +1039,7 @@ class SyncRepository implements OfficeRepository {
   }
 
   void dispose() {
+    _closed = true;
     _timer?.cancel();
     _debounce?.cancel();
   }
