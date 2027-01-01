@@ -1,6 +1,9 @@
 // نماذج البيانات. كل نموذج يتحول إلى Map بسيط حتى يسهل حفظه محلياً الآن
 // أو في شيت جوجل لاحقاً (كل مجموعة = ورقة، وكل مفتاح = عمود).
 
+import 'dart:convert';
+import 'dart:io' show gzip;
+
 DateTime? _d(dynamic v) =>
     v == null || v == '' ? null : DateTime.tryParse(v.toString());
 String? _s(DateTime? d) => d?.toIso8601String();
@@ -27,6 +30,7 @@ class Member {
     this.photoPath,
     this.photoRemoteId = '',
     this.email = '',
+    this.emailOk = false,
     this.active = true,
     this.mustChangePassword = false,
     this.perms,
@@ -41,6 +45,9 @@ class Member {
   String? photoPath;
   String photoRemoteId; // الصورة على درايف المكتب لتظهر على باقي الأجهزة
   String email; // اختياري
+
+  /// 1.59: البريد تأكد بكود وصل إليه، فيُستخدم لاستعادة كلمة السر. يكتبه الخادم وحده.
+  bool emailOk;
   bool active;
   bool mustChangePassword;
 
@@ -92,6 +99,7 @@ class Member {
     'email': email,
     'active': active,
     'mustChangePassword': mustChangePassword,
+    if (emailOk) 'emailOk': true,
     if (perms != null) 'perms': perms,
     if (deleted) 'deleted': true,
   };
@@ -105,6 +113,7 @@ class Member {
     photoPath: m['photoPath'],
     photoRemoteId: m['photoRemoteId'] ?? '',
     email: m['email'] ?? '',
+    emailOk: m['emailOk'] == true,
     active: m['deleted'] != true && (m['active'] ?? true),
     mustChangePassword: m['mustChangePassword'] ?? false,
     deleted: m['deleted'] == true,
@@ -1080,6 +1089,10 @@ class AppNotice {
   );
 }
 
+/// 1.59: إشعار قديم يُنظَّف: المقروء بعد 60 يوماً، وغيره بعد 120 (نفس pruneNotices في server/Code.gs).
+bool noticeExpired(AppNotice n, DateTime now) =>
+    now.difference(n.at).inHours >= (n.read ? 60 : 120) * 24;
+
 class Holiday {
   Holiday({required this.id, required this.date, required this.name});
   final String id;
@@ -1169,6 +1182,11 @@ class LogPurgeInfo {
 /// بند في سلة المهملات: عميل أو ملف محذوف بكل ما يلزم لاسترجاعه. يُحذف نهائياً بعد [kTrashDays] يوماً.
 const int kTrashDays = 30;
 
+/// 1.59: ملف كبير (نماذجه ومستنداته كثيرة) لا يسعه سجل واحد: يُحفظ مضغوطاً (filez) ومعه أجزاء (filez-part).
+const String kTrashBig = 'filez';
+const String kTrashPart = 'filez-part';
+const int kTrashInline = 40000;
+
 class TrashItem {
   TrashItem({
     required this.id,
@@ -1177,15 +1195,47 @@ class TrashItem {
     this.code = 0,
     required this.deletedAt,
     this.deletedBy = '',
-    required this.data,
-  });
+    required Map<String, dynamic> data,
+    this.partIds = const [],
+    this.complete = true,
+  }) : _data = data,
+       _chunks = null,
+       _slim = null;
+
+  TrashItem._big(Map<String, dynamic> m, List<String> chunks, this.partIds, this.complete)
+    : id = m['id'],
+      kind = 'file',
+      title = m['title'] ?? '',
+      code = (m['code'] as num?)?.toInt() ?? 0,
+      deletedAt = _d(m['deletedAt']) ?? DateTime.now(),
+      deletedBy = m['deletedBy'] ?? '',
+      _chunks = chunks,
+      _slim = Map<String, dynamic>.from((m['data'] as Map?)?['file'] as Map? ?? {});
   final String id;
   final String kind; // client | file
   final String title;
   final int code;
   final DateTime deletedAt;
   final String deletedBy;
-  final Map<String, dynamic> data;
+  Map<String, dynamic>? _data;
+  final List<String>? _chunks;
+  final Map<String, dynamic>? _slim;
+
+  /// سجلات الأجزاء التابعة، تُحذف معه.
+  final List<String> partIds;
+
+  /// وصلت كل الأجزاء. غير ذلك لا يُسترجع ولا يُحذف نهائياً حتى تكتمل المزامنة.
+  final bool complete;
+
+  Map<String, dynamic> get data => _data ??= () {
+    try {
+      return Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(gzip.decode(base64Decode(_chunks!.join())))) as Map,
+      );
+    } catch (_) {
+      return <String, dynamic>{'file': _slim ?? {}};
+    }
+  }();
 
   bool get isFile => kind == 'file';
   DateTime get purgeAt => deletedAt.add(const Duration(days: kTrashDays));
@@ -1203,6 +1253,57 @@ class TrashItem {
     'deletedBy': deletedBy,
     'data': data,
   };
+
+  /// السجلات كما تُحفظ: واحد عادي، أو سجل مضغوط وأجزاؤه إن كان الملف كبيراً.
+  List<Map<String, dynamic>> toRecords() {
+    final one = toMap();
+    if (!isFile || jsonEncode(one).length <= kTrashInline) return [one];
+    final z = base64Encode(gzip.encode(utf8.encode(jsonEncode(data))));
+    final chunks = [for (var i = 0; i < z.length; i += kTrashInline) z.substring(i, i + kTrashInline > z.length ? z.length : i + kTrashInline)];
+    final f = Map<String, dynamic>.from(data['file'] as Map);
+    return [
+      // الأجزاء أولاً، فلا يصل السجل الرئيسي قبلها.
+      for (var i = 1; i < chunks.length; i++)
+        {'id': '$id~$i', 'kind': kTrashPart, 'title': title, 'code': code, 'deletedAt': _s(deletedAt), 'deletedBy': deletedBy, 'data': {'id': f['id'], 'of': id, 'i': i, 'z': chunks[i]}},
+      {
+        ...one,
+        'kind': kTrashBig,
+        'data': {
+          'file': {for (final k in const ['id', 'code', 'kind', 'title', 'clientIds', 'confidential', 'viewers']) if (f.containsKey(k)) k: f[k]},
+          'n': chunks.length,
+          'z': chunks.first,
+        },
+      },
+    ];
+  }
+
+  /// يجمع سجلات السلة: الكبير مع أجزائه في بند واحد.
+  static List<TrashItem> fromRecords(List<Map<String, dynamic>> all) {
+    final parts = <String, Map<int, Map<String, dynamic>>>{};
+    for (final m in all.where((m) => m['kind'] == kTrashPart)) {
+      final d = m['data'] as Map;
+      (parts['${d['of']}'] ??= {})[(d['i'] as num).toInt()] = m;
+    }
+    return [
+      for (final m in all)
+        if (m['kind'] == kTrashBig)
+          () {
+            final d = m['data'] as Map;
+            final n = (d['n'] as num?)?.toInt() ?? 1;
+            final mine = parts[m['id']] ?? const {};
+            final full = [for (var i = 1; i < n; i++) i].every(mine.containsKey);
+            return TrashItem._big(
+              m,
+              ['${d['z']}', for (var i = 1; i < n && full; i++) '${(mine[i]!['data'] as Map)['z']}'],
+              [for (final x in mine.values) '${x['id']}'],
+              full,
+            );
+          }()
+        else if (m['kind'] != kTrashPart)
+          TrashItem.fromMap(m),
+    ];
+  }
+
   factory TrashItem.fromMap(Map<String, dynamic> m) => TrashItem(
     id: m['id'],
     kind: m['kind'] ?? 'file',

@@ -6,13 +6,14 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import '../logic/merge.dart';
 import 'local_repository.dart';
 import 'repository.dart';
 import 'sync_transport.dart';
 
 /// مزامنة محلية أولاً مع شيت ودرايف المكتب عبر وسيط Apps Script.
 /// - كل كتابة تُحفظ على الجهاز فوراً، وتدخل طابور إرسال يُرفع عند توفر الإنترنت.
-/// - تعارض تعديلين على السجل نفسه: الأحدث (updated_at) يفوز.
+/// - تعديلان على السجل نفسه من جهازين (1.59): يُدمجان بالخانة، والخانة المعدّلة على الاثنين تُعرض للاختيار.
 /// - الجلب يتم بحسب synced_at الذي يضعه الخادم، فلا تتأثر الأجهزة بفرق ساعاتها.
 class SyncRepository implements OfficeRepository {
   SyncRepository(
@@ -75,6 +76,56 @@ class SyncRepository implements OfficeRepository {
   final List<Map<String, dynamic>> _uploads =
       []; // ملفات تنتظر الرفع: path, name, mime
   final Map<String, String> _fileIds = {}; // مسار محلي ← معرّف درايف
+
+  /// 1.59: الأقسام التي تُدمج تعديلاتها بالخانة (نفس MERGE_COLS في server/Code.gs).
+  static const mergeCols = {
+    Col.clients,
+    Col.files,
+    Col.forms,
+    Col.returns,
+    Col.attachments,
+    Col.tasks,
+    Col.collections,
+    Col.requests,
+    Col.contacts,
+    Col.taxLinks,
+  };
+
+  /// 1.59: سجلات أكبر من حد الخادم: تبقى على هذا الجهاز ولا يمسحها التحميل الكامل.
+  final Set<String> _big = {};
+
+  /// 1.59: كلمة مرور صاحب كل تعديل معلّق (رقمه ← بصمتها): يُرفع باسم من عمله ولو دخل بعده عضو آخر.
+  final Map<String, String> _owners = {};
+
+  /// تعديلات عضو آخر لا يقبل الخادم بياناته الآن: تنتظر دخوله، ولا تتكرر محاولتها.
+  final Set<String> _blocked = {};
+  final List<EditClash> _clashes = [];
+  int _sv = 0;
+  bool? _emg;
+  int _okCount = 0;
+
+  @override
+  int get serverVersion => _sv;
+  @override
+  bool? get hasEmergency => _emg;
+  set hasEmergencyNow(bool v) => _emg = v;
+
+  @override
+  List<EditClash> get clashes => [
+    for (final x in _clashes)
+      if (x.owner.isEmpty || x.owner == _normPhone(_phone ?? '')) x,
+  ];
+
+  @override
+  Future<bool> refresh() async {
+    final n = _okCount;
+    await sync();
+    return _okCount > n;
+  }
+
+  @override
+  Future<Map<String, dynamic>> publicCall(Map<String, dynamic> body) =>
+      transport.call({'dev': _dev, 'v': kProtocol, ...body});
   String? _phone;
   String? _ph;
 
@@ -100,8 +151,8 @@ class SyncRepository implements OfficeRepository {
   @override
   bool get syncing => _running != null;
 
-  /// نسخة التعامل مع الخادم: 158 تفهم رد «gone» (العضو حُذف نهائياً).
-  static const kProtocol = 158;
+  /// نسخة التعامل مع الخادم: 158 تفهم رد «gone»، و159 تعرف البريد المؤكد ودمج التعديلات.
+  static const kProtocol = 159;
 
   void _fail(SyncException e, [String? phone]) {
     // رد يخص حساباً خرج بالفعل: لا يخص الحساب الحالي.
@@ -122,7 +173,7 @@ class SyncRepository implements OfficeRepository {
   // ---- 1.58: السؤال الخفيف عن الجديد ----
   /// مع تطبيق مفتوح أمام المستخدم، وبعد 10 دقائق بلا لمس ولا جديد.
   static const pingEvery = Duration(seconds: 5);
-  static const pingIdle = Duration(seconds: 15);
+  static const pingIdle = Duration(seconds: 30);
   static const idleAfter = Duration(minutes: 10);
 
   /// خادم أقدم لا يعرف ping: الطريقة السابقة كل 45 ثانية، ويُجرَّب من جديد كل 10 دقائق.
@@ -171,13 +222,17 @@ class SyncRepository implements OfficeRepository {
       _ => ' · تعذّرت المزامنة لخطأ في الخادم وستُعاد المحاولة تلقائياً',
     };
     final pend = pending > 0 ? ' · $pending في الانتظار' : '';
+    final others = _outbox.values.where(_waitsForOwner).length;
+    final other = others > 0
+        ? ' · منها $others لعضو آخر استخدم هذا الجهاز، وتُرفع عند دخوله'
+        : '';
     final stuck = _uploads
         .where((u) => (_uploadFails['${u['path']}'] ?? 0) >= 3)
         .length;
     final files = stuck > 0
         ? ' · تعذّر رفع ${stuck == 1 ? 'مستند' : '$stuck مستندات'}، ويُعاد عند فتح التطبيق'
         : '';
-    return '$t$why$pend$files';
+    return '$t$why$pend$other$files';
   }
 
   String _hm(DateTime d) =>
@@ -212,6 +267,13 @@ class SyncRepository implements OfficeRepository {
         _epoch = m['epoch'] as String?;
         _dev = '${m['dev'] ?? ''}';
         _pv = m['pv'] as String?;
+        _big.addAll([for (final x in (m['big'] as List? ?? [])) '$x']);
+        (m['owners'] as Map? ?? {}).forEach((k, v) => _owners['$k'] = '$v');
+        for (final x in (m['clashes'] as List? ?? [])) {
+          _clashes.add(EditClash.fromMap(Map<String, dynamic>.from(x as Map)));
+        }
+        _sv = (m['sv'] as num?)?.toInt() ?? 0;
+        _emg = m['emg'] as bool?;
       } catch (_) {}
     }
     if (_dev.isEmpty) {
@@ -253,7 +315,7 @@ class SyncRepository implements OfficeRepository {
       final now = DateTime.now();
       final legacy = _noPingUntil != null && now.isBefore(_noPingUntil!);
       final waiting =
-          _outbox.isNotEmpty ||
+          _outbox.values.any((o) => !_waitsForOwner(o)) ||
           _uploads.any(_canUpload);
       if (legacy ||
           waiting ||
@@ -330,6 +392,11 @@ class SyncRepository implements OfficeRepository {
       if (_epoch != null) 'epoch': _epoch,
       'dev': _dev,
       if (_pv != null) 'pv': _pv,
+      if (_big.isNotEmpty) 'big': _big.toList(),
+      if (_owners.isNotEmpty) 'owners': _owners,
+      if (_clashes.isNotEmpty) 'clashes': [for (final x in _clashes) x.toMap()],
+      if (_sv > 0) 'sv': _sv,
+      if (_emg != null) 'emg': _emg,
     });
     final next = _metaQueue.then((_) async {
       final tmp = File('${_metaFile.path}.tmp');
@@ -340,18 +407,63 @@ class SyncRepository implements OfficeRepository {
     return next;
   }
 
-  void _enqueue(String c, String id, Map<String, dynamic>? item, bool deleted) {
+  /// [prev] السجل كما كان على الجهاز قبل هذا الحفظ: أساس الدمج لو عدّله جهاز آخر (1.59).
+  void _enqueue(
+    String c,
+    String id,
+    Map<String, dynamic>? item,
+    bool deleted, {
+    Map<String, dynamic>? prev,
+    bool mail = false,
+  }) {
+    final key = '$c|$id';
     final data = deleted ? '' : jsonEncode(item);
     // 1.36: السجل الأكبر من حد الخادم يبقى على الجهاز ولا يُرسل (كان يوقف رفع كل ما بعده).
     if (data.length > kMaxRecordChars) {
+      _big.add(key);
       onOversize?.call(c, id);
       return;
     }
-    final u = _clock();
+    _big.remove(key);
+    final old = _outbox[key];
+    int? b;
+    String? base;
+    if (!deleted && mergeCols.contains(c)) {
+      if (old != null) {
+        b = (old['b'] as num?)?.toInt();
+        base = old['base'] as String?;
+      } else if (prev != null && _stamps[c]?[id] != null) {
+        b = _stamps[c]![id];
+        base = jsonEncode(prev);
+      }
+    }
+    final u = max(_clock(), max(b ?? 0, (old?['u'] as num?)?.toInt() ?? 0) + 1);
     (_stamps[c] ??= {})[id] = u;
-    _outbox['$c|$id'] = {'c': c, 'id': id, 'u': u, 'd': deleted, 'data': data};
+    final who = _normPhone(_phone ?? '');
+    if (who.isNotEmpty && _ph != null)
+      _owners[who] = _prevPh != null && _normPhone(_prevPhone ?? '') == who ? _prevPh! : _ph!;
+    _outbox[key] = {
+      'c': c,
+      'id': id,
+      'u': u,
+      'd': deleted,
+      'data': data,
+      if (b != null && base != null) 'b': b,
+      if (b != null && base != null) 'base': base,
+      if (who.isNotEmpty) 'w': who,
+      if (mail || old?['em'] == 1) 'em': 1,
+    };
     _status();
   }
+
+  bool _foreign(Map<String, dynamic> o) =>
+      o['w'] != null && o['w'] != _normPhone(_phone ?? '');
+  bool _waitsForOwner(Map<String, dynamic> o) =>
+      _foreign(o) && _blocked.contains(o['w']);
+
+  /// نسخة مستقلة لا تتغير مع تعديل الشاشات للسجل نفسه قبل حفظه.
+  Map<String, dynamic> _copy(Map<String, dynamic> x) =>
+      jsonDecode(jsonEncode(x)) as Map<String, dynamic>;
 
   /// 1.36: وقت الخادم في الرد يصحح ساعة الهاتف (فرق أكثر من دقيقة).
   void _syncClock(Map<String, dynamic> r) {
@@ -422,20 +534,35 @@ class SyncRepository implements OfficeRepository {
 
   @override
   Future<void> upsert(String collection, Map<String, dynamic> item) async {
-    await local.upsert(collection, item);
-    _enqueue(collection, '${item['id']}', item, false);
+    await _put(collection, item);
+  }
+
+  Future<void> _put(String collection, Map<String, dynamic> item, {bool mail = false}) async {
+    final id = '${item['id']}';
+    final prev = local.peek(collection, id);
+    final saved = local.upsert(collection, _copy(item));
+    _enqueue(collection, id, item, false, prev: prev, mail: mail);
+    await saved;
     await _saveMeta();
     _kick();
   }
+
+  /// 1.59: سجل عضو غيّر المالك أو المدير بريده صراحة (غير ذلك يبقى البريد كما على الخادم).
+  Future<void> upsertMemberEmail(Map<String, dynamic> item) =>
+      _put(Col.members, item, mail: true);
 
   @override
   Future<void> upsertMany(
     String collection,
     List<Map<String, dynamic>> items,
   ) async {
-    await local.upsertMany(collection, items);
+    final prev = {
+      for (final item in items)
+        '${item['id']}': local.peek(collection, '${item['id']}'),
+    };
+    await local.upsertMany(collection, [for (final x in items) _copy(x)]);
     for (final item in items) {
-      _enqueue(collection, '${item['id']}', item, false);
+      _enqueue(collection, '${item['id']}', item, false, prev: prev['${item['id']}']);
     }
     await _saveMeta();
     _kick();
@@ -449,6 +576,7 @@ class SyncRepository implements OfficeRepository {
     // ما لم يُرفع منها بعد لا يُرفع: انتهت مدته أو حُذف السجل كله.
     for (final id in gone) {
       _outbox.remove('$collection|$id');
+      _big.remove('$collection|$id');
     }
     await _saveMeta();
   }
@@ -666,6 +794,7 @@ class SyncRepository implements OfficeRepository {
     if (_normPhone(phone ?? '') != _normPhone(_phone ?? '')) _chg = null;
     _phone = phone;
     _ph = passwordHash;
+    _blocked.remove(_normPhone(phone ?? ''));
   }
 
   String _normPhone(String p) => p.replaceAll(RegExp(r'[^0-9]'), '');
@@ -774,6 +903,7 @@ class SyncRepository implements OfficeRepository {
       lastError = null;
       _timedOut = false;
       _fails = 0;
+      _okCount++;
       lastSyncAt = DateTime.now();
       if (changed || _deniedChanged) onRemoteChange?.call();
       _deniedChanged = false;
@@ -792,8 +922,38 @@ class SyncRepository implements OfficeRepository {
     }
   }
 
+  /// 1.59: تعديلات عضو سبق على هذا الجهاز ولم تُرفع (كان بلا إنترنت) تُرفع ببياناته هو،
+  /// لا بصلاحيات من دخل بعده. لو لم يقبلها الخادم تنتظر دخوله.
+  Future<void> _pushOthers() async {
+    final who = {for (final o in _outbox.values) if (_foreign(o) && !_waitsForOwner(o)) '${o['w']}'};
+    for (final w in who) {
+      final keys = <String>{
+        if (_prevPh != null && _normPhone(_prevPhone ?? '') == w) _prevPh!,
+        ?_owners[w],
+      };
+      var done = false;
+      for (final ph in keys) {
+        try {
+          await _pushWith(w, ph, owner: w);
+          done = true;
+          break;
+        } on SyncException catch (e) {
+          if (e.code == 'gone') {
+            _outbox.removeWhere((_, o) => o['w'] == w);
+            done = true;
+            break;
+          }
+          if (e.code != 'auth' && e.code != 'locked') rethrow;
+        }
+      }
+      done ? _owners.remove(w) : _blocked.add(w);
+      await _saveMeta();
+    }
+  }
+
   /// الرفع، وبعد تغيير كلمة المرور من هذا الجهاز يكون أولاً بالقديمة التي يعرفها الخادم.
   Future<void> _push() async {
+    await _pushOthers();
     // 1.42: الرقم وكلمة المرور يُثبَّتان معاً لكل الرفع. لو تبدّل الحساب أثناءه (خروج ثم دخول
     // بحساب آخر) يتوقف هنا، وتكمل الدورة التالية ببيانات الحساب الجديد؛ كان يرسل رقم الحساب
     // الجديد مع كلمة مرور السابق فيرفضه الخادم وتظهر «المزامنة متوقفة» لثوانٍ.
@@ -818,18 +978,23 @@ class SyncRepository implements OfficeRepository {
     await _saveMeta();
   }
 
-  Future<void> _pushWith(String? phone, String? ph) async {
+  /// [owner] رفع تعديلات عضو آخر بعينه؛ بدونه تعديلات الحساب الحالي (وما لا صاحب له من نسخة أقدم).
+  Future<void> _pushWith(String? phone, String? ph, {String? owner}) async {
     var first = true;
-    while (_outbox.isNotEmpty) {
-      if (_phone != phone) {
+    var merges = 0;
+    final started = _phone;
+    while (true) {
+      if (_phone != started) {
         _caughtUp = false;
         _again = true; // الدورة التالية ترفع الباقي بالحساب الحالي
         return;
       }
       final batch = _outbox.values
+          .where((o) => owner != null ? o['w'] == owner : !_foreign(o))
           .take(100)
           .map((o) => Map<String, dynamic>.from(o))
           .toList();
+      if (batch.isEmpty) return;
       final r = await transport.call({
         'phone': phone ?? '',
         'ph': ph ?? '',
@@ -837,20 +1002,44 @@ class SyncRepository implements OfficeRepository {
         'v': kProtocol,
         'action': 'push',
         'epoch': _epoch ?? '',
-        'ops': batch,
+        'ops': [
+          for (final o in batch) {for (final k in ['c', 'id', 'u', 'd', 'data', 'b', 'em']) if (o.containsKey(k)) k: o[k]},
+        ],
       });
       _syncClock(r);
+      final clash = <String, Map<String, dynamic>>{
+        for (final x in (r['conflicts'] as List? ?? const []))
+          '${(x as Map)['c']}|${x['id']}': Map<String, dynamic>.from(x),
+      };
       for (final o in batch) {
         final k = '${o['c']}|${o['id']}';
-        // لو تغيّر السجل أثناء الإرسال تبقى عمليته الأحدث في الطابور.
-        if (_outbox[k]?['u'] == o['u']) _outbox.remove(k);
+        if (clash.containsKey(k)) continue;
+        // لو تغيّر السجل أثناء الإرسال تبقى عمليته الأحدث في الطابور، وأساسها ما رُفع الآن.
+        final cur = _outbox[k];
+        if (cur?['u'] == o['u']) {
+          _outbox.remove(k);
+        } else if (cur != null && cur['d'] != true && o['d'] != true && mergeCols.contains(o['c'])) {
+          cur['b'] = o['u'];
+          cur['base'] = o['data'];
+        }
+      }
+      // حماية من دورة لا تنتهي: بعد 5 جولات دمج يُرفع الباقي في الدورة التالية.
+      if (clash.isNotEmpty) {
+        _caughtUp = false;
+        for (final e in clash.entries) {
+          await _mergeClash(e.key, e.value);
+        }
       }
       await _applyDenied(r['denied']);
+      if (clash.isNotEmpty && ++merges >= 5) {
+        await _saveMeta();
+        return;
+      }
       // 1.58: الختم قبل الرفع = ما عندنا: كل ما على الخادم وصلنا، عدا ما رفعناه نحن الآن.
       final prev = (r['prev'] as num?)?.toInt();
       final chg = (r['chg'] as num?)?.toInt();
       final s = (r['s'] as num?)?.toInt();
-      final same = prev != null && chg != null && s != null && prev == _chg;
+      final same = owner == null && clash.isEmpty && prev != null && chg != null && s != null && prev == _chg;
       _caughtUp = same && (first || _caughtUp);
       if (_caughtUp) {
         _chg = chg;
@@ -860,6 +1049,54 @@ class SyncRepository implements OfficeRepository {
       await _saveMeta();
       _status();
     }
+  }
+
+  /// 1.59: السجل تغيّر على الخادم بعد النسخة التي عُدّلت هنا: يُدمج التعديلان بالخانة ويُرفع الناتج.
+  Future<void> _mergeClash(String key, Map<String, dynamic> x) async {
+    final cur = _outbox[key];
+    final c = '${x['c']}', id = '${x['id']}';
+    if (cur == null) return;
+    final su = (x['u'] as num).toInt();
+    if (cur['d'] == true || cur['base'] == null) {
+      cur.remove('b');
+      cur['u'] = max(_clock(), su + 1);
+      return;
+    }
+    final theirs = jsonDecode('${x['data']}') as Map<String, dynamic>;
+    final (merged, fields) = merge3(
+      jsonDecode('${cur['base']}') as Map<String, dynamic>,
+      jsonDecode('${cur['data']}') as Map<String, dynamic>,
+      theirs,
+    );
+    final data = jsonEncode(merged);
+    if (sameJson(merged, theirs) || data.length > kMaxRecordChars) {
+      _outbox.remove(key);
+      (_stamps[c] ??= {})[id] = su;
+      await local.upsert(c, theirs);
+    } else {
+      final u = max(_clock(), su + 1);
+      _outbox[key] = {...cur, 'u': u, 'b': su, 'base': '${x['data']}', 'data': data};
+      (_stamps[c] ??= {})[id] = u;
+      await local.upsert(c, merged);
+    }
+    if (fields.isNotEmpty) {
+      _clashes.removeWhere((e) => e.collection == c && e.id == id);
+      _clashes.add(EditClash(collection: c, id: id, fields: fields, owner: '${cur['w'] ?? ''}'));
+    }
+    _deniedChanged = true;
+  }
+
+  @override
+  Future<void> settleClash(EditClash x, Set<int> useMine) async {
+    _clashes.remove(x);
+    final rec = local.peek(x.collection, x.id);
+    if (useMine.isEmpty || rec == null) return _saveMeta();
+    final item = _copy(rec);
+    for (final i in useMine) {
+      setAtPath(item, x.fields[i].path, x.fields[i].mine);
+    }
+    await upsert(x.collection, item);
+    onRemoteChange?.call();
   }
 
   /// عمليات رفضها الخادم لعدم وجود صلاحية (1.19): الجديد يُحذف من الجهاز، والمعدّل يرجع لنسخة الخادم في السحب الكامل التالي.
@@ -873,6 +1110,7 @@ class SyncRepository implements OfficeRepository {
       final id = '${m['id']}';
       final reason = '${m['reason'] ?? ''}';
       if (reason == 'tooLarge') {
+        _big.add('$c|$id');
         onOversize?.call(c, id); // يبقى على الجهاز كما هو
         continue;
       }
@@ -902,11 +1140,10 @@ class SyncRepository implements OfficeRepository {
   Future<bool> _purgeHidden(Set<String> hid) async {
     if (hid.isEmpty) return false;
     final all = await local.loadAll();
-    var changed = false;
+    final gone = <String, Set<String>>{};
     Future<void> drop(String c, String id) async {
-      await local.remove(c, id);
+      (gone[c] ??= {}).add(id);
       _stamps[c]?.remove(id);
-      changed = true;
     }
 
     final goneForms = <String>{};
@@ -940,10 +1177,12 @@ class SyncRepository implements OfficeRepository {
       final fid = d is Map
           ? '${d['file'] is Map ? d['file']['id'] : d['id']}'
           : '';
-      if (t['kind'] == 'file' && hid.contains(fid))
+      if ('${t['kind']}'.startsWith('file') && hid.contains(fid))
         await drop(Col.trash, '${t['id']}');
     }
-    return changed;
+    if (gone.isEmpty) return false;
+    await local.applyBatch(const {}, gone);
+    return true;
   }
 
   Future<bool> _pull({bool full = false}) async {
@@ -954,6 +1193,8 @@ class SyncRepository implements OfficeRepository {
       'since': full ? 0 : _since,
     });
     _syncClock(r);
+    _sv = (r['sv'] as num?)?.toInt() ?? 0;
+    _emg = r['emg'] as bool?;
     // 1.36: بداية جديدة للمكتب من جهاز آخر: تُمسح بيانات هذا الجهاز ثم يُحمَّل كل شيء من جديد.
     if (await _checkEpoch(r['epoch'])) return await _pull(full: true) || true;
     // 1.36: تغيّر صلاحيات العرض: تحميل كامل يمسح من الجهاز ما لم يعد للعضو.
@@ -967,6 +1208,8 @@ class SyncRepository implements OfficeRepository {
     }
     var changed = false;
     final seen = <String, Set<String>>{};
+    final ups = <String, List<Map<String, dynamic>>>{};
+    final rms = <String, Set<String>>{};
     var maxS = _since;
     for (final raw in (r['recs'] as List? ?? const [])) {
       final rec = Map<String, dynamic>.from(raw as Map);
@@ -979,17 +1222,19 @@ class SyncRepository implements OfficeRepository {
       final mine = _stamps[c]?[id] ?? 0;
       final pendingU = (_outbox['$c|$id']?['u'] as num?)?.toInt() ?? 0;
       if (u <= pendingU) continue; // تعديل محلي أحدث ينتظر الرفع
+      // 1.59: تعديل معلّق له أساس: يُدمج مع هذه النسخة عند رفعه، فلا يُمحى هنا.
+      if (_sv >= 15 && _outbox['$c|$id']?['b'] != null) continue;
+      if (_big.contains('$c|$id') && rec['d'] != true) continue; // أكبر من الحد: يبقى كما كتبه صاحبه
       // نسختنا أحدث أو مساوية. 1.37: إلا سجل العضو الذي وصلت فيه بصمته، فالخادم لا يرسل البصمة
       // إلا لصاحبها، والهاتف كان قد مسحها حين دخل عليه حساب آخر (فكانت كلمة المرور الصحيحة تُرفض).
       if (u <= mine && !_carriesHash(c, rec)) continue;
       if (rec['d'] == true) {
-        await local.remove(c, id);
+        (rms[c] ??= {}).add(id);
       } else {
         try {
-          await local.upsert(
-            c,
-            Map<String, dynamic>.from(jsonDecode('${rec['data']}') as Map),
-          );
+          final item = Map<String, dynamic>.from(jsonDecode('${rec['data']}') as Map);
+          if ('${item['id']}' != id) item['id'] = id;
+          (ups[c] ??= []).add(item);
         } catch (_) {
           continue;
         }
@@ -997,6 +1242,7 @@ class SyncRepository implements OfficeRepository {
       (_stamps[c] ??= {})[id] = u;
       changed = true;
     }
+    if (changed) await local.applyBatch(ups, rms);
     _since = maxS;
     // 1.36: التحميل الكامل صورة الخادم: ما على الجهاز وليس عند الخادم (ولا ينتظر الرفع) يُمسح
     // من الجهاز فقط (بيانات قديمة، أو قسم لم يعد للعضو، أو بقايا قبل «بداية جديدة للمكتب»).
@@ -1035,18 +1281,20 @@ class SyncRepository implements OfficeRepository {
 
   Future<bool> _reconcile(Map<String, Set<String>> seen) async {
     final all = await local.loadAll();
-    var changed = false;
+    final gone = <String, Set<String>>{};
     for (final c in Col.all) {
       final ids = seen[c] ?? const <String>{};
       for (final x in all[c] ?? const <Map<String, dynamic>>[]) {
         final id = '${x['id']}';
-        if (ids.contains(id) || _outbox.containsKey('$c|$id')) continue;
-        await local.remove(c, id);
+        // ما لم يُرفع بعد (ينتظر، أو أكبر من الحد) لا يُمسح: لا نسخة له على الخادم.
+        if (ids.contains(id) || _outbox.containsKey('$c|$id') || _big.contains('$c|$id')) continue;
+        (gone[c] ??= {}).add(id);
         _stamps[c]?.remove(id);
-        changed = true;
       }
     }
-    return changed;
+    if (gone.isEmpty) return false;
+    await local.applyBatch(const {}, gone);
+    return true;
   }
 
   @override

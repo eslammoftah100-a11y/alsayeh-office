@@ -30,6 +30,8 @@ import '../data/sync_transport.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
 import '../logic/law6.dart';
+import '../logic/merge.dart';
+import '../logic/password.dart';
 import '../logic/search.dart';
 import '../services/window.dart' show appNavigator;
 
@@ -261,7 +263,7 @@ class AppState extends ChangeNotifier {
       }
     } catch (_) {}
     await repo.init();
-    repo.onRemoteChange = _reload;
+    repo.onRemoteChange = () => _reloading = _reload();
     repo.onSyncStatus = () => syncTick.value++;
     repo.onGone = _onGone;
     repo.onUploaded = _onUploaded;
@@ -304,11 +306,37 @@ class AppState extends ChangeNotifier {
     }
     ready = true;
     notifyListeners();
-    await purgeExpiredTrash();
     await autoBackupIfDue();
-    if (me != null) await generateDailyAlerts();
-    if (me != null) await weeklySummaryIfDue();
+    if (repo.isRemote) {
+      unawaited(dailyChores()); // تنتظر أول مزامنة، فلا تؤخر الفتح
+    } else {
+      await dailyChores();
+    }
     _startTimers();
+  }
+
+  Future<void>? _reloading;
+  String _choreDay = '';
+
+  /// 1.59: أعمال كل يوم (تنبيهات المواعيد والملخص وتنظيف السلة والإشعارات) بعد وصول بيانات باقي الأجهزة،
+  /// فلا يتكرر تنبيه صدر من جهاز آخر ولا تُمسح مستندات ملف استُرجع. بلا إنترنت تصدر التنبيهات وحدها.
+  Future<void> dailyChores() async {
+    if (me == null) {
+      if (!repo.isRemote) await purgeExpiredTrash();
+      return;
+    }
+    _choreDay = dmy(today());
+    final fresh = await repo.refresh();
+    await _reloading;
+    if (me == null) return;
+    await generateDailyAlerts();
+    await weeklySummaryIfDue();
+    final old = notices.where((n) => noticeExpired(n, DateTime.now())).map((n) => n.id).toList();
+    if (old.isNotEmpty) {
+      notices.removeWhere((n) => old.contains(n.id));
+      await repo.removeLocal(Col.notices, old);
+    }
+    if (fresh) await purgeExpiredTrash();
   }
 
   /// مؤقتات أثناء فتح التطبيق: النسخة الاحتياطية اليومية 11 مساءً، وقراءة بريد الضرائب كل 10 دقائق.
@@ -322,6 +350,8 @@ class AppState extends ChangeNotifier {
       _ticks++;
       await autoBackupIfDue();
       await weeklySummaryIfDue();
+      // 1.59: برنامج مفتوح طول الليل: تنبيهات اليوم الجديد تصدر بلا إغلاق وفتح.
+      if (me != null && _choreDay != dmy(today())) await dailyChores();
       if (_ticks % 10 == 0 && canSeeMail && repo.isRemote)
         await fetchMail(quiet: true);
       if (repo.syncAlert != _shownAlert) {
@@ -351,7 +381,7 @@ class AppState extends ChangeNotifier {
       for (final x in d[Col.reqTemplates] ?? <Map<String, dynamic>>[])
         '${x['id']}': Map<String, dynamic>.from(x),
     };
-    trash = (d[Col.trash] ?? []).map(TrashItem.fromMap).toList()
+    trash = TrashItem.fromRecords(d[Col.trash] ?? [])
       ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     final settings = {
       for (final s in d[Col.settings] ?? <Map<String, dynamic>>[])
@@ -974,7 +1004,7 @@ class AppState extends ChangeNotifier {
     prefs.setString('sessionUserId', m.id);
     log('تسجيل دخول');
     notifyListeners();
-    generateDailyAlerts();
+    unawaited(dailyChores());
     if (canSeeMail && repo.isRemote) fetchMail(quiet: true);
   }
 
@@ -993,7 +1023,8 @@ class AppState extends ChangeNotifier {
     final m = me!;
     if (m.passwordHash != hashPassword(oldPw))
       return 'كلمة المرور الحالية غير صحيحة';
-    if (newPw.length < 6) return 'كلمة المرور الجديدة 6 أحرف على الأقل';
+    final weak = weakPassword(newPw, phone: m.phone, owner: m.role == Role.owner);
+    if (weak != null) return weak;
     m.passwordHash = hashPassword(newPw);
     m.mustChangePassword = false;
     await repo.upsert(Col.members, m.toMap());
@@ -1796,6 +1827,12 @@ class AppState extends ChangeNotifier {
         'requests': rq.map((x) => x.toMap()).toList(),
       },
     );
+    final recs = item.toRecords();
+    // لا يُحذف شيء قبل التأكد أن نسخته في السلة تُحفظ على الخادم.
+    if (recs.any((r) => jsonEncode(r).length > kMaxRecordChars)) {
+      _done('تعذّر تجهيز نسخة الملف لسلة المهملات، فلم يُحذف شيء');
+      return;
+    }
     files.removeWhere((x) => x.id == f.id);
     forms.removeWhere(fm.contains);
     attachments.removeWhere(at.contains);
@@ -1809,7 +1846,7 @@ class AppState extends ChangeNotifier {
     trash.insert(0, item);
     log('حذف ملف ${f.codeLabel} إلى سلة المهملات: ${f.title}');
     notifyListeners();
-    await repo.upsert(Col.trash, item.toMap());
+    await repo.upsertMany(Col.trash, recs);
     await repo.upsert(Col.settings, {
       'id': 'lastFileCode',
       'value': lastFileCode,
@@ -1839,7 +1876,12 @@ class AppState extends ChangeNotifier {
   }
 
   /// استرجاع بند من السلة بروابطه ورقمه.
-  Future<void> restoreTrash(TrashItem item) async {
+  /// false = لم تصل كل بياناته لهذا الجهاز بعد.
+  Future<bool> restoreTrash(TrashItem item) async {
+    if (!item.complete) {
+      _done('بيانات هذا الملف لم تكتمل على هذا الجهاز بعد. اضغط «مزامنة الآن» ثم أعد المحاولة');
+      return false;
+    }
     trash.removeWhere((x) => x.id == item.id);
     final d = item.data;
     final ups = <(String, Map<String, dynamic>)>[];
@@ -1907,7 +1949,15 @@ class AppState extends ChangeNotifier {
     for (final (col, m) in ups) {
       await repo.upsert(col, m);
     }
+    await _removeTrashRecords(item);
+    return true;
+  }
+
+  Future<void> _removeTrashRecords(TrashItem item) async {
     await repo.remove(Col.trash, item.id);
+    for (final id in item.partIds) {
+      await repo.remove(Col.trash, id);
+    }
   }
 
   /// حذف نهائي لبند من السلة (مع صور ومستندات الملف على الجهاز).
@@ -1919,14 +1969,17 @@ class AppState extends ChangeNotifier {
       );
     notifyListeners();
     if (item.isFile) {
+      // مستند رجع مع ملف استُرجع (أو مستخدم في سجل قائم) لا يُمس.
+      final inUse = {for (final a in attachments) ...[a.id, if (a.remoteId.isNotEmpty) a.remoteId]};
       for (final m in (item.data['attachments'] as List? ?? [])) {
         final p = (m as Map)['localPath'];
         final rid = m['remoteId'];
+        if (inUse.contains(m['id']) || inUse.contains(rid)) continue;
         if (p is String && p.isNotEmpty)
           await repo.deleteFile(p, remoteId: rid is String ? rid : null);
       }
     }
-    await repo.remove(Col.trash, item.id);
+    await _removeTrashRecords(item);
   }
 
   // ================= 1.36: بداية جديدة للمكتب =================
@@ -2010,7 +2063,12 @@ class AppState extends ChangeNotifier {
   Future<void> purgeExpiredTrash() async {
     if (!can('trash.empty')) return;
     final now = DateTime.now();
-    for (final x in trash.where((x) => !now.isBefore(x.purgeAt)).toList()) {
+    bool due(TrashItem x) => x.complete && !now.isBefore(x.purgeAt);
+    if (!trash.any(due)) return;
+    // 1.59: جهاز أُغلق مدة طويلة: تصله أولاً تعديلات الباقين، فقد يكون الملف استُرجع في حينه.
+    if (repo.isRemote && !await repo.refresh()) return;
+    await _reloading;
+    for (final x in trash.where(due).toList()) {
       await purgeTrash(x, auto: true);
     }
   }
@@ -2378,10 +2436,11 @@ class AppState extends ChangeNotifier {
     String kind,
     String title,
     String body,
-    String ref,
-  ) async {
+    String ref, {
+    String? id,
+  }) async {
     final n = AppNotice(
-      id: newId(),
+      id: id ?? newId(),
       userId: userId,
       kind: kind,
       title: title,
@@ -2515,6 +2574,9 @@ class AppState extends ChangeNotifier {
           .where((n) => n.ref.isNotEmpty && !n.ref.startsWith('task:'))
           .map((n) => n.ref),
     );
+    // القائمة لها حد: يبقى آخر 600 (الأقدم مضى ميعاده).
+    if (deletedNoticeRefs.length > 600)
+      deletedNoticeRefs = deletedNoticeRefs.skip(deletedNoticeRefs.length - 600).toSet();
     await repo.upsert(Col.settings, {
       'id': 'deletedNotices',
       'value': deletedNoticeRefs.toList(),
@@ -2540,6 +2602,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// معرّف التنبيه التلقائي: واحد لنفس العضو ونفس الحدث على كل أجهزته.
+  static String alertId(String userId, String ref) =>
+      'al-${hashPassword('$userId|$ref').substring(0, 20)}';
+
   /// تنبيهات المواعيد والإقرارات (مرة يومياً لكل مستخدم على هذا الجهاز).
   Future<void> generateDailyAlerts() async {
     final m = me;
@@ -2558,8 +2624,14 @@ class AppState extends ChangeNotifier {
       if (deletedNoticeRefs.contains(ref) ||
           notices.any((n) => n.userId == m.id && n.ref == ref))
         return;
-      await _notify(m.id, kind, title, body, ref);
+      // 1.59: معرّف ثابت للتنبيه نفسه، فلا يتكرر لمن يستخدم الموبايل والكمبيوتر معاً.
+      await _notify(m.id, kind, title, body, ref, id: alertId(m.id, ref));
     }
+
+    // 1.59: من لم يفتح التطبيق يوم 7 أو 3 بالضبط يصله التنبيه عند أول فتح بعده.
+    int? step(int left, List<int> at) =>
+        left < 0 ? null : (at.where((k) => left <= k).toList()..sort()).firstOrNull;
+    String until(int left) => left == 1 ? 'غداً' : 'باقٍ ${daysWord(left)}';
 
     for (final f in openForms) {
       final d = formDue(f);
@@ -2572,15 +2644,13 @@ class AppState extends ChangeNotifier {
           'آخر يوم يوافق عطلة',
           '${f.name} · ملف ${fl?.codeLabel}: ${wdm(d.original)}${d.extended ? '، والميعاد اتمد لـ${wdm(d.effective)}' : ''}',
         );
-      for (final k in [7, 3, 0]) {
-        if (left == k)
-          await once(
-            'form:${f.id}:$k',
-            'cal',
-            k == 0 ? 'اليوم آخر ميعاد' : 'باقٍ ${daysWord(k)} على الميعاد',
-            '${f.name} · ملف ${fl?.codeLabel} · ${fl?.title}',
-          );
-      }
+      if (step(left, const [7, 3, 0]) case final k?)
+        await once(
+          'form:${f.id}:$k${f.manualDue != null ? ':${dmy(d.effective)}' : ''}',
+          'cal',
+          left == 0 ? 'اليوم آخر ميعاد' : (left == 1 ? 'غداً آخر ميعاد' : '${until(left)} على الميعاد'),
+          '${f.name} · ملف ${fl?.codeLabel} · ${fl?.title}',
+        );
     }
     for (final f in upcomingExams) {
       final left = daysLeft(f.examDate!);
@@ -2596,13 +2666,15 @@ class AppState extends ChangeNotifier {
     for (final f in upcomingHearings) {
       final left = daysLeft(f.suitHearing!);
       final fl = file(f.fileId);
-      if (left == 7 || left == 1 || left == 0)
+      if (step(left, const [7, 1, 0]) case final k?)
         await once(
-          'hearing:${f.id}:${dmy(f.suitHearing!)}:$left',
+          'hearing:${f.id}:${dmy(f.suitHearing!)}:$k',
           'cal',
           left == 0
               ? 'اليوم جلسة الدعوى'
-              : (left == 1 ? 'غداً جلسة الدعوى' : 'بعد أسبوع جلسة الدعوى'),
+              : (left == 1
+                    ? 'غداً جلسة الدعوى'
+                    : (left == 7 ? 'بعد أسبوع جلسة الدعوى' : '${until(left)} على جلسة الدعوى')),
           '${hearingTitle(f)} · ملف ${fl?.codeLabel} · ${fl?.title}',
         );
     }
@@ -2617,9 +2689,9 @@ class AppState extends ChangeNotifier {
         );
       for (final r in open) {
         final left = daysLeft(r.effectiveDue);
-        if (left == 7 || left == 3)
+        if (step(left, const [7, 3]) case final k?)
           await once(
-            'ret:${r.file.id}:${r.key}:$left',
+            'ret:${r.file.id}:${r.key}:$k',
             'doc',
             'تذكير بإقرار',
             '${r.title} · ${r.file.title} · آخر ميعاد ${dm(r.effectiveDue)}',
@@ -2632,15 +2704,16 @@ class AppState extends ChangeNotifier {
         final fl = file(d.fileId);
         for (final i in d.unpaid) {
           final left = daysLeft(i.due);
-          if (left == 7 || left == 3 || left == 0 || left < 0)
+          final k = step(left, const [7, 3, 0]);
+          if (left < 0 || k != null)
             await once(
-              'inst:${d.id}:${i.id}:${left < 0 ? 'late' : left}',
+              'inst:${d.id}:${i.id}:${left < 0 ? 'late' : k}',
               'cal',
               left < 0
                   ? 'قسط متأخر'
                   : (left == 0
                         ? 'اليوم ميعاد قسط'
-                        : 'باقٍ ${daysWord(left)} على قسط'),
+                        : (left == 1 ? 'غداً ميعاد قسط' : '${until(left)} على قسط')),
               '${i.amount.isEmpty ? 'قسط' : egp(money(i.amount) ?? 0)} · ${dm(i.due)} · ملف ${fl?.codeLabel} · ${fl?.title}',
             );
         }
@@ -2664,7 +2737,8 @@ class AppState extends ChangeNotifier {
           task.title,
         );
       if (total > 2 &&
-          left == total ~/ 2 &&
+          left <= total ~/ 2 &&
+          left > 1 &&
           task.reminders.contains('منتصف المدة'))
         await once(
           'task:${task.id}:mid',
@@ -2677,13 +2751,19 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------- الأعضاء والإعدادات ----------------
-  Future<void> saveMember(Member m) async {
+  /// [emailChanged] المالك أو المدير غيّر بريد العضو: يُسجَّل غير مؤكد حتى يؤكده العضو بكود (1.59).
+  Future<void> saveMember(Member m, {bool emailChanged = false}) async {
     final isNew = !members.any((x) => x.id == m.id);
+    if (emailChanged) m.emailOk = false;
     // عضو جديد يأخذ قالب وظيفته، والمالك أو المدير يعدّله بعد ذلك.
     if (isNew && m.role == Role.staff && m.perms == null)
       m.perms = storedPerms(m, fitPerms(templateOf(m.job), const {}));
     if (isNew) members.add(m);
-    await repo.upsert(Col.members, m.toMap());
+    if (emailChanged && repo is SyncRepository) {
+      await (repo as SyncRepository).upsertMemberEmail(m.toMap());
+    } else {
+      await repo.upsert(Col.members, m.toMap());
+    }
     // المالك أو المدير غيّر كلمة مروره هو من شاشة الأعضاء: تُستخدم الجديدة، والقديمة لرفع التغيير مرة.
     if (m.id == me?.id) repo.setCredentials(m.phone, m.passwordHash);
     log('${isNew ? 'إضافة' : 'تعديل'} عضو: ${m.name}');
@@ -2712,14 +2792,14 @@ class AppState extends ChangeNotifier {
   /// صفحتي الشخصية: الاسم والبريد والصورة (الهاتف لا يتغير من هنا).
   Future<String?> updateMyProfile({
     required String name,
-    required String email,
+    String? email,
     Uint8List? photoBytes,
   }) async {
     final m = me;
     if (m == null) return 'لا يوجد حساب مفتوح';
     final n = name.trim();
     if (n.isEmpty) return 'الاسم إلزامي';
-    final e = email.trim();
+    final e = (email ?? m.email).trim();
     if (e.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e))
       return 'البريد الإلكتروني غير صحيح، مثل name@example.com';
     m.name = n;
@@ -2737,6 +2817,140 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     _done('تم حفظ التعديل');
     return null;
+  }
+
+  // ================= 1.59: البريد واستعادة كلمة السر =================
+  /// الخادم يعرف أكواد البريد (الإصدار 15 فأحدث).
+  bool get mailCodesReady => repo.isRemote && repo.serverVersion >= 15;
+
+  /// العضو الحالي بلا بريد مؤكد: يظهر له تنبيه التسجيل أو التأكيد.
+  bool get needsEmail => me != null && mailCodesReady && !me!.emailOk;
+
+  /// المالك بلا كود طوارئ.
+  bool get needsEmergency => isOwner && mailCodesReady && repo.hasEmergency == false;
+
+  static String recoverError(SyncException e) {
+    final m = e.message;
+    if (e.code == 'offline') return 'لا يوجد اتصال بالإنترنت، حاول وأنت متصل';
+    if (e.code == 'busy') return 'الخادم مشغول، أعد المحاولة بعد لحظات';
+    for (final (k, t) in const [
+      ('codeWrong', 'الكود غير صحيح'),
+      ('codeExpired', 'انتهت صلاحية الكود أو استُخدم من قبل. اطلب كوداً جديداً'),
+      ('codeLocked', 'محاولات كثيرة خاطئة فأُلغي الكود. اطلب كوداً جديداً بعد قليل'),
+      ('wrongCurrent', 'كلمة السر الحالية غير صحيحة'),
+      ('tooMany', 'محاولات كثيرة خاطئة، حاول بعد 15 دقيقة'),
+      ('tooSoon', 'أُرسل كود منذ قليل. انتظر دقيقة، وبحد أقصى 5 أكواد كل 6 ساعات'),
+      ('mailCap', 'وصل بريد المكتب لحد الرسائل اليومي، حاول غداً'),
+      ('mailFailed', 'تعذّر إرسال الرسالة من بريد المكتب. تأكد من كتابة البريد ثم أعد المحاولة'),
+      ('badEmail', 'البريد الإلكتروني غير صحيح، مثل name@example.com'),
+    ]) {
+      if (m.contains(k)) return t;
+    }
+    if (e.code == 'locked') return 'الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة';
+    return 'تعذّر تنفيذ الطلب على الخادم، أعد المحاولة';
+  }
+
+  Future<(String?, Map<String, dynamic>)> _ask(Future<Map<String, dynamic>> Function() f) async {
+    try {
+      return (null, await f());
+    } on SyncException catch (e) {
+      return (recoverError(e), const <String, dynamic>{});
+    }
+  }
+
+  /// «نسيت كلمة السر؟»: يطلب كوداً. الرد واحد سواء كان الرقم مسجلاً أم لا.
+  Future<String?> recoverStart(String phone) async =>
+      (await _ask(() => repo.publicCall({'action': 'recoverStart', 'phone': normalizePhone(phone)}))).$1;
+
+  /// يرجع (خطأ، إذن وضع كلمة السر).
+  Future<(String?, String)> recoverCheck(String phone, String code) async {
+    final r = await _ask(() => repo.publicCall({'action': 'recoverCheck', 'phone': normalizePhone(phone), 'code': _digits(code)}));
+    return (r.$1, '${r.$2['token'] ?? ''}');
+  }
+
+  Future<(String?, String)> emergencyUse(String phone, String code) async {
+    final r = await _ask(() => repo.publicCall({'action': 'emergencyUse', 'phone': normalizePhone(phone), 'h': emergencyHash(code)}));
+    return (r.$1, '${r.$2['token'] ?? ''}');
+  }
+
+  Future<String?> recoverSet(String phone, String token, String password, {bool owner = false}) async {
+    final ph = normalizePhone(phone);
+    final weak = weakPassword(password, phone: ph, owner: owner || members.any((m) => m.role == Role.owner && normalizePhone(m.phone) == ph));
+    if (weak != null) return weak;
+    return (await _ask(() => repo.publicCall({'action': 'recoverSet', 'phone': ph, 'token': token, 'nph': hashPassword(password)}))).$1;
+  }
+
+  String _digits(String t) {
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    for (var i = 0; i < 10; i++) t = t.replaceAll(ar[i], '$i');
+    return t.replaceAll(RegExp(r'[^0-9]'), '');
+  }
+
+  /// يرسل كوداً إلى [email]. [current] كلمة السر الحالية (تلزم لأي بريد غير المسجل نفسه).
+  Future<String?> emailStart(String email, {String current = ''}) async => (await _ask(
+    () => repo.serverCall({'action': 'emailStart', 'email': email.trim(), if (current.isNotEmpty) 'cur': hashPassword(current)}),
+  )).$1;
+
+  Future<String?> emailConfirm(String code) async {
+    final r = await _ask(() => repo.serverCall({'action': 'emailConfirm', 'code': _digits(code)}));
+    if (r.$1 != null) return r.$1;
+    final m = me;
+    if (m != null) {
+      m.email = '${r.$2['email'] ?? m.email}';
+      m.emailOk = true;
+      await repo.upsertLocal(Col.members, m.toMap());
+    }
+    notifyListeners();
+    repo.sync();
+    return null;
+  }
+
+  /// كود الطوارئ: 20 خانة عشوائية (100 بت) بلا حروف تلتبس، في 5 مجموعات.
+  static String newEmergencyCode() {
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final r = math.Random.secure();
+    return List.generate(5, (_) => List.generate(4, (_) => abc[r.nextInt(abc.length)]).join()).join('-');
+  }
+
+  static String emergencyHash(String code) =>
+      hashPassword('emg|${code.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '')}');
+
+  /// ينشئ كود طوارئ جديداً (ويلغي القديم). يرجع (خطأ، الكود) ويُعرض مرة واحدة ولا يُحفظ على الجهاز.
+  Future<(String?, String)> createEmergency(String current) async {
+    if (!isOwner) return ('كود الطوارئ للمالك فقط', '');
+    final code = newEmergencyCode();
+    final r = await _ask(() => repo.serverCall({'action': 'emergencySet', 'cur': hashPassword(current), 'h': emergencyHash(code)}));
+    if (r.$1 != null) return (r.$1, '');
+    if (repo is SyncRepository) (repo as SyncRepository).hasEmergencyNow = true;
+    notifyListeners();
+    return (null, code);
+  }
+
+  // ---------- 1.59: خانة عُدّلت على جهازين ----------
+  List<EditClash> get clashes => [
+    for (final x in repo.clashes)
+      if (clashTitle(x) != null) x,
+  ];
+
+  /// اسم السجل المتعارض، أو null إن لم يعد موجوداً.
+  String? clashTitle(EditClash x) => switch (x.collection) {
+    Col.files => file(x.id) == null ? null : 'ملف ${file(x.id)!.codeLabel} · ${file(x.id)!.title}',
+    Col.clients => client(x.id) == null ? null : 'العميل ${client(x.id)!.name}',
+    Col.forms => forms.where((f) => f.id == x.id).map((f) => '${f.name} · ملف ${file(f.fileId)?.codeLabel ?? ''}').firstOrNull,
+    Col.requests => request(x.id) == null ? null : 'طلب ${request(x.id)!.title}',
+    Col.tasks => tasks.where((t) => t.id == x.id).map((t) => 'مهمة ${t.title}').firstOrNull,
+    Col.collections => debt(x.id) == null ? null : 'مديونية ملف ${file(debt(x.id)!.fileId)?.codeLabel ?? ''}',
+    Col.attachments => attachments.where((a) => a.id == x.id).map((a) => 'مستند ${a.name}').firstOrNull,
+    Col.returns => returnRecords.any((r) => r.id == x.id) ? returnKeyLabel(returnRecords.firstWhere((r) => r.id == x.id).key) : null,
+    _ => 'سجل',
+  };
+
+  Future<void> settleClash(EditClash x, Set<int> useMine) async {
+    await repo.settleClash(x, useMine);
+    await _reloading;
+    log('حسم تعديل من جهازين: ${clashTitle(x) ?? ''}');
+    notifyListeners();
+    _done(useMine.isEmpty ? 'تم الإبقاء على الموجود' : 'تم حفظ اختيارك');
   }
 
   Future<void> addJob(String job) async {

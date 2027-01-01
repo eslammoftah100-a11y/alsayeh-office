@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../logic/merge.dart';
 import 'repository.dart';
 import 'sync_transport.dart';
 
@@ -56,8 +57,14 @@ class LocalRepository implements OfficeRepository {
   /// الكتابة على القرص بالتتابع: لو جاء حفظان معاً لا يتصادمان على الملف المؤقت
   /// (كان الحفظ المتزامن يفشل أحياناً بخطأ «الملف غير موجود»).
   Future<void> _queue = Future.value();
+
+  /// 1.59: كتابة واحدة تكفي لكل ما عُدّل قبل أن تبدأ، فلا يُكتب الملف كله مرة لكل سجل.
+  Future<void>? _waiting;
   Future<void> _flush() {
-    final next = _queue.then((_) async {
+    final w = _waiting;
+    if (w != null) return w;
+    final next = _waiting = _queue.then((_) async {
+      _waiting = null;
       final tmp = File('${_db.path}.tmp');
       await tmp.writeAsString(jsonEncode(_data));
       await tmp.rename(_db.path);
@@ -99,6 +106,33 @@ class LocalRepository implements OfficeRepository {
         list.add(item);
       }
     }
+    await _flush();
+  }
+
+  Map<String, dynamic>? peek(String collection, String id) =>
+      _data[collection]?.where((e) => '${e['id']}' == id).firstOrNull;
+
+  /// 1.59: كل ما وصل من الخادم بكتابة واحدة على الجهاز (أول دخول على جهاز جديد كان يكتب الملف كله مع كل سجل).
+  Future<void> applyBatch(
+    Map<String, List<Map<String, dynamic>>> ups,
+    Map<String, Set<String>> removes,
+  ) async {
+    removes.forEach((c, ids) {
+      if (ids.isNotEmpty) _data[c]?.removeWhere((e) => ids.contains('${e['id']}'));
+    });
+    ups.forEach((c, items) {
+      final list = _data.putIfAbsent(c, () => []);
+      final ix = {for (final (i, e) in list.indexed) '${e['id']}': i};
+      for (final item in items) {
+        final i = ix['${item['id']}'];
+        if (i != null) {
+          list[i] = item;
+        } else {
+          ix['${item['id']}'] = list.length;
+          list.add(item);
+        }
+      }
+    });
     await _flush();
   }
 
@@ -222,6 +256,19 @@ class LocalRepository implements OfficeRepository {
   bool get syncing => false;
   @override
   void Function()? onSyncStatus;
+  @override
+  Future<bool> refresh() async => true;
+  @override
+  List<EditClash> get clashes => const [];
+  @override
+  Future<void> settleClash(EditClash x, Set<int> useMine) async {}
+  @override
+  int get serverVersion => 0;
+  @override
+  bool? get hasEmergency => null;
+  @override
+  Future<Map<String, dynamic>> publicCall(Map<String, dynamic> body) async =>
+      throw SyncException('offline', 'no server');
   @override
   void setForeground(bool on) {}
   @override

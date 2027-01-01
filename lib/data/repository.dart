@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../logic/merge.dart';
+
 /// المجموعات المحفوظة. عند ربط الخادم (جيميل/درايف/شيت يملكه المكتب)
 /// تصبح كل مجموعة ورقة في الشيت، ويُرفع كل مرفق إلى مجلد على درايف.
 class Col {
@@ -168,6 +170,24 @@ abstract class OfficeRepository {
 
   /// 1.58: مزامنة جارية الآن (زر «جارٍ المزامنة»).
   bool get syncing => false;
+
+  /// 1.59: مزامنة الآن، ويرجع هل اكتملت فعلاً (لا تعتمد على بيانات هذا الجهاز وحدها قبلها).
+  Future<bool> refresh();
+
+  /// 1.59: خانات عُدّلت على جهازين في الوقت نفسه وتنتظر اختيار المستخدم.
+  List<EditClash> get clashes;
+
+  /// يحسم التعارض: أرقام الخانات التي يُستخدم فيها تعديل هذا الجهاز، والباقي يبقى كما على الخادم.
+  Future<void> settleClash(EditClash x, Set<int> useMine);
+
+  /// 1.59: إصدار الخادم كما أعلنه (0 = أقدم من 15 أو لا خادم).
+  int get serverVersion;
+
+  /// 1.59: هل للمالك كود طوارئ؟ null = غير معروف أو لغير المالك.
+  bool? get hasEmergency;
+
+  /// 1.59: طلب قبل الدخول (استعادة كلمة السر)، بلا بيانات حساب.
+  Future<Map<String, dynamic>> publicCall(Map<String, dynamic> body);
 
   /// 1.58: تغيّرت حالة المزامنة أو عدد ما في الانتظار (لتحديث العرض وحده، بلا إعادة تحميل البيانات).
   void Function()? onSyncStatus;
