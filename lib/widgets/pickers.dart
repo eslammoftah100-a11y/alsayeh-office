@@ -102,15 +102,10 @@ Future<OfficeFile?> chooseFile(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      // الشارة جنب اسم الممول في سطر واحد، وتنزل تحته لو الاسم طويل.
-                                      Wrap(
-                                        spacing: 8,
-                                        runSpacing: 4,
-                                        crossAxisAlignment: WrapCrossAlignment.center,
-                                        children: [
-                                          Text(f.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                                          Law6Badge(f.id),
-                                        ],
+                                      Law6Line(
+                                        fileId: f.id,
+                                        start: 68,
+                                        name: Text(f.title, style: txt(FS.data, p.ink, w: FontWeight.w600), maxLines: Law6Badge.shows(s, f.id) ? 1 : 2, overflow: TextOverflow.ellipsis),
                                       ),
                                       Text(
                                         f.isTax

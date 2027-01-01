@@ -14,6 +14,7 @@ import '../data/models.dart';
 import '../logic/dates.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
+import '../widgets/gate.dart';
 import '../widgets/ui.dart';
 import '../widgets/secure_delete.dart';
 import 'mail_screen.dart';
@@ -64,6 +65,25 @@ class ThemesScreen extends StatelessWidget {
                     onChanged: (v) => s.setPaneStep(AppState.paneNames.indexOf(v)),
                   ),
                   const Gap(14),
+                  const SectionTitle('شاشة الدخول', size: FS.sub),
+                  const Gap(2),
+                  Text('لون شاشة فتح البرنامج وتسجيل الدخول واستعادة كلمة السر، ويُحفظ على هذا الجهاز وحده.', style: txt(FS.meta, p.mut, height: 1.6)),
+                  const Gap(8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (final (i, name) in AppState.gateNames.indexed)
+                        GateThumb(
+                          key: Key('gate-$i'),
+                          name: name,
+                          navy: i == 1,
+                          selected: s.gateNavy == (i == 1),
+                          onTap: () => s.setGateNavy(i == 1),
+                        ),
+                    ],
+                  ),
+                  const Gap(16),
                   const SectionTitle('المظهر', size: FS.sub),
                   const Gap(6),
                 ],
@@ -786,23 +806,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   String? err;
   bool get match => again.text.isNotEmpty && nw.text == again.text;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => widget.forced ? GateTheme(child: Builder(builder: _build)) : _build(context);
+
+  Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
-    return Scaffold(
-      backgroundColor: p.bg,
-      body: Column(
-        children: [
-          TopHeader(
-            title: widget.forced ? 'اختر كلمة مرور جديدة' : 'تغيير كلمة المرور',
-            showBack: !widget.forced,
-            sub: widget.forced
-                ? 'كلمة المرور الحالية مؤقتة، ولا يمكن المتابعة قبل تغييرها'
-                : null,
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
+    final title = widget.forced ? 'اختر كلمة مرور جديدة' : 'تغيير كلمة المرور';
+    final sub = widget.forced ? 'كلمة المرور الحالية مؤقتة، ولا يمكن المتابعة قبل تغييرها' : null;
+    final children = <Widget>[
                 AppField(
                   label: 'كلمة المرور الحالية',
                   controller: old,
@@ -837,11 +847,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   const Gap(10),
                   Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600)),
                 ],
-              ],
-            ),
-          ),
-          BottomActions(
-            children: [
+    ];
+    final actions = <Widget>[
               if (widget.forced)
                 OBtn(
                   'تسجيل الخروج',
@@ -876,8 +883,15 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   }
                 },
               ),
-            ],
-          ),
+    ];
+    if (isDesktop && widget.forced) return GateForm(title: title, sub: sub, actions: actions, children: children);
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: Column(
+        children: [
+          TopHeader(title: title, showBack: !widget.forced, sub: sub),
+          Expanded(child: ListView(padding: const EdgeInsets.all(16), children: children)),
+          BottomActions(children: actions),
         ],
       ),
     );

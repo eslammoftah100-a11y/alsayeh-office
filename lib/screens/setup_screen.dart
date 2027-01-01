@@ -6,6 +6,8 @@ import '../core/icons.dart';
 import '../core/palette.dart';
 import '../logic/password.dart';
 import '../state/app_state.dart';
+import '../core/platform.dart';
+import '../widgets/gate.dart';
 import '../widgets/logo.dart';
 import '../widgets/ui.dart';
 
@@ -138,36 +140,7 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) =>
-      DayLight(child: Builder(builder: _build));
-
-  Widget _build(BuildContext context) {
-    final p = AppPalette.of(context);
-    return Scaffold(
-      backgroundColor: p.deep,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Center(child: LogoPanel(width: 176)),
-                const Gap(18),
-                Center(
-                  child: Text(
-                    'إعداد حساب المالك',
-                    style: head(FS.title + 2, p.onch),
-                  ),
-                ),
-                Center(
-                  child: Text(
-                    'خطوة واحدة عند أول تشغيل',
-                    style: txt(FS.body, p.onch2),
-                  ),
-                ),
-                const Gap(24),
+  List<Widget> _fields(BuildContext context, AppPalette p) => [
                 _field(context, 'الاسم', _name),
                 const Gap(14),
                 Column(
@@ -211,17 +184,70 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
                     textAlign: TextAlign.center,
                     style: txt(
                       FS.meta,
-                      const Color(0xFFF08A7E),
+                      isDesktop ? p.red : const Color(0xFFF08A7E),
                       w: FontWeight.w600,
                     ),
                   ),
                 ],
                 const Gap(18),
                 EnterTarget(label: 'حفظ والدخول', onEnter: _save, child: GoldBtn('حفظ والدخول', onTap: _save)),
+  ];
+
+  static const _note = 'كلمة المرور تُحفظ مشفّرة على هذا الجهاز، ولا يعرفها أحد غيرك';
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isDesktop) return DayLight(child: Builder(builder: _build));
+    final g = GateColors.of(context);
+    return GateFrame(
+      child: GateCard(
+        title: 'إعداد حساب المالك',
+        sub: 'خطوة واحدة عند أول تشغيل',
+        footer: [Text(_note, textAlign: TextAlign.center, style: txt(FS.cap, g.faint))],
+        child: Theme(
+          data: Theme.of(context).copyWith(extensions: [gatePalette.lightPanel()]),
+          child: Builder(
+            builder: (context) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _fields(context, AppPalette.of(context)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Scaffold(
+      backgroundColor: p.deep,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Center(child: LogoPanel(width: 176)),
+                const Gap(18),
+                Center(
+                  child: Text(
+                    'إعداد حساب المالك',
+                    style: head(FS.title + 2, p.onch),
+                  ),
+                ),
+                Center(
+                  child: Text(
+                    'خطوة واحدة عند أول تشغيل',
+                    style: txt(FS.body, p.onch2),
+                  ),
+                ),
+                const Gap(24),
+                ..._fields(context, p),
                 const Gap(16),
                 Center(
                   child: Text(
-                    'كلمة المرور تُحفظ مشفّرة على هذا الجهاز، ولا يعرفها أحد غيرك',
+                    _note,
                     textAlign: TextAlign.center,
                     style: txt(FS.cap, const Color(0xFF8F949C)),
                   ),

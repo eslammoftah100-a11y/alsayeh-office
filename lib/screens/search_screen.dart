@@ -343,22 +343,15 @@ class _SearchScreenState extends State<SearchScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      HText(
-                                        h.title,
-                                        q,
-                                        style: txt(
-                                          FS.body,
-                                          p.ink,
-                                          w: FontWeight.w600,
-                                        ),
-                                      ),
-                                      if (h.sub.isNotEmpty)
-                                        HText(
-                                          h.sub,
-                                          q,
-                                          style: txt(FS.cap, p.mut),
-                                        ),
-                                      Law6Badge(h.fileId, left: true, padding: const EdgeInsets.only(top: 4)),
+                                      // الشارة على السطر الذي فيه اسم الممول: العنوان في الملفات، وما تحته في غيرها.
+                                      for (final (text, style, named) in [
+                                        (h.title, txt(FS.body, p.ink, w: FontWeight.w600), h.group == 'الملفات'),
+                                        if (h.sub.isNotEmpty) (h.sub, txt(FS.cap, p.mut), h.group != 'الملفات'),
+                                      ])
+                                        if (named && h.fileId != null)
+                                          Law6Line(fileId: h.fileId, start: 58, end: 28, name: HText(text, q, style: style))
+                                        else
+                                          HText(text, q, style: style),
                                     ],
                                   ),
                                 ),

@@ -8,13 +8,18 @@ import '../logic/dates.dart';
 import '../services/export_service.dart';
 import '../state/app_state.dart';
 import '../widgets/desktop.dart';
+import '../widgets/gate.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
 
 /// 1.59: استعادة كلمة السر بكود على البريد، وتسجيل البريد وتغييره، وكود الطوارئ للمالك.
 
-Widget _page(BuildContext context, {required String title, String? sub, required List<Widget> children, List<Widget> actions = const []}) {
+Widget _page(BuildContext context, {required String title, String? sub, required List<Widget> children, List<Widget> actions = const [], bool gate = false}) {
   final p = AppPalette.of(context);
+  // 1.62 الكمبيوتر: قبل الدخول نفس بطاقة شاشة الدخول وخلفيتها.
+  if (isDesktop && gate) {
+    return GateForm(title: title, sub: sub, actions: actions, onBack: () => backSelf(context), children: children);
+  }
   final list = ListView(padding: const EdgeInsets.all(16), children: children);
   final bar = actions.isEmpty ? const SizedBox() : BottomActions(children: actions);
   return Scaffold(
@@ -170,12 +175,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
+    final p = isDesktop ? gatePalette : AppPalette.of(context);
     void ch() => setState(() => err = null);
-    return KeyedSubtree(
+    return GateTheme(
       child: Builder(
         builder: (context) => _page(
           context,
+          gate: true,
           title: widget.emergency ? 'الدخول بكود الطوارئ' : 'نسيت كلمة السر؟',
           sub: widget.emergency ? 'للمالك فقط' : ['الخطوة 1 من 3', 'الخطوة 2 من 3', 'الخطوة 3 من 3'][step],
           actions: [

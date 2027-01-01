@@ -689,16 +689,21 @@ class DebtTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  _amt(d.amount),
-                  style: txt(FS.data, p.ink, w: FontWeight.w700),
-                ),
-                if (showFile && f != null)
-                  Text(
-                    'ملف ${f.codeLabel} · ${f.title}',
-                    style: txt(FS.meta, p.ink),
+                if (showFile && f != null) ...[
+                  Text(_amt(d.amount), style: txt(FS.data, p.ink, w: FontWeight.w700)),
+                  Law6Line(
+                    fileId: f.id,
+                    start: 66,
+                    end: 28,
+                    name: Text('ملف ${f.codeLabel} · ${f.title}', style: txt(FS.meta, p.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
-                  Law6Badge(f?.id, left: true, padding: const EdgeInsets.only(top: 4)),
+                ] else
+                  Law6Line(
+                    fileId: f?.id,
+                    start: 66,
+                    end: 28,
+                    name: Text(_amt(d.amount), style: txt(FS.data, p.ink, w: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
                 Text(
                   [
                     if (d.taxType.isNotEmpty) d.taxType,
@@ -1533,11 +1538,12 @@ class SavingTile extends StatelessWidget {
             '${r.binding.name}${r.binding.taxType.isEmpty ? '' : ' · ${r.binding.taxType}'} · ${r.binding.periodFrom}${r.binding.periodTo.isEmpty ? '' : ' - ${r.binding.periodTo}'}',
             style: txt(FS.data, p.ink, w: FontWeight.w600),
           ),
-          Text(
-            'ملف ${r.file.codeLabel} · ${r.file.title} · ${r.last.name}',
-            style: txt(FS.cap, p.mut),
+          Law6Line(
+            fileId: r.file.id,
+            start: 12,
+            name: Text('ملف ${r.file.codeLabel} · ${r.file.title}', style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
-          Law6Badge(r.file.id, left: true, padding: const EdgeInsets.only(top: 4)),
+          Text(r.last.name, style: txt(FS.cap, p.mut)),
           const Gap(6),
           Row(
             children: [

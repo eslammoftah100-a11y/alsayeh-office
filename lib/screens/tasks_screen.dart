@@ -846,11 +846,13 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
                       t.title,
                       style: txt(FS.data, p.ink, w: FontWeight.w600),
                     ),
-                    HiText(
-                      '${f != null ? 'ملف ${f.codeLabel} · ${f.title} · ' : ''}المهلة حتى ${wdm(t.due)}',
-                      style: txt(FS.meta, p.mut),
-                    ),
-                    Law6Badge(f?.id, left: true, padding: const EdgeInsets.only(top: 4)),
+                    if (f != null)
+                      Law6Line(
+                        fileId: f.id,
+                        start: 80,
+                        name: HiText('ملف ${f.codeLabel} · ${f.title}', style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    Text('المهلة حتى ${wdm(t.due)}', style: txt(FS.meta, p.mut)),
                   ],
                 ),
               ),
@@ -1031,6 +1033,8 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
     );
   }
 
+  static double _chipW(BuildContext context) => 84 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+
   Widget _card(BuildContext context, AppState s, TaskItem t) {
     final p = AppPalette.of(context);
     final m = s.member(t.assigneeId);
@@ -1050,17 +1054,25 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                   children: [
                     Row(
                       children: [
+                        // 1.62: شارة واحدة على السطر الأول بجوار الحالة، فلا يزيد ارتفاع الكارت.
                         Expanded(
-                          child: Row(
-                            children: [
-                              Flexible(child: HiText(m?.name ?? '', style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                              const Gap(6),
-                              Flexible(child: Text(m?.job ?? '', style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                            ],
+                          child: Law6Line(
+                            fileId: f?.id,
+                            end: (isDesktop ? _chipW(context) + 18 : 12) + (t.status != TaskStatus.done && s.canAny(kTaskManagePerms) ? 44 : 0),
+                            name: Row(
+                              children: [
+                                Flexible(child: HiText(m?.name ?? '', style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                if ((m?.job ?? '').isNotEmpty) ...[
+                                  const Gap(6),
+                                  Flexible(child: Text(m!.job, style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                         const Gap(6),
-                        statusChip(p, t),
+                        // الكمبيوتر: عرض ثابت للحالة حتى تبقى الشارات تحت بعضها.
+                        isDesktop ? SizedBox(width: _chipW(context), child: Align(alignment: AlignmentDirectional.centerEnd, child: statusChip(p, t))) : statusChip(p, t),
                       ],
                     ),
                     HiText(t.title, style: txt(13.5, p.ink, w: FontWeight.w600)),
@@ -1068,7 +1080,6 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                       '${f != null ? 'ملف ${f.codeLabel} · ' : ''}المهلة حتى ${wdm(t.due)}',
                       style: txt(FS.meta, p.mut),
                     ),
-                    Law6Badge(f?.id, left: true, padding: const EdgeInsets.only(top: 4)),
                     Text(
                       'آخر تحديث: ${t.lastUpdate} ${relative(t.updatedAt)}',
                       style: txt(FS.cap, p.mut),
@@ -1151,7 +1162,6 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
               ],
             ],
           ),
-              Law6Badge(f?.id, left: true, padding: const EdgeInsets.only(top: 4)),
           ...taskExtras(context, s, t),
           if (t.doneNote.isNotEmpty) ...[
             const Gap(6),

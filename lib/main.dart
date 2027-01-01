@@ -20,6 +20,7 @@ import 'screens/v121_screens.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/guide_screens.dart';
 import 'state/app_state.dart';
+import 'widgets/gate.dart';
 import 'widgets/keyboard_nav.dart';
 import 'widgets/logo.dart';
 import 'widgets/title_bar.dart';
@@ -36,7 +37,9 @@ Future<void> main() async {
   AppState.onDone = (m) => doneToast(m);
   if (isDesktop) {
     // الشعار يُجهَّز قبل أول إطار (والنافذة لا تظهر إلا به)، والمظهر المحفوظ من البداية.
-    state.themeId = (await SharedPreferences.getInstance()).getString('themeId') ?? state.themeId;
+    final prefs = await SharedPreferences.getInstance();
+    state.themeId = prefs.getString('themeId') ?? state.themeId;
+    state.gateNavy = prefs.getBool('gateNavy') ?? true;
     await precacheSplashLogo();
     splashHold.value = true;
   }
@@ -109,7 +112,12 @@ class AlsayehApp extends StatelessWidget {
         return MediaQuery(
           data: mq.copyWith(textScaler: TextScaler.linear(scale)),
           child: isDesktop
-              ? TitleFrame(palette: s.palette, child: KeyboardNav(child: child ?? const SizedBox.shrink()))
+              // شريط العنوان كحلي مع شاشات ما قبل الدخول، ثم بلون مظهر البرنامج.
+              ? ValueListenableBuilder<bool>(
+                  valueListenable: splashHold,
+                  child: KeyboardNav(child: child ?? const SizedBox.shrink()),
+                  builder: (_, hold, nav) => TitleFrame(palette: !hold && s.ready && s.inside ? s.palette : gatePalette, child: nav!),
+                )
               : child ?? const SizedBox.shrink(),
         );
       },
@@ -159,7 +167,7 @@ class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
   @override
   Widget build(BuildContext context) =>
-      DayLight(child: Builder(builder: _build));
+      isDesktop ? const GateFrame(child: Center(child: LogoPanel(width: kGateLogo))) : DayLight(child: Builder(builder: _build));
 
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);

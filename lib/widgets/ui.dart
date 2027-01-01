@@ -1485,7 +1485,10 @@ class ExtBadge extends StatelessWidget {
 
 /// «Designed by Eslam Moftah» + الدعم الفني (أول فتح و«عن التطبيق» فقط).
 class FooterCredit extends StatelessWidget {
-  const FooterCredit({super.key, this.dark = true, this.showNumber = true});
+  const FooterCredit({super.key, this.dark = true, this.showNumber = true, this.color});
+
+  /// لون النص والأيقونة (شاشات ما قبل الدخول على الكمبيوتر).
+  final Color? color;
   final bool dark;
 
   /// شاشة الدخول تُخفي الرقم وتُبقي أيقونتي الاتصال والواتساب فقط.
@@ -1494,7 +1497,7 @@ class FooterCredit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final c = dark ? const Color(0xFF8F949C) : p.mut;
+    final c = color ?? (dark ? const Color(0xFF8F949C) : p.mut);
     final bt = dark ? p.ch2 : p.chip;
     Widget small(String icon, String label, Color ic, VoidCallback onTap) =>
         Semantics(

@@ -521,76 +521,102 @@ class _ObligationCard extends StatelessWidget {
     final t = today();
     final late = !r.submitted && r.effectiveDue.isBefore(t);
     final lateDays = daysBetween(r.effectiveDue, t);
+    // 1.62: الشارة على سطر الاسم، و«تم التقديم» تحتها على سطر البيانات، وكل الكروت بارتفاع واحد.
+    final badge = Law6Badge.shows(context.watch<AppState>(), r.file.id);
+    final k = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+    final btn = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        backgroundColor: p.ch,
+        side: BorderSide(color: p.gold, width: 1.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: () => s.setReturnSubmitted(r, true),
+      child: Text('تم التقديم', style: txt(FS.meta, p.onch, w: FontWeight.w600)),
+    );
+    final name = Text(r.file.title, style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis);
+    final details = [
+      Text('كود ${r.file.codeLabel} · ${r.title}', style: txt(FS.cap, p.mut)),
+      late
+          ? Text(
+              'كان آخر ميعاد ${dm(r.effectiveDue)} · متأخر ${daysWord(lateDays)}',
+              style: txt(FS.cap, p.red, w: FontWeight.w600),
+            )
+          : Text(
+              r.submitted
+                  ? 'قُدّم ${dm(r.record!.submittedAt!)}'
+                  : 'آخر ميعاد ${dm(r.effectiveDue)}${r.due.extended ? ' (اتمد)' : ''}',
+              style: txt(FS.cap, r.submitted ? p.grn : p.mut),
+            ),
+    ];
+    final undo = IconButton(
+      tooltip: 'إلغاء التقديم',
+      onPressed: () => s.setReturnSubmitted(r, false),
+      icon: AppIcon('refresh', color: p.mut, size: 18),
+    );
+    final lead = r.submitted
+        ? const DoneDot()
+        : (late
+              ? LateDot(days: lateDays)
+              : Ring(
+                  days: daysLeft(r.effectiveDue),
+                  total: 30,
+                  color: urgencyColor(p, daysLeft(r.effectiveDue)),
+                  size: 48,
+                ));
+    // الكمبيوتر: الزر على يسار الكارت كما هو. الموبايل بشارة: الزر أقصر تحت الشارة، والضغط يشمل ما حوله حتى حافة الكارت.
+    final below = badge && !isDesktop;
     return AppCard(
       radius: 16,
+      padding: const EdgeInsets.fromLTRB(0, 0, 12, 0),
       opacity: r.submitted ? 0.75 : 1,
       border: late ? Border.all(color: p.red, width: 1.5) : null,
-      child: Row(
-        children: [
-          r.submitted
-              ? const DoneDot()
-              : (late
-                    ? LateDot(days: lateDays)
-                    : Ring(
-                        days: daysLeft(r.effectiveDue),
-                        total: 30,
-                        color: urgencyColor(p, daysLeft(r.effectiveDue)),
-                        size: 48,
-                      )),
-          const Gap(10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  r.file.title,
-                  style: txt(FS.body, p.ink, w: FontWeight.w600),
-                ),
-                Law6Badge(r.file.id, left: true, padding: const EdgeInsets.only(top: 4)),
-                Text(
-                  'كود ${r.file.codeLabel} · ${r.title}',
-                  style: txt(FS.cap, p.mut),
-                ),
-                late
-                    ? Text(
-                        'كان آخر ميعاد ${dm(r.effectiveDue)} · متأخر ${daysWord(lateDays)}',
-                        style: txt(FS.cap, p.red, w: FontWeight.w600),
-                      )
-                    : Text(
-                        r.submitted
-                            ? 'قُدّم ${dm(r.record!.submittedAt!)}'
-                            : 'آخر ميعاد ${dm(r.effectiveDue)}${r.due.extended ? ' (اتمد)' : ''}',
-                        style: txt(FS.cap, r.submitted ? p.grn : p.mut),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: 18 + 56 * k),
+        child: Row(
+          children: [
+            lead,
+            const Gap(10),
+            Expanded(
+              child: below
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Gap(8),
+                        Padding(padding: const EdgeInsets.only(left: 12), child: Law6Line(fileId: r.file.id, name: name)),
+                        Row(
+                          children: [
+                            Expanded(child: Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: details))),
+                            r.submitted
+                                ? Padding(padding: const EdgeInsets.only(left: 2), child: SizedBox(height: 44, child: undo))
+                                : GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    excludeFromSemantics: true,
+                                    onTap: () => s.setReturnSubmitted(r, true),
+                                    child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(12, 3, 6, 8),
+                                      child: SizedBox(height: 33 * k, child: btn),
+                                    ),
+                                  ),
+                          ],
+                        ),
+                      ],
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [Law6Line(fileId: r.file.id, start: 70, end: r.submitted ? 60 : 110, name: name), ...details],
                       ),
-              ],
+                    ),
             ),
-          ),
-          if (!r.submitted)
-            SizedBox(
-              height: 44,
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: p.ch,
-                  side: BorderSide(color: p.gold, width: 1.5),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-                onPressed: () => s.setReturnSubmitted(r, true),
-                child: Text(
-                  'تم التقديم',
-                  style: txt(FS.meta, p.onch, w: FontWeight.w600),
-                ),
-              ),
-            )
-          else
-            IconButton(
-              tooltip: 'إلغاء التقديم',
-              onPressed: () => s.setReturnSubmitted(r, false),
-              icon: AppIcon('refresh', color: p.mut, size: 18),
-            ),
-        ],
+            if (!below) Padding(padding: const EdgeInsets.only(left: 12, right: 8), child: r.submitted ? undo : SizedBox(height: 44, child: btn)),
+          ],
+        ),
       ),
     );
   }

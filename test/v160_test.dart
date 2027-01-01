@@ -132,18 +132,18 @@ void main() {
       await wait(t);
       expect(find.textContaining('تحديث'), findsNothing);
       await grab(t, 'login_${k}_none');
-      UpdateController.I.debugSetAvailable(UpdateInfo(version: '1.61.0', build: 61, url: 'https://example.com/x', notes: const ['بند']));
+      UpdateController.I.debugSetAvailable(UpdateInfo(version: '1.63.0', build: 63, url: 'https://example.com/x', notes: const ['بند']));
       addTearDown(() {
         UpdateController.I.debugSetAvailable(null);
         UpdateController.I.debugSet(UpdStage.idle);
       });
       await wait(t, 2);
-      expect(find.text('يوجد تحديث جديد · الإصدار 1.61'), findsOneWidget);
+      expect(find.text('يوجد تحديث جديد · الإصدار 1.63'), findsOneWidget);
       await grab(t, 'login_${k}_update');
       await t.tap(find.byKey(const Key('login-update')));
       await wait(t, 3);
       expect(find.text('يوجد تحديث جديد'), findsWidgets);
-      expect(find.text('الإصدار 1.61.0'), findsOneWidget);
+      expect(find.text('الإصدار 1.63.0'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   }

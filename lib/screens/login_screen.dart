@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../state/app_state.dart';
+import '../widgets/gate.dart';
 import '../widgets/logo.dart';
 import '../widgets/ui.dart';
 import '../widgets/nav.dart';
@@ -50,6 +51,8 @@ class _LoginScreenState extends State<LoginScreen>
     _phoneFocus.addListener(() => setState(() {}));
     _pwFocus.addListener(() => setState(() {}));
     _enter.forward();
+    // الكمبيوتر: المؤشر جاهز في خانة التليفون.
+    if (isDesktop) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _phoneFocus.requestFocus() : null);
   }
 
   @override
@@ -168,16 +171,16 @@ class _LoginScreenState extends State<LoginScreen>
       children: [
         Text(
           label,
-          style: txt(FS.meta, a ? p.gold : p.onch2, w: FontWeight.w600),
+          style: txt(FS.meta, a ? (isDesktop ? const Color(0xFF9A7430) : p.gold) : p.onch2, w: FontWeight.w600),
         ),
         const Gap(6),
         AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          height: 52,
+          height: isDesktop ? 48 : 52,
           padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
           decoration: BoxDecoration(
-            color: p.ch,
-            borderRadius: BorderRadius.circular(15),
+            color: isDesktop && !a ? const Color(0xFFF7F7F5) : p.ch,
+            borderRadius: BorderRadius.circular(isDesktop ? 12 : 15),
             border: Border.all(color: a ? p.gold : p.chl, width: a ? 1.5 : 1),
             boxShadow: a
                 ? [
@@ -203,8 +206,174 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      DayLight(child: Builder(builder: _build));
+  Widget build(BuildContext context) => isDesktop ? _desktop(context) : DayLight(child: Builder(builder: _build));
+
+  /// 1.62 الكمبيوتر: بطاقة بيضاء في المنتصف تحت الشعار، على خلفية المكتب الهادئة.
+  Widget _desktop(BuildContext context) {
+    final s = context.watch<AppState>();
+    final g = GateColors.of(context);
+    return GateFrame(
+      bottom: const LoginUpdateStrip(),
+      child: GateCard(
+        title: 'تسجيل الدخول',
+        sub: 'لفريق المكتب فقط',
+        wrap: _in,
+        footer: [
+          Text('الحساب ينشئه مالك المكتب أو مدير المكتب', textAlign: TextAlign.center, style: txt(FS.cap, g.faint)),
+          if (s.demo) ...[const Gap(12), _demoBox(context)],
+          const Gap(6),
+          FooterCredit(showNumber: false, dark: g.navy, color: g.faint),
+        ],
+        // الخانات بألوان البطاقة البيضاء.
+        child: Theme(
+          data: Theme.of(context).copyWith(extensions: [gatePalette.lightPanel()]),
+          child: Builder(builder: (context) => _form(context, AppPalette.of(context), s)),
+        ),
+      ),
+    );
+  }
+
+  Widget _demoBox(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: p.ch,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.chl),
+      ),
+      child: Text(
+        'نسخة تجريبية ببيانات توضيحية:\nالمالك 01000000001 · مدير المكتب 01000000002 · محامٍ 01000000003\nكلمة المرور لكل الحسابات 123456',
+        textAlign: TextAlign.center,
+        style: txt(FS.cap, p.onch2, height: 1.7),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context, AppPalette p, AppState s) => AnimatedBuilder(
+      animation: _shake,
+      builder: (context, child) {
+        final t = _shake.value;
+        final dx = t == 0 || t == 1
+            ? 0.0
+            : math.sin(t * math.pi * 7) * 11 * (1 - t);
+        return Transform.translate(
+          offset: Offset(dx, 0),
+          child: child,
+        );
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _in(
+            0.25,
+            _box(
+              context,
+              label: 'رقم التليفون',
+              focus: _phoneFocus,
+              icon: 'phone',
+              child: TextField(
+                controller: _phone,
+                focusNode: _phoneFocus,
+                keyboardType: TextInputType.phone,
+                textDirection: TextDirection.ltr,
+                textAlign: TextAlign.right,
+                style: txt(FS.sub, p.onch),
+                cursorColor: p.gold,
+                decoration: _dec().copyWith(
+                  hintText: 'رقم التليفون',
+                  hintStyle: txt(FS.sub, p.onch2),
+                ),
+                // الكمبيوتر: Enter يدخل متى كانت كلمة المرور مكتوبة.
+                onSubmitted: (_) => isDesktop && _pw.text.isNotEmpty ? _login() : _pwFocus.requestFocus(),
+              ),
+            ),
+          ),
+          const Gap(14),
+          _in(
+            0.32,
+            _box(
+              context,
+              label: 'كلمة المرور',
+              focus: _pwFocus,
+              icon: 'lock',
+              trailing: Semantics(
+                button: true,
+                label: _show
+                    ? 'إخفاء كلمة المرور'
+                    : 'إظهار كلمة المرور',
+                child: InkWell(
+                  mouseCursor: WidgetStateMouseCursor.clickable,
+                  customBorder: const CircleBorder(),
+                  onTap: () => setState(() => _show = !_show),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: AppIcon(
+                        _show ? 'eyeoff' : 'eye',
+                        color: _show ? p.gold : p.onch2,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              child: TextField(
+                controller: _pw,
+                focusNode: _pwFocus,
+                obscureText: !_show,
+                obscuringCharacter: '*',
+                style: txt(FS.sub, p.onch),
+                cursorColor: p.gold,
+                decoration: _dec().copyWith(
+                  hintText: 'كلمة المرور',
+                  hintStyle: txt(FS.sub, p.onch2),
+                ),
+                onSubmitted: (_) => _login(),
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            alignment: Alignment.topCenter,
+            child: _error == null
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: txt(
+                        FS.meta,
+                        isDesktop ? p.red : const Color(0xFFF08A7E),
+                        w: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+          ),
+          const Gap(18),
+          _in(0.4, _LoginButton(state: _btn, onTap: _login)),
+          // 1.59: استعادة كلمة السر بكود على البريد المسجل.
+          if (s.repo.isRemote)
+            _in(
+              0.45,
+              Center(
+                child: InkWell(
+                  key: const Key('forgot-password'),
+                  mouseCursor: WidgetStateMouseCursor.clickable,
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _btn == _Btn.idle ? () => push(context, ForgotPasswordScreen(phone: _phone.text)) : null,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    child: Text('نسيت كلمة السر؟', style: txt(FS.body, isDesktop ? const Color(0xFFA37B2E) : p.gold, w: FontWeight.w600)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
 
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -267,130 +436,7 @@ class _LoginScreenState extends State<LoginScreen>
                       ),
                     ),
                     const Gap(24),
-                    AnimatedBuilder(
-                      animation: _shake,
-                      builder: (context, child) {
-                        final t = _shake.value;
-                        final dx = t == 0 || t == 1
-                            ? 0.0
-                            : math.sin(t * math.pi * 7) * 11 * (1 - t);
-                        return Transform.translate(
-                          offset: Offset(dx, 0),
-                          child: child,
-                        );
-                      },
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _in(
-                            0.25,
-                            _box(
-                              context,
-                              label: 'رقم التليفون',
-                              focus: _phoneFocus,
-                              icon: 'phone',
-                              child: TextField(
-                                controller: _phone,
-                                focusNode: _phoneFocus,
-                                keyboardType: TextInputType.phone,
-                                textDirection: TextDirection.ltr,
-                                textAlign: TextAlign.right,
-                                style: txt(FS.sub, p.onch),
-                                cursorColor: p.gold,
-                                decoration: _dec().copyWith(
-                                  hintText: 'رقم التليفون',
-                                  hintStyle: txt(FS.sub, p.onch2),
-                                ),
-                                // الكمبيوتر: Enter يدخل متى كانت كلمة المرور مكتوبة.
-                                onSubmitted: (_) => isDesktop && _pw.text.isNotEmpty ? _login() : _pwFocus.requestFocus(),
-                              ),
-                            ),
-                          ),
-                          const Gap(14),
-                          _in(
-                            0.32,
-                            _box(
-                              context,
-                              label: 'كلمة المرور',
-                              focus: _pwFocus,
-                              icon: 'lock',
-                              trailing: Semantics(
-                                button: true,
-                                label: _show
-                                    ? 'إخفاء كلمة المرور'
-                                    : 'إظهار كلمة المرور',
-                                child: InkWell(
-                                  mouseCursor: WidgetStateMouseCursor.clickable,
-                                  customBorder: const CircleBorder(),
-                                  onTap: () => setState(() => _show = !_show),
-                                  child: SizedBox(
-                                    width: 44,
-                                    height: 44,
-                                    child: Center(
-                                      child: AppIcon(
-                                        _show ? 'eyeoff' : 'eye',
-                                        color: _show ? p.gold : p.onch2,
-                                        size: 20,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              child: TextField(
-                                controller: _pw,
-                                focusNode: _pwFocus,
-                                obscureText: !_show,
-                                obscuringCharacter: '*',
-                                style: txt(FS.sub, p.onch),
-                                cursorColor: p.gold,
-                                decoration: _dec().copyWith(
-                                  hintText: 'كلمة المرور',
-                                  hintStyle: txt(FS.sub, p.onch2),
-                                ),
-                                onSubmitted: (_) => _login(),
-                              ),
-                            ),
-                          ),
-                          AnimatedSize(
-                            duration: const Duration(milliseconds: 200),
-                            alignment: Alignment.topCenter,
-                            child: _error == null
-                                ? const SizedBox(width: double.infinity)
-                                : Padding(
-                                    padding: const EdgeInsets.only(top: 10),
-                                    child: Text(
-                                      _error!,
-                                      textAlign: TextAlign.center,
-                                      style: txt(
-                                        FS.meta,
-                                        const Color(0xFFF08A7E),
-                                        w: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                          const Gap(18),
-                          _in(0.4, _LoginButton(state: _btn, onTap: _login)),
-                          // 1.59: استعادة كلمة السر بكود على البريد المسجل.
-                          if (s.repo.isRemote)
-                            _in(
-                              0.45,
-                              Center(
-                                child: InkWell(
-                                  key: const Key('forgot-password'),
-                                  mouseCursor: WidgetStateMouseCursor.clickable,
-                                  borderRadius: BorderRadius.circular(12),
-                                  onTap: _btn == _Btn.idle ? () => push(context, ForgotPasswordScreen(phone: _phone.text)) : null,
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                                    child: Text('نسيت كلمة السر؟', style: txt(FS.body, p.gold, w: FontWeight.w600)),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                    _form(context, p, s),
                     if (!isDesktop) const Gap(14),
                     if (!isDesktop) _in(
                       0.5,
@@ -437,19 +483,7 @@ class _LoginScreenState extends State<LoginScreen>
                     ),
                     if (s.demo) ...[
                       const Gap(14),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: p.ch,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: p.chl),
-                        ),
-                        child: Text(
-                          'نسخة تجريبية ببيانات توضيحية:\nالمالك 01000000001 · مدير المكتب 01000000002 · محامٍ 01000000003\nكلمة المرور لكل الحسابات 123456',
-                          textAlign: TextAlign.center,
-                          style: txt(FS.cap, p.onch2, height: 1.7),
-                        ),
-                      ),
+                      _demoBox(context),
                     ],
                     const Gap(10),
                     _in(0.7, const FooterCredit(showNumber: false)),
@@ -527,7 +561,7 @@ class _LoginButtonState extends State<_LoginButton> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeOut,
-            height: 54,
+            height: isDesktop ? 48 : 54,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,

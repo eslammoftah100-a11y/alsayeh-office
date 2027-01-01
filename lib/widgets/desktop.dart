@@ -214,8 +214,8 @@ class PaneClose extends InheritedWidget {
   bool updateShouldNotify(PaneClose old) => false;
 }
 
-/// أقل عرض للمعاينة وللقائمة عند سحب الفاصل.
-const double kPaneMin = 400, kListMin = 420;
+/// أقل عرض للمعاينة وللقائمة عند سحب الفاصل. 1.62: القائمة تسع اسم الممول وشارة قانون 6 على سطر واحد.
+const double kPaneMin = 400, kListMin = 545;
 
 /// عرض المعاينة من نسبتها، بحد أدنى لكل جانب.
 double paneWidthFor(double total, double ratio) {

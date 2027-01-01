@@ -113,8 +113,8 @@ void main() {
     // 1.61: المجموعة متوسطة بين أول الصفحة وآخر النافذة.
     expect(t.getRect(find.byKey(const Key('rail-0'))).top - kDesktopHeader, closeTo(900 - t.getRect(find.byKey(const Key('rail-4'))).bottom, 1));
     expect(t.getRect(find.byKey(const Key('rail-0'))).top - kDesktopHeader, greaterThan(kPageCurve + kTabCurve));
-    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.61')), findsOneWidget);
-    expect(t.getRect(find.text('الإصدار 1.61')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.62')), findsOneWidget);
+    expect(t.getRect(find.text('الإصدار 1.62')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     await t.tap(find.byKey(const Key('rail-2')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
@@ -125,7 +125,7 @@ void main() {
     // أصغر نافذة: الأيقونات والإصدار بلا تداخل.
     t.view.physicalSize = const Size(1100, 700);
     await settle(t);
-    expect(t.getRect(find.text('الإصدار 1.61')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(t.getRect(find.text('الإصدار 1.62')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     expect(t.takeException(), isNull);
   });
 
@@ -636,7 +636,7 @@ void main() {
 
   testWidgets('1.55: mobile keeps its own release notes and no navy theme', (t) async {
     debugDesktop = false;
-    expect(kShownReleases.map((r) => r.version).take(3), ['1.60', '1.59', '1.58']);
+    expect(kShownReleases.map((r) => r.version).take(3), ['1.62', '1.60', '1.59']);
     expect(kShownReleases.firstWhere((r) => r.version == '1.55').shown, ['تبويب «المواعيد» صار اسمه «النماذج»، والصفحة «النماذج والمواعيد»']);
     debugDesktop = true;
     expect(kShownReleases.length, kReleases.length);

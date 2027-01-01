@@ -119,11 +119,11 @@ void main() {
   });
 
   test('1.61: بنود الإصدار للكمبيوتر وحده', () {
-    final n = kReleases.first;
+    final n = kReleases.firstWhere((r) => r.version == '1.61');
     expect((n.version, n.build), ('1.61', 61));
     expect(n.mobile, isEmpty);
     debugDesktop = false;
-    expect(kShownReleases.first.version, isNot('1.61'));
+    expect(kShownReleases.map((r) => r.version), isNot(contains('1.61')));
     debugDesktop = null;
   });
 }

@@ -29,12 +29,12 @@ class Report {
     required this.title,
     required this.subtitle,
     required this.headers,
-    required this.rows,
+    required List<List<String>> rows,
     this.summary = '',
     this.widths,
     this.redRows = const {},
     this.fileName = 'تقرير',
-  });
+  }) : rows = [for (final r in rows) [for (final v in r) reportCell(v)]];
   final String title;
   final String subtitle;
   final List<String> headers;
@@ -44,6 +44,45 @@ class Report {
   final Set<int> redRows;
   final String fileName;
 }
+
+const _months = 'يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر';
+final _longDate = RegExp('(?:(?:الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت|الأحد)[ \\u00A0]+)?(?<![\\d/])(\\d{1,2})[ \\u00A0]+($_months)[ \\u00A0]+(\\d{4})(?!\\d)');
+final _isoDate = RegExp(r'(?<![\d/-])(\d{4})([/-])(\d{1,2})\2(\d{1,2})(?![\d/-])');
+final _padDate = RegExp(r'(?<![\d/])(\d{1,2})/(\d{1,2})/(\d{4})(?![\d/])');
+const _date = r'\d{1,2}/\d{1,2}/\d{4}';
+final _period = RegExp('^($_date) *[-–] *($_date)\$');
+
+/// 1.62 (قراره): التواريخ داخل جداول التقارير أرقام فقط «يوم/شهر/سنة» بلا اسم اليوم ولا الشهر،
+/// والفترة بين تاريخين: البداية فوق والنهاية تحتها.
+String reportCell(String v) {
+  String date(String d, String m, String y) => '${int.parse(d)}/${int.parse(m)}/$y';
+  bool ok(String d, String m) => int.parse(d) >= 1 && int.parse(d) <= 31 && int.parse(m) >= 1 && int.parse(m) <= 12;
+  return v
+      .replaceAllMapped(_longDate, (m) => date(m[1]!, '${kMonths.indexOf(m[2]!) + 1}', m[3]!))
+      .replaceAllMapped(_isoDate, (m) => ok(m[4]!, m[3]!) ? date(m[4]!, m[3]!, m[1]!) : m[0]!)
+      .replaceAllMapped(_padDate, (m) => ok(m[1]!, m[2]!) ? date(m[1]!, m[2]!, m[3]!) : m[0]!)
+      .split('\n')
+      .map((l) => l.trim().replaceFirstMapped(_period, (m) => '${m[1]}\n${m[2]}'))
+      .join('\n');
+}
+
+final _atomic = RegExp(r'^[\d٠-٩ \u00A0/\-–—.,٫٬:+%]+(?:[ \u00A0]?(?:ج|جنيه|ص|م))?$');
+
+/// سطر لا يتجزأ: مسلسل أو رقم ملف أو تليفون أو مبلغ أو تاريخ أو وقت.
+bool reportAtomic(String line) => _atomic.hasMatch(line.trim()) && RegExp('[0-9٠-٩]').hasMatch(line);
+
+/// نص الخلية للرسم: الرقم وما معه لا ينكسر، والكلمة التي فيها «/» أو «-» لا تنقسم، والتاريخ من اليسار لليمين دائماً.
+String _unbroken(String v) => v
+    .split('\n')
+    .map((l) {
+      var t = l.trim();
+      if (reportAtomic(t)) t = t.replaceAll(' ', '\u00A0');
+      return t
+          .replaceAllMapped(RegExp(r'(\d) (ج|جنيه|ص|م)(?=$|[ ·،,.)])'), (m) => '${m[1]}\u00A0${m[2]}')
+          .replaceAllMapped(RegExp(r'(?<=[^\s])([/\-–])(?=[^\s])'), (m) => '${m[1]}\u2060')
+          .replaceAllMapped(RegExp('\\d{1,2}/\u2060\\d{1,2}/\u2060\\d{4}|\\+?\\d{7,}'), (m) => '\u2066${m[0]}\u2069');
+    })
+    .join('\n');
 
 const _office = 'مكتب السايح للاستشارات والمنازعات الضريبية والقانونية';
 const _footer = '25 ش شامبليون، الأزاريطة، الإسكندرية · 01111058099';
@@ -63,6 +102,30 @@ class _Ras {
 
 const _scale = 3.0;
 
+ui.Paragraph _para(String t, {required double size, required FontWeight weight, required Color color, required TextAlign align, required double height}) {
+  final pb = ui.ParagraphBuilder(
+    ui.ParagraphStyle(
+      textDirection: ui.TextDirection.rtl,
+      textAlign: align,
+      fontFamily: 'IBMPlexSansArabic',
+      fontSize: size * _scale,
+      fontWeight: weight,
+      height: height,
+    ),
+  )
+    ..pushStyle(
+      ui.TextStyle(
+        color: color,
+        fontFamily: 'IBMPlexSansArabic',
+        fontSize: size * _scale,
+        fontWeight: weight,
+        height: height,
+      ),
+    )
+    ..addText(t);
+  return pb.build();
+}
+
 Future<_Ras> _ras(
   String text, {
   required double width,
@@ -73,28 +136,7 @@ Future<_Ras> _ras(
   double height = 1.4,
 }) async {
   final t = text.trim().isEmpty ? '—' : text.trim();
-  final pb =
-      ui.ParagraphBuilder(
-          ui.ParagraphStyle(
-            textDirection: ui.TextDirection.rtl,
-            textAlign: align,
-            fontFamily: 'IBMPlexSansArabic',
-            fontSize: size * _scale,
-            fontWeight: weight,
-            height: height,
-          ),
-        )
-        ..pushStyle(
-          ui.TextStyle(
-            color: color,
-            fontFamily: 'IBMPlexSansArabic',
-            fontSize: size * _scale,
-            fontWeight: weight,
-            height: height,
-          ),
-        )
-        ..addText(t);
-  final para = pb.build()
+  final para = _para(t, size: size, weight: weight, color: color, align: align, height: height)
     ..layout(ui.ParagraphConstraints(width: width * _scale));
   final pw0 = (width * _scale).ceil();
   final ph = para.height.ceil().clamp(1, 100000);
@@ -106,6 +148,143 @@ Future<_Ras> _ras(
   img.dispose();
   return _Ras(pw.MemoryImage(bytes), width, ph / _scale);
 }
+
+/// أعمدة الجدول بعد القياس: العرض، وحجم خط كل عمود.
+class ReportColumns {
+  ReportColumns(this.widths, this.sizes, this.atomic);
+  final List<double> widths, sizes;
+
+  /// عمود كله أرقام أو تواريخ.
+  final List<bool> atomic;
+}
+
+/// أكبر كلمة وأطول سطر في النص بحجم معيّن (بوحدة الصفحة).
+(double, double) _need(String text, double size, FontWeight weight) {
+  final t = text.trim().isEmpty ? '—' : text.trim();
+  final para = _para(t, size: size, weight: weight, color: const Color(0xFF000000), align: TextAlign.center, height: 1.4)
+    ..layout(const ui.ParagraphConstraints(width: double.infinity));
+  return ((para.minIntrinsicWidth / _scale) + 0.8, (para.maxIntrinsicWidth / _scale) + 0.8);
+}
+
+const double _cellSize = 11, _headSize = 11.5;
+
+FontWeight _cellWeight(Report r, int i, int c) =>
+    (r.redRows.contains(i) && c == r.headers.length - 1) || (c == 0 && r.headers.length == 2) ? FontWeight.w600 : FontWeight.w400;
+
+/// 1.62: عرض كل عمود من بياناته نفسها: الأرقام والتواريخ تأخذ ما يكفيها في سطر واحد (ولو بخط أصغر قليلاً)،
+/// والباقي يتوزع على النصوص بحيث لا تنقسم كلمة على سطرين.
+ReportColumns reportColumns(Report r, double room) {
+  final n = r.headers.length;
+  final rows = r.rows;
+  String at(int i, int c) => c < rows[i].length ? rows[i][c] : '';
+  final atomic = [
+    for (var c = 0; c < n; c++)
+      rows.isNotEmpty &&
+          Iterable<int>.generate(rows.length).any((i) => reportAtomic(at(i, c).split('\n').first)) &&
+          Iterable<int>.generate(rows.length).every((i) => at(i, c).split('\n').every((l) => l.trim().isEmpty || l.trim() == '—' || reportAtomic(l))),
+  ];
+  // القياس مرة واحدة بالحجم الأصلي، والعرض يتناسب مع الحجم.
+  final headW = [for (final h in r.headers) _need(_unbroken(h), _headSize, FontWeight.w600)];
+  final word = List.filled(n, 0.0), full = List.filled(n, 0.0);
+  final seen = <(String, FontWeight), (double, double)>{};
+  for (var c = 0; c < n; c++) {
+    for (var i = 0; i < rows.length; i++) {
+      final w = _cellWeight(r, i, c);
+      final (a, b) = seen.putIfAbsent((at(i, c), w), () => _need(_unbroken(at(i, c)), _cellSize, w));
+      if (a > word[c]) word[c] = a;
+      if (b > full[c]) full[c] = b;
+    }
+  }
+  var numK = 1.0, allK = 1.0;
+  List<double> mins() => [
+    for (var c = 0; c < n; c++)
+      () {
+        final k = allK * (atomic[c] ? numK : 1);
+        final head = headW[c].$1 * allK;
+        final cell = word[c] * k;
+        return head > cell ? head : cell;
+      }(),
+  ];
+  double sum(List<double> l) => l.fold(0, (a, b) => a + b);
+  var min = mins();
+  while (sum(min) > room && numK > 0.82) {
+    numK -= 0.03;
+    min = mins();
+  }
+  while (sum(min) > room && allK > 0.6) {
+    allK -= 0.03;
+    min = mins();
+  }
+  // رابط أو بريد أطول من الصفحة: يأخذ ما يبقى وينكسر، ولا يُقص شيء.
+  if (sum(min) > room) {
+    final over = sum(min) - room;
+    final big = min.indexOf(min.reduce((a, b) => a > b ? a : b));
+    min[big] = min[big] - over < 30 ? 30 : min[big] - over;
+  }
+  final out = [...min];
+  var left = room - sum(out);
+  if (left > 0) {
+    // النصوص أولاً حتى تكفي سطورها، بنسب التقرير المعتادة.
+    final flex = r.widths ?? List.filled(n, 1.0);
+    for (var round = 0; round < 12 && left > 0.5; round++) {
+      final open = [for (var c = 0; c < n; c++) if (!atomic[c] && out[c] < full[c] * allK) c];
+      if (open.isEmpty) break;
+      final total = open.fold<double>(0, (a, c) => a + flex[c] * (full[c] * allK - out[c]));
+      final give = left;
+      for (final c in open) {
+        final want = full[c] * allK - out[c];
+        final add = give * flex[c] * want / total;
+        final take = add > want ? want : add;
+        out[c] += take;
+        left -= take;
+      }
+    }
+    // ما يزيد يتوزع على كل الأعمدة بالتساوي.
+    if (left > 0) {
+      for (var c = 0; c < n; c++) {
+        out[c] += left / n;
+      }
+    }
+  }
+  return ReportColumns(out, [for (var c = 0; c < n; c++) _cellSize * allK * (atomic[c] ? numK : 1)], atomic);
+}
+
+/// عدد سطور كل خلية كما ستُطبع (للاختبار).
+@visibleForTesting
+List<List<int>> reportLines(Report r) {
+  final cols = reportColumns(r, kReportRoom(r.headers.length));
+  return [
+    for (final row in [r.headers, ...r.rows])
+      [
+        for (final (c, v) in row.indexed)
+          (_para(_unbroken(v), size: identical(row, r.headers) ? _headSize : cols.sizes[c], weight: identical(row, r.headers) ? FontWeight.w600 : _cellWeight(r, r.rows.indexOf(row), c), color: const Color(0xFF000000), align: TextAlign.center, height: 1.4)
+                ..layout(ui.ParagraphConstraints(width: cols.widths[c] * _scale)))
+              .numberOfLines,
+      ],
+  ];
+}
+
+/// كلمات انقسمت على سطرين في خلية (للاختبار): نهاية سطر ليست نهاية كلمة.
+@visibleForTesting
+List<String> reportSplitWords(Report r, ReportColumns cols, int i, int c) {
+  final t = _unbroken(r.rows[i][c]);
+  if (t.trim().isEmpty) return const [];
+  final para = _para(t, size: cols.sizes[c], weight: _cellWeight(r, i, c), color: const Color(0xFF000000), align: TextAlign.center, height: 1.4)
+    ..layout(ui.ParagraphConstraints(width: cols.widths[c] * _scale));
+  final out = <String>[];
+  for (var at = 0; at < t.length;) {
+    final end = para.getLineBoundary(ui.TextPosition(offset: at)).end;
+    if (end <= at) break;
+    if (end < t.length && !RegExp(r'\s').hasMatch(t[end - 1]) && !RegExp(r'\s').hasMatch(t[end])) out.add(t.substring(at, end));
+    at = end < t.length && RegExp(r'\s').hasMatch(t[end]) ? end + 1 : end;
+  }
+  return out;
+}
+
+const double _rowPadH = 4, _cellPadH = 4, _margin = 40;
+
+/// ما يبقى للنصوص من عرض الصفحة بعد حواف الخلايا.
+double kReportRoom(int n) => PdfPageFormat.a4.width - _margin * 2 - _rowPadH * 2 - _cellPadH * 2 * n;
 
 Future<Uint8List> buildPdf(Report r, String printedBy) async {
   final regular = pw.Font.ttf(
@@ -125,7 +304,7 @@ Future<Uint8List> buildPdf(Report r, String printedBy) async {
   final doc = pw.Document(theme: pw.ThemeData.withFont(base: regular));
 
   const page = PdfPageFormat.a4;
-  const margin = 40.0;
+  const margin = _margin;
   final contentW = page.width - margin * 2;
   const logoW = 112.0;
 
@@ -180,37 +359,35 @@ Future<Uint8List> buildPdf(Report r, String printedBy) async {
       : null;
 
   // الجدول: أول عمود أقصى اليمين، وكل خلية مرسومة بعرض عمودها فتلتف السطور داخلها.
-  final flex = r.widths ?? List.filled(r.headers.length, 1.0);
-  final total = flex.fold<double>(0, (a, b) => a + b);
-  const rowPadH = 4.0, cellPadH = 4.0;
-  final colW = [
-    for (final f in flex) (contentW - rowPadH * 2) * f / total - cellPadH * 2,
-  ];
+  final cols = reportColumns(r, kReportRoom(r.headers.length));
   final head = [
     for (var i = 0; i < r.headers.length; i++)
       await _ras(
-        r.headers[i],
-        width: colW[i],
-        size: 11.5,
+        _unbroken(r.headers[i]),
+        width: cols.widths[i],
+        size: _headSize,
         weight: FontWeight.w600,
         color: const Color(0xFFFFFFFF),
+        align: TextAlign.center,
       ),
   ];
+  // الخلية المتكررة (تاريخ أو اسم أو حالة) تُرسم مرة واحدة، فالملف أصغر وأسرع.
+  final made = <(String, int, FontWeight, Color), _Ras>{};
   final cells = <List<_Ras>>[];
   for (var i = 0; i < r.rows.length; i++) {
     final row = <_Ras>[];
     for (var c = 0; c < r.headers.length; c++) {
       final v = c < r.rows[i].length ? r.rows[i][c] : '';
-      final isRed = r.redRows.contains(i) && c == r.headers.length - 1;
+      final color = r.redRows.contains(i) && c == r.headers.length - 1 ? red : ink;
+      final weight = _cellWeight(r, i, c);
       row.add(
-        await _ras(
-          v,
-          width: colW[c],
-          size: 11,
-          weight: isRed || (c == 0 && r.headers.length == 2)
-              ? FontWeight.w600
-              : FontWeight.w400,
-          color: isRed ? red : ink,
+        made[(v, c, weight, color)] ??= await _ras(
+          _unbroken(v),
+          width: cols.widths[c],
+          size: cols.sizes[c],
+          weight: weight,
+          color: color,
+          align: TextAlign.center,
         ),
       );
     }
@@ -219,13 +396,13 @@ Future<Uint8List> buildPdf(Report r, String printedBy) async {
 
   pw.Widget tableRow(List<_Ras> rs, {PdfColor? bg}) => pw.Container(
     color: bg,
-    padding: const pw.EdgeInsets.symmetric(horizontal: rowPadH, vertical: 6),
+    padding: const pw.EdgeInsets.symmetric(horizontal: _rowPadH, vertical: 6),
     child: pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      crossAxisAlignment: pw.CrossAxisAlignment.center,
       children: [
         for (final x in rs)
           pw.Padding(
-            padding: const pw.EdgeInsets.symmetric(horizontal: cellPadH),
+            padding: const pw.EdgeInsets.symmetric(horizontal: _cellPadH),
             child: x.widget,
           ),
       ],
@@ -347,8 +524,9 @@ Uint8List buildExcel(Report r, String printedBy) {
     fontFamily: font,
     fontColorHex: xl.ExcelColor.white,
     backgroundColorHex: xl.ExcelColor.fromHexString('#23262B'),
-    horizontalAlign: xl.HorizontalAlign.Right,
+    horizontalAlign: xl.HorizontalAlign.Center,
     verticalAlign: xl.VerticalAlign.Center,
+    textWrapping: xl.TextWrapping.WrapText,
   );
   xl.CellStyle body(bool zebra, {bool red = false, bool bold = false}) =>
       xl.CellStyle(
@@ -361,8 +539,8 @@ Uint8List buildExcel(Report r, String printedBy) {
         backgroundColorHex: zebra
             ? xl.ExcelColor.fromHexString('#F6F6F4')
             : xl.ExcelColor.none,
-        horizontalAlign: xl.HorizontalAlign.Right,
-        verticalAlign: xl.VerticalAlign.Top,
+        horizontalAlign: xl.HorizontalAlign.Center,
+        verticalAlign: xl.VerticalAlign.Center,
         textWrapping: xl.TextWrapping.WrapText,
       );
 
@@ -414,9 +592,17 @@ Uint8List buildExcel(Report r, String printedBy) {
       final asNum = int.tryParse(v);
       // الأرقام الصريحة (مثل «م») أرقاماً، وما عداها نصاً حتى لا تُحذف الأصفار من أكواد مثل 0001.
       // نص عربي يبدأ برقم (مثل «9 ديسمبر 2026») يُثبَّت اتجاهه من اليمين لليسار بعلامة اتجاه غير مرئية.
+      // والتاريخ والرقم بلا كلام يُثبَّتان من اليسار لليمين.
       final txt = v.isEmpty
           ? '—'
-          : (_arabic.hasMatch(v) && !_arabic.hasMatch(v[0]) ? '\u200F$v' : v);
+          : v
+                .split('\n')
+                .map((l) => l.isEmpty
+                    ? l
+                    : _arabic.hasMatch(l)
+                    ? (_arabic.hasMatch(l[0]) ? l : '\u200F$l')
+                    : (RegExp('^$_date\$').hasMatch(l) ? '\u200E$l\u200E' : l))
+                .join('\n');
       final cell = asNum != null && !v.startsWith('0') && v.length < 6
           ? xl.IntCellValue(asNum)
           : xl.TextCellValue(txt);
@@ -441,13 +627,30 @@ Uint8List buildExcel(Report r, String printedBy) {
       ),
     );
   }
-  // عرض الأعمدة بنسب عرض الـPDF، بحد أدنى يكفي العنوان.
-  final flex = r.widths ?? List.filled(n, 1.0);
-  final total = flex.fold<double>(0, (a, b) => a + b);
+  // 1.62: عرض العمود من بياناته: الرقم والتاريخ في سطر واحد، والنص يلتف على كلمات كاملة.
   for (var c = 0; c < n; c++) {
-    sheet.setColumnWidth(c, (110 * flex[c] / total).clamp(7, 80).toDouble());
+    sheet.setColumnWidth(c, excelWidth(r, c));
   }
   return Uint8List.fromList(book.encode()!);
+}
+
+/// عرض عمود Excel بعدد الحروف.
+double excelWidth(Report r, int c) {
+  var need = 0.0, line = 0.0;
+  for (final (i, row) in [r.headers, ...r.rows].indexed) {
+    if (c >= row.length) continue;
+    for (final l in row[c].split('\n')) {
+      final t = l.trim();
+      // العنوان الغامق أعرض قليلاً.
+      final k = i == 0 ? 1.25 : 1.12;
+      final longest = reportAtomic(t) ? t.length : t.split(' ').fold<int>(0, (a, w) => w.length > a ? w.length : a);
+      if (longest * k > need) need = longest * k;
+      if (t.length * 1.0 > line) line = t.length * 1.0;
+    }
+  }
+  final cap = r.headers.length <= 3 ? 70.0 : 34.0;
+  final text = line > cap ? cap : line;
+  return ((text > need ? text : need) + 2.5).clamp(7, 90).toDouble();
 }
 
 String _safe(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');

@@ -381,11 +381,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                         w: FontWeight.w600,
                                       ),
                                     ),
-                                    Text(
-                                      '${u.sub} · ${wdm(u.due)}',
-                                      style: txt(FS.meta, p.mut),
+                                    Law6Line(
+                                      fileId: u.fileId,
+                                      slot: false,
+                                      name: Text(u.sub, style: txt(FS.meta, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
                                     ),
-                                    Law6Badge(u.fileId, left: true, padding: const EdgeInsets.only(top: 4)),
+                                    Text(wdm(u.due), style: txt(FS.meta, p.mut)),
                                   ],
                                 ),
                               ),
@@ -535,29 +536,32 @@ class _HomeScreenState extends State<HomeScreen> {
                                             const Gap(10),
                                             Expanded(
                                               child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
+                                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                                 children: [
-                                                  Text(
-                                                    remaining[i].file.title,
-                                                    style: txt(
-                                                      FS.body,
-                                                      p.ink,
-                                                      w: FontWeight.w600,
+                                                  Law6Line(
+                                                    fileId: remaining[i].file.id,
+                                                    slot: false,
+                                                    name: Text(
+                                                      remaining[i].file.title,
+                                                      style: txt(FS.body, p.ink, w: FontWeight.w600),
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
                                                     ),
                                                   ),
-                                                  Law6Badge(remaining[i].file.id, left: true, padding: const EdgeInsets.only(top: 4)),
-                                                  Text(
-                                                    remaining[i].title,
-                                                    style: txt(FS.cap, p.mut),
+                                                  const Gap(2),
+                                                  Row(
+                                                    children: [
+                                                      Expanded(child: Text(remaining[i].title, style: txt(FS.cap, p.mut), maxLines: 2, overflow: TextOverflow.ellipsis)),
+                                                      const Gap(8),
+                                                      Pill(
+                                                        'متبقي ${daysLeft(remaining[i].effectiveDue).clamp(0, 999)}',
+                                                        bg: p.golds,
+                                                        fg: p.goldt,
+                                                      ),
+                                                    ],
                                                   ),
                                                 ],
                                               ),
-                                            ),
-                                            Pill(
-                                              'متبقي ${daysLeft(remaining[i].effectiveDue).clamp(0, 999)}',
-                                              bg: p.golds,
-                                              fg: p.goldt,
                                             ),
                                           ],
                                         ),

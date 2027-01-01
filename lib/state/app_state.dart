@@ -156,7 +156,18 @@ class AppState extends ChangeNotifier {
 
   // الجلسة والإعدادات
   Member? me;
-  String themeId = 'charcoal_day';
+  /// 1.62: لمن لم يختر مظهراً: الكمبيوتر كحلي · نهاري، والموبايل فحمي · نهاري.
+  static String get defaultTheme => isDesktop ? 'navy_day' : 'charcoal_day';
+  String themeId = defaultTheme;
+
+  /// 1.62 الكمبيوتر: شاشات ما قبل الدخول (الفتح، الدخول، الاستعادة) كحلي أو فاتح، محفوظ على الجهاز نفسه.
+  bool gateNavy = true;
+  static const gateNames = ['فاتح', 'كحلي'];
+  Future<void> setGateNavy(bool v) async {
+    gateNavy = v;
+    await prefs.setBool('gateNavy', v);
+    notifyListeners();
+  }
 
   /// درجة تكبير الخط (0 = عادي … 3 = أكبر): تكبير بصري فقط، لا يغيّر ترتيب الأرقام أو الملفات أو البيانات.
   int fontStep = 0;
@@ -232,12 +243,16 @@ class AppState extends ChangeNotifier {
 
   AppPalette get palette => AppPalette.byId(themeId);
 
+  /// داخل التطبيق فعلاً: بعد التعريف والدخول وكلمة السر المؤقتة.
+  bool get inside => firstOpenDone && me != null && !me!.mustChangePassword;
+
   /// 1.58: يتحرك مع كل تغيّر في حالة المزامنة، فتتحدث بطاقة «الخادم» وحدها بلا إعادة رسم التطبيق.
   final syncTick = ValueNotifier<int>(0);
 
   Future<void> init() async {
     prefs = await SharedPreferences.getInstance();
-    themeId = prefs.getString('themeId') ?? 'charcoal_day';
+    themeId = prefs.getString('themeId') ?? defaultTheme;
+    gateNavy = prefs.getBool('gateNavy') ?? true;
     fontStep = (prefs.getInt('fontStep') ?? 0).clamp(0, fontScales.length - 1);
     firstOpenDone = prefs.getBool('firstOpenDone') ?? false;
     paneStep = prefs.getInt('paneStep') ?? 1;

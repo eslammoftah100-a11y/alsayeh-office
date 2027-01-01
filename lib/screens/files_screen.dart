@@ -163,6 +163,12 @@ class FileTile extends StatelessWidget {
     final p = AppPalette.of(context);
     final s = context.read<AppState>();
     final f = file;
+    final marks = [
+      if (f.confidential) Pill('سري', bg: p.ch, fg: p.gold),
+      if (f.archived) const Pill('مؤرشف', icon: 'archive'),
+    ];
+    // الموبايل: لو على السطر شارة القانون تنزل العلامتان مع أنواع الضريبة، فيبقى مكان للاسم.
+    final marksBelow = !isDesktop && Law6Badge.shows(s, f.id);
     return PreviewMark(id: 'f-${f.id}', child: AppCard(
       opacity: f.closed ? 0.7 : 1,
       onTap: () => openPreview(context, FileScreen(fileId: f.id), id: 'f-${f.id}'),
@@ -199,22 +205,23 @@ class FileTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // الشارة جنب اسم الملف في سطر واحد، وتنزل تحته لو الاسم طويل.
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    HiText(
-                      f.title,
-                      style: txt(FS.data, p.ink, w: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (f.confidential) Pill('سري', bg: p.ch, fg: p.gold),
-                    if (f.archived) const Pill('مؤرشف', icon: 'archive'),
-                    Law6Badge(f.id),
-                  ],
+                Law6Line(
+                  fileId: f.id,
+                  small: false,
+                  name: Row(
+                    children: [
+                      Flexible(
+                        child: HiText(
+                          f.title,
+                          style: txt(FS.data, p.ink, w: FontWeight.w600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (!marksBelow)
+                        for (final m in marks) ...[const Gap(6), m],
+                    ],
+                  ),
                 ),
                 HiText(
                   // الكمبيوتر: لو البحث وجده برقم التسجيل أو العميل يظهر سبب ظهوره.
@@ -228,6 +235,7 @@ class FileTile extends StatelessWidget {
                   spacing: 4,
                   runSpacing: 4,
                   children: [
+                    if (marksBelow) ...marks,
                     for (final t
                         in f.isTax
                             ? f.typeNames

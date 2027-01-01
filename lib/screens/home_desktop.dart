@@ -289,8 +289,12 @@ class _DesktopHomeState extends State<DesktopHome> {
                 Text('لا توجد أقساط قادمة', style: txt(FS.meta, p.mut))
               else ...[
                 Text('قسط ${egp(money(next.$2.amount) ?? 0)}', style: head(FS.h2, p.ink)),
-                Text('ملف ${s.file(next.$3.fileId)?.codeLabel ?? ''} · ${s.file(next.$3.fileId)?.title ?? ''} · ${wdm(next.$1)}', style: txt(FS.cap, p.mut)),
-                Law6Badge(next.$3.fileId, left: true, padding: const EdgeInsets.only(top: 4)),
+                Law6Line(
+                  fileId: next.$3.fileId,
+                  slot: false,
+                  name: Text('ملف ${s.file(next.$3.fileId)?.codeLabel ?? ''} · ${s.file(next.$3.fileId)?.title ?? ''}', style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                Text(wdm(next.$1), style: txt(FS.cap, p.mut)),
               ],
             ],
           );

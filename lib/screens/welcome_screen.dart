@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../core/icons.dart';
 import '../core/palette.dart';
+import '../core/platform.dart';
 import '../data/models.dart';
 import '../data/releases.dart';
 import '../state/app_state.dart';
+import '../widgets/gate.dart';
 import '../widgets/logo.dart';
 import '../widgets/ui.dart';
 
@@ -102,8 +104,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      DayLight(child: Builder(builder: _build));
+  Widget build(BuildContext context) {
+    if (!isDesktop) return DayLight(child: Builder(builder: _build));
+    final navy = GateColors.of(context).navy;
+    return GateFrame(
+      child: Center(
+        child: SizedBox(
+          width: 560,
+          child: Theme(
+            data: Theme.of(context).copyWith(extensions: [navy ? gatePalette : gatePalette.lightPanel()]),
+            child: Builder(builder: _build),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -248,7 +263,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     ];
     final last = page == _count - 1;
     return Scaffold(
-      backgroundColor: p.deep,
+      backgroundColor: isDesktop ? Colors.transparent : p.deep,
       body: SafeArea(
         child: Column(
           children: [

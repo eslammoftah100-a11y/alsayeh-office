@@ -351,6 +351,19 @@ class FormCard extends StatelessWidget {
           : null,
       onTap: () => showFormDetail(context, f),
       child: LayoutBuilder(builder: (context, box) {
+        // الكمبيوتر العريض: التواريخ بجوار الاسم في سطر واحد، وقبلها عمود ثابت لشارة ق6.
+        final wide = isDesktop && box.maxWidth >= 760;
+        final name = '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}';
+        final style = txt(FS.data, p.ink, w: FontWeight.w600);
+        final title = !isDesktop
+            ? Text(name, style: style)
+            : HiText(name, style: style, maxLines: wide ? null : 1, overflow: wide ? null : TextOverflow.ellipsis);
+        final sub = HiText(
+          'ملف ${file?.codeLabel} · ${file?.title}${ref.isNotEmpty ? ' · $ref' : ''}',
+          style: txt(FS.meta, p.mut),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
         final head = Row(
             children: [
               lead,
@@ -359,32 +372,8 @@ class FormCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // الكمبيوتر: شارة ق6 بجوار الاسم كما في شاشة الملفات.
-                    if (isDesktop)
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          HiText(
-                            '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
-                            style: txt(FS.data, p.ink, w: FontWeight.w600),
-                          ),
-                          Law6Badge(f.fileId),
-                        ],
-                      )
-                    else
-                      Text(
-                        '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
-                        style: txt(FS.data, p.ink, w: FontWeight.w600),
-                      ),
-                    HiText(
-                      'ملف ${file?.codeLabel} · ${file?.title}${ref.isNotEmpty ? ' · $ref' : ''}',
-                      style: txt(FS.meta, p.mut),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (!isDesktop) Law6Badge(f.fileId, left: true, padding: const EdgeInsets.only(top: 4)),
+                    isDesktop && !wide ? Law6Line(fileId: f.fileId, start: 76, name: title) : title,
+                    isDesktop ? sub : Law6Line(fileId: f.fileId, name: sub),
                     if (d != null && d.extended && !f.done) ...[
                       const Gap(3),
                       ExtBadge(
@@ -430,9 +419,12 @@ class FormCard extends StatelessWidget {
                       ),
               ),
         ];
-        // الكمبيوتر العريض: التواريخ بجوار الاسم في سطر واحد بارتفاع سطور العملاء والملفات.
-        if (isDesktop && box.maxWidth >= 760) {
-          return recordBox(Row(children: [Expanded(flex: 4, child: head), for (final c in cells) c]));
+        if (wide) {
+          return recordBox(Row(children: [
+            Expanded(flex: 4, child: head),
+            SizedBox(width: Law6Badge.sizeOf(context).width + 24, child: Center(child: Law6Badge(f.fileId))),
+            for (final c in cells) c,
+          ]));
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
