@@ -451,6 +451,31 @@ Uint8List buildExcel(Report r, String printedBy) {
 
 String _safe(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
 
+/// 1.59: طباعة مباشرة بلا نافذة التصدير. true لو أُرسلت للطابعة.
+Future<bool> printReport(Report r) async {
+  try {
+    return await Printing.layoutPdf(name: r.title, onLayout: (_) => buildPdf(r, ''));
+  } catch (_) {
+    return false;
+  }
+}
+
+/// حفظ PDF على الكمبيوتر، أو مشاركته من الموبايل.
+Future<bool> savePdf(Report r) async {
+  try {
+    final name = '${_safe(r.fileName)} ${dmy(DateTime.now())}.pdf';
+    final bytes = await buildPdf(r, '');
+    if (isDesktop) return await saveAs(name, bytes);
+    final dir = Directory.systemTemp.createTempSync('alsayeh');
+    final file = File('${dir.path}/$name');
+    await file.writeAsBytes(bytes);
+    final res = await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], title: r.title));
+    return res.status != ShareResultStatus.dismissed;
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<void> showExportSheet(BuildContext context, Report r) async {
   final p = AppPalette.of(context);
   final s = context.read<AppState>();

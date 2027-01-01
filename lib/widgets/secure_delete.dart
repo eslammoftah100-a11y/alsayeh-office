@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/palette.dart';
-import '../core/platform.dart';
 import '../data/demo_data.dart' show hashPassword;
 import '../state/app_state.dart';
 import 'ui.dart';
@@ -58,7 +57,7 @@ Future<bool> verifyIdentity(
     } catch (_) {}
     if (!context.mounted) return false;
   }
-  return _askPassword(context, note, !isDesktop || destructive);
+  return _askPassword(context, note, destructive);
 }
 
 Future<bool> _askPassword(BuildContext context, String note, bool destructive) async {

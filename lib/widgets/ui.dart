@@ -577,7 +577,7 @@ class Pill extends StatelessWidget {
             AppIcon(icon!, color: c, size: 12, weight: 2),
             const Gap(3),
           ],
-          Text(text, style: txt(size, c, w: FontWeight.w600)),
+          Flexible(child: Text(text, style: txt(size, c, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
         ],
       ),
     );
@@ -719,9 +719,8 @@ class Kv extends StatelessWidget {
         const Gap(2),
         Text(
           v.isEmpty ? '—' : v,
+          // 1.59: القيمة كاملة (الملاحظات كانت تُقص على سطرين).
           style: txt(FS.body, vColor ?? p.ink, w: FontWeight.w600),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
         ),
       ],
     );

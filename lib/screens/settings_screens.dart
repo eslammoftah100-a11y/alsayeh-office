@@ -1,3 +1,4 @@
+import '../data/holidays_expected.dart';
 import '../services/window.dart';
 import '../core/platform.dart';
 import 'dart:io';
@@ -415,6 +416,55 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
     );
   }
 
+  /// عيد متوقع: يُثبَّت بتاريخه المعلن وعدد أيامه.
+  Future<void> _confirmExpected(BuildContext context, ExpectedHoliday e) async {
+    final s = context.read<AppState>();
+    var first = e.first;
+    var days = e.days;
+    await showAppSheet(
+      context,
+      title: e.name,
+      sub: 'تاريخ متوقع بالحساب الفلكي. عدّله حسب الإعلان الرسمي ثم ثبّته، فتُمد به المواعيد',
+      children: (c) => [
+        StatefulBuilder(
+          builder: (c, set) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppField(
+                label: 'أول يوم',
+                icon: 'cal',
+                dropdown: true,
+                compact: true,
+                value: wdmy(first),
+                onTap: () async {
+                  final r = await pickDate(c, initial: first);
+                  if (r != null) set(() => first = r);
+                },
+              ),
+              const Gap(12),
+              Seg(
+                options: [for (var i = 1; i <= 6; i++) '$i'],
+                selected: '$days',
+                onChanged: (v) => set(() => days = int.parse(v)),
+              ),
+              const Gap(6),
+              Text('عدد أيام الإجازة', style: txt(FS.cap, AppPalette.of(c).mut)),
+            ],
+          ),
+        ),
+        PBtn(
+          'تثبيت التاريخ',
+          key: const Key('confirm-expected'),
+          icon: 'check',
+          onTap: () async {
+            popSelf(c);
+            await s.confirmExpected(e, first, days);
+          },
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) =>
       DayLight(child: Builder(builder: _build));
@@ -422,6 +472,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
+    final expected = pendingExpected(s.holidays).where((e) => e.year == year).toList();
     final list = s.holidays.where((h) => h.date.year == year).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     final years = {
@@ -542,7 +593,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                 ),
                 const Gap(4),
                 Text(
-                  'تُعدَّل حسب إعلان الحكومة، والأعياد الهجرية تُضاف بتاريخها المعلن',
+                  'تُعدَّل حسب إعلان الحكومة',
                   style: txt(FS.cap, p.onch2),
                 ),
                 const Gap(8),
@@ -625,6 +676,52 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                           ],
                         ),
                 ),
+                if (expected.isNotEmpty) ...[
+                  const Gap(14),
+                  Text('أعياد بتاريخ متوقع', style: head(FS.sub, p.onch)),
+                  const Gap(2),
+                  Text(
+                    'بالحساب الفلكي. تنبّه على الميعاد الذي يوافقها ولا تمدّه حتى يُثبَّت التاريخ المعلن',
+                    style: txt(FS.cap, p.onch2, height: 1.6),
+                  ),
+                  const Gap(8),
+                  Container(
+                    key: const Key('expected-holidays'),
+                    decoration: BoxDecoration(
+                      color: p.ch,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: p.chl),
+                    ),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < expected.length; i++)
+                          InkWell(
+                            mouseCursor: WidgetStateMouseCursor.clickable,
+                            onTap: s.can('holidays.add') ? () => _confirmExpected(context, expected[i]) : null,
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 46),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                              decoration: BoxDecoration(border: i > 0 ? Border(top: BorderSide(color: p.chl)) : null),
+                              child: Row(
+                                children: [
+                                  SizedBox(width: 78, child: Text(dm(expected[i].first), style: txt(FS.body, p.gold, w: FontWeight.w600))),
+                                  Expanded(
+                                    child: Text(
+                                      '${expected[i].name}${expected[i].days > 1 ? ' (${daysCount(expected[i].days)})' : ''}',
+                                      style: txt(FS.body, p.onch),
+                                    ),
+                                  ),
+                                  const Gap(6),
+                                  Pill('متوقع', bg: p.ch2, fg: p.gold),
+                                  if (s.can('holidays.add')) ...[const Gap(6), AppIcon('chev', color: p.onch2, size: 16)],
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -691,7 +788,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   icon: 'lock',
                   obscure: true,
                   mic: false,
-                  hint: '6 أحرف على الأقل',
+                  hint: context.read<AppState>().isOwner ? '8 خانات على الأقل، فيها حروف وأرقام' : '6 خانات على الأقل، وليست سهلة التخمين',
                   onChanged: (_) => setState(() => err = null),
                 ),
                 const Gap(12),

@@ -473,10 +473,15 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
                             ),
                           ),
                         ),
-                        const Spacer(),
-                        Text(
-                          '${monthYear(t)} · متبقي $remaining · متأخر ${late.length}',
-                          style: txt(FS.meta, p.mut),
+                        const Gap(8),
+                        Expanded(
+                          child: Text(
+                            '${monthYear(t)} · متبقي $remaining · متأخر ${late.length}',
+                            textAlign: TextAlign.end,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: txt(FS.meta, p.mut),
+                          ),
                         ),
                       ],
                     ),

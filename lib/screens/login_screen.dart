@@ -12,6 +12,7 @@ import '../state/app_state.dart';
 import '../widgets/logo.dart';
 import '../widgets/ui.dart';
 import '../widgets/nav.dart';
+import 'recovery_screens.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -368,6 +369,23 @@ class _LoginScreenState extends State<LoginScreen>
                           ),
                           const Gap(18),
                           _in(0.4, _LoginButton(state: _btn, onTap: _login)),
+                          // 1.59: استعادة كلمة السر بكود على البريد المسجل.
+                          if (s.repo.isRemote)
+                            _in(
+                              0.45,
+                              Center(
+                                child: InkWell(
+                                  key: const Key('forgot-password'),
+                                  mouseCursor: WidgetStateMouseCursor.clickable,
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: _btn == _Btn.idle ? () => push(context, ForgotPasswordScreen(phone: _phone.text)) : null,
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                                    child: Text('نسيت كلمة السر؟', style: txt(FS.body, p.gold, w: FontWeight.w600)),
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),

@@ -29,6 +29,7 @@ import '../data/sync_repository.dart';
 import '../data/sync_transport.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
+import '../data/holidays_expected.dart';
 import '../logic/law6.dart';
 import '../logic/merge.dart';
 import '../logic/password.dart';
@@ -987,6 +988,8 @@ class AppState extends ChangeNotifier {
       repo.upsertLocal(Col.members, m.toMap());
     }
     _rememberDeviceHash(m);
+    emailPrompted = emergencyPrompted = false;
+    emergencyPw = null;
     me = m;
     // 1.39: الترحيب يظهر داخل التطبيق بعد فتح الرئيسية، لا على شاشة الدخول.
     final nm = m.name.trim().split(RegExp(r'\s+')).take(2).join(' ');
@@ -1530,7 +1533,7 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.files, f.toMap());
   }
 
-  HolidayCalendar get calendar => HolidayCalendar(holidays.map((h) => h.date));
+  HolidayCalendar get calendar => HolidayCalendar(holidays.map((h) => h.date), expected: pendingExpected(holidays).expand((e) => e.dates));
 
   Due formDue(TaxForm f) {
     final base = calendar.fromNotice(f.noticeDate, f.days);
@@ -2641,7 +2644,7 @@ class AppState extends ChangeNotifier {
         await once(
           'holiday:${f.id}',
           'cal',
-          'آخر يوم يوافق عطلة',
+          d.expected ? 'آخر يوم قد يوافق عطلة متوقعة' : 'آخر يوم يوافق عطلة',
           '${f.name} · ملف ${fl?.codeLabel}: ${wdm(d.original)}${d.extended ? '، والميعاد اتمد لـ${wdm(d.effective)}' : ''}',
         );
       if (step(left, const [7, 3, 0]) case final k?)
@@ -2826,6 +2829,12 @@ class AppState extends ChangeNotifier {
   /// العضو الحالي بلا بريد مؤكد: يظهر له تنبيه التسجيل أو التأكيد.
   bool get needsEmail => me != null && mailCodesReady && !me!.emailOk;
 
+  /// ظهر التذكير في هذه الجلسة، فلا يتكرر حتى الفتح التالي.
+  bool emailPrompted = false, emergencyPrompted = false;
+
+  /// دخل المالك للتو بكود الطوارئ: يُسجَّل بريده من جديد ويصدر له كود بديل (في الذاكرة فقط).
+  String? emergencyPw;
+
   /// المالك بلا كود طوارئ.
   bool get needsEmergency => isOwner && mailCodesReady && repo.hasEmergency == false;
 
@@ -2968,6 +2977,23 @@ class AppState extends ChangeNotifier {
     log('حفظ إجازة: ${h.name} ${dmy(h.date)}');
     notifyListeners();
     _done(isNewH ? 'تم الحفظ' : 'تم حفظ التعديل');
+  }
+
+  /// يثبّت عيداً متوقعاً بتاريخه المعلن: يُحفظ كل يوم منه إجازة رسمية.
+  Future<void> confirmExpected(ExpectedHoliday e, DateTime first, int days) async {
+    final list = [
+      for (var i = 0; i < days; i++)
+        Holiday(
+          id: 'exp-${e.year}-${kExpectedHolidays.indexOf(e)}-$i',
+          date: addDays(first, i),
+          name: e.key == 'الأضحى' ? (i == 0 ? 'وقفة عرفات (عيد الأضحى)' : 'عيد الأضحى') : e.name,
+        ),
+    ];
+    holidays.addAll(list);
+    await repo.upsertMany(Col.holidays, [for (final h in list) h.toMap()]);
+    log('تأكيد إجازة: ${e.name} ${dmy(first)} (${daysCount(days)})');
+    notifyListeners();
+    _done('تم حفظ الإجازة بتاريخها');
   }
 
   Future<void> deleteHoliday(Holiday h) async {

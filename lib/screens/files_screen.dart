@@ -167,9 +167,16 @@ class FileTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('كود', style: txt(9, p.onch2)),
-                Text(
-                  '${f.codeLabel}',
-                  style: txt(FS.sub, p.gold, w: FontWeight.w700, height: 1.1),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${f.codeLabel}',
+                      maxLines: 1,
+                      style: txt(FS.sub, p.gold, w: FontWeight.w700, height: 1.1),
+                    ),
+                  ),
                 ),
               ],
             ),

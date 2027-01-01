@@ -19,6 +19,7 @@ import '../data/permissions.dart';
 import '../logic/dates.dart';
 import '../services/contact.dart';
 import '../services/update_service.dart';
+import '../logic/password.dart';
 import '../state/app_state.dart';
 import '../widgets/logo.dart';
 import 'tax_offices_screen.dart';
@@ -1059,6 +1060,9 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
       );
     } else if (pw.text.isNotEmpty && pw.text.length < 6) {
       fc.add('pw', 'كلمة المرور 6 أحرف على الأقل، والمكتوب ${pw.text.length}');
+    } else if (pw.text.isNotEmpty && !s.demo) {
+      final weak = weakPassword(pw.text, phone: ph, owner: existing?.role == Role.owner);
+      if (weak != null) fc.add('pw', weak);
     }
     setState(() => err = null);
     if (!fc.report(context)) return;
@@ -1091,6 +1095,8 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     final role = existing?.role == Role.owner
         ? Role.owner
         : (job == 'مدير المكتب' ? Role.manager : Role.staff);
+    final mine = s.repo.isRemote && existing?.id == s.me?.id;
+    final mailChanged = !mine && existing != null && existing!.email.toLowerCase() != em.toLowerCase();
     if (existing != null) {
       existing!
         ..name = name.text.trim()
@@ -1099,7 +1105,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
         ..role = role
         ..photoPath = photo
         ..photoRemoteId = photoRid
-        ..email = email.text.trim()
+        ..email = mine ? existing!.email : em
         ..active = existing!.role == Role.owner || !s.canStopMember(existing!)
             ? existing!.active
             : active;
@@ -1107,7 +1113,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
         existing!.passwordHash = hashPassword(pw.text);
         existing!.mustChangePassword = existing!.id != s.me?.id;
       }
-      await s.saveMember(existing!);
+      await s.saveMember(existing!, emailChanged: mailChanged);
     } else {
       await s.saveMember(
         Member(
@@ -1231,10 +1237,13 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                   ),
                 ),
                 const Gap(12),
+                // بريد صاحب الحساب يتغير من «صفحتي الشخصية» بكود تأكيد.
+                if (!(s.repo.isRemote && ex != null && ex.id == s.me?.id))
                 fc.wrap(
                   'email',
                   AppField(
-                    label: 'البريد الإلكتروني (اختياري)',
+                    label: 'البريد الإلكتروني (لاستعادة كلمة السر)',
+                    hint: s.repo.isRemote ? 'يؤكده العضو بكود يصل إليه عند فتح التطبيق' : null,
                     controller: email,
                     icon: 'info',
                     keyboard: TextInputType.emailAddress,

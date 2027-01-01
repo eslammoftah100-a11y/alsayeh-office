@@ -10,6 +10,7 @@ import '../core/palette.dart';
 import '../widgets/nav.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
+import 'recovery_screens.dart';
 import 'settings_screens.dart';
 
 /// صفحتي الشخصية: لكل عضو. الاسم والبريد والصورة يعدّلها صاحبها، والهاتف للمالك أو مدير المكتب فقط.
@@ -88,7 +89,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     final e = await context.read<AppState>().updateMyProfile(
       name: name.text,
-      email: email.text,
+      email: context.read<AppState>().repo.isRemote ? null : email.text,
       photoBytes: newPhoto,
     );
     if (!mounted) return;
@@ -192,14 +193,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       : 'لا يغيّره إلا المالك أو مدير المكتب',
                 ),
                 const Gap(12),
-                AppField(
-                  label: 'البريد الإلكتروني (اختياري)',
-                  controller: email,
-                  icon: 'info',
-                  keyboard: TextInputType.emailAddress,
-                  ltr: true,
-                  mic: false,
-                ),
+                // 1.59: البريد لا يتغير من هنا إلا بكلمة السر الحالية وكود يصل إليه.
+                if (!s.repo.isRemote)
+                  AppField(
+                    label: 'البريد الإلكتروني (اختياري)',
+                    controller: email,
+                    icon: 'info',
+                    keyboard: TextInputType.emailAddress,
+                    ltr: true,
+                    mic: false,
+                  )
+                else ...[
+                  AppField(
+                    label: 'البريد الإلكتروني',
+                    value: me.email,
+                    placeholder: 'غير مسجل',
+                    icon: 'mail',
+                    ltr: me.email.isNotEmpty,
+                    lock: true,
+                    matchOk: me.emailOk,
+                    onTap: () {},
+                    hint: me.emailOk ? 'مؤكد، ويُستخدم لاستعادة كلمة السر' : (me.email.isEmpty ? 'سجّله لتستعيد به كلمة السر إذا نسيتها' : 'لم يتأكد بعد، فلا يُستخدم لاستعادة كلمة السر'),
+                  ),
+                  const Gap(8),
+                  OBtn(
+                    me.emailOk ? 'تغيير البريد الإلكتروني' : (me.email.isEmpty ? 'إضافة البريد الإلكتروني' : 'تأكيد البريد الإلكتروني'),
+                    key: const Key('profile-email'),
+                    icon: 'mail',
+                    onTap: () => s.mailCodesReady ? push(context, const EmailScreen()) : toast(context, 'يحتاج اتصالاً بالإنترنت، حاول بعد لحظات'),
+                  ),
+                ],
                 const Gap(12),
                 AppField(
                   label: 'الوظيفة',
@@ -214,6 +237,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   icon: 'lock',
                   onTap: () => push(context, const ChangePasswordScreen()),
                 ),
+                if (s.isOwner && s.repo.isRemote) ...[
+                  const Gap(10),
+                  OBtn(
+                    'كود الطوارئ',
+                    key: const Key('profile-emergency'),
+                    icon: 'shield',
+                    onTap: () => s.mailCodesReady ? push(context, const EmergencyCodeScreen()) : toast(context, 'يحتاج اتصالاً بالإنترنت، حاول بعد لحظات'),
+                  ),
+                ],
                 if (err != null) ...[
                   const Gap(10),
                   Text(err!, style: txt(FS.meta, p.red, w: FontWeight.w600)),

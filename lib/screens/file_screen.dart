@@ -739,15 +739,19 @@ class _TaxTypeCard extends StatelessWidget {
               color: p.ch,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text('آخر فحص', style: txt(10, p.onch2)),
-                Text(
-                  t.lastExamYear.isEmpty ? '—' : t.lastExamYear,
-                  style: txt(FS.num, p.onch, w: FontWeight.w700, height: 1.1),
-                ),
-              ],
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text('آخر فحص', style: txt(10, p.onch2)),
+                  Text(
+                    t.lastExamYear.isEmpty ? '—' : t.lastExamYear,
+                    style: txt(FS.num, p.onch, w: FontWeight.w700, height: 1.1),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

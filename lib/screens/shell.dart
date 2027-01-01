@@ -16,6 +16,7 @@ import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/update_sheet.dart';
 import '../widgets/ui.dart';
+import '../widgets/clash_sheet.dart';
 import '../widgets/side_rail.dart';
 import 'clients_screen.dart';
 import 'files_screen.dart';
@@ -413,6 +414,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
           mainAxisSize: MainAxisSize.min,
           children: [
             const UpdateStrip(),
+            const ClashStrip(),
             if (alert != null)
               Container(
                 width: double.infinity,

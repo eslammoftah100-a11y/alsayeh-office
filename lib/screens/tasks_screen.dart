@@ -1046,13 +1046,19 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          m?.name ?? '',
-                          style: txt(FS.body, p.ink, w: FontWeight.w600),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(text: m?.name ?? '', style: txt(FS.body, p.ink, w: FontWeight.w600)),
+                                TextSpan(text: '  ${m?.job ?? ''}', style: txt(FS.cap, p.mut)),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         const Gap(6),
-                        Text(m?.job ?? '', style: txt(FS.cap, p.mut)),
-                        const Spacer(),
                         statusChip(p, t),
                       ],
                     ),

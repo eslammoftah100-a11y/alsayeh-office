@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/build_flags.dart';
 import '../core/icons.dart';
 import '../core/palette.dart';
+import '../logic/password.dart';
 import '../state/app_state.dart';
 import '../widgets/logo.dart';
 import '../widgets/ui.dart';
@@ -27,6 +28,11 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
     if (_busy) return;
     if (_pw.text != _pw2.text) {
       setState(() => _error = 'كلمتا المرور غير متطابقتين');
+      return;
+    }
+    final weak = weakPassword(_pw.text, phone: kOwnerPhone, owner: true);
+    if (weak != null) {
+      setState(() => _error = weak);
       return;
     }
     setState(() {
@@ -192,7 +198,7 @@ class _OwnerSetupScreenState extends State<OwnerSetupScreen> {
                 const Gap(14),
                 _field(
                   context,
-                  'كلمة المرور (6 خانات على الأقل)',
+                  'كلمة المرور (8 خانات على الأقل، حروف وأرقام)',
                   _pw,
                   obscure: true,
                 ),

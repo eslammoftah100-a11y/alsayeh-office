@@ -123,8 +123,7 @@ class TrashScreen extends StatelessWidget {
                                     icon: 'refresh',
                                     height: 40,
                                     onTap: () async {
-                                      await s.restoreTrash(x);
-                                      if (context.mounted)
+                                      if (await s.restoreTrash(x) && context.mounted)
                                         doneToast(
                                           x.isFile
                                               ? 'تم استرجاع الملف ${codeStr(x.code)} برقمه'

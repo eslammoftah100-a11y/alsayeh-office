@@ -24,6 +24,7 @@ import 'clients_screen.dart';
 import 'docs_screen.dart';
 import 'file_screen.dart';
 import 'forms_screen.dart';
+import 'recovery_screens.dart';
 import 'login_screen.dart';
 import 'new_file_screen.dart';
 import 'search_screen.dart';
@@ -82,11 +83,28 @@ class _HomeScreenState extends State<HomeScreen> {
       final w = s.takeWelcome();
       if (w != null) doneToast(w, context: context);
       if (!s.biometricAsked && !isDesktop) {
-        showFingerprintSetup(context);
+        showFingerprintSetup(context).whenComplete(_startAccount);
       } else {
-        _autoUpdateCheck();
+        _autoUpdateCheck().whenComplete(_startAccount);
       }
     });
+  }
+
+  /// 1.59: تذكير تسجيل البريد وكود الطوارئ، بعد رسائل البداية وأول اتصال بالخادم.
+  bool _accountReady = false, _accountBusy = false;
+  void _startAccount() {
+    _accountReady = true;
+    _account();
+  }
+
+  Future<void> _account() async {
+    if (!mounted || !_accountReady || _accountBusy) return;
+    final s = context.read<AppState>();
+    final due = s.emergencyPw != null || (s.needsEmail ? !s.emailPrompted : (s.needsEmergency && !s.emergencyPrompted));
+    if (s.me == null || s.me!.mustChangePassword || !due || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _accountBusy = true;
+    await accountReminders(context);
+    _accountBusy = false;
   }
 
   /// عند فتح التطبيق: يتحقق مرة واحدة من وجود تحديث، ويُظهر رسالة «يوجد تحديث» للتنزيل والتثبيت من داخل التطبيق.
@@ -115,6 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final me = s.me!;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _measure();
+      _account();
     });
     final now = DateTime.now();
     final greet = now.hour < 12 ? 'صباح الخير' : 'مساء الخير';

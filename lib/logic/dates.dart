@@ -156,17 +156,22 @@ String daysWord(int n) => n == 1
 
 /// نتيجة حساب ميعاد بعد تطبيق العطلات.
 class Due {
-  Due({required this.original, required this.effective, required this.alert});
+  Due({required this.original, required this.effective, required this.alert, this.expected = false});
   final DateTime original;
   final DateTime effective;
   final bool alert; // آخر يوم أو اليوم السابق عطلة
+
+  /// التنبيه بسبب عيد متوقع لم يُؤكَّد تاريخه: الميعاد لا يُمد به.
+  final bool expected;
   bool get extended => effective != original;
 }
 
 class HolidayCalendar {
-  HolidayCalendar(Iterable<DateTime> holidays)
-    : _set = holidays.map(dayOnly).toSet();
+  HolidayCalendar(Iterable<DateTime> holidays, {Iterable<DateTime> expected = const []})
+    : _set = holidays.map(dayOnly).toSet(),
+      _expected = expected.map(dayOnly).toSet();
   final Set<DateTime> _set;
+  final Set<DateTime> _expected;
 
   /// العطلة الأسبوعية لمصلحة الضرائب: الجمعة والسبت.
   bool isOff(DateTime d) =>
@@ -183,7 +188,8 @@ class HolidayCalendar {
       e = addDays(e, 1);
     }
     final alert = isOff(o) || isOff(addDays(o, -1));
-    return Due(original: o, effective: e, alert: alert);
+    final maybe = [o, addDays(o, -1), e].any(_expected.contains);
+    return Due(original: o, effective: e, alert: alert || maybe, expected: maybe && !alert);
   }
 
   Due fromNotice(DateTime notice, int days) =>
