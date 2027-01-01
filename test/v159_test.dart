@@ -40,7 +40,9 @@ Future<void> both(AppState a, AppState b) async {
 /// الخادم الحقيقي: كل طلب سطر إلى node وردّه سطر.
 class NodeServer implements SyncTransport {
   NodeServer._(this._p) {
-    _p.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((l) => _wait.removeAt(0).complete(jsonDecode(l)));
+    _p.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((l) {
+      if (_wait.isNotEmpty) _wait.removeAt(0).complete(jsonDecode(l));
+    });
     _p.stderr.transform(utf8.decoder).listen((e) => err.write(e));
   }
   final Process _p;
@@ -57,7 +59,17 @@ class NodeServer implements SyncTransport {
 
   Future<List<Map>> mails() async => [for (final m in await send({'ctl': 'mails'}) as List) m as Map];
   Future<String> lastCode(String to) async => RegExp(r'\b\d{6}\b').firstMatch('${(await mails()).lastWhere((m) => m['to'] == to && RegExp(r'\b\d{6}\b').hasMatch('${m['body']}'))['body']}')!.group(0)!;
-  void stop() => _p.kill();
+  /// بعد الاختبار: مزامنة ما زالت في الخلفية تجد الخادم مغلقاً، لا عملية node منتهية.
+  void stop() {
+    offline = true;
+    for (final c in _wait) {
+      c.future.ignore();
+      c.completeError(SyncException('offline'));
+    }
+    _wait.clear();
+    _p.stdin.done.ignore();
+    _p.kill();
+  }
 
   @override
   Future<Map<String, dynamic>> call(Map<String, dynamic> body) async {
