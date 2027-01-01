@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../core/icons.dart';
 import '../core/palette.dart';
+import '../core/platform.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
 import '../services/export_service.dart';
