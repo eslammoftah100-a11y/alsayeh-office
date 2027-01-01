@@ -562,7 +562,7 @@ void main() {
     await settle(t);
     expect(find.byType(ReportsScreen), findsOneWidget);
     expect(MainShellState.current!.index, 4);
-    expect(t.getSize(find.byType(ReportsScreen)).width, closeTo(1500, 1));
+    expect(t.getSize(find.byType(ReportsScreen)).width, closeTo(1500 - kPageStrip, 1));
     expect(find.text('رجوع'), findsWidgets);
   });
 
@@ -811,7 +811,7 @@ void main() {
     await t.tap(find.byKey(const Key('rail-5')));
     await settle(t);
     expect(MainShellState.current!.index, 5);
-    expect(find.textContaining('قوالب الطلبات (').hitTestable(), findsOneWidget);
+    expect(find.textContaining('القوالب (').hitTestable(), findsOneWidget);
     expect(find.text('رجوع').hitTestable(), findsNothing);
     // من «الخيارات»: تُفتح في القسم نفسه.
     await t.tap(find.byKey(const Key('rail-4')));
@@ -819,7 +819,7 @@ void main() {
     await t.tap(find.byKey(const Key('opt-قوالب الطلبات')));
     await settle(t);
     expect(MainShellState.current!.index, 5);
-    expect(find.textContaining('قوالب الطلبات (').hitTestable(), findsOneWidget);
+    expect(find.textContaining('القوالب (').hitTestable(), findsOneWidget);
   });
 
   testWidgets('1.56: the large-centre name is shortened only where the field cannot hold it', (t) async {
@@ -837,7 +837,7 @@ void main() {
     for (final id in ['dispute-termination', 'eta-1-appeal-petition']) {
       MainShellState.current!.openIn(4, RequestFillScreen(key: ValueKey(id), templateId: id, fileId: file.id));
       await settle(t);
-      expect(t.widgetList<EditableText>(find.byType(EditableText, skipOffstage: false)).map((e) => e.controller.text), contains(kLargeCentreShort), reason: id);
+      expect(find.text(kLargeCentreShort, skipOffstage: false), findsWidgets, reason: id);
       MainShellState.current!.back();
       await settle(t);
     }
@@ -848,7 +848,7 @@ void main() {
     await t.tap(find.byKey(const Key('rail-5')));
     await settle(t);
     final n = state.requestTemplates.length;
-    expect(find.text('قوالب الطلبات ($n)'), findsOneWidget);
+    expect(find.text('القوالب ($n)'), findsOneWidget);
     expect(find.text('مكتب السايح'), findsNothing);
     expect(find.byKey(const Key('add-template')).hitTestable(), findsOneWidget);
     expect(find.text('الطلبات المقدمة (${state.visibleRequests.length})'), findsOneWidget);
@@ -862,14 +862,15 @@ void main() {
     await settle(t);
     expect(find.byType(FormPreviewScreen), findsOneWidget);
     // رسم المعاينة يطول على جهاز مشغول: ننتظر اكتماله.
-    for (var i = 0; i < 6 && find.byTooltip('الأقسام').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 6 && find.byKey(const Key('cats-menu')).evaluate().isEmpty; i++) {
       await settle(t);
     }
-    expect(find.byTooltip('الأقسام'), findsOneWidget);
+    expect(find.byKey(const Key('cats-menu')), findsOneWidget);
     await t.tap(find.text('إغلاق المعاينة'));
     await settle(t);
     expect(find.byType(FormPreviewScreen), findsNothing);
-    expect(find.text('قوالب الطلبات (1)'), findsOneWidget);
+    // الزر المزدوج بالعدد الكلي كالصورة المعتمدة، وعدد كل قسم على القسم.
+    expect(find.text('القوالب ($n)'), findsOneWidget);
     expect(find.text('تسوية'), findsOneWidget);
     // تبويب الطلبات المقدمة يفتح القائمة نفسها بمرشح النوع.
     await t.enterText(find.byType(TextField).hitTestable().first, '');
@@ -897,6 +898,10 @@ void main() {
     final eye = find.byType(TemplateTile).hitTestable().at(1);
     await t.tap(eye);
     await settle(t);
+    // المعاينة تكمل انزلاقها على جهاز مشغول.
+    for (var i = 0; i < 6 && find.byKey(const Key('pane-splitter')).hitTestable().evaluate().isEmpty; i++) {
+      await settle(t);
+    }
     await t.drag(find.byKey(const Key('pane-splitter')).hitTestable(), const Offset(600, 0));
     await settle(t);
     expect(t.takeException(), isNull);

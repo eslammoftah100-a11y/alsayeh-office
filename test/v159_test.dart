@@ -186,6 +186,7 @@ void main() {
     for (var i = 1; i < 250; i++) {
       expect(daysBetween(DateTime(2027, 4, 1), DateTime(2027, 4, 1 + i)), i);
       expect(addDays(DateTime(2027, 4, 1), i), DateTime(2027, 4, 1 + i));
+      expect(addDays(DateTime(2027, 4, 30), i), DateTime(2027, 4, 30 + i));
     }
   });
 

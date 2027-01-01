@@ -259,13 +259,14 @@ class _PaneSplitterState extends State<PaneSplitter> {
         child: Container(
           width: 10,
           height: double.infinity,
-          color: p.bg,
+          // 1.59: بلون الإطار، فتبدو القائمة والمعاينة صفحتين داخل إطار واحد.
+          color: p.ch,
           alignment: Alignment.center,
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Container(width: on ? 3 : 1, color: on ? p.gold : p.line),
-              Container(width: 6, height: 46, decoration: BoxDecoration(color: on ? p.gold : p.mut.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(3))),
+              if (on) Container(width: 3, color: p.gold),
+              Container(width: 6, height: 46, decoration: BoxDecoration(color: on ? p.gold : Colors.white.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(3))),
             ],
           ),
         ),

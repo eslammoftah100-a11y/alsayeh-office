@@ -56,8 +56,13 @@ String relative(DateTime t) {
 }
 
 /// 1.59: حساب الأيام بالتقويم لا بالساعات، فلا يتحرك ميعاد مع تغيير الساعة (يوم من 23 أو 25 ساعة).
-DateTime addDays(DateTime d, int n) =>
-    DateTime(d.year, d.month, d.day + n, d.hour, d.minute, d.second, d.millisecond);
+DateTime addDays(DateTime d, int n) {
+  // يوم تقديم الساعة يبدأ من الواحدة (30 أبريل 2027): أول اليوم يبقى أول اليوم بعد الجمع.
+  final first = DateTime(d.year, d.month, d.day) == d;
+  return first
+      ? DateTime(d.year, d.month, d.day + n)
+      : DateTime(d.year, d.month, d.day + n, d.hour, d.minute, d.second, d.millisecond);
+}
 int daysBetween(DateTime from, DateTime to) => DateTime.utc(to.year, to.month, to.day)
     .difference(DateTime.utc(from.year, from.month, from.day))
     .inDays;
