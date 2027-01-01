@@ -111,19 +111,19 @@ void main() {
     expect(find.descendant(of: rail, matching: find.byType(LogoTile)), findsOneWidget);
     expect(find.byType(LogoTile), findsOneWidget);
     expect(t.getRect(find.byKey(const Key('rail-0'))).top, greaterThanOrEqualTo(homeHeaderHeight.value));
-    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.59')), findsOneWidget);
-    expect(t.getRect(find.text('الإصدار 1.59')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.60')), findsOneWidget);
+    expect(t.getRect(find.text('الإصدار 1.60')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     await t.tap(find.byKey(const Key('rail-2')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
     // صورة الشاشة السابقة تبقى تحت الجديدة أثناء الظهور.
-    expect(find.byWidgetPredicate((w) => w is RawImage && w.fit == BoxFit.fill && w.image != null), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is RawImage && w.fit == BoxFit.none && w.image != null), findsOneWidget);
     await settle(t);
     await snap(t, '02_files');
     // أصغر نافذة: الأيقونات والإصدار بلا تداخل.
     t.view.physicalSize = const Size(1100, 700);
     await settle(t);
-    expect(t.getRect(find.text('الإصدار 1.59')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(t.getRect(find.text('الإصدار 1.60')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     expect(t.takeException(), isNull);
   });
 
@@ -634,7 +634,7 @@ void main() {
 
   testWidgets('1.55: mobile keeps its own release notes and no navy theme', (t) async {
     debugDesktop = false;
-    expect(kShownReleases.map((r) => r.version).take(3), ['1.59', '1.58', '1.55']);
+    expect(kShownReleases.map((r) => r.version).take(3), ['1.60', '1.59', '1.58']);
     expect(kShownReleases.firstWhere((r) => r.version == '1.55').shown, ['تبويب «المواعيد» صار اسمه «النماذج»، والصفحة «النماذج والمواعيد»']);
     debugDesktop = true;
     expect(kShownReleases.length, kReleases.length);

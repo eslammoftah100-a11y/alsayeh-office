@@ -336,13 +336,14 @@ class _ThemeMini extends StatelessWidget {
 
 /// الإجازات الرسمية.
 class HolidaysScreen extends StatefulWidget {
-  const HolidaysScreen({super.key});
+  const HolidaysScreen({super.key, this.year});
+  final int? year;
   @override
   State<HolidaysScreen> createState() => _HolidaysScreenState();
 }
 
 class _HolidaysScreenState extends State<HolidaysScreen> {
-  late int year = today().year;
+  late int year = widget.year ?? today().year;
 
   Future<void> _edit(BuildContext context, [Holiday? h]) async {
     final s = context.read<AppState>();
@@ -425,7 +426,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
     await showAppSheet(
       context,
       title: e.name,
-      sub: 'تاريخ متوقع بالحساب الفلكي. عدّله حسب الإعلان الرسمي ثم ثبّته، فتُمد به المواعيد',
+      sub: '${e.fixed ? 'تاريخها ثابت كل سنة، وقد تُرحَّل الإجازة بقرار' : 'تاريخ متوقع بالحساب الفلكي'}. عدّله حسب الإعلان الرسمي ثم ثبّته، فتُمد به المواعيد',
       children: (c) => [
         StatefulBuilder(
           builder: (c, set) => Column(
@@ -478,8 +479,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
       ..sort((a, b) => a.date.compareTo(b.date));
     final years = {
       ...s.holidays.map((h) => h.date.year),
-      today().year,
-      today().year + 1,
+      for (var i = 0; i < kHolidayYears; i++) today().year + i,
     }.toList()..sort();
     return Scaffold(
       backgroundColor: p.deep,
@@ -561,37 +561,9 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                   ),
                 ),
                 const Gap(12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('إجازات $year', style: head(FS.sub, p.onch)),
-                    ),
-                    for (final y in years)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 6),
-                        child: Tap(
-                          onTap: () => setState(() => year = y),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: p.ch2,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: y == year ? p.gold : Colors.transparent,
-                              ),
-                            ),
-                            child: Text(
-                              '$y',
-                              style: txt(FS.cap, y == year ? p.gold : p.onch2),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                _YearStrip(years: years, selected: year, onPick: (y) => setState(() => year = y)),
+                const Gap(12),
+                Text('إجازات $year', style: head(FS.sub, p.onch)),
                 const Gap(4),
                 Text(
                   'تُعدَّل حسب إعلان الحكومة',
@@ -608,7 +580,7 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                       ? Padding(
                           padding: const EdgeInsets.all(16),
                           child: Text(
-                            'لا توجد إجازات مسجلة لهذه السنة',
+                            'لم يُثبَّت تاريخ أي إجازة في هذه السنة بعد',
                             style: txt(FS.body, p.onch2),
                           ),
                         )
@@ -679,10 +651,10 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                 ),
                 if (expected.isNotEmpty) ...[
                   const Gap(14),
-                  Text('أعياد بتاريخ متوقع', style: head(FS.sub, p.onch)),
+                  Text('إجازات لم يُثبَّت تاريخها', style: head(FS.sub, p.onch)),
                   const Gap(2),
                   Text(
-                    'بالحساب الفلكي. تنبّه على الميعاد الذي يوافقها ولا تمدّه حتى يُثبَّت التاريخ المعلن',
+                    'تنبّه على الميعاد الذي يوافقها ولا تمدّه حتى يُثبَّت تاريخها المعلن${s.can('holidays.add') ? '. اضغط على الإجازة لتثبيتها' : ''}',
                     style: txt(FS.cap, p.onch2, height: 1.6),
                   ),
                   const Gap(8),
@@ -713,7 +685,9 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                                     ),
                                   ),
                                   const Gap(6),
-                                  Pill('متوقع', bg: p.ch2, fg: p.gold),
+                                  Text(weekday(expected[i].first), style: txt(FS.cap, p.onch2)),
+                                  const Gap(8),
+                                  Pill(expected[i].fixed ? 'لم تُثبَّت' : 'متوقع', bg: p.ch2, fg: expected[i].fixed ? p.onch2 : p.gold),
                                   if (s.can('holidays.add')) ...[const Gap(6), AppIcon('chev', color: p.onch2, size: 16)],
                                 ],
                               ),
@@ -734,6 +708,59 @@ class _HolidaysScreenState extends State<HolidaysScreen> {
                 icon: 'plus',
                 height: 48,
                 onTap: () => _edit(context),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// السنوات في سطر واحد يُمرَّر، والمختارة ظاهرة دائماً.
+class _YearStrip extends StatefulWidget {
+  const _YearStrip({required this.years, required this.selected, required this.onPick});
+  final List<int> years;
+  final int selected;
+  final ValueChanged<int> onPick;
+  @override
+  State<_YearStrip> createState() => _YearStripState();
+}
+
+class _YearStripState extends State<_YearStrip> {
+  final _now = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _now.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return SingleChildScrollView(
+      key: const Key('holiday-years'),
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final y in widget.years)
+            Padding(
+              key: y == widget.selected ? _now : null,
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: Tap(
+                onTap: () => widget.onPick(y),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: p.ch2,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: y == widget.selected ? p.gold : Colors.transparent, width: 1.3),
+                  ),
+                  child: Text('$y', style: txt(FS.meta, y == widget.selected ? p.gold : p.onch2, w: y == widget.selected ? FontWeight.w700 : FontWeight.w400)),
+                ),
               ),
             ),
         ],

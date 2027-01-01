@@ -203,9 +203,9 @@ void main() {
   });
 
   test('1.59: العيد المتوقع ينبّه ولا يمد الميعاد حتى يثبّته المكتب', () {
-    expect(kExpectedHolidays.where((e) => e.year == 2027).length, 5);
+    expect(expectedIn(2027).where((e) => !e.fixed).length, 5);
     final due = DateTime(2027, 3, 9); // أول الفطر المتوقع، ثلاثاء
-    final before = HolidayCalendar(const [], expected: kExpectedHolidays.expand((e) => e.dates)).adjust(due);
+    final before = HolidayCalendar(const [], expected: expectedIn(2027).expand((e) => e.dates)).adjust(due);
     expect((before.alert, before.expected, before.extended), (true, true, false));
     final after = HolidayCalendar([for (var i = 0; i < 3; i++) DateTime(2027, 3, 9 + i)]).adjust(due);
     expect(after.extended, isTrue);
@@ -271,8 +271,7 @@ void main() {
   });
 
   test('1.59: بنود الكمبيوتر لا تظهر في «ما الجديد» على الموبايل', () {
-    final n = kReleases.first;
-    expect(n.version, '1.59');
+    final n = kReleases.firstWhere((r) => r.version == '1.59');
     for (final w in ['السحب والإفلات', 'شريط التنقل', 'أعلى اليسار', 'بالأصفر', 'المزدوج']) {
       expect(n.mobile!.any((x) => x.contains(w)), isFalse, reason: w);
     }

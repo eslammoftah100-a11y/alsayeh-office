@@ -12,6 +12,7 @@ import '../state/app_state.dart';
 import '../widgets/logo.dart';
 import '../widgets/ui.dart';
 import '../widgets/nav.dart';
+import '../widgets/update_sheet.dart';
 import 'recovery_screens.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -210,6 +211,7 @@ class _LoginScreenState extends State<LoginScreen>
     final s = context.watch<AppState>();
     return Scaffold(
       backgroundColor: p.deep,
+      bottomNavigationBar: const LoginUpdateStrip(),
       body: Stack(
         children: [
           // توهّج ذهبي هادئ خلف الشعار

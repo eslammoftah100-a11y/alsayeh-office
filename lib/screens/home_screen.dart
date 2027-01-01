@@ -28,6 +28,7 @@ import 'recovery_screens.dart';
 import 'login_screen.dart';
 import 'new_file_screen.dart';
 import 'search_screen.dart';
+import 'settings_screens.dart' show HolidaysScreen;
 import 'returns_screen.dart';
 import 'shell.dart';
 import 'tasks_screen.dart';
@@ -115,6 +116,8 @@ class _HomeScreenState extends State<HomeScreen> {
     UpdateService.autoChecked = true;
     final c = UpdateController.I;
     // نسخة منزّلة من قبل: «جاهز للتثبيت» مباشرة، وتنزيل لم يكتمل يُستكمل من حيث توقف.
+    // بدأ التحديث من شاشة الدخول: يُكمل كما هو.
+    if (c.ready || c.downloading) return;
     await c.restore();
     if (c.ready || c.downloading) return;
     try {
@@ -151,6 +154,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final rets = s.returnsThisMonth;
     final remaining = rets.where((r) => !r.submitted).toList();
     final alert = up.where((u) => u.alert && daysLeft(u.due) <= 10).firstOrNull;
+    // بسبب إجازة لم يُثبَّت تاريخها: الميعاد كما هو.
+    final maybe = alert?.formId != null && s.formDue(s.forms.firstWhere((f) => f.id == alert!.formId)).expected;
     final openMine = s.myTasks
         .where((t) => t.status != TaskStatus.done)
         .toList();
@@ -327,7 +332,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       const Gap(4),
                       if (alert != null) ...[
                         NoteBox(
-                          text: alert.original != alert.due
+                          text: maybe
+                              ? 'آخر ميعاد ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) قد يوافق إجازة لم يُثبَّت تاريخها، والميعاد ${wdm(alert.due)} كما هو'
+                              : alert.original != alert.due
                               ? 'آخر يوم لـ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) يوافق ${wdm(alert.original)}، والميعاد اتمد لـ${wdm(alert.due)}'
                               : 'اليوم السابق لآخر ميعاد ${alert.title.replaceFirst('آخر ميعاد للطعن على ', '')} (${alert.sub.split(' · ').first}) عطلة، والميعاد ${wdm(alert.due)}',
                           bg: p.extb,
@@ -863,6 +870,8 @@ Future<void> showNotifications(BuildContext context) {
                                       ),
                                     ),
                                   );
+                                } else if (n.ref.startsWith('hday:')) {
+                                  push(context, HolidaysScreen(year: int.tryParse(n.ref.split('-').elementAtOrNull(1) ?? '')));
                                 } else if (n.ref.startsWith('inst:')) {
                                   push(
                                     context,

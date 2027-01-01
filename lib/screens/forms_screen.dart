@@ -659,6 +659,10 @@ class _FormDetailScreenState extends State<FormDetailScreen> {
                     'آخر يوم ${wdm(d.original)} يوافق عطلة، والميعاد اتمد لـ${wdm(d.effective)}',
                   ),
                 ],
+                if (d != null && d.expected && !f.done && f.manualDue == null) ...[
+                  const Gap(10),
+                  ExtBadge('آخر يوم ${wdm(d.original)} قد يوافق إجازة لم يُثبَّت تاريخها، والميعاد كما هو حتى تثبيتها'),
+                ],
                 if (f.done) ...[
                   const Gap(10),
                   NoteBox(

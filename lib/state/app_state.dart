@@ -1550,7 +1550,16 @@ class AppState extends ChangeNotifier {
     await repo.upsert(Col.files, f.toMap());
   }
 
-  HolidayCalendar get calendar => HolidayCalendar(holidays.map((h) => h.date), expected: pendingExpected(holidays).expand((e) => e.dates));
+  /// يُحسب مرة، ويُعاد حسابه لو تغيّرت الإجازات المسجلة أو السنة.
+  HolidayCalendar get calendar {
+    final key = Object.hash(today().year, Object.hashAll([for (final h in holidays) Object.hash(h.date, h.name)]));
+    if (_calendar case final c? when key == _calendarKey) return c;
+    _calendarKey = key;
+    return _calendar = HolidayCalendar(holidays.map((h) => h.date), expected: pendingExpected(holidays).expand((e) => e.dates));
+  }
+
+  HolidayCalendar? _calendar;
+  int? _calendarKey;
 
   Due formDue(TaxForm f) {
     final base = calendar.fromNotice(f.noticeDate, f.days);
@@ -1559,6 +1568,7 @@ class AppState extends ChangeNotifier {
         original: base.original,
         effective: dayOnly(f.manualDue!),
         alert: base.alert,
+        expected: base.expected,
       );
     return base;
   }
@@ -2672,6 +2682,19 @@ class AppState extends ChangeNotifier {
           '${f.name} · ملف ${fl?.codeLabel} · ${fl?.title}',
         );
     }
+    // 1.60: تذكير من يسجل الإجازات بتثبيت تاريخها قبلها بأسبوع، ثم قبلها بيومين لو لم تُثبَّت.
+    if (can('holidays.add')) {
+      for (final e in pendingExpected(holidays, years: 2)) {
+        final left = daysLeft(e.first);
+        if (step(left, const [7, 2]) case final k?)
+          await once(
+            'hday:${e.id}:$k',
+            'cal',
+            'إجازة تحتاج تثبيت تاريخها',
+            '${e.name} · ${e.fixed ? '' : 'متوقع '}${wdm(e.first)} · لا يُمد بها أي ميعاد قبل تثبيت التاريخ المعلن',
+          );
+      }
+    }
     for (final f in upcomingExams) {
       final left = daysLeft(f.examDate!);
       final fl = file(f.fileId);
@@ -3001,9 +3024,9 @@ class AppState extends ChangeNotifier {
     final list = [
       for (var i = 0; i < days; i++)
         Holiday(
-          id: 'exp-${e.year}-${kExpectedHolidays.indexOf(e)}-$i',
+          id: '${e.id}-$i',
           date: addDays(first, i),
-          name: e.key == 'الأضحى' ? (i == 0 ? 'وقفة عرفات (عيد الأضحى)' : 'عيد الأضحى') : e.name,
+          name: e.keys.contains('الأضحى') ? (i == 0 ? 'وقفة عرفات (عيد الأضحى)' : 'عيد الأضحى') : e.name,
         ),
     ];
     holidays.addAll(list);

@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import '../core/platform.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -137,6 +139,76 @@ class UpdateStrip extends StatelessWidget {
         }
         return const SizedBox.shrink();
       },
+    );
+  }
+}
+
+/// 1.60: شاشة الدخول: شريط «يوجد تحديث جديد» يظهر وحده إذا نُشر إصدار أحدث، فالتحديث لا ينتظر الدخول
+/// ولا خادم المكتب. التحقق تلقائي وصامت، وبلا إنترنت لا يظهر شيء.
+class LoginUpdateStrip extends StatefulWidget {
+  const LoginUpdateStrip({super.key});
+  @override
+  State<LoginUpdateStrip> createState() => _LoginUpdateStripState();
+}
+
+class _LoginUpdateStripState extends State<LoginUpdateStrip> {
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    final c = UpdateController.I;
+    if (Platform.environment.containsKey('FLUTTER_TEST') || c.downloading || c.ready) return;
+    try {
+      await c.restore();
+      if (!c.downloading && !c.ready) await c.check();
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UpdateController.I;
+    return SafeArea(
+      top: false,
+      child: ListenableBuilder(
+        listenable: c,
+        builder: (context, _) {
+          final info = c.available;
+          if (c.downloading || c.ready || info == null || c.sheetOpen) return const UpdateStrip();
+          final p = AppPalette.of(context);
+          return Semantics(
+            button: true,
+            label: 'يوجد تحديث جديد',
+            child: Material(
+              color: p.wab,
+              child: InkWell(
+                key: const Key('login-update'),
+                mouseCursor: WidgetStateMouseCursor.clickable,
+                onTap: () => showUpdateSheet(context, info),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
+                  child: Row(
+                    children: [
+                      AppIcon('download', color: p.grn, size: 18),
+                      const Gap(9),
+                      Expanded(
+                        child: Text(
+                          'يوجد تحديث جديد · الإصدار ${info.version.replaceFirst(RegExp(r'\.0$'), '')}',
+                          style: txt(FS.meta, p.wai, w: FontWeight.w700),
+                        ),
+                      ),
+                      const Gap(8),
+                      Text('تحديث الآن', style: txt(FS.meta, p.grn, w: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
