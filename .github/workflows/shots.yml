@@ -1,0 +1,34 @@
+name: لقطات 1.62
+on:
+  push:
+    branches: ['claude/release-1.62-shots']
+permissions:
+  contents: write
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: test
+        env:
+          TZ: Africa/Cairo
+        run: |
+          mkdir -p /tmp/s build/screens/v162 build/exports/v162
+          flutter pub get > /dev/null
+          P=${{ matrix.part }}
+          if [ $P = 0 ]; then flutter analyze --no-fatal-infos --no-fatal-warnings > /tmp/s/analyze.txt 2>&1 || true; fi
+          N=('التقارير|التاريخ|ما الجديد|الافتراضي|اختيار|المعاينة' 'الموبايل [0-9]|الكمبيوتر بعرض|حافة' 'ما قبل الدخول')
+          flutter test --dart-define=SHOTS162=true --name "${N[$P]}" test/v162_test.dart > /tmp/s/test$P.txt 2>&1 || true
+          cp -r build/screens/v162 /tmp/s/shots; cp -r build/exports/v162 /tmp/s/reports
+          cd /tmp/s && git init -q -b ci-shots-$P && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-shots-$P
