@@ -169,7 +169,7 @@ void main() {
           await t.pump();
           for (final ms in [40, 60, 80]) {
             await t.pump(Duration(milliseconds: ms));
-            await check('mouse_${i}_$ms', i == 2 && ms == 60);
+            await check('mouse_${i}_$ms', i == 2);
           }
           await t.pump(const Duration(milliseconds: 400));
           await t.pump(const Duration(milliseconds: 400));
@@ -182,6 +182,8 @@ void main() {
             await t.pump();
             await t.pump(Duration(milliseconds: gap));
             await check('tab${gap}_$k', k >= 7);
+            // بعد أول ضغطة: القسم كامل الوضوح من أول إطار، لا كلام فوق كلام.
+            if (k > 0) expect(find.byWidgetPredicate((w) => w is RawImage && w.fit == BoxFit.none), findsNothing);
           }
           await t.pump(const Duration(milliseconds: 500));
           await t.pump(const Duration(milliseconds: 500));

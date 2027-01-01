@@ -65,7 +65,8 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
   ui.Image? _old;
   final _snapKey = GlobalKey();
 
-  DateTime _movedAt = DateTime(2000);
+  /// يعمل بعد كل انتقال: انتقال آخر قبل انتهائه يُعد متتابعاً.
+  late final _recent = AnimationController(vsync: this, duration: const Duration(milliseconds: 400));
 
   void _dropSnapshot() {
     _old?.dispose();
@@ -143,6 +144,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
   void dispose() {
     UpdateController.I.removeListener(_onUpdate);
     _page.dispose();
+    _recent.dispose();
     _old?.dispose();
     if (current == this) current = null;
     super.dispose();
@@ -357,10 +359,9 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
   void select(int i, {bool reset = false}) {
     final changed = i != index;
     // التنقل المتتابع (Tab مضغوطاً) يفتح القسم فوراً: لا صورة لشاشة لم تكتمل، ولا كلام فوق كلام.
-    final now = DateTime.now();
-    final calm = _page.value == 1 && now.difference(_movedAt) > const Duration(milliseconds: 350);
+    final calm = _page.value == 1 && !_recent.isAnimating;
     if (changed && isDesktop) {
-      _movedAt = now;
+      _recent.forward(from: 0);
       calm ? _snapshot() : _dropSnapshot();
     }
     if (i == index || reset) {
