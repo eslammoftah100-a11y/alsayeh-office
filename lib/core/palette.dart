@@ -386,6 +386,7 @@ ThemeData buildTheme(AppPalette p) {
     extensions: [p],
   );
   return base.copyWith(
+    pageTransitionsTheme: isDesktop ? const PageTransitionsTheme(builders: {TargetPlatform.windows: QuietFade(), TargetPlatform.linux: QuietFade(), TargetPlatform.macOS: QuietFade(), TargetPlatform.android: QuietFade()}) : null,
     textTheme: base.textTheme.apply(
       bodyColor: p.ink,
       displayColor: p.ink,
@@ -464,4 +465,16 @@ class DayLight extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// 1.60 الكمبيوتر: الصفحة الداخلية تظهر مكانها بهدوء بلا انزلاق ولا تكبير، فيبقى الإطار الغامق ثابتاً حولها.
+class QuietFade extends PageTransitionsBuilder {
+  const QuietFade();
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 240);
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 200);
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) =>
+      FadeTransition(opacity: animation.drive(CurveTween(curve: Curves.easeInOut)), child: child);
 }

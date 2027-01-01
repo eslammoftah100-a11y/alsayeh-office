@@ -257,7 +257,7 @@ class _PaneSplitterState extends State<PaneSplitter> {
         },
         onDoubleTap: widget.onReset,
         child: Container(
-          width: 10,
+          width: snapPx(10, MediaQuery.devicePixelRatioOf(context)),
           height: double.infinity,
           // 1.59: بلون الإطار، فتبدو القائمة والمعاينة صفحتين داخل إطار واحد.
           color: p.ch,

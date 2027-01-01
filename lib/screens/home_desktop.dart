@@ -343,7 +343,8 @@ class _DesktopHomeState extends State<DesktopHome> {
                         final off = _scroll.hasClients ? _scroll.offset : 0.0;
                         final t = (off / 70).clamp(0.0, 1.0);
                         return Container(
-                          color: p.bg,
+                          // ركن الصفحة الأيسر ملفوف كباقي الشاشات، والرأس يظهر خلفه.
+                          decoration: BoxDecoration(color: p.bg, borderRadius: const BorderRadius.only(topLeft: Radius.circular(kPageCurve))),
                           height: full + (small - full) * t + 20,
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                           child: Row(

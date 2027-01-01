@@ -47,9 +47,9 @@ class SideRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final now = tabs.indexOf(selected);
-    return Container(
-      width: 100,
-      color: p.ch,
+    // بلا لون: يُرسم على أرضية الإطار الواحدة.
+    return SizedBox(
+      width: snapPx(100, MediaQuery.devicePixelRatioOf(context)),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: now.toDouble()),
         duration: const Duration(milliseconds: 300),

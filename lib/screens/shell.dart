@@ -65,9 +65,15 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
   ui.Image? _old;
   final _snapKey = GlobalKey();
 
-  void _snapshot() {
+  DateTime _movedAt = DateTime(2000);
+
+  void _dropSnapshot() {
     _old?.dispose();
     _old = null;
+  }
+
+  void _snapshot() {
+    _dropSnapshot();
     final box = _snapKey.currentContext?.findRenderObject();
     if (box is! RenderRepaintBoundary) return;
     try {
@@ -79,7 +85,10 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
   Widget _railLayout(Widget body) {
     if (!isDesktop) return body;
     final p = AppPalette.of(context);
-    return LayoutBuilder(builder: (context, box) => ValueListenableBuilder<double>(
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    // 1.60: القائمة والرأس والشريط الأيسر قطعة واحدة: أرضية غامقة واحدة تحت كل شيء، وحافتا الصفحة
+    // على بكسل كامل مهما كان تكبير ويندوز، فلا يظهر لون الصفحة بينها.
+    return ColoredBox(color: p.ch, child: LayoutBuilder(builder: (context, box) => ValueListenableBuilder<double>(
       valueListenable: homeHeaderHeight,
       builder: (context, header, _) {
         final tabs = railTabs(context.watch<AppState>().can('requests.view'));
@@ -101,7 +110,11 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
                     return Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (moving && _old != null) RawImage(image: _old, fit: BoxFit.fill) else const SizedBox(),
+                        // بكسل مقابل بكسل بلا مط.
+                        if (moving && _old != null)
+                          RawImage(image: _old, scale: dpr, fit: BoxFit.none, alignment: Alignment.topLeft, filterQuality: FilterQuality.none)
+                        else
+                          const SizedBox(),
                         Opacity(opacity: moving ? Curves.easeInOutCubic.transform(_page.value) : 1, child: ColoredBox(color: p.bg, child: child)),
                       ],
                     );
@@ -109,12 +122,12 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
                 ),
               ),
             ),
-            // 1.59: الصفحة نافذة داخل الإطار: شريط رفيع بلون الرأس يسارها، وهي ممتدة لآخر الشاشة.
-            ColoredBox(color: p.ch, child: const SizedBox(width: kPageStrip)),
+            // 1.59: الصفحة نافذة داخل الإطار: شريط رفيع من أرضيته يسارها، وهي ممتدة لآخر الشاشة.
+            SizedBox(width: snapPx(kPageStrip, dpr)),
           ],
         );
       },
-    ));
+    )));
   }
 
   static const _app = MethodChannel('alsayeh/app');
@@ -217,7 +230,8 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
       PageRouteBuilder(
         settings: const RouteSettings(name: 'preview'),
         pageBuilder: (_, _, _) => page,
-        transitionDuration: const Duration(milliseconds: 220),
+        // أول فتح: الانزلاق وحده يكفي، فلا يبهت رأس المعاينة فوق أرضية فارغة.
+        transitionDuration: Duration(milliseconds: _shown[i] > 1 ? 220 : 0),
         transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
       ),
       (r) => r.isFirst,
@@ -263,7 +277,8 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
         return ValueListenableBuilder<double?>(
           valueListenable: s.paneRatio,
           builder: (context, ratio, _) {
-            final paneWidth = paneWidthFor(width, ratio ?? (library ? 0.6 : byStep));
+            final dpr = MediaQuery.devicePixelRatioOf(context);
+            final paneWidth = snapPx(paneWidthFor(width, ratio ?? (library ? 0.6 : byStep)), dpr);
             return Row(
               textDirection: TextDirection.rtl,
               children: [
@@ -295,7 +310,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
                     ],
                   ),
                   builder: (_, v, child) => SizedBox(
-                    width: paneWidth * v,
+                    width: snapPx(paneWidth * v, dpr),
                     child: ClipRect(
                       child: OverflowBox(alignment: Alignment.centerRight, minWidth: paneWidth, maxWidth: paneWidth, child: child),
                     ),
@@ -341,7 +356,13 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
 
   void select(int i, {bool reset = false}) {
     final changed = i != index;
-    if (changed && isDesktop) _snapshot();
+    // التنقل المتتابع (Tab مضغوطاً) يفتح القسم فوراً: لا صورة لشاشة لم تكتمل، ولا كلام فوق كلام.
+    final now = DateTime.now();
+    final calm = _page.value == 1 && now.difference(_movedAt) > const Duration(milliseconds: 350);
+    if (changed && isDesktop) {
+      _movedAt = now;
+      calm ? _snapshot() : _dropSnapshot();
+    }
     if (i == index || reset) {
       _keys[i].currentState?.popUntil((r) => r.isFirst);
       _panes[i].currentState?.popUntil((r) => r.isFirst);
@@ -352,7 +373,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
         ..add(index);
     }
     setState(() => index = i);
-    if (changed && isDesktop) _page.forward(from: 0);
+    if (changed && isDesktop) calm ? _page.forward(from: 0) : _page.value = 1;
   }
 
   /// يفتح شاشة داخل التبويب الحالي، فيرجع منها للشاشة التي جاء منها.
@@ -405,7 +426,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
         }
       },
       child: _withShortcuts(Scaffold(
-        backgroundColor: p.bg,
+        backgroundColor: isDesktop ? p.ch : p.bg,
         body: _railLayout(LayoutBuilder(
           builder: (context, c) => IndexedStack(
             index: index,

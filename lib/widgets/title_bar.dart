@@ -56,7 +56,7 @@ class _TitleFrameState extends State<TitleFrame> with WindowListener {
       valueListenable: windowFullScreen,
       builder: (context, full, _) {
         // ملء الشاشة (F11) بلا شريط؛ ويبقى الشكل نفسه حتى لا تُبنى الشاشات من جديد.
-        final h = full ? 0.0 : kTitleBarHeight;
+        final h = full ? 0.0 : snapPx(kTitleBarHeight, mq.devicePixelRatio);
         return DragToResizeArea(
           resizeEdgeSize: 4,
           // الجوانب والأسفل يغيّر مقاسها ويندوز نفسه؛ الحافة العليا من البرنامج.

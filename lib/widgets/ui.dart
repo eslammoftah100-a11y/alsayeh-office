@@ -3,6 +3,7 @@ import '../core/platform.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,6 +58,9 @@ const double kPageCurve = 26;
 /// عرض الشريط الرفيع يسار الصفحة.
 const double kPageStrip = 10;
 
+/// يقرّب المقاس لأقرب بكسل كامل على الشاشة بتكبيرها الحالي، فلا تبهت حافته.
+double snapPx(double v, double dpr) => (v * dpr).round() / dpr;
+
 /// خلفية رأس الشاشة. الموبايل: حوافه السفلية ملفوفة لأسفل بـ[radius].
 /// 1.59 الكمبيوتر: الصفحة نافذة ركناها العلويان ملفوفان، والرأس يحيط بهما؛ وبلا [right] يلتصق
 /// لسان «الرئيسية» بأعلى الصفحة في خط واحد.
@@ -78,8 +82,35 @@ class HeaderFrame extends StatelessWidget {
     }
     return CustomPaint(
       painter: _PageCorners(p.ch, right),
-      child: Container(color: p.ch, padding: padding, child: child),
+      child: _WholePixelHeight(dpr: MediaQuery.devicePixelRatioOf(context), child: Padding(padding: padding, child: child)),
     );
+  }
+}
+
+/// ارتفاع الرأس بكسل كامل دائماً، فتنتهي حافته عند أول الصفحة بلا خط باهت.
+class _WholePixelHeight extends SingleChildRenderObjectWidget {
+  const _WholePixelHeight({required this.dpr, required super.child});
+  final double dpr;
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWholeHeight(dpr);
+  @override
+  void updateRenderObject(BuildContext context, _RenderWholeHeight o) => o.dpr = dpr;
+}
+
+class _RenderWholeHeight extends RenderProxyBox {
+  _RenderWholeHeight(this._dpr);
+  double _dpr;
+  set dpr(double v) {
+    if (v == _dpr) return;
+    _dpr = v;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    child!.layout(constraints, parentUsesSize: true);
+    final s = child!.size;
+    size = constraints.constrain(Size(s.width, (s.height * _dpr - 0.01).ceil() / _dpr));
   }
 }
 
@@ -91,11 +122,15 @@ class _PageCorners extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const r = kPageCurve;
-    final h = size.height - 0.5, w = size.width;
+    final h = size.height, w = size.width;
+    // يبدآن من داخل الرأس ببكسلين، فلا يظهر خط بينه وبينهما.
+    const over = 2.0;
     final paint = Paint()..color = color;
+    canvas.drawRect(Offset.zero & size, paint);
     canvas.drawPath(
       Path()
-        ..moveTo(0, h)
+        ..moveTo(0, h - over)
+        ..lineTo(r, h - over)
         ..lineTo(r, h)
         ..arcToPoint(Offset(0, h + r), radius: const Radius.circular(r), clockwise: false)
         ..close(),
@@ -104,7 +139,8 @@ class _PageCorners extends CustomPainter {
     if (right) {
       canvas.drawPath(
         Path()
-          ..moveTo(w, h)
+          ..moveTo(w, h - over)
+          ..lineTo(w - r, h - over)
           ..lineTo(w - r, h)
           ..arcToPoint(Offset(w, h + r), radius: const Radius.circular(r))
           ..close(),
