@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/platform.dart';
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
@@ -51,7 +52,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
       return const NoAccessScreen(title: 'دليل المأموريات');
     final q = _q.text.trim();
     final list = _listFor(s, _filter);
-    return Scaffold(
+    return SearchScope(query: q, child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
@@ -66,6 +67,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
                   onTap: () =>
                       showExportSheet(context, taxOfficesReport(list, _filter)),
                 ),
+              if (isDesktop && s.can('offices.add')) AddWord('إضافة مأمورية', key: const Key('add-office'), onTap: () => editTaxOffice(context)),
             ],
             extra: HeaderSearch(
               controller: _q,
@@ -117,7 +119,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
               },
             ),
           ),
-          if (s.can('offices.add'))
+          if (!isDesktop && s.can('offices.add'))
             BottomActions(
               children: [
                 PBtn(
@@ -129,7 +131,7 @@ class _TaxOfficesScreenState extends State<TaxOfficesScreen> {
             ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -169,7 +171,7 @@ class OfficeCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    HiText(
                       o.name,
                       style: txt(
                         FS.data,

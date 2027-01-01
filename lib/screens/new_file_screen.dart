@@ -166,7 +166,7 @@ List<LegalFieldDef> legalFieldDefs(String type) {
 }
 
 /// ملف جديد: أعمال ضريبية أو قانونية، بنفس العد المستمر، مع ربطه بعميل.
-class NewFileScreen extends StatefulWidget {
+class NewFileScreen extends StatefulWidget implements EntryScreen {
   const NewFileScreen({super.key, this.clientId, this.editFileId});
   final String? clientId;
   final String? editFileId;

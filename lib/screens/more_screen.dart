@@ -613,8 +613,8 @@ Widget _page(BuildContext context, List<(String, List<_MoreItem>)> groups) {
     backgroundColor: p.bg,
     body: Column(
       children: [
-        Container(
-          decoration: BoxDecoration(color: p.ch, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22))),
+        HeaderFrame(
+          radius: 22,
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Row(
             children: [
@@ -844,6 +844,7 @@ class TeamScreen extends StatelessWidget {
           TopHeader(
             title: 'أعضاء المكتب',
             sub: membersCount(s.activeMembers.length),
+            right: [if (isDesktop && s.canAddMembers) AddWord('إضافة عضو', key: const Key('add-member'), onTap: () => pushFull(context, const AddMemberScreen()))],
           ),
           Expanded(
             child: ListView(
@@ -919,7 +920,7 @@ class TeamScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (s.canAddMembers)
+          if (!isDesktop && s.canAddMembers)
             BottomActions(
               children: [
                 PBtn(
@@ -936,7 +937,7 @@ class TeamScreen extends StatelessWidget {
 }
 
 /// إضافة عضو أو تعديله.
-class AddMemberScreen extends StatefulWidget {
+class AddMemberScreen extends StatefulWidget implements EntryScreen {
   const AddMemberScreen({super.key, this.memberId});
   final String? memberId;
   @override

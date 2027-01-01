@@ -1113,7 +1113,7 @@ Future<void> editSeizure(BuildContext context, DebtCase d, Seizure? z) async {
 }
 
 /// إضافة مديونية أو تعديلها.
-class DebtFormScreen extends StatefulWidget {
+class DebtFormScreen extends StatefulWidget implements EntryScreen {
   const DebtFormScreen({super.key, required this.fileId, this.debtId});
   final String fileId;
   final String? debtId;

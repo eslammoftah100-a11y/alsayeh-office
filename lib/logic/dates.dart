@@ -205,3 +205,11 @@ String officesCount(int n) => countAr(
   many: 'مأمورية',
   zero: 'لا توجد مأموريات',
 );
+String requestsCount(int n) => countAr(
+  n,
+  one: 'طلب واحد',
+  two: 'طلبان',
+  few: 'طلبات',
+  many: 'طلباً',
+  zero: 'لا توجد طلبات',
+);

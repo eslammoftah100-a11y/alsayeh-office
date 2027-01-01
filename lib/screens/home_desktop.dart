@@ -65,8 +65,9 @@ class _DesktopHomeState extends State<DesktopHome> {
       if (late > 0) 'مهام متأخرة $late',
     ].join(' · ');
 
-    final header = Container(
-      decoration: BoxDecoration(color: p.ch, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(30))),
+    final header = HeaderFrame(
+      radius: 30,
+      right: false,
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/platform.dart';
+import '../services/file_drop.dart';
 import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/models.dart';
@@ -171,14 +173,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Future<void> _add(BuildContext context) async {
-    final s = context.read<AppState>();
-    final docs = await chooseDocs(
+  Future<void> _add(BuildContext context) async => _addDocs(
+    context,
+    await chooseDocs(
       context,
       title: 'إضافة إلى المكتبة',
       sub: 'صور من الكاميرا أو المعرض، أو ملفات PDF أو Word',
       askName: false,
-    );
+    ),
+  );
+
+  /// الاسم والتصنيف لكل ملف ثم الرفع (من الزر، أو بالسحب والإفلات على الكمبيوتر).
+  Future<void> _addDocs(BuildContext context, List<PickedDoc> docs) async {
+    final s = context.read<AppState>();
     if (docs.isEmpty || !context.mounted) return;
     final metas = <({String name, String cat})?>[];
     for (var i = 0; i < docs.length; i++) {
@@ -322,13 +329,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final q = _q.text.trim();
     final all = s.libraryItems;
     final list = _listFor(s, _cat);
-    return Scaffold(
+    return DropZone(
+      label: 'أفلت الملف هنا لإضافته إلى المكتبة',
+      enabled: s.can('library.add'),
+      onDocs: (docs) => _addDocs(context, docs),
+      child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
           TopHeader(
             title: 'المكتبة الضريبية والقانونية',
             sub: '${list.length} من ${all.length} مادة · خاصة بالمكتب',
+            right: [if (isDesktop && s.can('library.add')) AddWord('إضافة إلى المكتبة', key: const Key('add-library'), onTap: () => _add(context))],
             extra: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -453,7 +465,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               },
             ),
           ),
-          if (s.can('library.add'))
+          if (!isDesktop && s.can('library.add'))
             BottomActions(
               children: [
                 PBtn(
@@ -465,7 +477,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
         ],
       ),
-    );
+    ));
   }
 }
 

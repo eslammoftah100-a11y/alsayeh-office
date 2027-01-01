@@ -83,7 +83,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
     if (!s.can('clients.view'))
       return const NoAccessScreen(title: 'سجل العملاء', showBack: false);
     final list = _list(s);
-    return Scaffold(
+    return SearchScope(query: _q.text, child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
@@ -100,6 +100,8 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   onTap: () =>
                       showExportSheet(context, clientsReport(s, list, _filter)),
                 ),
+              if (isDesktop && s.can('clients.add'))
+                AddWord('عميل جديد', key: const Key('add-client'), onTap: () => pushFull(context, const ClientFormScreen())),
             ],
             extra: isDesktop
                 ? HeaderTools(
@@ -150,7 +152,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
+                                  HiText(
                                     c.name,
                                     style: txt(
                                       FS.data,
@@ -182,7 +184,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
               },
             ),
           ),
-          if (s.can('clients.add'))
+          if (!isDesktop && s.can('clients.add'))
             BottomActions(
               children: [
                 PBtn(
@@ -190,7 +192,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   icon: 'plus',
                   onTap: () => pushFull(context, const ClientFormScreen()),
                 ),
-                if (!isDesktop) PBtn(
+                PBtn(
                   'من جهات الاتصال',
                   icon: 'contact',
                   onTap: () => importFromContacts(context),
@@ -199,7 +201,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
             ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -416,7 +418,7 @@ class ClientDetailScreen extends StatelessWidget {
 }
 
 /// إضافة أو تعديل عميل.
-class ClientFormScreen extends StatefulWidget {
+class ClientFormScreen extends StatefulWidget implements EntryScreen {
   const ClientFormScreen({
     super.key,
     this.clientId,

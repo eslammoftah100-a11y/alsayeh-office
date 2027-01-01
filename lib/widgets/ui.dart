@@ -2,6 +2,7 @@ import '../core/platform.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,6 +50,72 @@ class Gap extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(width: size, height: size);
 }
 
+/// نصف قطر ركني الصفحة العلويين على الكمبيوتر، ومعه انحناءة لسان الشريط.
+const double kPageCurve = 26;
+
+/// عرض الشريط الرفيع يسار الصفحة.
+const double kPageStrip = 10;
+
+/// خلفية رأس الشاشة. الموبايل: حوافه السفلية ملفوفة لأسفل بـ[radius].
+/// 1.59 الكمبيوتر: الصفحة نافذة ركناها العلويان ملفوفان، والرأس يحيط بهما؛ وبلا [right] يلتصق
+/// لسان «الرئيسية» بأعلى الصفحة في خط واحد.
+class HeaderFrame extends StatelessWidget {
+  const HeaderFrame({super.key, required this.radius, required this.padding, required this.child, this.right = true});
+  final double radius;
+  final EdgeInsets padding;
+  final Widget child;
+  final bool right;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    if (!isDesktop) {
+      return Container(
+        decoration: BoxDecoration(color: p.ch, borderRadius: BorderRadius.vertical(bottom: Radius.circular(radius))),
+        padding: padding,
+        child: child,
+      );
+    }
+    return CustomPaint(
+      painter: _PageCorners(p.ch, right),
+      child: Container(color: p.ch, padding: padding, child: child),
+    );
+  }
+}
+
+/// ركنا الصفحة تحت الرأس مباشرة.
+class _PageCorners extends CustomPainter {
+  _PageCorners(this.color, this.right);
+  final Color color;
+  final bool right;
+  @override
+  void paint(Canvas canvas, Size size) {
+    const r = kPageCurve;
+    final h = size.height - 0.5, w = size.width;
+    final paint = Paint()..color = color;
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, h)
+        ..lineTo(r, h)
+        ..arcToPoint(Offset(0, h + r), radius: const Radius.circular(r), clockwise: false)
+        ..close(),
+      paint,
+    );
+    if (right) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(w, h)
+          ..lineTo(w - r, h)
+          ..arcToPoint(Offset(w, h + r), radius: const Radius.circular(r))
+          ..close(),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PageCorners old) => old.color != color || old.right != right;
+}
+
 /// هيدر الشاشات الداخلية (فحمي، حواف سفلية 22).
 class TopHeader extends StatelessWidget {
   const TopHeader({
@@ -86,11 +153,8 @@ class TopHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: p.ch,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22)),
-      ),
+    return HeaderFrame(
+      radius: 22,
       padding: EdgeInsets.fromLTRB(
         16,
         MediaQuery.paddingOf(context).top + 12,
@@ -717,7 +781,7 @@ class Kv extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         const Gap(2),
-        Text(
+        HiText(
           v.isEmpty ? '—' : v,
           // 1.59: القيمة كاملة (الملاحظات كانت تُقص على سطرين).
           style: txt(FS.body, vColor ?? p.ink, w: FontWeight.w600),
@@ -2047,10 +2111,44 @@ class _AppFieldState extends State<AppField> {
   void initState() {
     super.initState();
     _focus.addListener(() => setState(() {}));
+    widget.controller?.addListener(_text);
+    _was = widget.controller?.text ?? '';
+  }
+
+  late String _was;
+  void _text() {
+    final c = widget.controller;
+    if (c == null || c.text == _was) return;
+    _was = c.text;
+    _edited();
+  }
+
+  /// 1.59: يعرف منها [UnsavedGuard] أن في الشاشة شيئاً لم يُحفظ.
+  void _edited() {
+    if (!mounted || widget.lock) return;
+    if (WidgetsBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+      FieldEdited().dispatch(context);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) FieldEdited().dispatch(context);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(AppField old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller?.removeListener(_text);
+      widget.controller?.addListener(_text);
+      _was = widget.controller?.text ?? '';
+    }
+    if (widget.controller == null && (old.value ?? '') != (widget.value ?? '') && old.label == widget.label) _edited();
   }
 
   @override
   void dispose() {
+    widget.controller?.removeListener(_text);
     _focus.dispose();
     super.dispose();
   }
@@ -2252,6 +2350,15 @@ class TabStop extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) => child;
+}
+
+/// 1.59 الكمبيوتر: زر الإضافة أعلى اليسار في رأس الشاشة، بشكل «إضافة قالب»، فلا يأخذ من مساحة البيانات.
+class AddWord extends StatelessWidget {
+  const AddWord(this.label, {super.key, required this.onTap, this.icon = 'plus'});
+  final String label, icon;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => BackWord(label: label, icon: icon, onTap: onTap);
 }
 
 /// شريط أزرار سفلي ثابت.
@@ -2805,6 +2912,32 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// 1.59 الكمبيوتر: كلمة البحث الحالية في الشاشة؛ يقرؤها [HiText] ليبرزها داخل النتائج.
+class SearchScope extends InheritedWidget {
+  const SearchScope({super.key, required this.query, required super.child});
+  final String query;
+  static String of(BuildContext context) =>
+      isDesktop ? (context.dependOnInheritedWidgetOfExactType<SearchScope>()?.query.trim() ?? '') : '';
+  @override
+  bool updateShouldNotify(SearchScope old) => old.query != query;
+}
+
+/// نص عادي، وعلى الكمبيوتر تظهر كلمة البحث فيه بأصفر خفيف.
+class HiText extends StatelessWidget {
+  const HiText(this.text, {super.key, required this.style, this.maxLines, this.overflow, this.textDirection});
+  final String text;
+  final TextStyle style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final TextDirection? textDirection;
+  @override
+  Widget build(BuildContext context) {
+    final q = SearchScope.of(context);
+    if (q.isEmpty) return Text(text, style: style, maxLines: maxLines, overflow: overflow, textDirection: textDirection);
+    return HText(text, q, style: style, maxLines: maxLines ?? 50, textDirection: textDirection);
+  }
+}
+
 /// نص يبرز الجزء المطابق للبحث بخلفية صفراء.
 class HText extends StatelessWidget {
   const HText(
@@ -2838,11 +2971,14 @@ class HText extends StatelessWidget {
       spans.add(
         TextSpan(
           text: text.substring(a, b),
-          style: const TextStyle(
-            backgroundColor: Color(0xFFFFE259),
-            color: Color(0xFF1E2023),
-            fontWeight: FontWeight.w700,
-          ),
+          // 1.59 الكمبيوتر: أصفر أهدأ، ويتبع المظهر الليلي.
+          style: isDesktop
+              ? TextStyle(backgroundColor: AppPalette.of(context).dark ? const Color(0x59E3C15A) : const Color(0xFFFFF0A6))
+              : const TextStyle(
+                  backgroundColor: Color(0xFFFFE259),
+                  color: Color(0xFF1E2023),
+                  fontWeight: FontWeight.w700,
+                ),
         ),
       );
       at = b;

@@ -1,3 +1,4 @@
+import '../services/file_drop.dart';
 import '../widgets/law6_badge.dart';
 import 'request_screens.dart' show showFormPreview, DownloadForms;
 import '../widgets/desktop.dart';
@@ -563,6 +564,12 @@ Future<void> showAddAttachment(
   await addDocsToFile(context, f, docs, poa: poa);
 }
 
+/// 1.59 الكمبيوتر: ملفات أُفلتت على الملف المفتوح: الاسم ثم الحفظ كالإضافة العادية.
+Future<void> dropIntoFile(BuildContext context, OfficeFile f, List<PickedDoc> docs) async {
+  await askDocsName(context, docs);
+  if (context.mounted) await addDocsToFile(context, f, docs);
+}
+
 Future<void> openAttachment(BuildContext context, Attachment a) async {
   final path = await context.read<AppState>().ensureAttachment(a);
   if (path == null) {
@@ -854,7 +861,12 @@ class DocsScreen extends StatelessWidget {
     final all = s.attachmentsOf(f.id);
     final poa = all.where((a) => a.isPoa).firstOrNull;
     final docs = all.where((a) => !a.isPoa).toList();
-    return Scaffold(
+    final canAdd = !f.archived && s.can('docs.upload');
+    return DropZone(
+      label: 'أفلت الملف هنا لإضافته إلى مستندات الملف',
+      enabled: canAdd,
+      onDocs: (d) => dropIntoFile(context, f, d),
+      child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
@@ -862,7 +874,7 @@ class DocsScreen extends StatelessWidget {
             title: 'المستندات',
             sub: 'ملف ${f.codeLabel} · ${f.title}',
             badge: Law6Badge(f.id, padding: const EdgeInsets.only(top: 6)),
-            right: const [UploadIcon()],
+            right: [const UploadIcon(), if (isDesktop && canAdd) AddWord('إضافة مرفق', key: const Key('add-doc'), onTap: () => showAddAttachment(context, f))],
           ),
           Expanded(
             child: ListView(
@@ -1104,7 +1116,7 @@ class DocsScreen extends StatelessWidget {
                     'الملف في الأرشيف للعرض فقط. أرجعه من الأرشيف لإضافة مرفق.',
               ),
             )
-          else if (s.can('docs.upload'))
+          else if (!isDesktop && canAdd)
             BottomActions(
               children: [
                 PBtn(
@@ -1116,7 +1128,7 @@ class DocsScreen extends StatelessWidget {
             ),
         ],
       ),
-    );
+    ));
   }
 
   Widget _darkBtn(

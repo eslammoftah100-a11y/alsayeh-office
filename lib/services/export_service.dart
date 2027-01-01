@@ -17,6 +17,7 @@ import '../data/models.dart';
 import '../data/tax_offices.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart';
+import '../data/requests.dart';
 import '../logic/law6.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
@@ -580,6 +581,34 @@ Report clientsReport(AppState s, List<Client> list, String filter) => Report(
         list[i].role,
         list[i].phones.join('\n'),
         s.filesOfClient(list[i].id).map((f) => f.codeLabel).join('، '),
+      ],
+  ],
+);
+
+/// 1.59: الطلبات المقدمة كما تظهر في الشاشة (النوع المختار والبحث). [type] اسم نوع الطلب، و[taxpayer] و[period] من بياناته.
+Report requestsReport(
+  AppState s,
+  List<OfficeRequest> list,
+  String filter, {
+  required String Function(OfficeRequest) type,
+  required String Function(OfficeRequest) period,
+}) => Report(
+  title: 'الطلبات المقدمة',
+  subtitle: '${requestsCount(list.length)}${filter.isEmpty ? '' : ' · $filter'}',
+  fileName: 'الطلبات المقدمة',
+  headers: const ['م', 'اسم الطلب', 'نوعه', 'الممول', 'رقم الملف', 'الفترة', 'تاريخ التقديم', 'الحالة'],
+  widths: const [0.45, 2.3, 1.5, 1.9, 0.85, 1.2, 1.2, 1],
+  rows: [
+    for (final (i, r) in list.indexed)
+      [
+        '${i + 1}',
+        r.title,
+        type(r),
+        s.file(r.fileId)?.title ?? '${r.values['taxpayer'] ?? ''}',
+        s.file(r.fileId)?.codeLabel ?? '—',
+        period(r).isEmpty ? '—' : period(r),
+        nb(dmy(r.submittedAt)),
+        ReqStatus.label(r.status),
       ],
   ],
 );

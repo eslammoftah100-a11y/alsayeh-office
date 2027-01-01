@@ -964,7 +964,7 @@ Future<void> editTaxType(
 }
 
 /// أنواع الضريبة في الملف (تاجات).
-class TaxTagsScreen extends StatefulWidget {
+class TaxTagsScreen extends StatefulWidget implements EntryScreen {
   const TaxTagsScreen({super.key, required this.fileId});
   final String fileId;
   @override
@@ -1983,7 +1983,7 @@ class _TypeChip extends StatelessWidget {
 }
 
 /// تعديل بيانات الملف الضريبي.
-class TaxFileEditScreen extends StatefulWidget {
+class TaxFileEditScreen extends StatefulWidget implements EntryScreen {
   const TaxFileEditScreen({super.key, required this.fileId});
   final String fileId;
   @override

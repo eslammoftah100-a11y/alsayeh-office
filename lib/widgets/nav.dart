@@ -1,7 +1,53 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'ui.dart' show confirm;
+
+/// 1.59: شاشة إدخال: الرجوع منها بعد كتابة أو اختيار يسأل أولاً، فلا يضيع المكتوب.
+abstract interface class EntryScreen {}
+
+Widget guardEntry(Widget page) => page is EntryScreen ? UnsavedGuard(child: page) : page;
+
+/// خانة تغيّرت بيد المستخدم (تكتب أو تُختار).
+class FieldEdited extends Notification {}
+
+class UnsavedGuard extends StatefulWidget {
+  const UnsavedGuard({super.key, required this.child});
+  final Widget child;
+  @override
+  State<UnsavedGuard> createState() => _UnsavedGuardState();
+}
+
+class _UnsavedGuardState extends State<UnsavedGuard> {
+  bool _dirty = false, _asking = false;
+
+  Future<void> _ask() async {
+    if (_asking) return;
+    _asking = true;
+    final go = await confirm(context, 'الخروج بدون حفظ؟', 'ما كتبته في هذه الشاشة لم يُحفظ بعد، ويضيع لو خرجت الآن.', yes: 'خروج بدون حفظ', danger: true);
+    _asking = false;
+    // الحفظ يغلق الشاشة بـ popSelf مباشرة، فلا يمر من هنا.
+    if (go && mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<FieldEdited>(
+    onNotification: (_) {
+      if (!_dirty) setState(() => _dirty = true);
+      return false;
+    },
+    child: PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (did, _) {
+        if (!did) _ask();
+      },
+      child: widget.child,
+    ),
+  );
+}
+
 /// يفتح شاشة داخل التبويب الحالي (يبقى شريط التنقل ظاهراً).
 Future<T?> push<T>(BuildContext context, Widget page) {
+  page = guardEntry(page);
   final redirect = context.getInheritedWidgetOfExactType<PushRedirect>();
   if (redirect != null) return redirect.open(page).then((v) => v as T?);
   return Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => page));
@@ -19,7 +65,7 @@ class PushRedirect extends InheritedWidget {
 Future<T?> pushFull<T>(BuildContext context, Widget page) => Navigator.of(
   context,
   rootNavigator: true,
-).push<T>(MaterialPageRoute(builder: (_) => page));
+).push<T>(MaterialPageRoute(builder: (_) => guardEntry(page)));
 
 /// رجوع خطوة واحدة فقط (قرار 2026-12-19 01:15): لا يُغلق إلا الشاشة أو النافذة التي فيها الزر،
 /// فلو ضُغط الزر مرتين بسرعة أو انتهى حفظ بعد رجوع سابق لا يرجع خطوة ثانية.

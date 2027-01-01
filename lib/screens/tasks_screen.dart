@@ -220,7 +220,7 @@ Future<void> editTaskDue(BuildContext context, TaskItem t) async {
 }
 
 /// إسناد مهمة (المالك ومدير المكتب)، من الملف أو من نموذج/قرار/حكم أو مهمة عامة.
-class AssignTaskScreen extends StatefulWidget {
+class AssignTaskScreen extends StatefulWidget implements EntryScreen {
   const AssignTaskScreen({super.key, this.fileId, this.taskId, this.formId});
   final String? fileId;
   final String? taskId; // إعادة الإسناد
@@ -777,7 +777,7 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
               onChanged: (v) => setState(() => filter = v),
               builder: (context, tab) {
                 final list = listFor(tab);
-                return ListView(
+                return SearchScope(query: _q.text, child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
                     BodySearch(
@@ -796,7 +796,7 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
                       const Gap(10),
                     ],
                   ],
-                );
+                ));
               },
             ),
           ),
@@ -840,11 +840,11 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
                       ],
                     ),
                     const Gap(3),
-                    Text(
+                    HiText(
                       t.title,
                       style: txt(FS.data, p.ink, w: FontWeight.w600),
                     ),
-                    Text(
+                    HiText(
                       '${f != null ? 'ملف ${f.codeLabel} · ${f.title} · ' : ''}المهلة حتى ${wdm(t.due)}',
                       style: txt(FS.meta, p.mut),
                     ),
@@ -990,7 +990,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
               onChanged: (v) => setState(() => filter = v),
               builder: (context, tab) {
                 final list = listFor(tab);
-                return ListView(
+                return SearchScope(query: _q.text, child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
                     BodySearch(
@@ -1009,7 +1009,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                       const Gap(10),
                     ],
                   ],
-                );
+                ));
               },
             ),
           ),
@@ -1047,22 +1047,19 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(text: m?.name ?? '', style: txt(FS.body, p.ink, w: FontWeight.w600)),
-                                TextSpan(text: '  ${m?.job ?? ''}', style: txt(FS.cap, p.mut)),
-                              ],
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          child: Row(
+                            children: [
+                              Flexible(child: HiText(m?.name ?? '', style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                              const Gap(6),
+                              Flexible(child: Text(m?.job ?? '', style: txt(FS.cap, p.mut), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                            ],
                           ),
                         ),
                         const Gap(6),
                         statusChip(p, t),
                       ],
                     ),
-                    Text(t.title, style: txt(13.5, p.ink, w: FontWeight.w600)),
+                    HiText(t.title, style: txt(13.5, p.ink, w: FontWeight.w600)),
                     Text(
                       '${f != null ? 'ملف ${f.codeLabel} · ' : ''}المهلة حتى ${wdm(t.due)}',
                       style: txt(FS.meta, p.mut),

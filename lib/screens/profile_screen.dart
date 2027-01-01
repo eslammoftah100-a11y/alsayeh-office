@@ -14,7 +14,7 @@ import 'recovery_screens.dart';
 import 'settings_screens.dart';
 
 /// صفحتي الشخصية: لكل عضو. الاسم والبريد والصورة يعدّلها صاحبها، والهاتف للمالك أو مدير المكتب فقط.
-class ProfileScreen extends StatefulWidget {
+class ProfileScreen extends StatefulWidget implements EntryScreen {
   const ProfileScreen({super.key});
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();

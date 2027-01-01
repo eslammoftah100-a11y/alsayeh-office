@@ -88,7 +88,7 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
           textDirection: TextDirection.rtl,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SideRail(geo: geo, tabs: tabs, selected: index, onTap: (i) => select(i, reset: true)),
+            SideRail(geo: geo, tabs: tabs, selected: index, flush: index == 0 && _listObs[0].depth <= 1, onTap: (i) => select(i, reset: true)),
             Expanded(
               child: RepaintBoundary(
                 key: _snapKey,
@@ -109,6 +109,8 @@ class MainShellState extends State<MainShell> with TickerProviderStateMixin {
                 ),
               ),
             ),
+            // 1.59: الصفحة نافذة داخل الإطار: شريط رفيع بلون الرأس يسارها، وهي ممتدة لآخر الشاشة.
+            ColoredBox(color: p.ch, child: const SizedBox(width: kPageStrip)),
           ],
         );
       },

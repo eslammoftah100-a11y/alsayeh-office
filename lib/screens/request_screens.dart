@@ -26,6 +26,7 @@ import '../forms/forms.dart';
 import '../logic/dates.dart';
 import '../logic/returns.dart' show kKindWindowNote, kindLeftLine, kindEditLeftText;
 import '../logic/search.dart';
+import '../services/export_service.dart' show requestsReport, showExportSheet;
 import '../services/refund_excel.dart';
 import '../state/app_state.dart';
 import '../widgets/nav.dart';
@@ -382,26 +383,6 @@ class RequestTemplatesScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (s.isOwner && s.demoTargetFiles.isNotEmpty && s.demoMissing > 0) ...[
-                  const Gap(8),
-                  OptRow(
-                    icon: 'plus',
-                    title: 'إضافة طلبات تجربة لكل الملفات',
-                    sub: 'طلب من كل قالب لكل ملف ضريبي، كل الخانات مملوءة بالحد الأقصى · للمالك فقط',
-                    onTap: () async {
-                      final n = s.demoMissing;
-                      final ok = await confirm(
-                        context,
-                        'إضافة $n طلب تجربة؟',
-                        'لكل ملف ضريبي مسجل (${s.demoTargetFiles.length} ملف) طلب من كل قالب (${all.length} قالباً)، كل الخانات مملوءة بالحد الأقصى للحروف لمراجعة الشكل.\n\nبيانات الملفات لا تتغير، والناقص يُكتب نصاً وهمياً داخل الطلب فقط. لا تُرفع ملفات PDF أو Word، بل تُخرج عند فتح الطلب.\n\nالضغط مرة ثانية لا يكرر الطلبات.',
-                        yes: 'إضافة',
-                      );
-                      if (!ok || !context.mounted) return;
-                      final added = await _busy(context, 'جارٍ إضافة طلبات التجربة…', s.addDemoRequests);
-                      if (added != null && context.mounted) toast(context, 'تم إضافة $added طلب تجربة');
-                    },
-                  ),
-                ],
                 for (final c in cats) ...[
                   const Gap(14),
                   SectionTitle(c, size: FS.sub),
@@ -421,7 +402,7 @@ class RequestTemplatesScreen extends StatelessWidget {
   }
 }
 
-/// الكمبيوتر: نفس هيكل «العملاء» و«الملفات» (عنوان بعدد، وقوائم وبحث في الرأس).
+/// الكمبيوتر: «القوالب | الطلبات المقدمة»، والأقسام نفسها تصفّي الاثنين وبجوار كل قسم عدده (1.59).
 class _DesktopTemplates extends StatefulWidget {
   const _DesktopTemplates();
   @override
@@ -429,11 +410,18 @@ class _DesktopTemplates extends StatefulWidget {
 }
 
 class _DesktopTemplatesState extends State<_DesktopTemplates> {
-  static const _all = 'الكل', _sent = '\u0001sent';
+  static const _all = 'الكل', _allTypes = 'كل الأنواع';
   final _q = TextEditingController();
-  String _tab = _all, _type = 'الكل';
+  bool _sent = false;
+  String _cat = _all, _type = _allTypes, _status = '';
 
   static String _catOf(FormDef d) => d.category.isEmpty ? 'أخرى' : d.category;
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -444,96 +432,190 @@ class _DesktopTemplatesState extends State<_DesktopTemplates> {
     for (final d in all) {
       if (!cats.contains(_catOf(d))) cats.add(_catOf(d));
     }
+    final catById = {for (final d in all) d.id: _catOf(d)};
     final sentAll = s.visibleRequests;
-    final sentLabel = 'الطلبات المقدمة (${sentAll.length})';
-    final tabs = [_all, sentLabel, ...cats];
-    final current = _tab == _sent ? sentLabel : (tabs.contains(_tab) ? _tab : _all);
+    String catOfReq(OfficeRequest r) => catById[r.templateId] ?? 'أخرى';
+    // طلب من قالب حُذف: يبقى ظاهراً في «أخرى».
+    if (_sent && sentAll.any((r) => catOfReq(r) == 'أخرى') && !cats.contains('أخرى')) cats.add('أخرى');
     final q = _q.text.trim();
-    List<FormDef> templates(String tab) => [
-          for (final d in all)
-            if ((tab == _all || _catOf(d) == tab) && (q.isEmpty || textMatches(d.title, q) || textMatches(d.formNo, q))) d,
-        ];
-    final types = <String>['الكل'];
-    for (final r in sentAll) {
-      final t = requestTypeName(s, r);
-      if (!types.contains(t)) types.add(t);
+    bool hitT(FormDef d) => q.isEmpty || textMatches(d.title, q) || textMatches(d.formNo, q);
+    bool hitR(OfficeRequest r) {
+      final f = s.file(r.fileId);
+      return q.isEmpty ||
+          textMatches(r.title, q) ||
+          textMatches(f?.title ?? '', q) ||
+          (isNumericQuery(q) && ((f != null && digitsMatch(f.codeLabel, q)) || digitsMatch(f?.regNo ?? '', q)));
     }
-    if (!types.contains(_type)) _type = 'الكل';
-    final sent = [
-      for (final r in sentAll)
-        if ((_type == 'الكل' || requestTypeName(s, r) == _type) && (q.isEmpty || textMatches(r.title, q) || textMatches(s.file(r.fileId)?.title ?? '', q))) r,
+
+    final tpl = all.where(hitT).toList();
+    final req = sentAll.where(hitR).toList();
+    int count(String c) => _sent
+        ? (c == _all ? req.length : req.where((r) => catOfReq(r) == c).length)
+        : (c == _all ? tpl.length : tpl.where((d) => _catOf(d) == c).length);
+    final names = [_all, ...cats];
+    if (!names.contains(_cat)) _cat = _all;
+    final labels = {for (final c in names) c: '$c (${count(c)})'};
+    String back(String label) => names.firstWhere((c) => labels[c] == label, orElse: () => _all);
+    void pick(String c) => setState(() {
+      _cat = c;
+      _type = _allTypes;
+    });
+
+    // الطلبات المقدمة داخل القسم: النوع ثم الحالة.
+    final inCat = req.where((r) => _cat == _all || catOfReq(r) == _cat).toList();
+    final types = <String, int>{};
+    for (final r in inCat) {
+      final t = requestTypeName(s, r);
+      types[t] = (types[t] ?? 0) + 1;
+    }
+    if (!types.containsKey(_type)) _type = _allTypes;
+    List<OfficeRequest> sentOf(String cat) => [
+      for (final r in req)
+        if ((cat == _all || catOfReq(r) == cat) && (cat != _cat || _type == _allTypes || requestTypeName(s, r) == _type) && (_status.isEmpty || r.status == _status)) r,
     ];
-    void pick(String v) => setState(() => _tab = v == sentLabel ? _sent : v);
-    return Scaffold(
-      backgroundColor: p.bg,
-      body: Column(
-        children: [
-          TopHeader(
-            title: _tab == _sent ? 'الطلبات المقدمة (${sent.length})' : 'قوالب الطلبات (${templates(current).length})',
-            showBack: Navigator.of(context).canPop(),
-            right: [
-              if (s.can('requests.templates'))
-                BackWord(key: const Key('add-template'), label: 'إضافة قالب', icon: 'plus', onTap: () => pushFull(context, const CustomTemplateScreen())),
-            ],
-            // العرض الكامل: القوائم والبحث في سطر. وبعد التضييق: الأقسام في قائمة واحدة والبحث تحتها، فلا يختفي شيء.
-            extra: LayoutBuilder(builder: (context, box) {
-              final hint = _tab == _sent ? 'بحث باسم الطلب أو الملف' : 'بحث باسم القالب أو رقم النموذج';
-              if (box.maxWidth >= 1150) {
-                return HeaderTools(options: tabs, selected: current, onChanged: pick, controller: _q, hint: hint, onSearch: (_) => setState(() {}));
-              }
-              final section = cats.contains(current) ? current : null;
-              final short = box.maxWidth < 640;
-              final sentShort = short ? 'المقدمة (${sentAll.length})' : sentLabel;
-              // سطر واحد بنفس ارتفاع العرض الكامل، فلا تتحرك أيقونات الشريط.
-              return Row(
+    final sent = sentOf(_cat);
+    final filter = [
+      if (_cat != _all) _cat,
+      if (_type != _allTypes) _type,
+      if (_status.isNotEmpty) 'الحالة: ${ReqStatus.label(_status)}',
+      if (q.isNotEmpty) 'بحث: $q',
+    ].join(' · ');
+    final tplLabel = 'القوالب (${all.length})', sentLabel = 'الطلبات المقدمة (${sentAll.length})';
+
+    return SearchScope(
+      query: q,
+      child: Scaffold(
+        backgroundColor: p.bg,
+        body: Column(
+          children: [
+            HeaderFrame(
+              radius: 22,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  FilterChips(options: [_all, sentShort], selected: current == sentLabel ? sentShort : current, onChanged: (v) => pick(v == sentShort ? sentLabel : v)),
-                  const Gap(6),
-                  PopupMenuButton<String>(
-                    tooltip: 'الأقسام',
-                    onSelected: pick,
-                    itemBuilder: (_) => [for (final c in cats) PopupMenuItem(value: c, child: Text(c))],
-                    child: ExcludeFocus(child: IgnorePointer(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 170),
-                        child: FilterChips(options: [section ?? 'الأقسام'], selected: section ?? '', onChanged: (_) {}),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: _ModeSwitch(
+                          options: [tplLabel, sentLabel],
+                          selected: _sent ? sentLabel : tplLabel,
+                          onChanged: (v) => setState(() {
+                            _sent = v == sentLabel;
+                            _type = _allTypes;
+                            _status = '';
+                          }),
+                        ),
                       ),
-                    )),
-                  ),
-                  const Gap(8),
-                  Expanded(child: HeaderSearch(controller: _q, hint: short ? 'بحث' : hint, height: 36, active: _q.text.isNotEmpty, onChanged: (_) => setState(() {}))),
-                ],
-              );
-            }),
-          ),
-          if (_tab == _sent && types.length > 2)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: FilterChips(options: types, selected: _type, onHeader: false, onChanged: (v) => setState(() => _type = v)),
-            ),
-          Expanded(
-            child: SwipeSections(
-              tabs: tabs,
-              selected: current,
-              onChanged: pick,
-              builder: (context, tab) {
-                const pad = EdgeInsets.fromLTRB(16, 14, 16, 16);
-                if (tab == sentLabel) {
-                  return ListView(
-                    padding: pad,
-                    children: [
-                      if (sent.isEmpty) const EmptyState(text: 'لا توجد طلبات مقدمة', icon: 'reqform'),
-                      for (final r in sent) ...[RequestTile(request: r, showFile: true), const Gap(8)],
+                      const Gap(12),
+                      const Spacer(),
+                      if (_sent && s.can('export.lists') && sent.isNotEmpty)
+                        BackWord(key: const Key('export-requests'), label: 'تصدير القائمة', icon: 'export', onTap: () => showExportSheet(context, requestsReport(s, sent, filter, type: (r) => requestTypeName(s, r), period: requestPeriod))),
+                      if (!_sent && s.can('requests.templates'))
+                        BackWord(key: const Key('add-template'), label: 'إضافة قالب', icon: 'plus', onTap: () => pushFull(context, const CustomTemplateScreen())),
+                      if (Navigator.of(context).canPop()) ...[const Gap(8), BackWord(onTap: () => backSelf(context))],
                     ],
-                  );
-                }
-                final list = templates(tab);
-                // القوالب كلها مبنية، ليبقى المختار ظاهراً بعد تضييق القائمة.
-                return SingleChildScrollView(
-                  padding: pad,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  ),
+                  const Gap(10),
+                  // العرض الكامل: الأقسام والبحث في سطر. وبعد التضييق: الأقسام في قائمة واحدة والبحث بجوارها.
+                  LayoutBuilder(builder: (context, box) {
+                    final hint = _sent ? 'بحث باسم الطلب أو الملف' : 'بحث باسم القالب أو رقم النموذج';
+                    if (box.maxWidth >= 1150) {
+                      return HeaderTools(
+                        options: [for (final c in names) labels[c]!],
+                        selected: labels[_cat]!,
+                        onChanged: (v) => pick(back(v)),
+                        controller: _q,
+                        hint: hint,
+                        onSearch: (_) => setState(() {}),
+                      );
+                    }
+                    return Row(
+                      children: [
+                        _Drop(
+                          key: const Key('cats-menu'),
+                          label: box.maxWidth < 640 ? '' : 'القسم',
+                          value: _cat,
+                          onHeader: true,
+                          width: box.maxWidth < 640 ? 190 : 260,
+                          options: [for (final c in names) (c, count(c))],
+                          onChanged: pick,
+                        ),
+                        const Gap(8),
+                        Expanded(child: HeaderSearch(controller: _q, hint: box.maxWidth < 640 ? 'بحث' : hint, height: 36, active: _q.text.isNotEmpty, onChanged: (_) => setState(() {}))),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            ),
+            if (_sent && sentAll.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                child: LayoutBuilder(
+                  builder: (context, box) => Row(
                     children: [
+                      if (types.length > 1) ...[
+                        _Drop(
+                          key: const Key('type-menu'),
+                          label: 'نوع الطلب',
+                          value: _type,
+                          width: (box.maxWidth * 0.36).clamp(180.0, 300.0),
+                          options: [(_allTypes, inCat.length), for (final t in types.entries) (t.key, t.value)],
+                          onChanged: (v) => setState(() => _type = v),
+                        ),
+                        const Gap(12),
+                      ],
+                      _Drop(
+                        key: const Key('status-menu'),
+                        label: 'الحالة',
+                        value: _status.isEmpty ? _all : ReqStatus.label(_status),
+                        width: (box.maxWidth * 0.3).clamp(150.0, 220.0),
+                        options: [
+                          (_all, inCat.where((r) => _type == _allTypes || requestTypeName(s, r) == _type).length),
+                          for (final st in ReqStatus.all)
+                            (ReqStatus.label(st), inCat.where((r) => r.status == st && (_type == _allTypes || requestTypeName(s, r) == _type)).length),
+                        ],
+                        onChanged: (v) => setState(() => _status = v == _all ? '' : ReqStatus.all.firstWhere((x) => ReqStatus.label(x) == v)),
+                      ),
+                      const Gap(14),
+                      Expanded(
+                        child: Text(
+                          '${requestsCount(sent.length)}${_cat == _all ? '' : ' في «$_cat»'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: txt(FS.meta, p.mut),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Expanded(
+              child: SwipeSections(
+                key: ValueKey(_sent),
+                tabs: names,
+                selected: _cat,
+                onChanged: pick,
+                builder: (context, tab) {
+                  const pad = EdgeInsets.fromLTRB(20, 14, 20, 16);
+                  if (_sent) {
+                    final list = sentOf(tab);
+                    return ListView(
+                      padding: pad,
+                      children: [
+                        if (list.isEmpty) EmptyState(text: sentAll.isEmpty ? 'لا توجد طلبات مقدمة بعد' : 'لا توجد طلبات مطابقة', icon: 'reqform'),
+                        for (final r in list) ...[RequestTile(request: r, showFile: true), const Gap(8)],
+                      ],
+                    );
+                  }
+                  final list = [for (final d in tpl) if (tab == _all || _catOf(d) == tab) d];
+                  // القوالب كلها مبنية، ليبقى المختار ظاهراً بعد تضييق القائمة.
+                  return SingleChildScrollView(
+                    padding: pad,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         if (list.isEmpty) const EmptyState(text: 'لا توجد قوالب مطابقة', icon: 'reqform'),
                         for (final c in cats)
                           if (list.any((d) => _catOf(d) == c)) ...[
@@ -541,16 +623,124 @@ class _DesktopTemplatesState extends State<_DesktopTemplates> {
                             for (final d in list.where((x) => _catOf(x) == c)) ...[TemplateTile(def: d), const Gap(8)],
                             if (tab == _all) const Gap(6),
                           ],
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+/// زر مزدوج كبير في رأس الصفحة: المختار أبيض.
+class _ModeSwitch extends StatelessWidget {
+  const _ModeSwitch({required this.options, required this.selected, required this.onChanged});
+  final List<String> options;
+  final String selected;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: p.ch2, borderRadius: BorderRadius.circular(999)),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final o in options)
+              Semantics(
+                selected: o == selected,
+                button: true,
+                child: Material(
+                  color: o == selected ? p.bg : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    mouseCursor: WidgetStateMouseCursor.clickable,
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => onChanged(o),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+                      child: Text(o, style: head(FS.h2, o == selected ? p.ink : p.onch2)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// قائمة منسدلة بعدد بجوار كل اختيار.
+class _Drop extends StatelessWidget {
+  const _Drop({super.key, required this.label, required this.value, required this.options, required this.onChanged, required this.width, this.onHeader = false});
+  final String label, value;
+  final List<(String, int)> options;
+  final ValueChanged<String> onChanged;
+  final double width;
+  final bool onHeader;
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return PopupMenuButton<String>(
+      tooltip: label.isEmpty ? 'القسم' : label,
+      position: PopupMenuPosition.under,
+      color: p.surf,
+      constraints: BoxConstraints(minWidth: width, maxWidth: width + 60, maxHeight: 460),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: p.line)),
+      onSelected: onChanged,
+      itemBuilder: (_) => [
+        for (final (o, n) in options)
+          PopupMenuItem(
+            value: o,
+            height: 42,
+            child: Row(
+              children: [
+                Expanded(child: Text(o, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.body, p.ink, w: o == value ? FontWeight.w700 : FontWeight.w400))),
+                const Gap(10),
+                Text('$n', style: txt(FS.meta, p.mut)),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        width: width,
+        height: onHeader ? 36 : 42,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: onHeader ? p.ch2 : p.surf,
+          borderRadius: BorderRadius.circular(onHeader ? 999 : 14),
+          border: Border.all(color: onHeader ? p.gold : p.line),
+        ),
+        child: Row(
+          children: [
+            if (label.isNotEmpty) Text('$label:  ', style: txt(FS.meta, onHeader ? p.onch2 : p.mut)),
+            Expanded(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.body, onHeader ? p.onch : p.ink, w: FontWeight.w600))),
+            AppIcon('down', color: onHeader ? p.gold : p.ink, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// فترة الطلب كما كُتبت فيه: نص، أو السنتان «من / إلى»، أو تاريخان.
+String requestPeriod(OfficeRequest r) {
+  String v(String k) => '${r.values[k] ?? ''}'.trim();
+  for (final k in const ['periods', 'period']) {
+    if (v(k).isNotEmpty) return v(k);
+  }
+  final years = [v('yearFrom'), v('yearTo')].where((x) => x.isNotEmpty).toSet();
+  if (years.isNotEmpty) return years.join(' / ');
+  final dates = [v('periodFrom'), v('periodTo')].where((x) => x.isNotEmpty).toSet();
+  return dates.join(' - ');
 }
 
 class TemplateTile extends StatelessWidget {
@@ -580,8 +770,8 @@ class TemplateTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(d.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                Text(
+                HiText(d.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                HiText(
                   [
                     if (d.formNo.isNotEmpty && d.id != kDisputeId) d.formNo,
                     if (d.id == kDisputeId) 'القانون رقم ${s.disputeLawNo} لسنة ${s.disputeLawYear}',
@@ -780,7 +970,7 @@ class _Limit extends TextInputFormatter {
   }
 }
 
-class RequestFillScreen extends StatefulWidget {
+class RequestFillScreen extends StatefulWidget implements EntryScreen {
   const RequestFillScreen({
     super.key,
     required this.templateId,
@@ -1638,10 +1828,32 @@ class FileRequestsSection extends StatelessWidget {
         if (list.isEmpty) const EmptyState(text: 'لا توجد طلبات مقدمة في هذا الملف', icon: 'reqform'),
         for (final r in list.take(5)) ...[RequestTile(request: r), const Gap(8)],
         if (list.isNotEmpty)
-          OBtn(
-            list.length > 5 ? 'عرض كل الطلبات (${list.length})' : 'عرض الطلبات حسب النوع',
-            icon: 'list',
-            onTap: () => push(context, SubmittedRequestsScreen(fileId: file.id)),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: OBtn(
+                  list.length > 5 ? 'عرض كل الطلبات (${list.length})' : 'عرض الطلبات حسب النوع',
+                  icon: 'list',
+                  onTap: () => push(context, SubmittedRequestsScreen(fileId: file.id)),
+                ),
+              ),
+              if (s.can('export.lists')) ...[
+                const Gap(8),
+                Expanded(
+                  flex: 2,
+                  child: OBtn(
+                    'تصدير',
+                    key: const Key('export-file-requests'),
+                    icon: 'export',
+                    onTap: () => showExportSheet(
+                      context,
+                      requestsReport(s, list, 'ملف ${file.codeLabel} · ${file.title}', type: (r) => requestTypeName(s, r), period: requestPeriod),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
       ],
     );
@@ -1683,14 +1895,7 @@ String requestTypeName(AppState s, OfficeRequest r) {
 String requestSummary(AppState s, OfficeRequest r) {
   String v(String k) => '${r.values[k] ?? ''}'.trim();
   final tp = v('taxpayer').isNotEmpty ? v('taxpayer') : (s.file(r.fileId)?.title ?? '');
-  var period = v('periods').isNotEmpty ? v('periods') : v('period');
-  // 1.25: السنتان «من / إلى»
-  if (period.isEmpty && (v('yearFrom').isNotEmpty || v('yearTo').isNotEmpty)) {
-    period = [v('yearFrom'), v('yearTo')].where((x) => x.isNotEmpty).toSet().join(' / ');
-  }
-  if (period.isEmpty && (v('periodFrom').isNotEmpty || v('periodTo').isNotEmpty)) {
-    period = '${v('periodFrom')} - ${v('periodTo')}';
-  }
+  final period = requestPeriod(r);
   return [if (tp.isNotEmpty) tp, if (period.isNotEmpty) period, 'قُدِّم ${dmy(r.submittedAt)}'].join(' · ');
 }
 
@@ -1705,6 +1910,21 @@ class SubmittedRequestsScreen extends StatefulWidget {
 
 class _SubmittedRequestsScreenState extends State<SubmittedRequestsScreen> {
   String tab = 'الكل';
+
+  void _export(BuildContext context, AppState s, List<OfficeRequest> all, OfficeFile? f) {
+    final list = tab == 'الكل' ? all : all.where((r) => requestTypeName(s, r) == tab).toList();
+    showExportSheet(
+      context,
+      requestsReport(
+        s,
+        list,
+        [if (f != null) 'ملف ${f.codeLabel} · ${f.title}', if (tab != 'الكل') tab].join(' · '),
+        type: (r) => requestTypeName(s, r),
+        period: requestPeriod,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -1726,6 +1946,14 @@ class _SubmittedRequestsScreenState extends State<SubmittedRequestsScreen> {
           TopHeader(
             title: 'الطلبات المقدمة',
             sub: f == null ? 'كل الملفات · ${all.length} طلب' : 'ملف ${f.codeLabel} · ${f.title}',
+            right: [
+              // 1.59: PDF أو Excel بالنوع المعروض.
+              if (all.isNotEmpty && s.can('export.lists'))
+                if (isDesktop)
+                  BackWord(key: const Key('export-requests'), label: 'تصدير القائمة', icon: 'export', onTap: () => _export(context, s, all, f))
+                else
+                  HBtn(key: const Key('export-requests'), icon: 'export', label: 'تصدير الطلبات المقدمة', onTap: () => _export(context, s, all, f)),
+            ],
           ),
           if (tabs.length > 1)
             Padding(
@@ -1821,9 +2049,9 @@ class RequestTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(r.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                if (showFile && f != null) Text('ملف ${f.codeLabel}', style: txt(FS.cap, p.ink)),
-                Text(requestSummary(s, r), maxLines: 2, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut)),
+                HiText(r.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                if (showFile && f != null) HiText('ملف ${f.codeLabel}', style: txt(FS.cap, p.ink)),
+                HiText(requestSummary(s, r), maxLines: 2, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut)),
               ],
             ),
           ),
@@ -2049,7 +2277,7 @@ class RequestDetailScreen extends StatelessWidget {
 
 // ======================= إضافة نموذج (قالب المكتب) =======================
 
-class CustomTemplateScreen extends StatefulWidget {
+class CustomTemplateScreen extends StatefulWidget implements EntryScreen {
   const CustomTemplateScreen({super.key, this.id});
   final String? id;
   @override

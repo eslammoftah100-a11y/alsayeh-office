@@ -234,7 +234,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       if (hit) rows.add((a, f, sec));
     }
     rows.sort((x, y) => x.$2.title.compareTo(y.$2.title));
-    return ListView(
+    return SearchScope(query: text, child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         if (widget.fileId == null) ...[
@@ -247,7 +247,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
         if (rows.isEmpty) EmptyState(text: text.isNotEmpty ? 'لا توجد حسابات مطابقة' : 'لا توجد حسابات بعد${s.can('vault.add') ? '. اضغط «حساب جديد» لإضافة أول حساب' : ''}', icon: 'lock'),
         for (final r in rows) ...[VaultAccountTile(item: r.$1, file: r.$2, secret: r.$3, showFile: widget.fileId == null), const Gap(8)],
       ],
-    );
+    ));
   }
 }
 
@@ -290,13 +290,13 @@ class VaultAccountTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    HiText(
                       showFile ? file.title : sys.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: txt(FS.data, p.ink, w: FontWeight.w600),
                     ),
-                    Text([if (showFile) sys.name, if (user.isNotEmpty) user].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut)),
+                    HiText([if (showFile) sys.name, if (user.isNotEmpty) user].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut)),
                   ],
                 ),
               ),

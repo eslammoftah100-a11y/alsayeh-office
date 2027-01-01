@@ -32,12 +32,15 @@ const kRailBeigeDim = Color(0xFFBFB08F);
 /// الكمبيوتر: شريط التنقل رأسياً يمين الشاشة. القسم المختار لسان بلون صفحته ملتصق بها،
 /// وعند الانتقال ينزلق اللسان إلى الأيقونة الجديدة.
 class SideRail extends StatelessWidget {
-  const SideRail({super.key, required this.tabs, required this.selected, required this.onTap, required this.geo});
+  const SideRail({super.key, required this.tabs, required this.selected, required this.onTap, required this.geo, this.flush = false});
   final List<int> tabs;
   final int selected;
   final ValueChanged<int> onTap;
 
-  /// مواضع الأيقونات ثابتة في كل الشاشات، وتبدأ تحت مستوى الشريط العلوي للرئيسية (الأعلى).
+  /// الرئيسية نفسها ظاهرة: أعلى اللسان وأعلى الصفحة خط واحد بلا انحناءة فوقه.
+  final bool flush;
+
+  /// مواضع الأيقونات ثابتة في كل الشاشات، وأولها بمستوى أعلى صفحة الرئيسية.
   final RailGeometry geo;
 
   @override
@@ -52,7 +55,7 @@ class SideRail extends StatelessWidget {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
         builder: (context, at, _) => CustomPaint(
-          painter: _Tab(geo.top + at * (geo.item + geo.gap), geo.item, p.bg),
+          painter: _Tab(geo.top + at * (geo.item + geo.gap), geo.item, p.bg, flush && at < 0.02),
           child: Stack(
             children: [
               // شعار المكتب ثابت أعلى الشريط في كل الشاشات.
@@ -119,7 +122,7 @@ class RailGeometry {
   const RailGeometry(this.top, this.item, this.gap);
 
   factory RailGeometry.fit(double height, double header, [int count = 6]) {
-    final top = header + 20 < 108 ? 108.0 : header + 20;
+    final top = header < 108 ? 108.0 : header;
     const gap = 8.0;
     // يبقى أسفل الأيقونات مكان لرقم الإصدار.
     final item = ((height - top - 32 - gap * (count - 1)) / count).clamp(44.0, 76.0);
@@ -151,28 +154,31 @@ class _ReportHeight extends RenderProxyBox {
 
 /// لسان الأيقونة: ملتصق بالصفحة (حافة اليسار) بانحناءتين ناعمتين، ومستدير من الخارج.
 class _Tab extends CustomPainter {
-  _Tab(this.top, this.item, this.color);
+  _Tab(this.top, this.item, this.color, this.flush);
   final double top, item;
   final Color color;
+  final bool flush;
   @override
   void paint(Canvas canvas, Size size) {
-    const r = 14.0, out = 24.0;
+    const r = 24.0, out = 24.0;
     final bottom = top + item, right = size.width - 8;
     final path = Path()
-      ..moveTo(-1, top - r)
-      ..quadraticBezierTo(0, top, r, top)
+      ..moveTo(-1, flush ? top : top - r)
+      ..lineTo(0, flush ? top : top - r)
+      ..arcToPoint(Offset(flush ? 0 : r, top), radius: const Radius.circular(r), clockwise: false)
       ..lineTo(right - out, top)
       ..quadraticBezierTo(right, top, right, top + out)
       ..lineTo(right, bottom - out)
       ..quadraticBezierTo(right, bottom, right - out, bottom)
       ..lineTo(r, bottom)
-      ..quadraticBezierTo(0, bottom, -1, bottom + r)
+      ..arcToPoint(Offset(0, bottom + r), radius: const Radius.circular(r), clockwise: false)
+      ..lineTo(-1, bottom + r)
       ..close();
     canvas.drawPath(path, Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(_Tab old) => old.top != top || old.item != item || old.color != color;
+  bool shouldRepaint(_Tab old) => old.top != top || old.item != item || old.color != color || old.flush != flush;
 }
 
 /// رقم الإصدار في آخر الشريط، مقروءاً من البرنامج نفسه.

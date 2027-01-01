@@ -67,7 +67,8 @@ class _FilesScreenState extends State<FilesScreen> {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final list = _listFor(s, _filter);
-    return Scaffold(
+    void add() => pushFull(context, const NewFileScreen());
+    return SearchScope(query: _q.text, child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
@@ -83,6 +84,7 @@ class _FilesScreenState extends State<FilesScreen> {
                 label: 'تصدير قائمة الملفات',
                 onTap: () => showExportSheet(context, filesReport(s, list)),
               ),
+              if (isDesktop) AddWord('ملف جديد', key: const Key('add-file'), onTap: add),
             ],
             extra: isDesktop
                 ? HeaderTools(
@@ -127,24 +129,33 @@ class _FilesScreenState extends State<FilesScreen> {
               },
             ),
           ),
-          BottomActions(
+          if (!isDesktop) BottomActions(
             children: [
               PBtn(
                 'ملف جديد',
                 icon: 'plus',
-                onTap: () => pushFull(context, const NewFileScreen()),
+                onTap: add,
               ),
             ],
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
 class FileTile extends StatelessWidget {
   const FileTile({super.key, required this.file});
   final OfficeFile file;
+
+  String _why(BuildContext context, AppState s) {
+    final q = SearchScope.of(context);
+    if (q.isEmpty || highlightRanges(file.title, q).isNotEmpty) return '';
+    if (isNumericQuery(q) && digitsMatch(file.regNo, q)) return 'رقم التسجيل ${file.regNo} · ';
+    final c = s.clientNames(file);
+    return file.isTax && highlightRanges(c, q).isNotEmpty ? 'العميل $c · ' : '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -192,7 +203,7 @@ class FileTile extends StatelessWidget {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
+                    HiText(
                       f.title,
                       style: txt(FS.data, p.ink, w: FontWeight.w600),
                       maxLines: 1,
@@ -203,10 +214,9 @@ class FileTile extends StatelessWidget {
                     Law6Badge(f.id),
                   ],
                 ),
-                Text(
-                  f.isTax
-                      ? '${f.isLegalEntity ? 'اعتباري' : 'فردي'}${f.activity.isNotEmpty ? ' · ${f.activity}' : ''}'
-                      : 'قانوني · ${f.legalType}',
+                HiText(
+                  // الكمبيوتر: لو البحث وجده برقم التسجيل أو العميل يظهر سبب ظهوره.
+                  '${_why(context, s)}${f.isTax ? '${f.isLegalEntity ? 'اعتباري' : 'فردي'}${f.activity.isNotEmpty ? ' · ${f.activity}' : ''}' : 'قانوني · ${f.legalType}'}',
                   style: txt(FS.meta, p.mut),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

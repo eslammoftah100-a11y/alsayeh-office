@@ -140,7 +140,13 @@ class _FormsScreenState extends State<FormsScreen> {
     final file = s.file(widget.fileId);
     final list = _listFor(s, filter);
     final perFile = file != null;
-    return Scaffold(
+    final canAdd = !(file?.archived ?? false) && s.canAny(['forms.add', 'exams.add', 'decisions.add', 'rulings.add']);
+    Future<void> add() async {
+      final f = file ?? await chooseFile(context, taxOnly: true, title: 'التسجيل لأي ملف؟');
+      if (f != null && context.mounted) pushFull(context, AddFormTypeScreen(fileId: f.id));
+    }
+
+    return SearchScope(query: _q.text, child: Scaffold(
       backgroundColor: p.bg,
       body: Column(
         children: [
@@ -160,6 +166,7 @@ class _FormsScreenState extends State<FormsScreen> {
                   label: 'تصدير المواعيد',
                   onTap: () => showExportSheet(context, formsReport(s, list)),
                 ),
+              if (isDesktop && canAdd) AddWord('تسجيل نموذج أو قرار أو حكم', key: const Key('add-form'), onTap: add),
             ],
             extra: isDesktop
                 ? HeaderTools(
@@ -263,34 +270,19 @@ class _FormsScreenState extends State<FormsScreen> {
                     'الملف في الأرشيف للعرض فقط. أرجعه من الأرشيف لتسجيل جديد.',
               ),
             )
-          else if (s.canAny([
-            'forms.add',
-            'exams.add',
-            'decisions.add',
-            'rulings.add',
-          ]))
+          else if (!isDesktop && canAdd)
             BottomActions(
               children: [
                 PBtn(
                   'تسجيل نموذج أو قرار أو حكم',
                   icon: 'plus',
-                  onTap: () async {
-                    final f =
-                        file ??
-                        await chooseFile(
-                          context,
-                          taxOnly: true,
-                          title: 'التسجيل لأي ملف؟',
-                        );
-                    if (f != null && context.mounted)
-                      pushFull(context, AddFormTypeScreen(fileId: f.id));
-                  },
+                  onTap: add,
                 ),
               ],
             ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -365,17 +357,32 @@ class FormCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
-                      style: txt(FS.data, p.ink, w: FontWeight.w600),
-                    ),
-                    Text(
+                    // الكمبيوتر: شارة ق6 بجوار الاسم كما في شاشة الملفات.
+                    if (isDesktop)
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          HiText(
+                            '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
+                            style: txt(FS.data, p.ink, w: FontWeight.w600),
+                          ),
+                          Law6Badge(f.fileId),
+                        ],
+                      )
+                    else
+                      Text(
+                        '${f.name}${f.taxType.isNotEmpty ? ' · ${f.taxType}' : ''}',
+                        style: txt(FS.data, p.ink, w: FontWeight.w600),
+                      ),
+                    HiText(
                       'ملف ${file?.codeLabel} · ${file?.title}${ref.isNotEmpty ? ' · $ref' : ''}',
                       style: txt(FS.meta, p.mut),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Law6Badge(f.fileId, left: true, padding: const EdgeInsets.only(top: 4)),
+                    if (!isDesktop) Law6Badge(f.fileId, left: true, padding: const EdgeInsets.only(top: 4)),
                     if (d != null && d.extended && !f.done) ...[
                       const Gap(3),
                       ExtBadge(
@@ -1105,7 +1112,7 @@ Future<void> deleteKindFlow(BuildContext context, FormKind k) async {
 }
 
 /// تسجيل نموذج أو قرار أو حكم: اختيار النوع.
-class AddFormTypeScreen extends StatefulWidget {
+class AddFormTypeScreen extends StatefulWidget implements EntryScreen {
   const AddFormTypeScreen({super.key, required this.fileId, this.focus});
   final String fileId;
   final String? focus;
@@ -1388,7 +1395,7 @@ class _AddFormTypeScreenState extends State<AddFormTypeScreen> {
 }
 
 /// بيانات النموذج وحساب ميعاد الطعن تلقائياً.
-class AddFormScreen extends StatefulWidget {
+class AddFormScreen extends StatefulWidget implements EntryScreen {
   const AddFormScreen({
     super.key,
     required this.fileId,
@@ -2653,7 +2660,7 @@ class SuitCard extends StatelessWidget {
 
 /// شاشة بيانات الدعوى: تُفتح عند «تم الطعن» على قرار لجنة الطعن، وللتعديل بعده.
 /// كل الخانات اختيارية؛ والحفظ يسجّل «تم الطعن» إن لم يكن مسجلاً.
-class SuitScreen extends StatefulWidget {
+class SuitScreen extends StatefulWidget implements EntryScreen {
   const SuitScreen({super.key, required this.formId});
   final String formId;
   @override

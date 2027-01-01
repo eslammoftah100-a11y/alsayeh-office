@@ -163,7 +163,7 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
         .where((l) => kTaxLinkGroups.contains(l.group))
         .where((l) => text.isEmpty || textMatches(l.title, text) || textMatches(l.desc, text) || textMatches(l.group, text) || textMatches(l.caption, text))
         .toList();
-    return ListView(
+    return SearchScope(query: text, child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         BodySearch(controller: q, hint: 'ابحث باسم الموقع أو وصفه', onChanged: (_) => setState(() {})),
@@ -178,7 +178,7 @@ class _TaxGuideScreenState extends State<TaxGuideScreen> {
           ],
         ],
       ],
-    );
+    ));
   }
 }
 
@@ -305,8 +305,8 @@ class TaxLinkTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(link.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
-                  if (link.desc.isNotEmpty) ...[const Gap(3), Text(link.desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut, height: 1.5))],
+                  HiText(link.title, style: txt(FS.data, p.ink, w: FontWeight.w600)),
+                  if (link.desc.isNotEmpty) ...[const Gap(3), HiText(link.desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: txt(FS.cap, p.mut, height: 1.5))],
                   if (link.group == kTaxAppsGroup) ...[
                     if (link.appType.isNotEmpty) ...[const Gap(2), Text('(تطبيق ${link.appType})', style: txt(FS.cap, link.appType == kAppOfficial ? p.gold : p.mut, w: FontWeight.w600))],
                     const Gap(4),
