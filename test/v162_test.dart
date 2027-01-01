@@ -316,7 +316,9 @@ void main() {
     await settle(t);
     final b = badges(t).where((x) => x.$1.left > 400).toList();
     expect(b.length, greaterThan(2));
-    expect(b.map((x) => x.$1.center.dx.round()).toSet(), hasLength(1));
+    // فرق التقريب بين عرض الشارتين أقل من نقطة واحدة.
+    final xs = [for (final x in b) x.$1.center.dx]..sort();
+    expect(xs.last - xs.first, lessThan(1));
     await save(t, 'desk_shell_files_preview');
   });
 
