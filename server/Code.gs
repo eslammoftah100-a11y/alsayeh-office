@@ -974,8 +974,8 @@ function freshStart(req, ctx) {
   props.setProperty('EPOCH', ep);
   props.setProperty('FRESH_AT', String(stamp));
   sheet('log').appendRow(['fresh-' + stamp, stamp, 0, JSON.stringify({ id: 'fresh-' + stamp, userId: ctx.id, action: 'بداية جديدة للمكتب: مُسحت بيانات العملاء والملفات وما يتبعها', at: new Date(stamp).toISOString() }), stamp]);
-  commitChanges();
   // ملفات المرفقات الممسوحة إلى سلة Drive (تبقى فيها 30 يوماً)، في حدود وقت التشغيل.
+  commitChanges();
   var trashed = 0;
   for (var k = 0; k < remote.length; k++) {
     if (Date.now() - started > 240000) break;

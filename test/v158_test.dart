@@ -175,6 +175,8 @@ void main() {
     await t.runAsync(() async {
       a = (await pair(s, 'ui')).$1;
       await a.saveClient(Client(id: 'u1', name: 'واجهة'));
+      await settle(); // سطر سجل النظام يُحفظ بعد العميل بلا انتظار
+      await settle();
     });
     await t.pumpWidget(ChangeNotifierProvider.value(
       value: a,
