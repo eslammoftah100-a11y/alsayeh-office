@@ -521,11 +521,15 @@ class _OneLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      final t = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.rtl, textScaler: MediaQuery.textScalerOf(context))..layout();
+      final t = TextPainter(text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)), textDirection: TextDirection.rtl, textScaler: MediaQuery.textScalerOf(context))..layout();
       final w = t.width;
       t.dispose();
-      final k = w <= c.maxWidth ? 1.0 : (c.maxWidth - 1) / w * 0.985;
-      return k < 0.8 ? Text(text, style: style) : Text(text, style: style.copyWith(fontSize: style.fontSize! * k), maxLines: 1);
+      if (w * 0.8 > c.maxWidth) return Text(text, style: style);
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(text, style: style, maxLines: 1, softWrap: false),
+      );
     },
   );
 }

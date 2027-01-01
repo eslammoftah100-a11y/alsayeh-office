@@ -44,7 +44,7 @@ class Law6Badge extends StatelessWidget {
   /// مقاس الشارة الكاملة «قانون 6 لسنة 2025» بحجم الخط الحالي: عرض الخانة الثابتة وارتفاع سطرها.
   static Size sizeOf(BuildContext context, {bool small = false}) {
     final t = TextPainter(
-      text: TextSpan(text: accepted, style: _style(small, const Color(0xFF000000))),
+      text: TextSpan(text: accepted, style: DefaultTextStyle.of(context).style.merge(_style(small, const Color(0xFF000000)))),
       textDirection: TextDirection.rtl,
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
