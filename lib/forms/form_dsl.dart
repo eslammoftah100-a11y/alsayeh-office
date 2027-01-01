@@ -735,7 +735,13 @@ FValues formPrepared(FormDef def, FValues values) {
 /// 1.25 (قاعدة ثابتة لكل القوالب، قراره 2026-12-23): ترتيب موحد لشاشة الإدخال مستقل عن ترتيب الرسم
 /// (المطبوع لا يتغير): (1) الممول: رقم التسجيل ثم الاسم ثم باقي بياناته؛ (2) النزاع: النموذج المطعون عليه،
 /// نوع الضريبة، السنوات، المبالغ؛ (3) التواريخ؛ (4) الموضوع وباقي خانات القالب بأقسامها؛ (5) مقدّم الطلب.
-const kInputOrderTaxpayer = ['regNo', 'taxpayer', 'fileNo', 'entity', 'activity', 'activityAddress', 'address', 'mailAddress', 'phone', 'email', 'office'];
+///
+/// 1.59 (قراره 2027-01-01): المأمورية ونوع الطلب أولاً بعد اسم الطلب، ثم الممول، ثم النزاع وما بعده.
+const kInputOrderOffice = ['office', 'office_name', 'office_region', 'office_address', 'office_phone'];
+
+/// نوع الشهادة أو الطلب: يُكتب مع المأمورية في أول الشاشة.
+const kInputOrderKind = ['certType', 'presentTo', 'requestType', 'replaceType', 'docType', 'branchType', 'branchCode', 'system', 'joinKind', 'stopType'];
+const kInputOrderTaxpayer = ['regNo', 'taxpayer', 'fileNo', 'entity', 'activity', 'activityAddress', 'address', 'mailAddress', 'phone', 'email'];
 const kInputOrderDispute = ['formType', 'taxTypes', 'taxType', 'taxKind', 'yearFrom', 'yearTo', 'periodFrom', 'periodTo', 'base', 'tax', 'diff'];
 const kInputOrderDates = ['noticeDate', 'receiptDate', 'committeeDate'];
 const kSignerGroups = ['مقدّم الطلب', 'بيانات الوكيل'];
@@ -748,8 +754,15 @@ List<(String, List<FInput>)> formInputSections(FormDef def) {
   List<FInput> take(List<String> keys) => [
     for (final k in keys)
       if (byKey(k) case final i? when !used.contains(k) && !kSignerGroups.contains(i.group)) i,
-  ]..forEach((i) => used.add(i.key));
+  ].where((i) => used.add(i.key)).toList();
 
+  final s0 = take([
+    for (final i in all)
+      if (i.src == FSrc.office) i.key,
+    ...kInputOrderOffice,
+  ]);
+  final k0 = take(kInputOrderKind);
+  if (s0.isNotEmpty || k0.isNotEmpty) out.add((s0.isEmpty ? 'نوع الطلب' : (k0.isEmpty ? 'المأمورية' : 'المأمورية ونوع الطلب'), [...s0, ...k0]));
   final s1 = take(kInputOrderTaxpayer);
   if (s1.isNotEmpty) out.add(('بيانات الممول', s1));
   final s2 = take(kInputOrderDispute);

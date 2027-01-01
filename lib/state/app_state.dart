@@ -3544,22 +3544,72 @@ class AppState extends ChangeNotifier {
     ];
   }
 
+  /// 1.59: دليل المأموريات بالاسم كما يُكتب في الطلب.
+  TaxOffice? officeByName(String name) {
+    final n = normSearch(name);
+    return n.isEmpty ? null : taxOffices.where((o) => normSearch(o.name) == n).firstOrNull;
+  }
+
+  /// منطقة المأمورية وعنوانها من الدليل لخانات الطلب التي تطلبهما.
+  Map<String, String> officeDetails(FormDef def, String name) {
+    final o = officeByName(name);
+    final keys = {for (final i in def.inputs) i.key};
+    return {
+      if (o != null && keys.contains('office_region')) 'office_region': o.region,
+      if (o != null && keys.contains('office_address')) 'office_address': o.address,
+    };
+  }
+
+  /// 1.59: بيانات الممول التي لا مكان لها في الملف ولا العميل: تُؤخذ من آخر طلب محفوظ للملف نفسه.
+  static const _remembered = {
+    'phone', 'email', 'fax', 'landline', 'nationalId', 'taxpayerNid', 'taxpayerNidDate', 'nationality', 'building', 'street', 'district', 'markaz', 'governorate',
+    'postalCode', 'website', 'tradeName', 'commercialRegister', 'crIssuer', 'crDate', 'activity', 'subActivity', 'activityStart', 'address', 'activityAddress', 'mailAddress',
+    'manager', 'managerId', 'managerNationality', 'legalRep', 'capital', 'capitalInvested', 'capitalIssued', 'capitalPaid', 'foundDate', 'contractIssuer', 'notarizationNo',
+    'ministerialDecree', 'decreeDate', 'licenseNo', 'licenseDate', 'licenseIssuer', 'importCard', 'fileNoExt', 'branches',
+  };
+  static final _addrKey = RegExp(r'^(actAddr|mailAddr|resAddr|homeAddr|address)\d*_');
+
+  Map<String, dynamic> _fromLastRequests(FormDef def, OfficeFile f) {
+    final wanted = {
+      for (final i in def.inputs)
+        if (!kSignerGroups.contains(i.group) && (_remembered.contains(i.key) || _addrKey.hasMatch(i.key))) i.key,
+    };
+    final out = <String, dynamic>{};
+    final list = requests.where((r) => r.fileId == f.id && !r.id.startsWith(demoPrefix)).toList()..sort((a, b) => b.submittedAt.compareTo(a.submittedAt));
+    for (final r in list) {
+      final d = templateDef(r.templateId);
+      if (d == null) continue;
+      for (final i in d.inputs) {
+        // الرقم القومي في أغلب القوالب لمقدّم الطلب لا للممول.
+        if (kSignerGroups.contains(i.group)) continue;
+        final v = r.values[i.key];
+        if (v == null || v is List || '$v'.trim().isEmpty || isPlaceholderValue('$v'.trim())) continue;
+        if (wanted.contains(i.key)) out.putIfAbsent(i.key, () => v);
+        if (i.key == 'nationalId' && wanted.contains('taxpayerNid')) out.putIfAbsent('taxpayerNid', () => v);
+        if (i.key == 'taxpayerNid' && wanted.contains('nationalId')) out.putIfAbsent('nationalId', () => v);
+      }
+    }
+    return out;
+  }
+
   /// قيم أولية لطلب جديد من بيانات الملف وعميله، وكلها قابلة للتعديل قبل الحفظ.
   Map<String, dynamic> requestAutofill(
     FormDef def,
     OfficeFile? f, {
     String office = '',
   }) {
-    final c = f == null || f.clientIds.isEmpty
-        ? null
-        : client(f.clientIds.first);
+    final cs = [for (final id in f?.clientIds ?? const <String>[]) ?client(id)];
+    final phones = cs.expand((c) => c.phones).map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
+    final mobile = phones.where((x) => normalizePhone(x).startsWith('01')).firstOrNull;
+    final landline = phones.where((x) => !normalizePhone(x).startsWith('01')).firstOrNull;
+    final mail = cs.map((c) => c.email.trim()).where((x) => x.isNotEmpty).firstOrNull;
+    final officeName = office.isNotEmpty ? office : (fileOffices(f).firstOrNull ?? '');
     final out = <String, dynamic>{};
     String fileNo(OfficeFile f) =>
         f.fileNo.where((x) => x.trim().isNotEmpty).join(' / ');
     for (final i in def.inputs) {
       final v = switch (i.src) {
-        FSrc.office =>
-          office.isNotEmpty ? office : (fileOffices(f).firstOrNull ?? ''),
+        FSrc.office => officeName,
         FSrc.taxpayer => f?.title ?? '',
         FSrc.regNo => f?.regNo ?? '',
         FSrc.fileNo => f == null ? '' : fileNo(f),
@@ -3567,20 +3617,32 @@ class AppState extends ChangeNotifier {
         FSrc.entity =>
           f == null ? '' : (f.isLegalEntity ? 'شخص اعتباري' : 'فردي'),
         FSrc.address => f?.address ?? '',
-        FSrc.phone => c?.phones.firstOrNull ?? '',
-        FSrc.email => c?.email ?? '',
+        FSrc.phone => mobile ?? landline ?? '',
+        FSrc.email => mail ?? '',
         FSrc.commercialRegister => f?.commercialRegister ?? '',
         FSrc.signerName => kDefaultSignerName,
         FSrc.signerRole => kDefaultSignerRole,
         FSrc.today => dmy(DateTime.now()),
         FSrc.fyStart => f == null ? '' : '${f.fyStartDay}/${f.fyStartMonth}',
         FSrc.fyEnd => f == null ? '' : fyEndOf(f.fyStartDay, f.fyStartMonth),
+        // خانات للممول أو المأمورية بلا مصدر محدد في القالب.
+        FSrc.none when !kSignerGroups.contains(i.group) => switch (i.key) {
+          'office_name' => officeName,
+          'fileNo' => f == null ? '' : fileNo(f),
+          'commercialRegister' => f?.commercialRegister ?? '',
+          'landline' => landline ?? '',
+          _ => '',
+        },
         FSrc.none => '',
       };
       // النص التوضيحي بين قوسين مربعين (مثل «[العنوان]») ليس بياناً: تبقى الخانة فارغة بالنقط
       final t = '$v'.trim();
       if (t.isNotEmpty && !isPlaceholderValue(t)) out[i.key] = v;
     }
+    officeDetails(def, officeName).forEach((k, v) {
+      if (v.isNotEmpty) out.putIfAbsent(k, () => v);
+    });
+    if (f != null) _fromLastRequests(def, f).forEach((k, v) => out.putIfAbsent(k, () => v));
     // طلب إنهاء المنازعة: نوع الضريبة يختاره العضو بنفسه، بلا تعليم تلقائي (قراره 2026-12-23، 1.25).
     if (def.id == 'eta-1-appeal-petition' && f != null) {
       final t = f.typeNames.map(appealTaxFor).whereType<String>().firstOrNull;

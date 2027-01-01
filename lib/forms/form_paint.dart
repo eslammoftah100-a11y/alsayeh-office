@@ -410,7 +410,14 @@ class _Painter {
     if (lines <= 1) {
       for (var i = 0; i < 12; i++) {
         final p = para(t, sz, color: style.valueInk, bold: bold);
-        if (p.maxIntrinsicWidth <= w || i == 11) {
+        if (i == 11 && p.maxIntrinsicWidth > w) {
+          // 1.59: أطول من أن يسعه التصغير المعتاد: يصغر بقدر مساحته بالضبط، فلا يخرج منها على ما بجانبها.
+          sz *= w / p.maxIntrinsicWidth * 0.995;
+          drawText(t, xr, top + D(size - sz) * 0.6, sz, bold: bold, color: style.valueInk);
+          note(sz);
+          return (w, xr - w);
+        }
+        if (p.maxIntrinsicWidth <= w) {
           final pw0 = math.min(p.maxIntrinsicWidth, w);
           final dy = D(size - sz) * 0.6;
           final left = switch (align) {

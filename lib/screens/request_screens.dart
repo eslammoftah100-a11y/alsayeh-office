@@ -768,6 +768,18 @@ Future<void> startRequest(BuildContext context, FormDef d, {String? fileId}) asy
 
 // ======================= ملء الطلب =======================
 
+/// حد الخانة بلا قطع لبيان أطول منها نزل من الملف: التعديل عليه يقصره ولا يطيله.
+class _Limit extends TextInputFormatter {
+  _Limit(this.max);
+  final int max;
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue old, TextEditingValue now) {
+    if (now.text.length <= max || now.text.length <= old.text.length) return now;
+    if (old.text.length >= max) return old;
+    return TextEditingValue(text: now.text.substring(0, max), selection: TextSelection.collapsed(offset: max));
+  }
+}
+
 class RequestFillScreen extends StatefulWidget {
   const RequestFillScreen({
     super.key,
@@ -788,6 +800,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   late FormDef def;
   final values = <String, dynamic>{};
   final ctrls = <String, TextEditingController>{};
+  final _last = <String, String>{}; // آخر نص في كل خانة
   late final TextEditingController title;
   late final TextEditingController notes;
   String recordId = '';
@@ -842,6 +855,7 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
         // طلب جديد فقط: المحفوظ يبقى كما كُتب.
         if (ex == null && i.src == FSrc.office && values[i.key] != null) values[i.key] = officeForField('${values[i.key]}', limits[i.key]);
         final c = TextEditingController(text: '${values[i.key] ?? ''}');
+        _last[i.key] = c.text;
         ctrls[i.key] = c
           ..addListener(() {
             // الكمبيوتر: اسم المركز المختصر في الخانة التي لا تسع الاسم الكامل.
@@ -852,15 +866,23 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
                 return;
               }
             }
-            // الحد يُفرض أيضاً على ما يُكتب بالميكروفون: يُقطع عند آخر كلمة كاملة تسعها الخانة
+            // الحد يُفرض أيضاً على ما يُكتب بالميكروفون: يُقطع عند آخر كلمة كاملة تسعها الخانة.
+            // 1.59: بيان نزل من الملف أطول من الخانة لا يُقطع وهو يُعدَّل: يقصر ولا يطول.
             final lim = limits[i.key];
-            if (lim != null && c.text.length > lim) {
+            final was = _last[i.key] ?? '';
+            if (lim != null && c.text.length > lim && was.length > lim) {
+              if (c.text.length > was.length) {
+                c.value = TextEditingValue(text: was, selection: TextSelection.collapsed(offset: was.length));
+                return;
+              }
+            } else if (lim != null && c.text.length > lim) {
               var t = c.text.substring(0, lim);
               final sp = t.lastIndexOf(' ');
               if (sp > lim * 0.6) t = t.substring(0, sp);
               c.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
               return;
             }
+            _last[i.key] = c.text;
             values[i.key] = c.text;
             _typed.value++;
             if (i.key == 'formType' && !titleTouched) title.text = _defaultTitle(def, values);
@@ -910,13 +932,16 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
     setState(() {
       fileId = f.id;
       for (final i in def.inputs) {
-        final fromFile = !keep.contains(i.src) || i.key == 'taxTypes' || i.key == 'taxType';
+        final fromFile = !keep.contains(i.src) || i.key == 'taxTypes' || i.key == 'taxType' || (i.src == FSrc.none && '${values[i.key] ?? ''}'.trim().isEmpty);
         if (!fromFile) continue;
         final v = auto[i.key];
         if (v == null) continue;
         values[i.key] = v;
         final c = ctrls[i.key];
-        if (c != null && c.text != '$v') c.text = '$v';
+        if (c != null && c.text != '$v') {
+          _last[i.key] = '$v';
+          c.text = '$v';
+        }
       }
     });
     toast(context, 'تم ملء بيانات «${f.title}» من الملف');
@@ -982,8 +1007,10 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: c,
       builder: (_, v, _) => Text(
-        '${v.text.length} / $lim ${inputRule(i).digits ? 'رقماً' : 'حرفاً'} · حد مساحتها في النموذج',
-        style: txt(FS.cap, v.text.length >= lim ? p.goldt : p.mut),
+        v.text.length > lim
+            ? '${v.text.length} / $lim حرفاً · أطول من مساحتها، فتُطبع بخط أصغر. اختصرها لو أردت'
+            : '${v.text.length} / $lim ${inputRule(i).digits ? 'رقماً' : 'حرفاً'} · حد مساحتها في النموذج',
+        style: txt(FS.cap, v.text.length > lim ? p.red : (v.text.length == lim ? p.goldt : p.mut)),
       ),
     );
   }
@@ -1244,21 +1271,32 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
   Widget _field(FInput i) {
     final s = context.read<AppState>();
     final f = s.file(fileId);
-    if (i.src == FSrc.office) {
-      final offs = s.fileOffices(f);
-      if (offs.length > 1) {
-        return AppField(
-          label: i.label,
-          value: _show(i.key).isEmpty ? null : _show(i.key),
-          dropdown: true,
-          placeholder: 'اختر المأمورية',
-          onTap: () async {
-            final r = await pickFromList(context, title: 'المأمورية', options: offs, selected: _show(i.key));
-            if (r != null) ctrls[i.key]?.text = r;
-            setState(() {});
-          },
-        );
-      }
+    // 1.59: كل خانة مأمورية قائمة من دليل المأموريات، ومأمورية الملف أولها.
+    if (i.src == FSrc.office || i.key == 'office_name') {
+      return AppField(
+        key: Key('office-${i.key}'),
+        label: i.label,
+        icon: 'pin',
+        value: _show(i.key).isEmpty ? null : _show(i.key),
+        dropdown: true,
+        placeholder: 'اختر المأمورية',
+        onTap: () async {
+          final r = await pickTaxOffice(context, first: s.fileOffices(f), selected: _show(i.key));
+          if (r == null || !mounted) return;
+          setState(() {
+            final v = officeForField(r, limits[i.key]);
+            _last[i.key] = v;
+            ctrls[i.key]?.text = v;
+            values[i.key] = v;
+            // منطقتها وعنوانها من الدليل لو القالب يطلبهما.
+            s.officeDetails(def, r).forEach((k, d) {
+              _last[k] = d;
+              ctrls[k]?.text = d;
+              values[k] = d;
+            });
+          });
+        },
+      );
     }
     switch (i.kind) {
       case FKind.choice:
@@ -1300,8 +1338,10 @@ class _RequestFillScreenState extends State<RequestFillScreen> {
                     ? const TextInputType.numberWithOptions(decimal: true)
                     : TextInputType.number)
               : null,
-          maxLength: lim != null && lim < 4000 ? lim : null,
-          formatters: rule.digits ? [FilteringTextInputFormatter.allow(RegExp('[$allowed]'))] : null,
+          formatters: [
+            if (rule.digits) FilteringTextInputFormatter.allow(RegExp('[$allowed]')),
+            if (lim != null && lim < 4000) _Limit(lim),
+          ],
           ltr: rule.digits,
           mic: !rule.digits && (i.kind == FKind.text || i.kind == FKind.long),
           hint: i.kind == FKind.dayMonth ? 'يوم/شهر بلا سنة، مثل 1/7' : (i.kind == FKind.year ? 'سنة من 4 أرقام، مثل 2020' : (i.hint.isEmpty ? null : i.hint)),
