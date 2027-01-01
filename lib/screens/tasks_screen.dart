@@ -1058,7 +1058,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                         Expanded(
                           child: Law6Line(
                             fileId: f?.id,
-                            end: (isDesktop ? _chipW(context) + 18 : 12) + (t.status != TaskStatus.done && s.canAny(kTaskManagePerms) ? 44 : 0),
+                            end: (isDesktop ? _chipW(context) + 18 : 12) + (s.canAny(kTaskManagePerms) && (isDesktop || t.status != TaskStatus.done) ? 44 : 0),
                             name: Row(
                               children: [
                                 Flexible(child: HiText(m?.name ?? '', style: txt(FS.body, p.ink, w: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
@@ -1087,6 +1087,8 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
                   ],
                 ),
               ),
+              // الكمبيوتر: مكان زر الخيارات محفوظ في المهمة المنتهية، فتبقى الشارات تحت بعضها.
+              if (isDesktop && t.status == TaskStatus.done && s.canAny(kTaskManagePerms)) const SizedBox(width: 44),
               if (t.status != TaskStatus.done &&
                   s.canAny(kTaskManagePerms)) ...[
                 const Gap(8),
