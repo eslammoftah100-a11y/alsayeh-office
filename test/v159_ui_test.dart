@@ -10,7 +10,7 @@ import 'package:alsayeh_office/screens/shell.dart';
 import 'package:alsayeh_office/services/file_drop.dart';
 import 'package:alsayeh_office/widgets/nav.dart';
 import 'package:alsayeh_office/widgets/ui.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph, debugDisableShadows;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,8 +42,14 @@ Future<void> shot(WidgetTester t, String name) async {
       if (e.widget is Image) await precacheImage((e.widget as Image).image, e, onError: (_, _) {});
     }
   });
+  // الظلال كما تظهر على الجهاز (تُرسم في الاختبار إطاراً أسود).
+  debugDisableShadows = false;
+  for (final o in t.allRenderObjects) {
+    o.markNeedsPaint();
+  }
   await t.pump(const Duration(milliseconds: 100));
   await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/159_$name.png'));
+  debugDisableShadows = true;
 }
 
 Finder field(String label) => find.descendant(of: find.byWidgetPredicate((w) => w is AppField && w.label == label), matching: find.byType(EditableText));

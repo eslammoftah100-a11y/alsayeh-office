@@ -518,7 +518,7 @@ class _DesktopTemplatesState extends State<_DesktopTemplates> {
                   const Gap(10),
                   // العرض الكامل: الأقسام والبحث في سطر. وبعد التضييق: الأقسام في قائمة واحدة والبحث بجوارها.
                   LayoutBuilder(builder: (context, box) {
-                    final hint = _sent ? 'بحث باسم الطلب أو الملف' : 'بحث باسم القالب أو رقم النموذج';
+                    final hint = _sent ? 'اسم الطلب أو الملف' : 'اسم القالب أو رقمه';
                     if (box.maxWidth >= 1150) {
                       return HeaderTools(
                         options: [for (final c in names) labels[c]!],
