@@ -99,6 +99,10 @@ void main() {
     await repoOf(a).tick();
     await settle();
     expect(a.clients.any((c) => c.id == 'c3'), isTrue);
+    // سطر سجل النظام يُحفظ بعد الحفظ نفسه وقد يلحق بالطابور متأخراً: يُرفع وحده بلا ضغط.
+    for (var i = 0; i < 40 && repoOf(a).pending + repoOf(b).pending > 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
     expect(repoOf(a).pending, 0);
     expect(repoOf(b).pending, 0);
   });
