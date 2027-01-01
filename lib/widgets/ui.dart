@@ -1,3 +1,4 @@
+import '../data/edit_watch.dart';
 import '../core/platform.dart';
 import 'dart:io';
 import 'dart:math' as math;
@@ -2561,7 +2562,7 @@ Future<T?> showAppSheet<T>(
 }) {
   final p = AppPalette.of(context);
   if (isDesktop) {
-    return desktopDialog<T>(
+    return EditWatch.during(desktopDialog<T>(
       context,
       dismissible: dismissible,
       builder: (c) => SingleChildScrollView(
@@ -2577,9 +2578,9 @@ Future<T?> showAppSheet<T>(
           ],
         ),
       ),
-    );
+    ));
   }
-  return showModalBottomSheet<T>(
+  return EditWatch.during(showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     isDismissible: dismissible,
@@ -2621,7 +2622,7 @@ Future<T?> showAppSheet<T>(
         ),
       ),
     ),
-  );
+  ));
 }
 
 /// صف اختيار في الأوراق السفلية.

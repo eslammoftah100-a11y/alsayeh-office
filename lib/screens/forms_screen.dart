@@ -1729,6 +1729,7 @@ class _AddFormScreenState extends State<AddFormScreen> {
     final p = AppPalette.of(context);
     return TextField(
       controller: c,
+      onChanged: (_) => FieldEdited().dispatch(context),
       keyboardType: TextInputType.number,
       maxLength: 4,
       textAlign: TextAlign.center,

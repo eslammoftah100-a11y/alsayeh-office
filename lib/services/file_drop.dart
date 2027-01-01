@@ -22,9 +22,9 @@ void _listen() {
   if (_listening) return;
   _listening = true;
   fileDropChannel.setMethodCallHandler((call) async {
-    final a = Map<String, dynamic>.from(call.arguments as Map);
+    final a = Map<String, dynamic>.from(call.arguments as Map? ?? const {});
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
-    final at = Offset((a['x'] as num).toDouble(), (a['y'] as num).toDouble()) / view.devicePixelRatio;
+    final at = Offset((a['x'] as num? ?? 0).toDouble(), (a['y'] as num? ?? 0).toDouble()) / view.devicePixelRatio;
     final zone = call.method == 'leave' ? null : _zoneAt(at, view.viewId);
     if (call.method == 'drop') {
       _over.value = null;

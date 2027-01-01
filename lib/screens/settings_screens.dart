@@ -289,7 +289,8 @@ class _ThemeMini extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: Padding(
+                    child: SingleChildScrollView(
+                      physics: const NeverScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(8),
                       child: Column(
                         children: [

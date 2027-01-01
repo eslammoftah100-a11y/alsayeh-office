@@ -1,3 +1,4 @@
+import '../data/edit_watch.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ui.dart' show confirm;
@@ -19,6 +20,18 @@ class UnsavedGuard extends StatefulWidget {
 
 class _UnsavedGuardState extends State<UnsavedGuard> {
   bool _dirty = false, _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    EditWatch.begin();
+  }
+
+  @override
+  void dispose() {
+    EditWatch.end();
+    super.dispose();
+  }
 
   Future<void> _ask() async {
     if (_asking) return;

@@ -32,6 +32,8 @@ jobs:
           channel: stable
           cache: true
       - name: التطبيق
+        env:
+          TZ: Africa/Cairo # تغيير الساعة يُختبر على توقيت المكتب
         run: |
           flutter pub get
           if [ ${{ matrix.part }} = 0 ]; then flutter analyze --no-fatal-infos --no-fatal-warnings; fi

@@ -3115,7 +3115,11 @@ void main() {
         expect(find.text('ممول مسجل؟ اختره لتنزل بياناته كلها'), findsOneWidget);
         expect(find.textContaining('· حد مساحتها في النموذج'), findsWidgets);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/145a_taxpayer_suggestion.png'));
+        await t.ensureVisible(find.textContaining('شركة النور للتجارة ·'));
+        await t.pumpAndSettle();
         await t.tap(find.textContaining('شركة النور للتجارة ·'));
+        await t.pumpAndSettle();
+        await t.drag(find.byType(Scrollable).first, const Offset(0, 700));
         await t.pumpAndSettle();
         expect(find.text('123456789'), findsWidgets);
         expect(find.text('شركة النور للتجارة'), findsWidgets);
@@ -3207,11 +3211,13 @@ void main() {
       () => const RequestFillScreen(templateId: kDisputeId, fileId: 'f1'),
       act: (t) async {
         final d = state.templateDef(kDisputeId)!;
-        // الترتيب الموحد: بيانات الممول أولاً ورقم التسجيل قبل الاسم، ثم النزاع، ثم الجهة، ثم مقدّم الطلب
+        // الترتيب الموحد (1.59): المأمورية أولاً، ثم الممول ورقم التسجيل قبل الاسم، ثم النزاع، ثم الجهة، ثم مقدّم الطلب
         final secs = formInputSections(d);
-        expect(secs.first.$1, 'بيانات الممول');
-        expect(secs.first.$2.take(2).map((i) => i.key), ['regNo', 'taxpayer']);
-        expect(secs[1].$2.map((i) => i.key), ['taxTypes', 'yearFrom', 'yearTo', 'base', 'tax']);
+        expect(secs.first.$1, 'المأمورية');
+        expect(secs.first.$2.map((i) => i.key), ['office']);
+        expect(secs[1].$1, 'بيانات الممول');
+        expect(secs[1].$2.take(2).map((i) => i.key), ['regNo', 'taxpayer']);
+        expect(secs[2].$2.map((i) => i.key), ['taxTypes', 'yearFrom', 'yearTo', 'base', 'tax']);
         expect(secs.last.$1, 'مقدّم الطلب');
         // قبل اختيار الجهة لا تظهر خانات اللجنة ولا المحكمة
         await t.scrollUntilVisible(find.text('مقدّم الطلب'), 200, scrollable: find.byType(Scrollable).first);
@@ -3246,7 +3252,7 @@ void main() {
         // 1.31: صحيفة الطعن من الموسوعة تطبع السنتين في خانتيهما «من … إلى …» كالأصل
         expect(formPrepared(a, {'yearFrom': '2020', 'yearTo': '2023'})['yearFrom'], '2020');
         expect(formPrepared(a, {'yearFrom': '2020', 'yearTo': '2023'})['yearTo'], '2023');
-        expect(formInputSections(a).first.$2.first.key, 'regNo');
+        expect(formInputSections(a).map((x) => x.$2.first.key).take(2), ['office', 'regNo']);
       },
     ),
   );
@@ -3259,8 +3265,8 @@ void main() {
       act: (t) async {
         final files = state.demoTargetFiles.length;
         final tpls = state.requestTemplates.length;
-        expect(find.text('إضافة طلبات تجربة لكل الملفات'), findsOneWidget);
-        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/149a_demo_button.png'));
+        // 1.59: الزر أُزيل من نسخة العميل، والدالة تبقى للاختبار
+        expect(find.textContaining('تجربة'), findsNothing);
         final before = state.requests.length;
         final fileBefore = state.file('f1')!.toMap().toString();
         final n = await t.runAsync(() => state.addDemoRequests());
@@ -3273,10 +3279,9 @@ void main() {
         expect(r.values['taxpayer'], state.file('f1')!.title);
         expect(r.values['periods'], isNull);
         expect(r.values['yearFrom'], '2020');
-        // مرة ثانية لا تكرر شيئاً، والزر يختفي
+        // مرة ثانية لا تكرر شيئاً
         expect(await t.runAsync(() => state.addDemoRequests()), 0);
         await t.pumpAndSettle();
-        expect(find.text('إضافة طلبات تجربة لكل الملفات'), findsNothing);
         // الطلب يُفتح PDF وWord من بياناته
         await t.pumpWidget(app(KeyedSubtree(key: UniqueKey(), child: RequestDetailScreen(requestId: r.id))));
         await t.pumpAndSettle();

@@ -1618,6 +1618,7 @@ class TaxFileFields extends StatelessWidget {
                 Expanded(
                   child: TextField(
                     controller: d.fileNo[i],
+                    onChanged: (_) => FieldEdited().dispatch(context),
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
                     textInputAction: i < 4

@@ -793,6 +793,13 @@ class DeepHeader extends StatelessWidget {
   final String? sub;
   @override
   Widget build(BuildContext context) {
+    // الكمبيوتر: رأس كباقي الصفحات بلون المظهر، فيتوحد إطار الصفحة مع القائمة
+    if (isDesktop) {
+      return Theme(
+        data: buildTheme(context.watch<AppState>().palette),
+        child: TopHeader(title: title, sub: sub),
+      );
+    }
     final p = AppPalette.of(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -803,15 +810,13 @@ class DeepHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (!isDesktop) ...[
-            HBtn(
-              icon: 'back',
-              label: 'رجوع',
-              bg: p.ch,
-              onTap: () => backSelf(context),
-            ),
-            const Gap(10),
-          ],
+          HBtn(
+            icon: 'back',
+            label: 'رجوع',
+            bg: p.ch,
+            onTap: () => backSelf(context),
+          ),
+          const Gap(10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -821,7 +826,6 @@ class DeepHeader extends StatelessWidget {
               ],
             ),
           ),
-          if (isDesktop) BackWord(onTap: () => backSelf(context), bg: p.ch),
         ],
       ),
     );
@@ -1422,7 +1426,7 @@ class AboutOfficeScreen extends StatelessWidget {
         children: [
           const DeepHeader(title: 'عن المكتب'),
           Expanded(child: desktopCenter(ListView(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+              padding: EdgeInsets.fromLTRB(18, isDesktop ? 24 : 10, 18, 16),
               children: [
                 Center(
                   child: Container(

@@ -111,8 +111,8 @@ void main() {
     expect(find.descendant(of: rail, matching: find.byType(LogoTile)), findsOneWidget);
     expect(find.byType(LogoTile), findsOneWidget);
     expect(t.getRect(find.byKey(const Key('rail-0'))).top, greaterThanOrEqualTo(homeHeaderHeight.value));
-    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.58')), findsOneWidget);
-    expect(t.getRect(find.text('الإصدار 1.58')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.59')), findsOneWidget);
+    expect(t.getRect(find.text('الإصدار 1.59')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     await t.tap(find.byKey(const Key('rail-2')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
@@ -123,7 +123,7 @@ void main() {
     // أصغر نافذة: الأيقونات والإصدار بلا تداخل.
     t.view.physicalSize = const Size(1100, 700);
     await settle(t);
-    expect(t.getRect(find.text('الإصدار 1.58')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(t.getRect(find.text('الإصدار 1.59')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     expect(t.takeException(), isNull);
   });
 
@@ -431,9 +431,9 @@ void main() {
     expect(t.getRect(splitter).right, closeTo(1500 - kListMin, 1));
     await t.drag(splitter, const Offset(-2000, 0), kind: PointerDeviceKind.mouse);
     await settle(t);
-    expect(t.getRect(splitter).right, closeTo(kPaneMin, 1));
+    expect(t.getRect(splitter).right, closeTo(kPageStrip + kPaneMin, 1));
     await t.runAsync(() async {
-      expect((await SharedPreferences.getInstance()).getDouble('paneRatio'), closeTo(kPaneMin / 1500, 0.001));
+      expect((await SharedPreferences.getInstance()).getDouble('paneRatio'), closeTo(kPaneMin / (1500 - kPageStrip), 0.001));
     });
     // نقرتان: المقاس الأصلي.
     await t.tap(splitter);
@@ -447,7 +447,7 @@ void main() {
     await settle(t);
     expect(find.byType(FileScreen), findsNothing);
     expect(splitter.hitTestable(), findsNothing);
-    expect(t.getSize(find.byType(FilesScreen)).width, closeTo(1500, 1));
+    expect(t.getSize(find.byType(FilesScreen)).width, closeTo(1500 - kPageStrip, 1));
 
     // Esc يغلقها أيضاً.
     await t.tap(find.byType(FileTile).first);
@@ -486,7 +486,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
     }
     // المعاينة تفتح بمقاسها كاملاً.
-    expect(t.getRect(find.byKey(const Key('pane-splitter'))).right, closeTo(1500 * 0.42, 1));
+    expect(t.getRect(find.byKey(const Key('pane-splitter'))).right, closeTo(kPageStrip + (1500 - kPageStrip) * 0.42, 1));
     await snap(t, '05_templates');
   });
 
@@ -555,7 +555,7 @@ void main() {
     await boot(t, const MainShell());
     MainShellState.current!.toggleMenu();
     await settle(t);
-    expect(t.getRect(find.byType(MoreScreen)).width, closeTo(1500, 1));
+    expect(t.getRect(find.byType(MoreScreen)).width, closeTo(1500 - kPageStrip, 1));
     expect(find.descendant(of: find.byType(MoreScreen), matching: find.byType(Scrollable)), findsNothing);
     await snap(t, '07_options');
     await t.tap(find.text('التقارير'));
@@ -578,7 +578,7 @@ void main() {
     await boot(t, const MainShell());
     MainShellState.current!.openHere(const LibraryScreen());
     await settle(t);
-    expect(t.getSize(find.byType(LibraryScreen)).width, closeTo(1500, 2));
+    expect(t.getSize(find.byType(LibraryScreen)).width, closeTo(1500 - kPageStrip, 2));
     await snap(t, '09_library');
   });
 
@@ -634,7 +634,7 @@ void main() {
 
   testWidgets('1.55: mobile keeps its own release notes and no navy theme', (t) async {
     debugDesktop = false;
-    expect(kShownReleases.map((r) => r.version).take(3), ['1.58', '1.55', '1.51']);
+    expect(kShownReleases.map((r) => r.version).take(3), ['1.59', '1.58', '1.55']);
     expect(kShownReleases[1].shown, ['تبويب «المواعيد» صار اسمه «النماذج»، والصفحة «النماذج والمواعيد»']);
     debugDesktop = true;
     expect(kShownReleases.length, kReleases.length);

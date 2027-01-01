@@ -172,7 +172,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     void ch() => setState(() => err = null);
-    return DayLight(
+    return KeyedSubtree(
       child: Builder(
         builder: (context) => _page(
           context,
@@ -528,6 +528,8 @@ class _EmergencyCodeScreenState extends State<EmergencyCodeScreen> {
 
 /// نافذة تذكير عند فتح التطبيق. ترجع true لو ضغط الزر.
 Future<bool> _reminder(BuildContext context, {required String icon, required String title, required String body, required String yes}) async {
+  // رسالة الترحيب أو «تم» لا تغطي أزرار التنبيه.
+  (appMessenger.currentState ?? ScaffoldMessenger.maybeOf(context))?.removeCurrentSnackBar();
   final p = AppPalette.of(context);
   return await showAppSheet<bool>(
         context,

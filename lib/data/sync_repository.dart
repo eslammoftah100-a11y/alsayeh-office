@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../logic/merge.dart';
+import 'edit_watch.dart';
 import 'local_repository.dart';
 import 'repository.dart';
 import 'sync_transport.dart';
@@ -407,6 +408,16 @@ class SyncRepository implements OfficeRepository {
     return next;
   }
 
+  /// نسخة السجل قبل أن يبدّلها السحب (القسم|الرقم ← السجل وختمه ووقت التبديل)، لمن كان يعدّله وقتها.
+  final Map<String, (Map<String, dynamic>, int, DateTime)> _replaced = {};
+  void _noteReplaced(String c, String id) {
+    final old = local.peek(c, id);
+    final stamp = _stamps[c]?[id];
+    if (!mergeCols.contains(c) || old == null || stamp == null) return;
+    _replaced.removeWhere((_, x) => !EditWatch.covers(x.$3));
+    _replaced.putIfAbsent('$c|$id', () => (_copy(old), stamp, DateTime.now()));
+  }
+
   /// [prev] السجل كما كان على الجهاز قبل هذا الحفظ: أساس الدمج لو عدّله جهاز آخر (1.59).
   void _enqueue(
     String c,
@@ -428,10 +439,14 @@ class SyncRepository implements OfficeRepository {
     final old = _outbox[key];
     int? b;
     String? base;
+    final was = _replaced.remove(key);
     if (!deleted && mergeCols.contains(c)) {
       if (old != null) {
         b = (old['b'] as num?)?.toInt();
         base = old['base'] as String?;
+      } else if (was != null && EditWatch.covers(was.$3)) {
+        b = was.$2;
+        base = jsonEncode(was.$1);
       } else if (prev != null && _stamps[c]?[id] != null) {
         b = _stamps[c]![id];
         base = jsonEncode(prev);
@@ -1089,6 +1104,7 @@ class SyncRepository implements OfficeRepository {
   @override
   Future<void> settleClash(EditClash x, Set<int> useMine) async {
     _clashes.remove(x);
+    _replaced.remove('${x.collection}|${x.id}');
     final rec = local.peek(x.collection, x.id);
     if (useMine.isEmpty || rec == null) return _saveMeta();
     final item = _copy(rec);
@@ -1234,6 +1250,7 @@ class SyncRepository implements OfficeRepository {
         try {
           final item = Map<String, dynamic>.from(jsonDecode('${rec['data']}') as Map);
           if ('${item['id']}' != id) item['id'] = id;
+          _noteReplaced(c, id);
           (ups[c] ??= []).add(item);
         } catch (_) {
           continue;

@@ -496,8 +496,8 @@ class _DesktopTemplatesState extends State<_DesktopTemplates> {
                 children: [
                   Row(
                     children: [
-                      Flexible(
-                        child: _ModeSwitch(
+                      Expanded(
+                        child: Align(alignment: AlignmentDirectional.centerStart, child: _ModeSwitch(
                           options: [tplLabel, sentLabel],
                           selected: _sent ? sentLabel : tplLabel,
                           onChanged: (v) => setState(() {
@@ -505,10 +505,9 @@ class _DesktopTemplatesState extends State<_DesktopTemplates> {
                             _type = _allTypes;
                             _status = '';
                           }),
-                        ),
+                        )),
                       ),
                       const Gap(12),
-                      const Spacer(),
                       if (_sent && s.can('export.lists') && sent.isNotEmpty)
                         BackWord(key: const Key('export-requests'), label: 'تصدير القائمة', icon: 'export', onTap: () => showExportSheet(context, requestsReport(s, sent, filter, type: (r) => requestTypeName(s, r), period: requestPeriod))),
                       if (!_sent && s.can('requests.templates'))
