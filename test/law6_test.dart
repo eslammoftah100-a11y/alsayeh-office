@@ -18,11 +18,11 @@ List<String> _keys(OfficeFile f, {DateTime? applied}) => [
 ];
 
 void main() {
-  test('the release build talks to the office server and reads the released update files', () {
-    expect(kTrialBuild, isFalse);
-    expect(kSyncUrl, startsWith('https://script.google.com/'));
-    expect(UpdateService.latestUrl, contains('/main/latest'));
-    expect(UpdateService.latestUrl, isNot(contains('trial')));
+  test('the trial build has no office server and reads only the trial update channel', () {
+    expect(kTrialBuild, isTrue);
+    expect(kSyncUrl, isEmpty);
+    expect(UpdateService.latestUrl, contains('/trial-updates/latest-trial'));
+    expect(UpdateService.latestUrl, isNot(contains('/main/')));
   });
 
   test('a law 91 file is unchanged', () {
