@@ -234,7 +234,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _demoBox(BuildContext context) {
-    final p = AppPalette.of(context);
+    final p = !isDesktop ? AppPalette.of(context) : (GateColors.of(context).navy ? gatePalette : gatePalette.lightPanel());
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(

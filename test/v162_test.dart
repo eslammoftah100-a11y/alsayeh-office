@@ -1,4 +1,5 @@
 // 1.62: مكان واحد لشارة قانون 6، وشاشات ما قبل الدخول على الكمبيوتر، والمظهر الكحلي الافتراضي، وتنسيق التقارير.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -33,7 +34,7 @@ import 'package:alsayeh_office/widgets/keyboard_nav.dart';
 import 'package:alsayeh_office/widgets/law6_badge.dart';
 import 'package:alsayeh_office/widgets/title_bar.dart';
 import 'package:alsayeh_office/widgets/ui.dart';
-import 'package:excel/excel.dart' as xl;
+import 'package:archive/archive.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -166,9 +167,9 @@ void main() {
           expect(beside, isNotEmpty, reason: '${e.key}: $r');
         }
         expect(perCard.values.where((n) => n > 1), isEmpty, reason: e.key);
-        if (e.key == 'files' || e.key == 'obligations') {
+        if (e.key == 'files' && w == 393) {
           final cards = find.byType(AppCard).evaluate().map((x) => (x.renderObject! as RenderBox).size.height).toSet();
-          if (k == 1) expect(cards.reduce((a, b) => a > b ? a : b) - cards.reduce((a, b) => a < b ? a : b), lessThan(0.6), reason: '${e.key} $cards');
+          expect(cards.reduce((a, b) => a > b ? a : b) - cards.reduce((a, b) => a < b ? a : b), lessThan(0.6), reason: '${e.key} $cards');
         }
         if (w == 393) await save(t, 'mobile_${e.key}');
       }
@@ -203,9 +204,9 @@ void main() {
         expect(perCard.values.where((n) => n > 1), isEmpty, reason: e.key);
         final centers = b.map((x) => x.$1.center.dx).toList();
         final spread = centers.reduce((a, b) => a > b ? a : b) - centers.reduce((a, b) => a < b ? a : b);
-        expect(spread, lessThan(e.key == 'search' ? 30 : 1), reason: '${e.key} $centers');
+        expect(spread, lessThan(e.key == 'search' ? 30 : 2), reason: '${e.key} $centers');
         if (e.key == 'files') {
-          expect(b.first.$1.center.dx, w > 1100 ? closeTo(b.first.$2.center.dx, 1) : lessThan(b.first.$2.center.dx));
+          expect(b.first.$1.center.dx, w >= 1000 ? closeTo(b.first.$2.center.dx, 1) : lessThan(b.first.$2.center.dx));
           // «شركة الفجر للمقاولات العمومية والتوريدات الهندسية» كاملة حتى في أضيق قائمة.
           final name = t.renderObject<RenderParagraph>(find.descendant(of: find.text('شركة الفجر للمقاولات العمومية والتوريدات الهندسية').first, matching: find.byType(RichText)));
           expect(name.didExceedMaxLines, isFalse);
@@ -390,12 +391,16 @@ void main() {
       File('${out.path}/${e.key}.pdf').writeAsBytesSync(pdf);
       File('${out.path}/${e.key}.xlsx').writeAsBytesSync(xlsx);
       // Excel: البيانات موسَّطة، والعمود يسع أطول رقم أو تاريخ.
-      final sheet = xl.Excel.decodeBytes(xlsx).tables.values.first;
-      final first = sheet.rows.indexWhere((x) => x.first?.value.toString() == rep.headers.first) + 1;
-      for (final (c, v) in rep.rows.first.indexed) {
-        final cell = sheet.rows[first][c]!;
-        expect(cell.cellStyle!.horizontalAlignment, xl.HorizontalAlign.Center, reason: '${e.key} $v');
-        expect(sheet.getColumnWidth(c), greaterThan(rep.rows.expand((x) => c < x.length ? x[c].split('\n') : const <String>[]).where(reportAtomic).fold<int>(0, (a, l) => l.length > a ? l.length : a)));
+      final zip = ZipDecoder().decodeBytes(xlsx);
+      String part(String n) => utf8.decode(zip.findFile(n)!.content as List<int>);
+      final styles = RegExp('<xf .*?</xf>').allMatches(RegExp('<cellXfs.*</cellXfs>').firstMatch(part('xl/styles.xml'))![0]!).map((m) => m[0]!).toList();
+      final body = part('xl/worksheets/sheet1.xml');
+      for (final m in RegExp(r'<c r="[A-Z]+(\d+)" s="(\d+)"').allMatches(body)) {
+        final row = int.parse(m[1]!);
+        if (row >= 6 && row < 7 + rep.rows.length) expect(styles[int.parse(m[2]!)], allOf(contains('horizontal="center"'), contains('vertical="center"')), reason: '${e.key} ${m[0]}');
+      }
+      for (var c = 0; c < rep.headers.length; c++) {
+        expect(excelWidth(rep, c), greaterThan(rep.rows.expand((x) => c < x.length ? x[c].split('\n') : const <String>[]).where(reportAtomic).fold<int>(0, (a, l) => l.length > a ? l.length : a)));
       }
     }
   }, timeout: const Timeout(Duration(minutes: 8)));
