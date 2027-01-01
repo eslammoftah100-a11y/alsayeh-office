@@ -22,6 +22,7 @@
  *  - ping: سؤال خفيف «هل من جديد؟» يرد بختم آخر تغيير من الذاكرة المؤقتة، بلا قفل وبلا قراءة أي ورقة.
  *  - ختم التغيير (CHG14 في Script Properties) يتحرك مع كل كتابة من الخادم، ومعه ختم كل ورقة فلا تُقرأ ورقة لم تتغير.
  *  - الرفع والتنزيل من Drive وقراءة البريد خارج القفل العام بعد التحقق من العضو.
+ *  - حذف عضو نهائياً (team.delete): للمالك، ولمدير المكتب إن منحه المالك. يبقى اسم العضو فقط بجانب أعماله.
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
@@ -188,10 +189,13 @@ function auth(req) {
   var allFails = Number(cache.get(allKey) || 0);
   if (devFails >= 10 || (!isKnown && allFails >= 30)) throw new Error('locked');
   var rows = sheet('members').getDataRange().getValues();
+  var gone = false;
   for (var i = 1; i < rows.length; i++) {
     if (Number(rows[i][2]) === 1) continue;
     var d;
     try { d = JSON.parse(rows[i][3]); } catch (x) { continue; }
+    // 1.58: جهاز عضو حُذف نهائياً يُبلَّغ بذلك ليخرج من الحساب (النسخ الأقدم لا تعرف هذا الرد).
+    if (d.deleted === true && d.key && ph && Number(req.v) >= 158 && d.key === goneKey(phone, ph)) gone = true;
     if (d.active === false) continue;
     if (normPhone(d.phone) === phone && String(d.passwordHash) === ph && ph) {
       cache.remove(devKey);
@@ -202,6 +206,7 @@ function auth(req) {
       return { member: d };
     }
   }
+  if (gone) throw new Error('gone');
   cache.put(devKey, String(devFails + 1), 900);
   cache.put(allKey, String(allFails + 1), 900);
   throw new Error('auth');
@@ -269,7 +274,8 @@ var PERM_SECTIONS = {
   trash: ['view', 'restore', 'empty'],
   notices: ['deleteAll'],
   // 1.43: لمدير المكتب وحده (إضافة عضو وتعديل بياناته، إيقافه وتفعيله، إدارة الصلاحيات)، مفعّلة له افتراضياً.
-  team: ['add', 'stop', 'perms']
+  // 1.58: delete (حذف عضو نهائياً) مقفولة للمدير حتى يمنحها المالك.
+  team: ['add', 'stop', 'perms', 'delete']
 };
 
 function allPerms() {
@@ -279,6 +285,10 @@ function allPerms() {
   });
   return out;
 }
+
+/** 1.58: ما يأخذه مدير المكتب افتراضياً: كل شيء عدا «حذف عضو نهائياً». */
+function managerPerms() { return allPerms().filter(function (k) { return k !== 'team.delete'; }); }
+function hasCoreTeam(perms) { return Object.keys(perms).some(function (k) { return k.indexOf('team.') === 0 && k !== 'team.delete'; }); }
 
 /** أي إضافة أو تعديل أو حذف في بند تشغّل «عرض» فيه. */
 function normPerms(list) {
@@ -327,10 +337,10 @@ function makeCtx(m) {
     if (m.role === 'manager' && m.perms.indexOf('vault.off') < 0 && !Object.keys(perms).some(function (k) { return k.indexOf('vault.') === 0; }))
       PERM_SECTIONS.vault.forEach(function (a) { perms['vault.' + a] = true; });
     // 1.43: «إدارة الأعضاء» لمدير المكتب افتراضياً بنفس الطريقة، إلا إذا سحبها المالك (team.off).
-    if (m.role === 'manager' && m.perms.indexOf('team.off') < 0 && !Object.keys(perms).some(function (k) { return k.indexOf('team.') === 0; }))
-      PERM_SECTIONS.team.forEach(function (a) { perms['team.' + a] = true; });
+    if (m.role === 'manager' && m.perms.indexOf('team.off') < 0 && !hasCoreTeam(perms))
+      ['add', 'stop', 'perms'].forEach(function (a) { perms['team.' + a] = true; });
   }
-  else perms = normPerms(m.role === 'manager' ? allPerms() : LEGACY_STAFF);
+  else perms = normPerms(m.role === 'manager' ? managerPerms() : LEGACY_STAFF);
   // 1.43: «إدارة الأعضاء» لا تكون إلا لمدير المكتب.
   if (!manager) Object.keys(perms).forEach(function (k) { if (k.indexOf('team.') === 0) delete perms[k]; });
   return { me: m, id: String(m.id || ''), owner: owner, manager: manager, perms: perms };
@@ -452,6 +462,7 @@ function permSig(ctx) {
 /** بصمة كلمة المرور لا تُرسل إلا لصاحبها. */
 function stripHash(ctx, data) {
   var d = parse(data);
+  if (d && d.key !== undefined) { delete d.key; return JSON.stringify(d); } // 1.58: عضو محذوف
   if (!d || String(d.id) === ctx.id || !d.passwordHash) return data;
   d.passwordHash = '';
   return JSON.stringify(d);
@@ -607,7 +618,7 @@ function allowed(ctx, c, id, isDel, old, nw, idx, hid) {
 function permSet(m) {
   if (!m) return {};
   if (Array.isArray(m.perms)) return normPerms(m.perms);
-  return normPerms(m.role === 'manager' ? allPerms() : LEGACY_STAFF);
+  return normPerms(m.role === 'manager' ? managerPerms() : LEGACY_STAFF);
 }
 
 /** 1.43: مدير المكتب لا يمنح صلاحية لا يملكها هو. */
@@ -616,15 +627,32 @@ function grantsWithin(ctx, oldM, newM) {
   var keys = Object.keys(after);
   for (var i = 0; i < keys.length; i++) {
     var k = keys[i];
+    if (k === 'team.delete' && !before[k]) return false; // 1.58: المالك وحده يمنحها
     if (k.indexOf('team.') === 0) continue; // لا تكون لغير المدير أصلاً
     if (!before[k] && !can(ctx, k)) return false;
   }
   return true;
 }
 
+/** 1.58: الحذف النهائي لعضو: المالك، أو مدير منحه المالك «حذف عضو نهائياً» للأعضاء العاديين. لا أحد يحذف المالك ولا نفسه. */
+function canDeleteMember(ctx, id, old) {
+  if (!old || old.role === 'owner' || id === ctx.id) return false;
+  return ctx.owner || (ctx.manager && can(ctx, 'team.delete') && old.role === 'staff');
+}
+
+/** ما يبقى من عضو محذوف: اسمه بجانب أعماله، وحساب مقفول. */
+function deletedMember(old) {
+  return { id: old.id, name: old.name, phone: '', passwordHash: '', role: 'staff', job: '', photoPath: null, photoRemoteId: '', email: '', active: false, mustChangePassword: false, perms: [], deleted: true,
+    // بصمة لا يُستخرج منها الرقم ولا كلمة المرور، ليعرف جهازه أنه حُذف. لا تُرسل لأي جهاز.
+    key: old.passwordHash ? goneKey(normPhone(old.phone), String(old.passwordHash)) : '' };
+}
+function goneKey(phone, ph) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'gone|' + phone + '|' + ph));
+}
+
 function memberAllowed(ctx, id, isDel, old, nw) {
   // المالك يمر قبل ذلك. 1.43: مدير المكتب حسب بنود «إدارة الأعضاء» الثلاثة.
-  if (isDel) return ctx.manager && can(ctx, 'team.stop') && !!old && old.role === 'staff';
+  if (isDel) return false; // السجل لا يُمحى، وإلا ضاع الاسم من الأعمال (انظر deletedMember)
   if (!old) {
     if (!ctx.manager || !can(ctx, 'team.add')) return false;
     if (!nw || nw.role !== 'staff') return false; // المالك وحده يضيف مديراً
@@ -729,17 +757,33 @@ function push(req, ctx, before) {
         denied.push({ c: c, id: String(o.id), exists: !!oldRow, reason: 'tooLarge' });
         return;
       }
+      // 1.58: حذف عضو نهائياً. القاعدة على الكل حتى المالك، والمحذوف لا يرجع ولا يتغير من أي جهاز.
+      var gone = false;
+      if (c === 'members') {
+        var dm = o.d ? null : parse(data);
+        if (oldRow && oldRow.deleted && dm && dm.deleted) { skipped++; return; }
+        gone = !!(dm && dm.deleted);
+        if (o.d || (oldRow && oldRow.deleted) || (gone && !canDeleteMember(ctx, String(o.id), oldRow))) {
+          denied.push({ c: c, id: String(o.id), exists: !!oldRow });
+          return;
+        }
+        if (gone) {
+          data = JSON.stringify(deletedMember(oldRow));
+          try { PropertiesService.getScriptProperties().deleteProperty('devs_' + normPhone(oldRow.phone)); } catch (x) {}
+        }
+      }
       // 1.36: عضو وصل سجله بلا بصمة (لأن البصمة لا تُرسل لغير صاحبها) تبقى بصمته كما هي.
-      if (c === 'members' && !o.d && oldRow && oldRow.passwordHash) {
+      if (c === 'members' && !gone && oldRow && oldRow.passwordHash) {
         var nm = parse(data);
         if (nm && !nm.passwordHash) { nm.passwordHash = oldRow.passwordHash; data = JSON.stringify(nm); }
       }
       // 1.36: ساعة هاتف متقدمة لا تجعل تعديله يغلب كل تعديل بعده.
       var u = Number(o.u);
       if (u > stamp + MAX_FUTURE_MS) u = stamp;
+      if (gone) u = Math.max(u, Number(rows[i][1]) || 0);
       var row = [String(o.id), u, o.d ? 1 : 0, data, stamp];
       // 1.34: الأساسي في «دليل مصلحة الضرائب» يُفحص للمالك أيضاً (لا حذف ولا إخفاء).
-      if (!ctx.owner || (c === 'taxLinks' && BUILTIN_TAX_LINKS.indexOf(String(o.id)) >= 0)) {
+      if (!gone && (!ctx.owner || (c === 'taxLinks' && BUILTIN_TAX_LINKS.indexOf(String(o.id)) >= 0))) {
         if (!allowed(ctx, c, String(o.id), !!o.d, oldRow, o.d ? null : parse(data), idx, hid)) {
           denied.push({ c: c, id: String(o.id), exists: !!oldRow });
           return;

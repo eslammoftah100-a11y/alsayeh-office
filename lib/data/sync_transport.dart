@@ -52,6 +52,7 @@ class HttpSyncTransport implements SyncTransport {
         final e = '${j['error'] ?? ''}';
         if (e == 'busy') throw SyncException('busy');
         if (e.contains('locked')) throw SyncException('locked');
+        if (e == 'gone') throw SyncException('gone');
         if (e.contains('auth')) throw SyncException('auth');
         throw SyncException('server', e);
       }

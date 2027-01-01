@@ -29,7 +29,7 @@ exports.boot = (file, sleep) => {
     Utilities: { base64Encode: () => '', base64EncodeWebSafe: (b) => Buffer.from(b).toString('base64url'), computeDigest: (a, t) => crypto.createHash('sha256').update(t).digest(), DigestAlgorithm: { SHA_256: 1 }, getUuid: () => 'uuid' + (++uuid), base64Decode: () => [], newBlob: () => ({}) },
     PropertiesService: { getScriptProperties: () => ({
       getProperty: (k) => { S.n.props++; wait('prop'); return props[k] || null; },
-      setProperty: (k, v) => { S.n.props++; wait('prop'); if (k === 'CHG14' && unflushed) S.flushedBeforeStamp = false; props[k] = v; } }) },
+      setProperty: (k, v) => { S.n.props++; wait('prop'); if (k === 'CHG14' && unflushed) S.flushedBeforeStamp = false; props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
     Session: {}, GmailApp: {}, console, Date: D, JSON, Object, Array, String, Number, Math,
   };
   vm.createContext(G); vm.runInContext(fs.readFileSync(file, 'utf8'), G);

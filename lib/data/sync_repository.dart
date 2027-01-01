@@ -100,7 +100,21 @@ class SyncRepository implements OfficeRepository {
   @override
   bool get syncing => _running != null;
 
-  void _fail(SyncException e) {
+  /// نسخة التعامل مع الخادم: 158 تفهم رد «gone» (العضو حُذف نهائياً).
+  static const kProtocol = 158;
+
+  void _fail(SyncException e, [String? phone]) {
+    // رد يخص حساباً خرج بالفعل: لا يخص الحساب الحالي.
+    if (e.code == 'gone' && phone != null && phone != _phone) {
+      _again = true;
+      return;
+    }
+    if (e.code == 'gone') {
+      lastError = null;
+      _timedOut = false;
+      onGone?.call();
+      return;
+    }
     lastError = e.code;
     _timedOut = e.code == 'offline' && e.message == 'timeout';
   }
@@ -270,7 +284,7 @@ class SyncRepository implements OfficeRepository {
           return await sync();
         }
         _fails++;
-        _fail(e);
+        _fail(e, phone);
         _status();
       }
     } finally {
@@ -631,6 +645,7 @@ class SyncRepository implements OfficeRepository {
     'phone': _phone ?? '',
     'ph': _ph ?? '',
     'dev': _dev,
+    'v': kProtocol,
   };
 
   @override
@@ -709,6 +724,7 @@ class SyncRepository implements OfficeRepository {
         'phone': phone,
         'ph': passwordHash,
         'dev': _dev,
+        'v': kProtocol,
         'action': 'push',
         'epoch': _epoch ?? '',
         'ops': const <Map<String, dynamic>>[],
@@ -749,6 +765,7 @@ class SyncRepository implements OfficeRepository {
   }
 
   Future<void> _syncOnce() async {
+    final phone = _phone;
     try {
       _caughtUp = false;
       await _push();
@@ -768,7 +785,7 @@ class SyncRepository implements OfficeRepository {
         lastError = null;
     } on SyncException catch (e) {
       _fails++;
-      _fail(e);
+      _fail(e, phone);
     } on FileSystemException {
       _fails++;
       lastError = 'device';
@@ -817,6 +834,7 @@ class SyncRepository implements OfficeRepository {
         'phone': phone ?? '',
         'ph': ph ?? '',
         'dev': _dev,
+        'v': kProtocol,
         'action': 'push',
         'epoch': _epoch ?? '',
         'ops': batch,
@@ -875,6 +893,10 @@ class SyncRepository implements OfficeRepository {
   /// يُستدعى بعدد العمليات التي رفضها الخادم لعدم وجود صلاحية.
   @override
   void Function(int count)? onDenied;
+
+  /// 1.58: الخادم يقول إن هذا العضو حُذف نهائياً من المكتب.
+  @override
+  void Function()? onGone;
 
   /// يمسح من الجهاز فقط (بلا رفع) الملفات السرية التي لم يعد العضو يراها وكل ما يتبعها.
   Future<bool> _purgeHidden(Set<String> hid) async {

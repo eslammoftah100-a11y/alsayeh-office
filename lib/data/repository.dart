@@ -136,6 +136,9 @@ abstract class OfficeRepository {
   /// يُستدعى بعدد العمليات التي رفضها الخادم لعدم وجود صلاحية (1.19).
   void Function(int count)? onDenied;
 
+  /// يُستدعى لو حُذف العضو الحالي نهائياً من المكتب (1.58).
+  void Function()? onGone;
+
   /// يُستدعى بعد اكتمال رفع مرفق كان في الانتظار: (مسار الملف المحلي، معرّفه على درايف).
   void Function(String path, String remoteId)? onUploaded;
 

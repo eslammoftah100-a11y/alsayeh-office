@@ -177,6 +177,7 @@ const List<PermSection> kPermSections = [
     PermAction('add', 'إضافة عضو وتعديل بياناته'),
     PermAction('stop', 'إيقاف عضو وتفعيله'),
     PermAction('perms', 'إدارة الصلاحيات'),
+    PermAction('delete', 'حذف عضو نهائياً'),
   ], managerOnly: true),
 ];
 
@@ -186,10 +187,16 @@ const kTeamAdd = 'team.add';
 const kTeamStop = 'team.stop';
 const kTeamPerms = 'team.perms';
 
+/// 1.58 (قراره 2027-01-01): حذف عضو نهائياً. للمالك دائماً، ومقفولة لمدير المكتب حتى يمنحها له المالك.
+const kTeamDelete = 'team.delete';
+
 /// علامة تُحفظ مع صلاحيات المدير لو سحب المالك منه كل «إدارة الأعضاء»، حتى لا ترجع له افتراضياً.
 const kTeamOff = 'team.off';
 
 bool isTeamPerm(String k) => k.startsWith('$kTeamSection.');
+
+/// بنود «إدارة الأعضاء» المفعّلة للمدير افتراضياً (كلها عدا الحذف النهائي).
+bool isCoreTeamPerm(String k) => isTeamPerm(k) && k != kTeamDelete;
 
 /// البنود الظاهرة لعضو حسب دوره (مدير المكتب يرى «إدارة الأعضاء»، وباقي الأعضاء لا).
 List<PermSection> permSectionsFor({required bool manager}) =>
@@ -201,6 +208,9 @@ int permsTotalFor({required bool manager}) =>
 
 /// كل مفاتيح الصلاحيات بالترتيب.
 final List<String> kAllPerms = [for (final s in kPermSections) ...s.keys];
+
+/// ما يأخذه مدير المكتب افتراضياً: كل شيء عدا «حذف عضو نهائياً».
+final Set<String> kManagerPerms = kAllPerms.toSet()..remove(kTeamDelete);
 
 PermSection? permSection(String key) =>
     kPermSections.where((s) => s.key == key).firstOrNull;
@@ -241,7 +251,7 @@ final Set<String> kLegacyStaffPerms = normalizePerms({
 
 /// قوالب الوظائف المعتمدة (الخطة، الجدول الرابع). أي وظيفة أخرى تأخذ قالب «موظف».
 final Map<String, Set<String>> kDefaultJobTemplates = {
-  'مدير المكتب': kAllPerms.toSet(),
+  'مدير المكتب': {...kManagerPerms},
   'محامٍ': normalizePerms({
     ..._sec('clients', ['view', 'add', 'edit']),
     ..._sec('taxFiles', ['view']),
@@ -330,15 +340,15 @@ Set<String> effectivePerms(Member m) {
     }
     // 1.43: «إدارة الأعضاء» لمدير المكتب افتراضياً بنفس الطريقة، ولا تكون إلا للمدير.
     if (m.role == Role.manager) {
-      if (!p.contains(kTeamOff) && !out.any(isTeamPerm))
-        out.addAll(permSection(kTeamSection)!.keys);
+      if (!p.contains(kTeamOff) && !out.any(isCoreTeamPerm))
+        out.addAll(permSection(kTeamSection)!.keys.where(isCoreTeamPerm));
     } else {
       out.removeWhere(isTeamPerm);
     }
     return out;
   }
   return m.role == Role.manager
-      ? kAllPerms.toSet()
+      ? {...kManagerPerms}
       : ({...kLegacyStaffPerms}..removeWhere(isTeamPerm));
 }
 
@@ -349,7 +359,7 @@ List<String> storedPerms(Member m, Set<String> perms) {
   final out = normalizePerms(perms).toList()..sort();
   if (m.role != Role.manager) out.removeWhere(isTeamPerm);
   if (m.role == Role.manager && !out.any(isVaultPerm)) out.add(kVaultOff);
-  if (m.role == Role.manager && !out.any(isTeamPerm)) out.add(kTeamOff);
+  if (m.role == Role.manager && !out.any(isCoreTeamPerm)) out.add(kTeamOff);
   return out;
 }
 

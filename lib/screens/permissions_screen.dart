@@ -53,9 +53,11 @@ class PermGrid extends StatelessWidget {
   void _toggleRow(PermSection ps) {
     final keys = ps.keys.where((k) => !locked.contains(k)).toList();
     if (keys.isEmpty) return;
-    final all = keys.every(value.contains);
+    // 1.58: «حذف عضو نهائياً» لا يُفعَّل مع الصف كله، بل بالضغط عليه وحده.
+    final bulk = keys.where((k) => k != kTeamDelete);
+    final all = bulk.every(value.contains);
     final next = {...value};
-    all ? next.removeAll(keys) : next.addAll(keys);
+    all ? next.removeAll(keys) : next.addAll(bulk);
     HapticFeedback.selectionClick();
     onChanged!(normalizePerms(next));
   }
@@ -239,6 +241,12 @@ class _PermEditorState extends State<_PermEditor> {
     });
   }
 
+  /// الأزرار السريعة لا تمنح «حذف عضو نهائياً» ولا تسحبها: المالك يضغط عليها وحدها.
+  Set<String> _bulk(Set<String> x) => _fit({
+    ...x.where((k) => k != kTeamDelete),
+    if (v.contains(kTeamDelete)) kTeamDelete,
+  });
+
   Widget _quick(String label, String icon, VoidCallback onTap) => Padding(
     padding: const EdgeInsetsDirectional.only(end: 6, bottom: 6),
     child: QuickChip(label: label, icon: icon, onTap: onTap),
@@ -253,7 +261,7 @@ class _PermEditorState extends State<_PermEditor> {
     );
     if (r == null) return;
     final m = list.firstWhere((m) => '${m.name} · ${m.job}' == r);
-    setState(() => v = _fit(effectivePerms(m)));
+    setState(() => v = _bulk(effectivePerms(m)));
   }
 
   @override
@@ -289,7 +297,7 @@ class _PermEditorState extends State<_PermEditor> {
                       _quick(
                         'كل الصلاحيات',
                         'check',
-                        () => setState(() => v = _fit(kAllPerms.toSet())),
+                        () => setState(() => v = _bulk(kAllPerms.toSet())),
                       ),
                       _quick(
                         'عرض فقط',
@@ -305,7 +313,7 @@ class _PermEditorState extends State<_PermEditor> {
                         _quick(
                           'قالب الوظيفة',
                           'brief',
-                          () => setState(() => v = _fit(widget.templateOf!())),
+                          () => setState(() => v = _bulk(widget.templateOf!())),
                         ),
                       if ((widget.copyFrom ?? const []).isNotEmpty)
                         _quick('نسخ من عضو', 'copy', _copy),

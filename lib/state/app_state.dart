@@ -31,6 +31,7 @@ import '../logic/dates.dart';
 import '../logic/returns.dart';
 import '../logic/law6.dart';
 import '../logic/search.dart';
+import '../services/window.dart' show appNavigator;
 
 const _uuid = Uuid();
 String newId() => _uuid.v4().substring(0, 12);
@@ -222,7 +223,7 @@ class AppState extends ChangeNotifier {
   /// اسم حساب آخر مفعّلة له البصمة على هذا الهاتف (لتنبيه من ينقلها لحسابه).
   String? get biometricOtherName =>
       biometricUserId != null && biometricUserId != me?.id
-      ? member(biometricUserId)?.name
+      ? officeMembers.where((m) => m.id == biometricUserId).firstOrNull?.name
       : null;
   final List<UploadJob> uploads = [];
 
@@ -262,6 +263,7 @@ class AppState extends ChangeNotifier {
     await repo.init();
     repo.onRemoteChange = _reload;
     repo.onSyncStatus = () => syncTick.value++;
+    repo.onGone = _onGone;
     repo.onUploaded = _onUploaded;
     repo.onOversize = (c, id) => _done(
       'لم يُرفع سجل لأنه أكبر من المسموح (${kMaxRecordChars ~/ 1000} ألف حرف). قصّر الملاحظات أو النص الطويل فيه ثم احفظه من جديد',
@@ -910,7 +912,9 @@ class AppState extends ChangeNotifier {
 
   (String?, Member?) _findLogin(String phone, String password) {
     final ph = normalizePhone(phone);
-    final m = members.where((x) => normalizePhone(x.phone) == ph).firstOrNull;
+    final m = members
+        .where((x) => !x.deleted && normalizePhone(x.phone) == ph)
+        .firstOrNull;
     if (m == null) return ('رقم التليفون غير مسجل في المكتب', null);
     if (!m.active) return ('هذا الحساب موقوف، تواصل مع مالك المكتب', null);
     final h = hashPassword(password);
@@ -1083,6 +1087,8 @@ class AppState extends ChangeNotifier {
   Member? member(String? id) => members.where((m) => m.id == id).firstOrNull;
   Client? client(String? id) => clients.where((c) => c.id == id).firstOrNull;
   OfficeFile? file(String? id) => files.where((f) => f.id == id).firstOrNull;
+  /// 1.58: أعضاء المكتب الحاليون (المفعّل والموقوف)، بلا المحذوف نهائياً.
+  List<Member> get officeMembers => members.where((m) => !m.deleted).toList();
   List<Member> get activeMembers => members.where((m) => m.active).toList();
   List<Member> get managers =>
       members.where((m) => m.active && m.canManage).toList();
@@ -1096,7 +1102,7 @@ class AppState extends ChangeNotifier {
   /// المالك يعدّل صلاحيات الجميع عدا نفسه، ومدير المكتب يعدّل صلاحيات الأعضاء (لا المالك ولا مدير آخر
   /// ولا نفسه) إذا كان له «إدارة الصلاحيات» (1.43).
   bool canEditPermsOf(Member m) {
-    if (me == null || m.role == Role.owner) return false;
+    if (me == null || m.deleted || m.role == Role.owner) return false;
     if (isOwner) return true;
     return canManage && can(kTeamPerms) && m.role == Role.staff;
   }
@@ -1110,7 +1116,7 @@ class AppState extends ChangeNotifier {
   /// 1.43: تعديل بيانات العضو [m] (الاسم والرقم وكلمة المرور والوظيفة): المالك، والعضو لبياناته هو،
   /// والمدير لعضو (لا مالك ولا مدير) إذا كان له «إضافة عضو وتعديل بياناته».
   bool canEditMemberData(Member m) {
-    if (me == null) return false;
+    if (me == null || m.deleted) return false;
     if (isOwner) return true;
     if (m.id == me!.id) return true;
     return canManage && can(kTeamAdd) && m.role == Role.staff;
@@ -1118,17 +1124,77 @@ class AppState extends ChangeNotifier {
 
   /// 1.43: إيقاف العضو [m] أو تفعيله: المالك، والمدير لعضو إذا كان له «إيقاف عضو وتفعيله».
   bool canStopMember(Member m) {
-    if (me == null || m.role == Role.owner || m.id == me!.id) return false;
+    if (me == null || m.deleted || m.role == Role.owner || m.id == me!.id)
+      return false;
     if (isOwner) return true;
     return canManage && can(kTeamStop) && m.role == Role.staff;
   }
 
+  /// 1.58: حذف العضو [m] نهائياً: المالك، والمدير لعضو (لا مالك ولا مدير) إذا منحه المالك «حذف عضو نهائياً».
+  bool canDeleteMember(Member m) {
+    if (me == null || m.deleted || m.role == Role.owner || m.id == me!.id)
+      return false;
+    if (isOwner) return true;
+    return canManage && can(kTeamDelete) && m.role == Role.staff;
+  }
+
+  /// 1.58: حُذف العضو الحالي نهائياً من جهاز آخر: يخرج من التطبيق، ولا يدخل به من هذا الجهاز بعدها.
+  Future<void> _onGone() async {
+    final m = me;
+    if (m == null) return;
+    me = null;
+    repo.setCredentials(null, null);
+    final gone = m.asDeleted();
+    await repo.upsertLocal(Col.members, gone.toMap());
+    await prefs.remove('sessionUserId');
+    await _forgetDeviceHash(m.id);
+    if (biometricUserId == m.id) {
+      biometricUserId = null;
+      await prefs.remove('biometricUserId');
+      await prefs.setBool('biometricEnabled', false);
+    }
+    await forgetVaultOnDevice();
+    _apply(await repo.loadAll());
+    notifyListeners();
+    appNavigator.currentState?.popUntil((r) => r.isFirst);
+    _done('حُذف هذا الحساب من المكتب، فتم الخروج منه');
+  }
+
+  /// مهام العضو التي لم تُنجز بعد (لتنبيه الحذف).
+  int openTasksOfMember(String id) => tasks
+      .where((t) => t.assigneeId == id && t.status != TaskStatus.done)
+      .length;
+
+  /// 1.58: يحذف العضو نهائياً ويبقى اسمه فقط بجانب أعماله. السجل لا يُمحى لأن الأعمال تقرأ الاسم منه.
+  Future<bool> deleteMember(Member m) async {
+    if (!canDeleteMember(m)) return false;
+    final photo = m.photoPath ?? '';
+    final photoRid = m.photoRemoteId;
+    final gone = m.asDeleted();
+    final i = members.indexWhere((x) => x.id == m.id);
+    if (i < 0) return false;
+    members[i] = gone;
+    await repo.upsert(Col.members, gone.toMap());
+    log('حذف عضو نهائياً: ${gone.name}');
+    await _forgetDeviceHash(gone.id);
+    notifyListeners();
+    _done('تم حذف ${gone.name}، وأعماله باقية باسمه');
+    if (photo.isNotEmpty || photoRid.isNotEmpty) {
+      repo
+          .deleteFile(photo, remoteId: photoRid.isEmpty ? null : photoRid)
+          .catchError((_) {});
+    }
+    return true;
+  }
+
   /// 1.43: هل يفتح [m] من «أعضاء المكتب» للتعديل؟
-  bool canOpenMember(Member m) => canEditMemberData(m) || canStopMember(m);
+  bool canOpenMember(Member m) =>
+      canEditMemberData(m) || canStopMember(m) || canDeleteMember(m);
 
   /// 1.43: مدير المكتب لا يمنح صلاحية لا يملكها ولا يسحب ما لا يملكه: تبقى هذه كما كانت للعضو.
   Set<String> fitPerms(Set<String> wanted, Set<String> before) {
     if (isOwner) return normalizePerms(wanted);
+    // المدير لا يمنح «إدارة الأعضاء» أصلاً، ومنها الحذف النهائي.
     final mine = myPerms;
     return normalizePerms({
       ...wanted.where(mine.contains),
@@ -1234,7 +1300,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// قالب الوظيفة كما هو الآن (المعدّل أو الافتراضي).
-  Set<String> templateOf(String job) => templateFor(job, permTemplates);
+  /// 1.58: «حذف عضو نهائياً» لا تأتي من قالب: المالك يمنحها لمدير باسمه.
+  Set<String> templateOf(String job) =>
+      templateFor(job, permTemplates)..remove(kTeamDelete);
 
   Future<void> setPermTemplate(String job, Set<String> perms) async {
     if (!canManagePerms) return;
@@ -1259,7 +1327,14 @@ class AppState extends ChangeNotifier {
     for (final m in activeMembers.where(
       (m) => m.job.trim() == job.trim() && canEditPermsOf(m),
     )) {
-      m.perms = storedPerms(m, fitPerms(templateOf(job), effectivePerms(m)));
+      final cur = effectivePerms(m);
+      m.perms = storedPerms(
+        m,
+        fitPerms({
+          ...templateOf(job),
+          if (cur.contains(kTeamDelete)) kTeamDelete,
+        }, cur),
+      );
       await repo.upsert(Col.members, m.toMap());
       n++;
     }

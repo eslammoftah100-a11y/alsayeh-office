@@ -24,6 +24,7 @@ import '../widgets/logo.dart';
 import 'tax_offices_screen.dart';
 import 'permissions_screen.dart';
 import '../widgets/nav.dart';
+import '../widgets/secure_delete.dart';
 import '../widgets/ui.dart';
 import '../widgets/update_sheet.dart';
 import 'tax_guide_screen.dart';
@@ -833,7 +834,7 @@ class TeamScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
-    final list = [...s.members]
+    final list = s.officeMembers
       ..sort((a, b) => a.role.index.compareTo(b.role.index));
     return Scaffold(
       backgroundColor: p.bg,
@@ -848,7 +849,7 @@ class TeamScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 const OwnerHint(
-                  'يدخل العضو برقم هاتفه وكلمة المرور التي تحددها له، ثم يغيّرها عند أول دخول. وإذا ترك المكتب، يكفي أن تجعله «موقوفاً» لتبقى سجلاته محفوظة.',
+                  'يدخل العضو برقم هاتفه وكلمة المرور التي تحددها له، ثم يغيّرها عند أول دخول. وإذا ترك المكتب، اجعله «موقوفاً» أو احذفه نهائياً، وفي الحالتين تبقى أعماله باسمه.',
                   managers: true,
                   pad: EdgeInsets.only(bottom: 10),
                 ),
@@ -984,6 +985,28 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
     } catch (_) {
       if (mounted) toast(context, 'تعذّر اختيار الصورة');
     }
+  }
+
+  /// 1.58: حذف العضو نهائياً بعد تنبيه بما سيحدث ثم البصمة أو كلمة المرور.
+  Future<void> _delete() async {
+    final s = context.read<AppState>();
+    final m = existing;
+    if (m == null || !s.canDeleteMember(m)) return;
+    final open = s.openTasksOfMember(m.id);
+    final ok = await confirmSecureDelete(
+      context,
+      title: 'حذف ${m.name} نهائياً؟',
+      body: [
+        'يختفي اسمه من أعضاء المكتب ومن قوائم الإسناد والصلاحيات، ولا يدخل التطبيق بعد ذلك، ويُمسح رقم تليفونه وبريده وصورته وكلمة مروره.',
+        'أعماله لا تُحذف: كل ما أُسند إليه وكل ما قام به يبقى كما هو، واسمه يبقى مكتوباً بجانبه ولا يُزال منه.',
+        if (open > 0)
+          'لم يُنجز بعد: ${tasksCount(open)}. تبقى باسمه، ويمكن إسنادها لغيره.',
+      ].join('\n\n'),
+      note: 'الحذف نهائي، وأعماله تبقى باسمه',
+      undo: 'لا، الحذف نهائي. للإيقاف المؤقت أغلق «الحساب مفعّل» بدل الحذف',
+    );
+    if (!ok || !mounted) return;
+    if (await s.deleteMember(m) && mounted) popSelf(context);
   }
 
   Future<void> _save() async {
@@ -1298,6 +1321,21 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                         ),
                       ],
                     ),
+                  ),
+                ],
+                if (ex != null && s.canDeleteMember(ex)) ...[
+                  const Gap(16),
+                  OBtn(
+                    'حذف العضو نهائياً',
+                    key: const Key('member-delete'),
+                    icon: 'trash',
+                    color: p.red,
+                    onTap: _delete,
+                  ),
+                  const Gap(6),
+                  Text(
+                    'يختفي من الأعضاء ولا يرجع، وتبقى أعماله باسمه. للإيقاف المؤقت أغلق «الحساب مفعّل» بدل الحذف.',
+                    style: txt(FS.cap, p.mut, height: 1.6),
                   ),
                 ],
                 if (err != null) ...[

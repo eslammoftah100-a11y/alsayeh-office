@@ -30,6 +30,7 @@ class Member {
     this.active = true,
     this.mustChangePassword = false,
     this.perms,
+    this.deleted = false,
   });
   final String id;
   String name;
@@ -45,6 +46,22 @@ class Member {
 
   /// صلاحياته (1.19). null = عضو من قبل 1.19 يأخذ ما كان يقدر عليه (انظر permissions.dart).
   List<String>? perms;
+
+  /// 1.58: محذوف نهائياً: لا يدخل ولا يظهر في الأعضاء ولا القوائم، ويبقى اسمه بجانب أعماله.
+  final bool deleted;
+
+  /// ما يبقى من العضو بعد حذفه: اسمه فقط (نفس deletedMember في server/Code.gs).
+  Member asDeleted() => Member(
+    id: id,
+    name: name,
+    phone: '',
+    passwordHash: '',
+    role: Role.staff,
+    job: '',
+    active: false,
+    perms: [],
+    deleted: true,
+  );
 
   bool get canManage => role == Role.owner || role == Role.manager;
   String get initial => name.trim().isEmpty
@@ -76,6 +93,7 @@ class Member {
     'active': active,
     'mustChangePassword': mustChangePassword,
     if (perms != null) 'perms': perms,
+    if (deleted) 'deleted': true,
   };
   factory Member.fromMap(Map<String, dynamic> m) => Member(
     id: m['id'],
@@ -87,8 +105,9 @@ class Member {
     photoPath: m['photoPath'],
     photoRemoteId: m['photoRemoteId'] ?? '',
     email: m['email'] ?? '',
-    active: m['active'] ?? true,
+    active: m['deleted'] != true && (m['active'] ?? true),
     mustChangePassword: m['mustChangePassword'] ?? false,
+    deleted: m['deleted'] == true,
     perms: m['perms'] is List ? _ls(m['perms']) : null,
   );
 }

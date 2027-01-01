@@ -4339,7 +4339,7 @@ void main() {
     final staff = Member(id: 'z', name: 'ع', phone: '0', passwordHash: '', role: Role.staff, job: 'موظف', perms: ['clients.view', kTeamPerms]);
     expect(effectivePerms(staff).any(isTeamPerm), isFalse);
     expect(storedPerms(staff, {'clients.view', kTeamAdd}).any(isTeamPerm), isFalse);
-    expect(permsTotalFor(manager: true) - permsTotalFor(manager: false), 3);
+    expect(permsTotalFor(manager: true) - permsTotalFor(manager: false), 4);
   });
 
 
@@ -4482,4 +4482,140 @@ void main() {
       },
     ),
   );
+
+  // ================= 1.58: حذف عضو نهائياً =================
+  testWidgets(
+    '320 delete member: button at the end of his page',
+    (t) => shot(
+      t,
+      '158_member_page',
+      () => const AddMemberScreen(memberId: 'm3'),
+      act: (t) async {
+        await t.scrollUntilVisible(find.byKey(const Key('member-delete')), 300, scrollable: find.byType(Scrollable).first);
+        expect(find.text('الحساب مفعّل'), findsOneWidget);
+      },
+    ),
+  );
+  testWidgets(
+    '321 delete member: warning says what stays, wrong password deletes nothing',
+    (t) => shot(
+      t,
+      '158_member_warning',
+      () => const AddMemberScreen(memberId: 'm3'),
+      act: (t) async {
+        final name = state.member('m3')!.name;
+        final open = state.openTasksOfMember('m3');
+        expect(open, greaterThan(0));
+        final tasksBefore = state.tasks.where((x) => x.assigneeId == 'm3').length;
+        await t.scrollUntilVisible(find.byKey(const Key('member-delete')), 300, scrollable: find.byType(Scrollable).first);
+        await t.tap(find.byKey(const Key('member-delete')));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text('حذف $name نهائياً؟'), findsOneWidget);
+        expect(find.textContaining('أعماله لا تُحذف'), findsOneWidget);
+        expect(find.textContaining('لم يُنجز بعد'), findsOneWidget);
+        expect(find.textContaining('الحذف نهائي'), findsWidgets);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/158_member_warning_dialog.png'));
+        await t.tap(find.text('متابعة الحذف'));
+        await t.pump(const Duration(milliseconds: 1200));
+        await t.enterText(find.byType(TextField).last, '000000');
+        await t.pump(const Duration(milliseconds: 600));
+        await t.tap(find.text('تأكيد الحذف'));
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('كلمة المرور غير صحيحة، ولم يُحذف شيء'), findsOneWidget);
+        expect(state.member('m3')!.deleted, isFalse);
+        await t.enterText(find.byType(TextField).last, '123456');
+        await t.pump(const Duration(milliseconds: 600));
+        await t.tap(find.text('تأكيد الحذف'));
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 150));
+        }
+        final gone = state.member('m3')!;
+        expect(gone.deleted, isTrue);
+        expect(gone.name, name);
+        expect([gone.phone, gone.passwordHash, gone.email, gone.photoRemoteId, gone.job], everyElement(isEmpty));
+        expect(state.tasks.where((x) => x.assigneeId == 'm3').length, tasksBefore);
+        expect(state.activeMembers.any((m) => m.id == 'm3'), isFalse);
+        expect(state.officeMembers.any((m) => m.id == 'm3'), isFalse);
+        expect(state.canOpenMember(gone), isFalse);
+        expect(state.canStopMember(gone), isFalse);
+        expect(state.canEditPermsOf(gone), isFalse);
+        expect(state.logEntries.first.action, contains('حذف عضو نهائياً'));
+        await t.runAsync(() => state.reload());
+        expect(state.member('m3')!.deleted, isTrue);
+        await t.pump(const Duration(seconds: 5));
+        await t.pumpWidget(app(const TeamScreen()));
+        await t.pumpAndSettle();
+        expect(find.text(name), findsNothing);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/158_team_after.png'));
+        await t.pumpWidget(app(const AssignedTasksScreen()));
+        await t.pumpAndSettle();
+        expect(find.textContaining(name), findsWidgets);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/158_task_after.png'));
+      },
+    ),
+  );
+  testWidgets(
+    '322 delete member: a manager needs the owner to switch it on, and never deletes a manager',
+    (t) => shot(
+      t,
+      '158_mgr_none',
+      () => const SizedBox(),
+      user: 'm2',
+      act: (t) async {
+        final mgr = state.member('m2')!;
+        final staff = state.member('m3')!;
+        expect(state.canDeleteMember(staff), isFalse);
+        expect(await t.runAsync(() => state.deleteMember(staff)), isFalse);
+        await t.pumpWidget(app(const AddMemberScreen(memberId: 'm3')));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('member-delete')), findsNothing);
+        mgr.perms = [...kManagerPerms, kTeamDelete];
+        expect(state.canDeleteMember(staff), isTrue);
+        expect(state.canDeleteMember(mgr), isFalse);
+        expect(state.canDeleteMember(state.member('m1')!), isFalse);
+        final other = Member(id: 'mX', name: 'م', phone: '0', passwordHash: '', role: Role.manager, job: 'مدير المكتب');
+        expect(state.canDeleteMember(other), isFalse);
+        state.me = state.member('m1');
+        expect(state.canDeleteMember(other), isTrue);
+        expect(state.canDeleteMember(state.me!), isFalse);
+        state.me = mgr;
+      },
+    ),
+  );
+  testWidgets(
+    '323 owner switches «حذف عضو نهائياً» on for the manager, never with «كل الصلاحيات»',
+    (t) => shot(
+      t,
+      '158_mgr_perms',
+      () => const MemberPermsScreen(memberId: 'm2'),
+      act: (t) async {
+        final box = find.byKey(const ValueKey('perm-team.delete'));
+        await t.tap(find.text('كل الصلاحيات'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('لا تغييرات'), findsOneWidget);
+        await t.scrollUntilVisible(box, 300, scrollable: find.byType(Scrollable).first);
+        await t.ensureVisible(box);
+        await t.pumpAndSettle();
+        await t.tap(box);
+        await t.pumpAndSettle();
+        expect(find.textContaining('تغيير واحد'), findsOneWidget);
+      },
+    ),
+  );
+  test('324 «حذف عضو نهائياً» defaults: off for every manager, old or new, and from templates', () {
+    Member mgr(List<String>? perms) => Member(id: 'x', name: 'م', phone: '0', passwordHash: '', role: Role.manager, job: 'مدير المكتب', perms: perms);
+    expect(effectivePerms(mgr(null)).contains(kTeamDelete), isFalse);
+    expect(effectivePerms(mgr(['clients.view'])).contains(kTeamDelete), isFalse);
+    expect(effectivePerms(mgr([kTeamDelete, kTeamOff])), {kTeamDelete});
+    expect(storedPerms(mgr(null), {kTeamDelete}), containsAll([kTeamDelete, kTeamOff]));
+    final staff = Member(id: 'z', name: 'ع', phone: '0', passwordHash: '', role: Role.staff, job: 'موظف', perms: [kTeamDelete]);
+    expect(effectivePerms(staff), isEmpty);
+    expect(storedPerms(staff, {kTeamDelete}), isEmpty);
+    for (final t in kDefaultJobTemplates.values) {
+      expect(t.contains(kTeamDelete), isFalse);
+    }
+    expect(Member.fromMap(staff.asDeleted().toMap()).deleted, isTrue);
+  });
 }

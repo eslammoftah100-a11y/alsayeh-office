@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:alsayeh_office/core/build_flags.dart';
 import 'package:alsayeh_office/core/palette.dart';
 import 'package:alsayeh_office/data/local_repository.dart';
+import 'package:alsayeh_office/data/demo_data.dart' show hashPassword;
 import 'package:alsayeh_office/data/models.dart';
 import 'package:alsayeh_office/data/repository.dart';
 import 'package:alsayeh_office/data/sync_repository.dart';
@@ -21,10 +22,21 @@ import 'sync_test.dart' show FakeServer, device, settle;
 class Server158 extends FakeServer {
   final List<String> calls = [];
   SyncException? fail;
+  final Set<String> removed = {};
   @override
   Future<Map<String, dynamic>> call(Map<String, dynamic> body) async {
     calls.add('${body['action']}');
     if (fail != null) throw fail!;
+    // مثل الخادم: المحذوف يُعرف بما كان يدخل به.
+    if (removed.contains('${body['phone']}|${body['ph']}')) throw SyncException('gone');
+    if (body['action'] == 'push') {
+      for (final o in body['ops'] as List) {
+        final old = rows['members']![o['id']];
+        if (o['c'] != 'members' || old == null || !'${o['data']}'.contains('"deleted":true')) continue;
+        final m = jsonDecode(old[2]) as Map;
+        if ('${m['phone']}'.isNotEmpty) removed.add('${m['phone']}|${m['passwordHash']}');
+      }
+    }
     if (body['action'] == 'ping') {
       await super.call({...body, 'action': 'pull', 'since': 1 << 50});
       return {'ok': true, 'chg': stamp};
@@ -165,6 +177,44 @@ void main() {
     a.dispose();
     b.dispose();
   }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test('1.58: حذف عضو يصل للجهاز الآخر: يختفي ويبقى اسمه على مهمته، ويخرج من جهازه ولا يدخل بعدها', () async {
+    final s = Server158();
+    final (a, b) = await pair(s, 'del');
+    await a.saveMember(Member(id: 'w1', name: 'عضو للحذف', phone: '01000000077', passwordHash: hashPassword('654321'), role: Role.staff, job: 'محاسب'));
+    await settle();
+    await a.repo.sync();
+    final c = await device(s, 'c158del');
+    expect(await c.loginAsync('01000000077', '654321'), isNull);
+    await settle();
+    await c.repo.sync();
+    await settle();
+    await a.assignTask(TaskItem(id: 't158', title: 'مهمة للتجربة', assigneeId: 'w1', assignedById: a.me!.id, due: DateTime.now().add(const Duration(days: 3))));
+    await settle();
+    expect(await a.deleteMember(a.member('w1')!), isTrue);
+    await settle();
+    await a.repo.sync();
+    await b.repo.sync();
+    await settle();
+    expect(b.member('w1')!.deleted, isTrue);
+    expect(b.member('w1')!.name, 'عضو للحذف');
+    expect(b.officeMembers.any((m) => m.id == 'w1'), isFalse);
+    expect(b.tasks.where((t) => t.assigneeId == 'w1').length, 1);
+    await c.repo.sync();
+    await settle();
+    await settle();
+    expect(c.me, isNull);
+    expect(c.login('01000000077', '654321'), isNotNull);
+    expect(await c.loginAsync('01000000077', '654321'), isNotNull);
+    expect(c.me, isNull);
+    // نفس الرقم لعضو جديد، ودخول المالك على نفس الجهاز يعمل.
+    await a.saveMember(Member(id: 'w2', name: 'جديد', phone: '01000000077', passwordHash: hashPassword('111111'), role: Role.staff, job: 'محاسب'));
+    await settle();
+    await a.repo.sync();
+    expect(await c.loginAsync('01000000077', '111111'), isNull);
+    expect(c.me!.id, 'w2');
+    expect(c.member('w1')!.deleted, isTrue);
+  });
 
   testWidgets('1.58: بطاقة «الخادم» تتحدث وحدها بعد المزامنة', (t) async {
     t.view.physicalSize = const Size(390 * 2, 2600 * 2);
