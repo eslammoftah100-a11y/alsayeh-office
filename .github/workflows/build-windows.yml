@@ -12,6 +12,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -22,8 +25,8 @@ jobs:
       - name: الاختبارات
         run: |
           flutter pub get
-          flutter analyze --no-fatal-infos --no-fatal-warnings
-          flutter test --update-goldens
+          if [ ${{ matrix.part }} = 0 ]; then flutter analyze --no-fatal-infos --no-fatal-warnings; fi
+          flutter test --update-goldens --total-shards=4 --shard-index=${{ matrix.part }}
 
   windows:
     needs: test

@@ -4501,12 +4501,15 @@ void main() {
     (t) => shot(
       t,
       '158_member_warning',
-      () => const AddMemberScreen(memberId: 'm3'),
+      () => const TeamScreen(),
       act: (t) async {
         final name = state.member('m3')!.name;
         final open = state.openTasksOfMember('m3');
         expect(open, greaterThan(0));
         final tasksBefore = state.tasks.where((x) => x.assigneeId == 'm3').length;
+        await t.tap(find.text(name));
+        await t.pumpAndSettle();
+        expect(find.byType(AddMemberScreen), findsOneWidget);
         await t.scrollUntilVisible(find.byKey(const Key('member-delete')), 300, scrollable: find.byType(Scrollable).first);
         await t.tap(find.byKey(const Key('member-delete')));
         await t.pump(const Duration(milliseconds: 400));
@@ -4546,8 +4549,9 @@ void main() {
         await t.runAsync(() => state.reload());
         expect(state.member('m3')!.deleted, isTrue);
         await t.pump(const Duration(seconds: 5));
-        await t.pumpWidget(app(const TeamScreen()));
         await t.pumpAndSettle();
+        expect(find.byType(AddMemberScreen), findsNothing);
+        expect(find.byType(TeamScreen), findsOneWidget);
         expect(find.text(name), findsNothing);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('../build/screens/158_team_after.png'));
         await t.pumpWidget(app(const AssignedTasksScreen()));
