@@ -99,18 +99,19 @@ SetPrefs $trialData @{ firstOpenDone = $true }
 $p = Launch $trialDir 12; Shot '07-own-password'
 # كلمة عشوائية للفحص وحده، تُكتب في البرنامج كما يكتبها صاحبه.
 $pw = 'Zk' + (-join (1..8 | ForEach-Object { Get-Random -Maximum 10 })) + 'q'
-if (-not (ClickUi $p 'كلمة المرور الجديدة')) { throw 'خانة كلمة المرور' }
+Click 0.5 0.272
 Keys $pw
-if (-not (ClickUi $p 'تأكيد كلمة المرور الجديدة')) { throw 'خانة التأكيد' }
+Click 0.5 0.384
 Keys $pw; Shot '07b-typed'
-if (-not (ClickUi $p 'حفظ')) { throw 'زر حفظ' }
+Click 0.25 0.911
 Start-Sleep 5; Shot '07c-after-save'
 if ((Get-Content "$trialData\shared_preferences.json" -Raw) -notmatch '"flutter.trialPwDone":\s*true') { throw 'لم تُحفظ كلمة المرور الخاصة' }
-if (ClickUi $p 'رقم') { Keys '01000000001'; Keys '{TAB}'; Keys '123456{ENTER}'; Start-Sleep 5; Shot '07d-old-password' }
+# شاشة الدخول: خانة الرقم محددة من نفسها.
+Keys '01000000001'; Keys '{TAB}'; Keys '123456'; Keys '{ENTER}'; Start-Sleep 5; Shot '07d-old-password'
 if ((Get-Content "$trialData\shared_preferences.json" -Raw) -match '"flutter.sessionUserId":\s*"m1"') { throw 'الكلمة القديمة ما زالت تفتح' }
 StopApp $trialDir
 $p = Launch $trialDir 12
-if (ClickUi $p 'رقم') { Keys '01000000001'; Keys '{TAB}'; Keys "$pw{ENTER}"; Start-Sleep 8; Shot '07e-login' }
+Keys '01000000001'; Keys '{TAB}'; Keys $pw; Shot '07e-login'; Keys '{ENTER}'; Start-Sleep 8; Shot '07f-inside'
 $in = (Get-Content "$trialData\shared_preferences.json" -Raw) -match '"flutter.sessionUserId":\s*"m1"'
 "كلمة المرور الخاصة حُفظت، والدخول بها: $in"
 StopApp $trialDir

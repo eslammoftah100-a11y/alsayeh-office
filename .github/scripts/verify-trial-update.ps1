@@ -12,10 +12,10 @@ function SelfUpdate($label, $setup) {
   $rec = Records $trialData
   $from = (Get-Item "$trialDir\alsayeh_office.exe").VersionInfo.ProductVersion
   $p = Launch $trialDir 15; Shot "$label-1-offer"
-  if (-not (ClickUi $p 'تحديث الآن')) { throw 'لم يظهر عرض التحديث' }
+  if (-not (ClickDark)) { throw 'لم يظهر عرض التحديث' }
   for ($i = 0; $i -lt 120 -and -not (Get-ChildItem "$trialData\updates\*.exe" -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
   Start-Sleep 3; Shot "$label-2-ready"
-  if (-not (ClickUi $p 'تثبيت الآن')) { throw 'لم يظهر زر التثبيت' }
+  if (-not (ClickDark)) { throw 'لم يظهر زر التثبيت' }
   if (-not $p.WaitForExit(60000)) { throw 'لم يُغلق البرنامج للتثبيت' }
   for ($i = 0; $i -lt 90; $i++) { Start-Sleep 1; $r = Proc $trialDir; if ($r.Count -and $r[0].MainWindowHandle -ne 0) { break } }
   Start-Sleep 12; Shot "$label-3-after"

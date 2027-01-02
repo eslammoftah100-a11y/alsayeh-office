@@ -99,28 +99,20 @@ function PreviousTrial($to) {
   Write-Host "القناة الآن: $($j.version) ($($j.build))"
   return (Resolve-Path "$to\setup.exe").Path
 }
-# عناصر الشاشة كما يراها قارئ الشاشة في ويندوز.
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-function FindUi($p, $text, $seconds = 20) {
-  $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
-  for ($i = 0; $i -lt $seconds; $i++) {
-    $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
-    $hit = @($all | Where-Object { $_.Current.Name -eq $text -and $_.Current.BoundingRectangle.Width -gt 0 })
-    if (-not $hit.Count) { $hit = @($all | Where-Object { $_.Current.Name -like "*$text*" -and $_.Current.BoundingRectangle.Width -gt 0 } | Sort-Object { $_.Current.BoundingRectangle.Width * $_.Current.BoundingRectangle.Height }) }
-    if ($hit.Count) { return $hit[0] }
-    Start-Sleep 1
+# الزر الغامق داخل نافذة الرسالة (1600×900): أول شريط رأسي غامق بارتفاع زر عند x.
+function DarkButton($x = 850) {
+  $bmp = New-Object System.Drawing.Bitmap 1, 900
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($x, 0, 0, 0, $bmp.Size); $g.Dispose()
+  $run = 0
+  for ($y = 250; $y -lt 720; $y++) {
+    $p = $bmp.GetPixel(0, $y)
+    if (($p.R + $p.G + $p.B) -lt 190) { $run++ } else { if ($run -ge 34 -and $run -le 60) { $bmp.Dispose(); return ($y - [int]($run / 2)) }; $run = 0 }
   }
-  Write-Host ("العناصر: " + (($all | ForEach-Object { "[$($_.Current.ControlType.ProgrammaticName -replace 'ControlType.')] $($_.Current.Name)" } | Select-Object -First 60) -join ' | '))
-  return $null
+  $bmp.Dispose(); return 0
 }
-function ClickUi($p, $text, $seconds = 20) {
-  $e = FindUi $p $text $seconds
-  if (-not $e) { return $false }
-  $r = $e.Current.BoundingRectangle
-  [Win]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 200
-  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60
-  [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
-  return $true
+function ClickDark($seconds = 30) {
+  for ($i = 0; $i -lt $seconds; $i++) { $y = DarkButton; if ($y) { Write-Host "الزر عند $y"; Click (850 / 1600) ($y / 900); return $true }; Start-Sleep 1 }
+  return $false
 }
 # هل في أيقونة البرنامج شريط التجريبية البرتقالي؟
 function Orange($file) {
