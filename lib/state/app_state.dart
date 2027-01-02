@@ -160,8 +160,8 @@ class AppState extends ChangeNotifier {
   static String get defaultTheme => isDesktop ? 'navy_day' : 'charcoal_day';
   String themeId = defaultTheme;
 
-  /// 1.62 الكمبيوتر: شاشات ما قبل الدخول (الفتح، الدخول، الاستعادة) كحلي أو فاتح، محفوظ على الجهاز نفسه.
-  bool gateNavy = true;
+  /// 1.62 الكمبيوتر: شاشات ما قبل الدخول (الفتح، الدخول، الاستعادة) فاتح أو كحلي، محفوظ على الجهاز نفسه. 1.63: الفاتح لمن لم يختر.
+  bool gateNavy = false;
   static const gateNames = ['فاتح', 'كحلي'];
   Future<void> setGateNavy(bool v) async {
     gateNavy = v;
@@ -252,7 +252,7 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     prefs = await SharedPreferences.getInstance();
     themeId = prefs.getString('themeId') ?? defaultTheme;
-    gateNavy = prefs.getBool('gateNavy') ?? true;
+    gateNavy = prefs.getBool('gateNavy') ?? false;
     fontStep = (prefs.getInt('fontStep') ?? 0).clamp(0, fontScales.length - 1);
     firstOpenDone = prefs.getBool('firstOpenDone') ?? false;
     paneStep = prefs.getInt('paneStep') ?? 1;

@@ -39,7 +39,7 @@ Future<void> main() async {
     // الشعار يُجهَّز قبل أول إطار (والنافذة لا تظهر إلا به)، والمظهر المحفوظ من البداية.
     final prefs = await SharedPreferences.getInstance();
     state.themeId = prefs.getString('themeId') ?? state.themeId;
-    state.gateNavy = prefs.getBool('gateNavy') ?? true;
+    state.gateNavy = prefs.getBool('gateNavy') ?? false;
     await precacheSplashLogo();
     splashHold.value = true;
   }
@@ -112,11 +112,11 @@ class AlsayehApp extends StatelessWidget {
         return MediaQuery(
           data: mq.copyWith(textScaler: TextScaler.linear(scale)),
           child: isDesktop
-              // شريط العنوان كحلي مع شاشات ما قبل الدخول، ثم بلون مظهر البرنامج.
+              // شريط العنوان كحلي مع شاشات ما قبل الدخول و«ما الجديد»، ثم بلون مظهر البرنامج.
               ? ValueListenableBuilder<bool>(
                   valueListenable: splashHold,
                   child: KeyboardNav(child: child ?? const SizedBox.shrink()),
-                  builder: (_, hold, nav) => TitleFrame(palette: !hold && s.ready && s.inside ? s.palette : gatePalette, child: nav!),
+                  builder: (_, hold, nav) => TitleFrame(palette: !hold && s.ready && s.inside && !s.showWhatsNew ? s.palette : gatePalette, child: nav!),
                 )
               : child ?? const SizedBox.shrink(),
         );

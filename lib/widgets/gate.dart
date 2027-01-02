@@ -4,6 +4,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -42,8 +43,11 @@ class GateTheme extends StatelessWidget {
 
 /// الخلفية ومعها الصفحة كلها.
 class GateFrame extends StatelessWidget {
-  const GateFrame({super.key, required this.child, this.bottom});
+  const GateFrame({super.key, required this.child, this.bottom, this.art = true});
   final Widget child;
+
+  /// false: الصفحة ترسم [GateBackdrop] بنفسها لأن أماكن محتواها تُحسب من مقاس النافذة (1.63).
+  final bool art;
   final Widget? bottom;
   @override
   Widget build(BuildContext context) {
@@ -56,7 +60,7 @@ class GateFrame extends StatelessWidget {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            RepaintBoundary(child: CustomPaint(key: const Key('gate-art'), painter: GateArt(g.navy), isComplex: true)),
+            if (art) const GateBackdrop(),
             child,
           ],
         ),
@@ -64,6 +68,24 @@ class GateFrame extends StatelessWidget {
     );
   }
 }
+
+/// اللون والرسومات. [avoid]: أماكن المحتوى؛ الرسمة التي تلامس أياً منها لا تظهر أصلاً (ولا يظهر نصفها).
+class GateBackdrop extends StatelessWidget {
+  const GateBackdrop({super.key, this.avoid = const []});
+  final List<Rect> avoid;
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(key: const Key('gate-art'), painter: GateArt(GateColors.of(context).navy, avoid: avoid), isComplex: true, child: const SizedBox.expand()),
+  );
+}
+
+/// بطاقة بيضاء بظلها على خلفية ما قبل الدخول.
+BoxDecoration gateCardBox(bool navy) => BoxDecoration(
+  color: Colors.white,
+  borderRadius: BorderRadius.circular(22),
+  border: Border.all(color: const Color(0xFFE7E6E1)),
+  boxShadow: [BoxShadow(color: const Color(0xFF1E2547).withValues(alpha: navy ? 0.5 : 0.16), blurRadius: 40, offset: const Offset(0, 11))],
+);
 
 /// الشعار والعنوان ثم بطاقة بيضاء في المنتصف، وتحتها سطور صغيرة.
 class GateCard extends StatelessWidget {
@@ -102,12 +124,7 @@ class GateCard extends StatelessWidget {
                 Container(
                   key: const Key('gate-card'),
                   padding: const EdgeInsets.fromLTRB(28, 24, 28, 22),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: const Color(0xFFE7E6E1)),
-                    boxShadow: [BoxShadow(color: const Color(0xFF1E2547).withValues(alpha: g.navy ? 0.5 : 0.16), blurRadius: 40, offset: const Offset(0, 11))],
-                  ),
+                  decoration: gateCardBox(g.navy),
                   child: child,
                 ),
               ),
@@ -237,8 +254,15 @@ class GateThumb extends StatelessWidget {
 /// الخلفية: لون، وتوهّج هادئ، ورسومات على الجانبين (من تصميمنا، مسارات على شبكة 24).
 /// الأماكن محسوبة من الشاشة المعتمدة 1536×790، وتتوزع على ما يبقى يمين البطاقة ويسارها في أي مقاس.
 class GateArt extends CustomPainter {
-  GateArt(this.navy);
+  GateArt(this.navy, {this.avoid = const []});
   final bool navy;
+  final List<Rect> avoid;
+
+  /// ما يُرسم فعلاً في مقاس معيّن: كل رسمة بعيدة بكاملها عن المحتوى.
+  List<(String, Offset, double, bool)> visible(Size size) => [
+    for (final s in layout(size))
+      if (!avoid.any((r) => r.overlaps(Rect.fromCenter(center: s.$2, width: s.$3 + 6, height: s.$3 + 6)))) s,
+  ];
 
   static const _names = ['scales', 'invoice', 'court', 'calc', 'gavel', 'doc', 'book', 'chart', 'nib', 'seal'];
 
@@ -279,7 +303,7 @@ class GateArt extends CustomPainter {
           stops: const [0, 0.2, 0.4, 0.58, 0.75, 0.9, 1],
         ).createShader(Rect.fromCircle(center: Offset(size.width / 2, navy ? size.height * 0.46 : 0), radius: r)),
     );
-    for (final (name, at, z, gold) in layout(size)) {
+    for (final (name, at, z, gold) in visible(size)) {
       final k = z / 24;
       canvas
         ..save()
@@ -301,7 +325,7 @@ class GateArt extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(GateArt old) => old.navy != navy;
+  bool shouldRepaint(GateArt old) => old.navy != navy || !listEquals(old.avoid, avoid);
 
   /// المسارات: نص SVG، و«o» دائرة (س ص نق)، و«r» مستطيل (س1 ص1 س2 ص2 نق).
   static const _shapes = {

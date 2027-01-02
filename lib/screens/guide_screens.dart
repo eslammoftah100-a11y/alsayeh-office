@@ -7,6 +7,7 @@ import '../core/palette.dart';
 import '../data/releases.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
+import 'whats_new_desktop.dart';
 
 /// «ما الجديد»: تظهر لكل عضو مرة واحدة عند أول فتح بعد التحديث.
 class WhatsNewScreen extends StatelessWidget {
@@ -14,7 +15,7 @@ class WhatsNewScreen extends StatelessWidget {
   final VoidCallback onDone;
   @override
   Widget build(BuildContext context) =>
-      DayLight(child: Builder(builder: _build));
+      isDesktop ? WhatsNewDesktop(release: kCurrentRelease, onDone: onDone) : DayLight(child: Builder(builder: _build));
 
   Widget _build(BuildContext context) {
     final p = AppPalette.of(context);
@@ -218,7 +219,7 @@ const GuideSection kDesktopGuide = GuideSection('grid', 'نسخة الكمبيو
   'Ctrl مع رقم من 1 إلى 5 يتنقل بين أقسام الشريط، وCtrl + K للبحث، وCtrl + N لعميل جديد، وF11 لملء الشاشة.',
   'أعلى النافذة شريط باسم المكتب بلون المظهر المختار: يُسحب لتحريك النافذة، ونقرتان للتكبير والاستعادة، وأزرار التصغير والتكبير والإغلاق فيه.',
   'أزرار الإضافة أعلى يسار الصفحة: عميل جديد، ملف جديد، تسجيل نموذج، إضافة قالب، إضافة إلى المكتبة، إضافة مرفق، إضافة عضو، إضافة إجازة، إسناد مهمة، مديونية جديدة، حساب جديد.',
-  'المظهر الأساسي «كحلي · نهاري»، ويتغير من «المظهر والعرض». وفيه «شاشة الدخول»: فاتح أو كحلي لشاشات فتح البرنامج والدخول واستعادة كلمة السر، على هذا الجهاز وحده.',
+  'المظهر الأساسي «كحلي · نهاري»، ويتغير من «المظهر والعرض». وفيه «شاشة الدخول»: «فاتح» (الأساسي) أو «كحلي» لشاشات فتح البرنامج والدخول واستعادة كلمة السر و«ما الجديد»، على هذا الجهاز وحده.',
   'السحب والإفلات: اسحب ملف PDF أو Word أو صورة من الكمبيوتر وأفلته داخل المكتبة أو مستندات الملف، ويصح أكثر من ملف معاً، ثم أكمل الاسم واحفظ.',
   'كلمة البحث تظهر مظللة بالأصفر داخل النتائج في كل شاشة فيها بحث.',
   'الضغط على خانة البحث وهي فارغة يعرض آخر 10 عمليات بحث في هذا القسم: اضغط أي كلمة للبحث بها، و× لحذفها، و«مسح الكل» لحذف القائمة. وهي خاصة بكل عضو على جهازه.',

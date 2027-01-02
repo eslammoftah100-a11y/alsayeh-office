@@ -298,7 +298,8 @@ void main() {
     }
 
     expect((await open(true, {})).themeId, 'navy_day');
-    expect((await open(true, {})).gateNavy, isTrue);
+    expect((await open(true, {})).gateNavy, isFalse); // 1.63
+    expect((await open(true, {'gateNavy': true})).gateNavy, isTrue);
     expect((await open(true, {'themeId': 'charcoal_day'})).themeId, 'charcoal_day');
     expect((await open(false, {})).themeId, 'charcoal_day');
     debugDesktop = null;
@@ -408,8 +409,7 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 8)));
 
   test('1.62: «ما الجديد»: بنود الكمبيوتر لا تظهر على الموبايل', () {
-    final n = kReleases.first;
-    expect((n.version, n.build), ('1.62', 62));
+    final n = kReleases.firstWhere((r) => r.version == '1.62');
     expect(n.mobile, hasLength(4));
     expect(n.mobile!.join(), isNot(contains('الدخول')));
     expect(n.mobile!.join(), isNot(contains('كحلي')));
