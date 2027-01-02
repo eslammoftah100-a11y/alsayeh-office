@@ -16,6 +16,7 @@ import 'screens/login_screen.dart';
 import 'screens/settings_screens.dart';
 import 'screens/setup_screen.dart';
 import 'screens/shell.dart';
+import 'screens/trial_password_screen.dart';
 import 'screens/v121_screens.dart';
 import 'screens/welcome_screen.dart';
 import 'screens/guide_screens.dart';
@@ -155,9 +156,11 @@ class RootGate extends StatelessWidget {
     if (!s.ready) return const SplashScreen();
     if (!s.firstOpenDone) return const WelcomeScreen();
     if (s.needsSetup) return const OwnerSetupScreen();
+    if (s.trialPwFresh) return const TrialPasswordScreen();
     if (s.me == null) return const LoginScreen();
     if (s.me!.mustChangePassword)
       return const ChangePasswordScreen(forced: true);
+    if (s.askTrialPw) return const TrialPasswordScreen();
     if (s.showWhatsNew) return WhatsNewScreen(onDone: s.markWhatsNewSeen);
     return ContactAskHost(child: MainShell(key: ValueKey(s.me!.id)));
   }

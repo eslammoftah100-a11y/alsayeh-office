@@ -98,12 +98,15 @@ String mimeOfName(String name) {
 }
 
 class AppState extends ChangeNotifier {
-  AppState({OfficeRepository? repository, this.demoMode = kDemoBuild})
+  AppState({OfficeRepository? repository, this.demoMode = kDemoBuild, this.trialPw = kTrialBuild && kDemoBuild})
     : repo = repository ?? LocalRepository();
   final OfficeRepository repo;
 
   /// نسخة تجريبية تبدأ بالبيانات التوضيحية؛ النهائية تبدأ فارغة وتطلب إعداد المالك.
   final bool demoMode;
+
+  /// التجريبية وحدها: كلمات مرور حسابات التجربة يضعها صاحبها بنفسه عند أول فتح (trial_password_screen.dart).
+  final bool trialPw;
 
   /// تعرض رسالة «تم ...» بعد كل إجراء (تُضبط في main).
   static void Function(String msg)? onDone;
@@ -305,6 +308,7 @@ class AppState extends ChangeNotifier {
             true; // null = لا اتصال: لا نعرض الإعداد الأول
       } else if (demoMode) {
         await repo.replaceAll(buildDemoData());
+        if (trialPw) await prefs.setBool('trialPwFresh', true);
         data = await repo.loadAll();
       }
     }
@@ -1068,6 +1072,58 @@ class AppState extends ChangeNotifier {
     repo.sync();
     log('تغيير كلمة المرور');
     notifyListeners();
+    return null;
+  }
+
+  // ---------------- كلمات مرور التجريبية ----------------
+  bool _trialPwLater = false;
+
+  /// لم تُوضع كلمة المرور الخاصة بعد: تُطلب عند كل فتح حتى تُوضع، ثم لا تعود.
+  bool get trialPwPending => trialPw && ready && members.isNotEmpty && !(prefs.getBool('trialPwDone') ?? false);
+
+  /// بدأت ببيانات الأمثلة الآن: لا كلمة سابقة لأحد، فلا إثبات هوية ولا تأجيل.
+  bool get trialPwFresh => trialPwPending && (prefs.getBool('trialPwFresh') ?? false);
+  bool get askTrialPw => trialPwFresh || (trialPwPending && me != null && !_trialPwLater);
+  void trialPwLater() {
+    _trialPwLater = true;
+    notifyListeners();
+  }
+
+  Iterable<Member> get trialOwners => members.where((m) => m.role == Role.owner && m.active);
+
+  /// هل تكفي البصمة إثباتاً؟ نعم لو فعّلها المالك على هذا الهاتف.
+  bool get trialPwByBiometric => !isDesktop && trialOwners.any((m) => m.id == biometricUserId);
+
+  /// يضع كلمة واحدة على كل الحسابات فتقف كل الكلمات السابقة. [current] كلمة المالك الحالية، أو [verified] بعد بصمته.
+  Future<String?> setTrialPassword(String current, String pw, {bool verified = false}) async {
+    if (!trialPwPending) return 'تم وضع كلمة المرور من قبل';
+    final owner = trialOwners.firstOrNull;
+    if (owner == null) return 'لا يوجد حساب مالك';
+    if (!trialPwFresh && !(verified && trialPwByBiometric)) {
+      final h = hashPassword(current);
+      if (!trialOwners.any((m) => (m.passwordHash.isNotEmpty ? m.passwordHash : _deviceHashes[m.id]) == h)) return 'كلمة مرور المالك الحالية غير صحيحة';
+    }
+    final h = hashPassword(pw);
+    for (final m in members) {
+      final weak = weakPassword(pw, phone: m.phone, owner: true);
+      if (weak != null) return weak;
+      if (m.passwordHash == h) return 'هذه كلمة مستخدمة الآن، اختر كلمة جديدة';
+    }
+    final all = (await repo.loadAll())[Col.members] ?? [];
+    await repo.upsertMany(Col.members, [
+      for (final m in all)
+        if (m['deleted'] != true) {...m, 'passwordHash': h, 'mustChangePassword': false},
+    ]);
+    for (final m in members.where((m) => !m.deleted)) {
+      m.passwordHash = h;
+      m.mustChangePassword = false;
+    }
+    _deviceHashes = {if (me != null) me!.id: h};
+    await prefs.setString('deviceHashes', jsonEncode(_deviceHashes));
+    await prefs.setBool('trialPwDone', true);
+    await prefs.remove('trialPwFresh');
+    log('وضع كلمة مرور خاصة لحسابات التجريبية');
+    me == null ? _startSession(owner) : notifyListeners();
     return null;
   }
 
