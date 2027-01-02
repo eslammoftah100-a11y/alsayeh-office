@@ -17,6 +17,7 @@ import '../core/build_flags.dart';
 import '../data/demo_data.dart';
 import '../data/local_repository.dart';
 import '../data/models.dart';
+import '../data/office_device.dart';
 import '../data/permissions.dart';
 import '../data/tax_offices.dart';
 import '../data/releases.dart';
@@ -282,6 +283,8 @@ class AppState extends ChangeNotifier {
     repo.onRemoteChange = () => _reloading = _reload();
     repo.onSyncStatus = () => syncTick.value++;
     repo.onGone = _onGone;
+    repo.onSignedOut = _onSignedOut;
+    _needPassword = (prefs.getStringList('needPassword') ?? const []).toSet();
     repo.onUploaded = _onUploaded;
     repo.onOversize = (c, id) => _done(
       'لم يُرفع سجل لأنه أكبر من المسموح (${kMaxRecordChars ~/ 1000} ألف حرف). قصّر الملاحظات أو النص الطويل فيه ثم احفظه من جديد',
@@ -828,6 +831,7 @@ class AppState extends ChangeNotifier {
         _restrict();
         _stampKindTimes();
         repo.setCredentials(me!.phone, me!.passwordHash);
+        await _rememberDeviceHash(me!); // 1.64: كلمة وصلت من جهاز آخر
       }
     }
     notifyListeners();
@@ -919,10 +923,10 @@ class AppState extends ChangeNotifier {
     if (!repo.isRemote) return r;
     final ph = normalizePhone(phone);
     final h = hashPassword(password);
-    // 1.37: الدخول ببصمة محفوظة على الهاتف لصاحبها (لا من الخادم) يُتحقق منه بالخادم إن أمكن،
-    // حتى لا تفتح كلمة مرور قديمة غيّرها صاحبها من هاتف آخر. بلا إنترنت تكفي.
-    final viaDevice = r.$1 == null && r.$2!.passwordHash.isEmpty;
-    if (r.$1 == null && !viaDevice) return r;
+    // 1.64: كل كلمة مكتوبة يُسأل عنها الخادم إن أمكن، حتى لا تفتح كلمة قديمة غيّرها صاحبها من جهاز آخر.
+    // بلا إنترنت تكفي المحفوظة على الجهاز، وكلمة غُيّرت هنا ولم تُرفع لا يعرفها الخادم بعد.
+    final viaDevice = r.$1 == null;
+    if (viaDevice && repo.passwordPending(ph)) return r;
     final known = members
         .where((x) => normalizePhone(x.phone) == ph && x.active)
         .firstOrNull;
@@ -943,20 +947,142 @@ class AppState extends ChangeNotifier {
     }
     if (a == 'locked')
       return ('الحساب مقفل مؤقتاً بعد محاولات خاطئة، حاول بعد 15 دقيقة', null);
-    if (a == 'auth') {
-      if (known != null) await _forgetDeviceHash(known.id);
+    // المحفوظة لا تُمسح: البصمة تفتح بها، ويصل الجهاز بعدها بالجديدة.
+    if (a == 'auth') return ('كلمة المرور غير صحيحة', null);
+    if (a == 'out') {
+      if (known != null) await _lockOut(known);
       return ('كلمة المرور غير صحيحة', null);
+    }
+    if (a == 'stopped') {
+      if (known != null) await _lockOut(known..active = false);
+      return ('هذا الحساب موقوف، تواصل مع مالك المكتب', null);
     }
     if (a != null) return viaDevice ? r : _findLogin(phone, password);
     if (known == null) {
       await _reload();
-      return _findLogin(phone, password);
+      final n = _findLogin(phone, password);
+      if (n.$2 != null) await _passwordGiven(n.$2!.id);
+      return n;
     }
     // الخادم قبل كلمة المرور: تصير بصمة هذا الحساب على هاتفه (حتى لو غيّرها من هاتف آخر).
     known.passwordHash = h;
     await repo.upsertLocal(Col.members, known.toMap());
     await _rememberDeviceHash(known);
+    await _passwordGiven(known.id);
     return (null, known);
+  }
+
+  // ---------------- 1.64: الأجهزة ----------------
+  /// حسابات أُخرج منها هذا الجهاز: تلزمها كلمة المرور مرة واحدة، ثم تعود البصمة.
+  Set<String> _needPassword = {};
+  bool get biometricNeedsPassword {
+    final m = biometricUser;
+    return m != null && (_needPassword.contains(m.id) || (m.passwordHash.isEmpty && (_deviceHashes[m.id] ?? '').isEmpty));
+  }
+
+  Future<void> _passwordGiven(String id) async {
+    if (_needPassword.remove(id)) await prefs.setStringList('needPassword', _needPassword.toList());
+  }
+
+  /// لا يفتح هذا الجهاز حساب [m] بعدها إلا بكلمة مرور يقبلها الخادم.
+  Future<void> _lockOut(Member m) async {
+    m.passwordHash = '';
+    await repo.upsertLocal(Col.members, m.toMap());
+    await _forgetDeviceHash(m.id);
+    _needPassword.add(m.id);
+    await prefs.setStringList('needPassword', _needPassword.toList());
+  }
+
+  /// سبب الخروج يظهر على شاشة الدخول مرة واحدة.
+  String? signedOutNote;
+  String? takeSignedOutNote() {
+    final n = signedOutNote;
+    signedOutNote = null;
+    return n;
+  }
+
+  /// أخرج الخادم هذا الجهاز. ما لم يُرفع يبقى عليه ويُرفع بعد الدخول.
+  Future<void> _onSignedOut(String phone, String reason) async {
+    final ph = normalizePhone(phone);
+    final m = members.where((x) => !x.deleted && normalizePhone(x.phone) == ph).firstOrNull;
+    if (m == null) return;
+    final open = me?.id == m.id;
+    if (open) {
+      me = null;
+      devices = null;
+      signedOutNote = reason == 'stopped'
+          ? 'هذا الحساب موقوف، فتم الخروج منه. تواصل مع مالك المكتب'
+          : 'تم تسجيل خروج هذا الجهاز من الحساب. ادخل بكلمة المرور الحالية، وما لم يُرفع محفوظ على الجهاز ويُرفع بعد الدخول';
+    }
+    if (reason == 'stopped') m.active = false;
+    await _lockOut(m);
+    if (!open) return;
+    await prefs.remove('sessionUserId');
+    await forgetVaultOnDevice();
+    _apply(await repo.loadAll());
+    notifyListeners();
+    appNavigator.currentState?.popUntil((r) => r.isFirst);
+  }
+
+  /// الأجهزة المفتوحة لكل عضو يحق للعضو الحالي رؤية أجهزته (null = لم تُحمَّل).
+  Map<String, List<OfficeDevice>>? devices;
+  List<OfficeDevice>? devicesOf(String id) => devices?[id];
+
+  /// بعد الاستعادة أو أول تغيير لكلمة مؤقتة: تسأل الرئيسية عن الأجهزة الأخرى بعد فتحها.
+  bool askDevices = false;
+
+  bool get devicesReady => !repo.isRemote || repo.serverVersion >= 16;
+  bool canSeeDevices(Member m) =>
+      me != null && !m.deleted && (m.id == me!.id || isOwner || (can(kDevicesView) && m.role != Role.owner));
+  bool canSignOutDevices(Member m) =>
+      me != null && !m.deleted && (m.id == me!.id || isOwner || (can(kDevicesOut) && m.role != Role.owner));
+
+  void _setDevices(Map<String, dynamic> r) {
+    final shift = DateTime.now().millisecondsSinceEpoch - ((r['now'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch);
+    devices = {
+      for (final e in (r['devices'] as Map? ?? const {}).entries)
+        '${e.key}': [for (final d in e.value as List) OfficeDevice.fromMap(Map<String, dynamic>.from(d as Map), shift)],
+    };
+    notifyListeners();
+  }
+
+  /// يرجع رسالة الخطأ، أو null عند النجاح.
+  Future<String?> loadDevices() async {
+    final id = me?.id;
+    if (id == null) return null;
+    if (!repo.isRemote) {
+      devices = {id: [OfficeDevice(key: 'me', name: repo.device.name.isEmpty ? 'هذا الجهاز' : repo.device.name, type: repo.device.type, at: DateTime.now(), me: true)]};
+      notifyListeners();
+      return null;
+    }
+    final r = await _ask(() => repo.serverCall({'action': 'devices'}));
+    if (r.$1 == null && me?.id == id) _setDevices(r.$2);
+    return r.$1;
+  }
+
+  /// خروج من جهاز [d]، أو من كل أجهزة العضو (ولصاحب الحساب: كلها عدا هذا الجهاز).
+  Future<String?> signOutDevices(Member m, {OfficeDevice? d}) async {
+    final r = await _ask(() => repo.serverCall({'action': 'deviceOut', 'id': m.id, if (d != null) 'k': d.key else 'all': 1}));
+    if (r.$1 == null) _setDevices(r.$2);
+    return r.$1;
+  }
+
+  /// عدد أجهزة العضو الأخرى المفتوحة بعد رفع كلمة مروره الجديدة؛ null بلا إنترنت.
+  Future<int?> otherDevices() async {
+    if (!repo.isRemote || !devicesReady) return 0;
+    devices = null;
+    if (!await repo.refresh()) return null;
+    return await loadDevices() == null ? devicesOf(me?.id ?? '')?.where((d) => !d.me).length : null;
+  }
+
+  /// يرجع true لو تم الآن، وfalse لو ينتظر اتصال هذا الجهاز.
+  Future<bool> signOutOtherDevices() async {
+    final id = me?.id;
+    if (id == null) return false;
+    await repo.signOutOthers(id);
+    if (repo.signOutPending) return false;
+    await loadDevices();
+    return true;
   }
 
   Future<void> _rememberDeviceHash(Member m) async {
@@ -1045,8 +1171,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     log('تسجيل خروج');
+    repo.endSession();
     await forgetVaultOnDevice();
     me = null;
+    devices = null;
     await prefs.remove('sessionUserId');
     // البيانات المخفية عن العضو الخارج ترجع في الذاكرة لمن يدخل بعده (حسب صلاحياته هو).
     _apply(await repo.loadAll());
@@ -1062,7 +1190,7 @@ class AppState extends ChangeNotifier {
     if (weak != null) return weak;
     m.passwordHash = hashPassword(newPw);
     m.mustChangePassword = false;
-    await repo.upsert(Col.members, m.toMap());
+    await repo.upsertMember(m.toMap(), password: true);
     await _rememberDeviceHash(m);
     repo.setCredentials(m.phone, m.passwordHash);
     repo.sync();
@@ -1265,7 +1393,7 @@ class AppState extends ChangeNotifier {
     return normalizePerms({
       ...wanted.where(mine.contains),
       ...before.where((k) => !mine.contains(k)),
-    })..removeWhere(isTeamPerm);
+    })..removeWhere(isManagerPerm);
   }
 
   /// جعل الملف سرياً واختيار من يراه: المالك ومدير المكتب.
@@ -1368,7 +1496,7 @@ class AppState extends ChangeNotifier {
   /// قالب الوظيفة كما هو الآن (المعدّل أو الافتراضي).
   /// 1.58: «حذف عضو نهائياً» لا تأتي من قالب: المالك يمنحها لمدير باسمه.
   Set<String> templateOf(String job) =>
-      templateFor(job, permTemplates)..remove(kTeamDelete);
+      templateFor(job, permTemplates)..removeWhere(isOwnerGrant);
 
   Future<void> setPermTemplate(String job, Set<String> perms) async {
     if (!canManagePerms) return;
@@ -1398,7 +1526,7 @@ class AppState extends ChangeNotifier {
         m,
         fitPerms({
           ...templateOf(job),
-          if (cur.contains(kTeamDelete)) kTeamDelete,
+          ...cur.where(isOwnerGrant),
         }, cur),
       );
       await repo.upsert(Col.members, m.toMap());
@@ -2810,18 +2938,15 @@ class AppState extends ChangeNotifier {
 
   // ---------------- الأعضاء والإعدادات ----------------
   /// [emailChanged] المالك أو المدير غيّر بريد العضو: يُسجَّل غير مؤكد حتى يؤكده العضو بكود (1.59).
-  Future<void> saveMember(Member m, {bool emailChanged = false}) async {
+  /// [passwordChanged] كلمة مرور جديدة للعضو (1.64): أجهزته تطلبها، وأجهزة صاحب الحساب نفسه تكمل.
+  Future<void> saveMember(Member m, {bool emailChanged = false, bool passwordChanged = false}) async {
     final isNew = !members.any((x) => x.id == m.id);
     if (emailChanged) m.emailOk = false;
     // عضو جديد يأخذ قالب وظيفته، والمالك أو المدير يعدّله بعد ذلك.
     if (isNew && m.role == Role.staff && m.perms == null)
       m.perms = storedPerms(m, fitPerms(templateOf(m.job), const {}));
     if (isNew) members.add(m);
-    if (emailChanged && repo is SyncRepository) {
-      await (repo as SyncRepository).upsertMemberEmail(m.toMap());
-    } else {
-      await repo.upsert(Col.members, m.toMap());
-    }
+    await repo.upsertMember(m.toMap(), mail: emailChanged, password: passwordChanged);
     // المالك أو المدير غيّر كلمة مروره هو من شاشة الأعضاء: تُستخدم الجديدة، والقديمة لرفع التغيير مرة.
     if (m.id == me?.id) repo.setCredentials(m.phone, m.passwordHash);
     log('${isNew ? 'إضافة' : 'تعديل'} عضو: ${m.name}');

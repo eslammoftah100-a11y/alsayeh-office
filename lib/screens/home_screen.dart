@@ -101,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _account() async {
     if (!mounted || !_accountReady || _accountBusy) return;
     final s = context.read<AppState>();
-    final due = s.emergencyPw != null || (s.needsEmail ? !s.emailPrompted : (s.needsEmergency && !s.emergencyPrompted));
+    final due = s.askDevices || s.emergencyPw != null || (s.needsEmail ? !s.emailPrompted : (s.needsEmergency && !s.emergencyPrompted));
     if (s.me == null || s.me!.mustChangePassword || !due || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     _accountBusy = true;
     await accountReminders(context);

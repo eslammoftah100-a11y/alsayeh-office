@@ -228,6 +228,20 @@ class LocalRepository implements OfficeRepository {
   @override
   void Function()? onGone;
   @override
+  void Function(String phone, String reason)? onSignedOut;
+  @override
+  ({String name, String type}) device = (name: '', type: '');
+  @override
+  void endSession() {}
+  @override
+  bool passwordPending(String phone) => false;
+  @override
+  Future<void> signOutOthers(String id) async {}
+  @override
+  bool get signOutPending => false;
+  @override
+  Future<void> upsertMember(Map<String, dynamic> item, {bool mail = false, bool password = false}) => upsert(Col.members, item);
+  @override
   String? remoteIdOf(String path) => null;
   @override
   Future<String?> ensureLocal(

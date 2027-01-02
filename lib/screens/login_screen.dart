@@ -51,6 +51,7 @@ class _LoginScreenState extends State<LoginScreen>
     _phoneFocus.addListener(() => setState(() {}));
     _pwFocus.addListener(() => setState(() {}));
     _enter.forward();
+    _error = context.read<AppState>().takeSignedOutNote(); // 1.64
     // الكمبيوتر: المؤشر جاهز في خانة التليفون.
     if (isDesktop) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _phoneFocus.requestFocus() : null);
   }
@@ -102,6 +103,11 @@ class _LoginScreenState extends State<LoginScreen>
     final last = s.biometricUser;
     if (last == null) {
       _fail('فعّل الدخول بالبصمة من الخيارات بعد أول دخول بكلمة المرور');
+      return;
+    }
+    // 1.64: جهاز أُخرج من الحساب يطلب كلمة المرور مرة واحدة.
+    if (s.biometricNeedsPassword) {
+      _fail('اكتب كلمة المرور مرة واحدة على هذا الجهاز، ثم تعود البصمة كما كانت');
       return;
     }
     setState(() {

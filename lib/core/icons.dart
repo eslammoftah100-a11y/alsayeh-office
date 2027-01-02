@@ -3,6 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// الأيقونات الخطية نفسها المستخدمة في التصور المعتمد.
 const Map<String, String> kIcons = {
+  // 1.64: أنواع الأجهزة في «أجهزتي»
+  'mobile': '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  'tablet': '<rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M11 18h2"/>',
+  'desktop': '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>',
   'home':
       '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   'users': '<circle cx="9" cy="8" r="4"/><path d="M1 21c0-4 4-6 8-6s8 2 8 6M17 4a4 4 0 0 1 0 8M23 21c0-3-2-5-4-5.5"/>',

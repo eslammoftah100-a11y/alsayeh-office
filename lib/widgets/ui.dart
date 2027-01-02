@@ -2672,7 +2672,7 @@ Future<T?> showAppSheet<T>(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(title, style: head(FS.h2, p.ink)),
+            if (title.isNotEmpty) Text(title, style: head(FS.h2, p.ink)),
             if (sub != null) Text(sub, style: txt(FS.meta, p.mut)),
             const Gap(12),
             ...children(c).expand((w) => [w, const Gap(10)]),
@@ -2715,7 +2715,7 @@ Future<T?> showAppSheet<T>(
               ),
             ),
             const Gap(12),
-            Text(title, style: head(FS.h2, p.ink)),
+            if (title.isNotEmpty) Text(title, style: head(FS.h2, p.ink)),
             if (sub != null) Text(sub, style: txt(FS.meta, p.mut)),
             const Gap(12),
             ...children(c).expand((w) => [w, const Gap(10)]),

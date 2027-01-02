@@ -1,7 +1,9 @@
 package com.eslammoftah.alsayeh_office
 
 import android.content.Intent
+import android.os.Build
 import android.provider.CalendarContract
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -16,6 +18,15 @@ class MainActivity : FlutterFragmentActivity() {
                 if (call.method == "moveToBack") {
                     moveTaskToBack(true)
                     result.success(true)
+                } else if (call.method == "deviceInfo") {
+                    // 1.64: اسم الجهاز كما في إعداداته (أو الشركة والموديل)، وهل هو تابلت. لا يحتاج أي صلاحية.
+                    val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+                    val model = if (Build.MODEL.startsWith(maker, true)) Build.MODEL else "$maker ${Build.MODEL}"
+                    val name = try { Settings.Global.getString(contentResolver, "device_name") } catch (e: Exception) { null }
+                    result.success(mapOf(
+                        "name" to (if (name.isNullOrBlank()) model else name),
+                        "tablet" to (resources.configuration.smallestScreenWidthDp >= 600),
+                    ))
                 } else if (call.method == "addToCalendar") {
                     // 1.21: «أضف لتقويمي» يفتح شاشة موعد جديد في تقويم الموبايل مملوءة بالبيانات،
                     // والمستخدم يضغط «حفظ» بنفسه. لا يحتاج أي صلاحية.

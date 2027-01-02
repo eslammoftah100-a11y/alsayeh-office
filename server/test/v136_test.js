@@ -13,7 +13,7 @@ const ctxObj = {
   CacheService:{ getScriptCache:()=>({get:(k)=>cache[k]||null, put:(k,v)=>{cache[k]=v;}, remove:(k)=>{delete cache[k];}}) },
   LockService:{}, ContentService:{},
   DriveApp:{ getFileById:(id)=>({getBlob:()=>({getBytes:()=>[]}), setTrashed:()=>{driveTrashed.push(id);}}) },
-  Utilities:{ base64Encode:()=>'', getUuid:()=>'uuid'+(++uuid), base64Decode:()=>[], newBlob:()=>({}) },
+  Utilities:{ base64EncodeWebSafe:(b)=>Buffer.from(b).toString('base64url'), computeDigest:(a,t)=>require('crypto').createHash('sha256').update(t).digest(), DigestAlgorithm:{SHA_256:1}, base64Encode:()=>'', getUuid:()=>'uuid'+(++uuid), base64Decode:()=>[], newBlob:()=>({}) },
   Session:{}, GmailApp:{},
   PropertiesService:{ getScriptProperties:()=>({ getProperty:(k)=>props[k]||null, setProperty:(k,v)=>{props[k]=v;} }) },
   console, Date, JSON, Object, Array, String, Number, Math,

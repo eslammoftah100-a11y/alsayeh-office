@@ -30,10 +30,11 @@
  *  - الإرسال من بريد المكتب بنفس إذن جيميل المستخدم لبريد الضرائب (GmailApp).
  *  - تعديل السجل نفسه من جهازين: الخادم يعيد النسخة الأحدث (conflicts) ليدمجها الجهاز بالخانة بدل أن تُمحى.
  *  - جهاز أقدم من قانون 6 لا يمحو خاناته، والإشعارات القديمة تُنظَّف، والملف الكبير في السلة (filez) بسريته.
+ * من النسخة 1.64 (الإصدار 16 من الخادم): أجهزة كل عضو، وتغيير كلمة المرور بلا توقف للمزامنة (انظر «الأجهزة» أسفل auth).
  */
 var SHEET_ID = '1XXwlRVgt5MKKdHu7bDUhliyrUwfPAJLYgzBew9wg7RE';
 var FOLDER_ID = '1rEjax-e_1Yo3HI0V5_ZhfQTt7F-FgLQZ';
-var SERVER_V = 15; // رقم إصدار الخادم كما يراه التطبيق
+var SERVER_V = 16; // رقم إصدار الخادم كما يراه التطبيق
 var COLS = ['members', 'clients', 'files', 'forms', 'returns', 'attachments', 'tasks', 'notices', 'holidays', 'log', 'settings', 'trash', 'contacts', 'collections', 'requests', 'reqTemplates', 'vault', 'taxLinks'];
 var MAX_CELL = 49000;
 var OWNER_PHONE = '01111058099'; // نفس kOwnerPhone في lib/core/build_flags.dart
@@ -197,27 +198,161 @@ function auth(req) {
   var allFails = Number(cache.get(allKey) || 0);
   if (devFails >= 10 || (!isKnown && allFails >= 30)) throw new Error('locked');
   var rows = sheet('members').getDataRange().getValues();
-  var gone = false;
+  var gone = false, refused = '';
   for (var i = 1; i < rows.length; i++) {
     if (Number(rows[i][2]) === 1) continue;
     var d;
     try { d = JSON.parse(rows[i][3]); } catch (x) { continue; }
     // 1.58: جهاز عضو حُذف نهائياً يُبلَّغ بذلك ليخرج من الحساب (النسخ الأقدم لا تعرف هذا الرد).
     if (d.deleted === true && d.key && ph && Number(req.v) >= 158 && d.key === goneKey(phone, ph)) gone = true;
-    if (d.active === false) continue;
-    if (normPhone(d.phone) === phone && String(d.passwordHash) === ph && ph) {
+    if (!ph || normPhone(d.phone) !== phone) continue;
+    var ok = admit(req, d, ph, dev);
+    if (ok === 'out' || ok === 'stopped') { refused = ok; continue; }
+    if (ok) {
       cache.remove(devKey);
       if (dev && !isKnown) {
         known.push(dev);
         props.setProperty('devs_' + phone, known.slice(-10).join(','));
       }
-      return { member: d };
+      return { member: d, grace: ok === 'grace' };
     }
   }
   if (gone) throw new Error('gone');
+  // جهاز خرج أو عضو موقوف: رد واضح لا يُحسب محاولة خاطئة. النسخ الأقدم من 1.64 تعرف auth وحدها.
+  if (refused) throw new Error(Number(req.v) >= V_DEV ? refused : 'auth');
   cache.put(devKey, String(devFails + 1), 900);
   cache.put(allKey, String(allFails + 1), 900);
   throw new Error('auth');
+}
+
+// ---------------- 1.64: الأجهزة ----------------
+// خاصية لكل عضو DEV_<معرّفه>: [{k: رقم العرض، d: ختم معرّف الجهاز، h: ختم آخر كلمة مرور عمل بها، o: الحالة، n، t، at}].
+// معرّف الجهاز (64 بتاً عشوائية) وبصمة كلمة المرور لا يُحفظان هنا ولا يُرسلان: أختام بسر الخادم فقط.
+// الجهاز المفتوح يكمل بعد تغيير الكلمة بآخر كلمة عمل بها هو نفسه، فيصله سجل صاحبه بالجديدة. الكلمة القديمة
+// لا تصلح للكتابة في شاشة الدخول (login)، ولا من جهاز آخر، ولا بعد إخراج الجهاز.
+var V_DEV = 164;
+var D_OPEN = 0, D_OUT = 1, D_CLOSED = 2; // مفتوح، أُخرج (يلزمه كلمة المرور)، خرج صاحبه بنفسه (تفتحه بصمته)
+var DEV_TOUCH_MS = 4 * 60 * 1000;
+var SEC = null;
+function devSeal(kind, id, v) {
+  SEC = SEC || recSecret();
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, SEC + '|' + kind + '|' + id + '|' + v)).substring(0, 27);
+}
+function devList(id) { return parse(PropertiesService.getScriptProperties().getProperty('DEV_' + id)) || []; }
+function devSave(id, list) {
+  var by = function (o, n) { return list.filter(function (x) { return x.o === o; }).sort(function (a, b) { return b.at - a.at; }).slice(0, n); };
+  PropertiesService.getScriptProperties().setProperty('DEV_' + id, JSON.stringify(by(D_OPEN, 20).concat(by(D_CLOSED, 10), by(D_OUT, 25))));
+}
+function devFind(list, seal) { for (var i = 0; i < list.length; i++) if (list[i].d === seal) return list[i]; return null; }
+function newDev(d, h, o) { return { k: Utilities.getUuid().replace(/-/g, '').substring(0, 12), d: d, h: h, o: o, at: 0 }; }
+
+/** هل يُقبل الطلب؟ true، أو 'grace' بآخر كلمة عمل بها هذا الجهاز، أو 'out' أو 'stopped'، أو false. */
+function admit(req, m, ph, dev) {
+  var id = String(m.id), v = Number(req.v) || 0;
+  var cur = String(m.passwordHash) === ph;
+  var list = dev ? devList(id) : [];
+  var rec = dev ? devFind(list, devSeal('dev', id, dev)) : null;
+  var mine = !!rec && rec.h === devSeal('ph', id, ph);
+  if (m.active === false) return cur || mine ? 'stopped' : false;
+  // كلمة مكتوبة في شاشة الدخول. النسخ الأقدم تتحقق منها برفع فارغ، ولا ترسله في غير ذلك.
+  var typed = req.login === 1 || (v < V_DEV && req.action === 'push' && !(req.ops || []).length);
+  // نسخة أقدم تدخل بالكلمة نفسها بلا سؤال الخادم: يُعرف ذلك من سطر «تسجيل دخول» بعد إخراجها.
+  if (rec && rec.o === D_OUT && cur && v < V_DEV && (req.ops || []).some(function (o) {
+    return o.c === 'log' && Number(o.u) > rec.at && (parse(String(o.data)) || {}).action === 'تسجيل دخول';
+  })) typed = true;
+  if (rec && rec.o === D_OUT && !(cur && typed)) return cur || mine ? 'out' : false;
+  if (!cur && (typed || !mine)) return false;
+  if (dev && req.bg !== 1) { try { touchDev(id, list, rec, dev, ph, req); } catch (x) {} } // القائمة لا توقف المزامنة
+  return cur ? true : 'grace';
+}
+
+function devText(v, n) { return String(v || '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().substring(0, n); }
+
+function touchDev(id, list, rec, dev, ph, req) {
+  var now = Date.now(), h = devSeal('ph', id, ph);
+  var n = devText(req.dn, 40), t = /^[mtp]$/.test(String(req.dt || '')) ? req.dt : '';
+  var fresh = !rec;
+  if (fresh) { rec = newDev(devSeal('dev', id, dev), h, D_OPEN); list.push(rec); }
+  if (!fresh && rec.o === D_OPEN && rec.h === h && now - rec.at < DEV_TOUCH_MS && (!n || (rec.n === n && rec.t === t))) return;
+  rec.o = D_OPEN; rec.h = h; rec.at = now;
+  if (n) { rec.n = n; rec.t = t; }
+  devSave(id, list);
+}
+
+/** أجهزة عرفها الخادم قبل 1.64 بلا سجل: تُضاف بكلمة المرور السارية قبل تغييرها أو قبل الإخراج. */
+function adoptOld(m, list) {
+  var id = String(m.id), old = (PropertiesService.getScriptProperties().getProperty('devs_' + normPhone(m.phone)) || '').split(',').filter(String);
+  old.forEach(function (dev) {
+    var d = devSeal('dev', id, dev);
+    if (!devFind(list, d)) list.push(newDev(d, devSeal('ph', id, String(m.passwordHash)), D_CLOSED));
+  });
+  return list;
+}
+
+/** قبل تغيير العضو لكلمة مروره: كل أجهزته المعروفة تكمل. */
+function keepDevs(m) { devSave(String(m.id), adoptOld(m, devList(String(m.id)))); }
+
+/** إخراج أجهزة العضو: واحد برقم عرضه (k)، أو الكل عدا [but]. يرجع أسماء ما أُخرج من المفتوح. */
+function kickDevs(m, k, but) {
+  var id = String(m.id), list = devList(id), names = [];
+  if (!k) adoptOld(m, list);
+  var keep = but ? devSeal('dev', id, but) : '';
+  list.forEach(function (x) {
+    if (x.o === D_OUT || (k ? x.k !== k : x.d === keep)) return;
+    if (x.o === D_OPEN) names.push(x.n || 'جهاز بإصدار سابق');
+    x.o = D_OUT; x.at = Date.now();
+    delete x.n; delete x.t;
+  });
+  devSave(id, list);
+  return names;
+}
+
+function memberById(id) {
+  return activeMember(function (d) { return String(d.id) === String(id); });
+}
+/** أجهزة عضو: صاحبها، والمالك، ومن منحه المالك «أجهزة الأعضاء» عدا أجهزة المالك. */
+function seesDevs(ctx, m, act) { return String(m.id) === ctx.id || ctx.owner || (can(ctx, 'devices.' + act) && m.role !== 'owner'); }
+function openDevs(req, ctx, m) {
+  var me = String(m.id) === ctx.id ? devSeal('dev', ctx.id, String(req.dev || '').substring(0, 64)) : '';
+  return devList(String(m.id)).filter(function (x) { return x.o === D_OPEN; })
+    .sort(function (a, b) { return (b.d === me) - (a.d === me) || b.at - a.at; })
+    .map(function (x) { return { k: x.k, n: x.n || '', t: x.t || '', at: x.at, me: x.d === me }; });
+}
+
+/** {id: أجهزته المفتوحة} لكل عضو مفعّل يحق للطالب رؤية أجهزته (هو نفسه دائماً). */
+function devices(req, ctx) {
+  var all = {};
+  memberRows().forEach(function (r) {
+    var d = Number(r[2]) === 1 ? null : parse(String(r[3]));
+    if (d && d.active !== false && d.deleted !== true && seesDevs(ctx, d, 'view')) all[String(d.id)] = openDevs(req, ctx, d);
+  });
+  return { ok: true, devices: all, now: Date.now() };
+}
+
+/** خروج من جهاز (k) أو من كل أجهزة العضو؛ ولصاحب الحساب نفسه: كلها عدا الجهاز الذي يطلب. */
+function deviceOut(req, ctx) {
+  var m = memberById(req.id);
+  if (!m || !ctx.id || !seesDevs(ctx, m.d, 'out') || (!req.k && req.all !== 1)) throw new Error('forbidden');
+  var self = String(m.d.id) === ctx.id;
+  var names = kickDevs(m.d, req.k ? String(req.k) : '', self ? String(req.dev || '').substring(0, 64) : '');
+  if (names.length) {
+    srvLog(ctx.id, (names.length === 1 ? 'تسجيل الخروج من جهاز «' + names[0] + '»' : 'تسجيل الخروج من ' + names.length + ' أجهزة') + (self ? '' : ' من حساب ' + m.d.name));
+    commitChanges();
+  } else { mark('log', nextStamp()); commitChanges(); } // الختم يتحرك فتسأل الأجهزة الخادم فوراً
+  return devices(req, ctx);
+}
+
+/** خرج صاحبه بنفسه: يختفي من القائمة، وبصمته تفتحه كما هي. */
+function deviceBye(req, ctx) {
+  var list = devList(ctx.id), rec = devFind(list, devSeal('dev', ctx.id, String(req.dev || '').substring(0, 64)));
+  if (rec && rec.o === D_OPEN) { rec.o = D_CLOSED; devSave(ctx.id, list); }
+  return { ok: true };
+}
+
+function srvLog(userId, action) {
+  var stamp = nextStamp(), id = 'srv-' + Utilities.getUuid().substring(0, 12);
+  mark('log', stamp);
+  sheet('log').appendRow([id, stamp, 0, JSON.stringify({ id: id, userId: userId, action: action, at: new Date(stamp).toISOString() }), stamp]);
 }
 
 /** رقم دورة البيانات: يتغير مع كل «بداية جديدة للمكتب»، فتمسح الهواتف بياناتها القديمة. */
@@ -235,7 +370,11 @@ function handle(req, release) {
   // الإعداد الأول (لا أعضاء بعد): أول من يدخل يُنشئ حساب المالك.
   var ctx = makeCtx(a.bootstrap ? { role: 'owner' } : a.member);
   if (a.member) CacheService.getScriptCache().put(sessionKey(req), '1', PING_SESSION_SEC);
+  ctx.grace = a.grace === true;
   if (action === 'ping') return { ok: true, chg: currentChg() };
+  if (action === 'devices') return devices(req, ctx);
+  if (action === 'deviceOut') return deviceOut(req, ctx);
+  if (action === 'deviceBye') return deviceBye(req, ctx);
   // 1.58: Drive والبريد بطيئان ولا يكتبان في الشيت، فلا تنتظرهما باقي الأجهزة.
   if (release && (action === 'upload' || action === 'download' || action === 'mail')) release();
   var before = action === 'push' ? currentChg() : 0;
@@ -291,8 +430,12 @@ var PERM_SECTIONS = {
   notices: ['deleteAll'],
   // 1.43: لمدير المكتب وحده (إضافة عضو وتعديل بياناته، إيقافه وتفعيله، إدارة الصلاحيات)، مفعّلة له افتراضياً.
   // 1.58: delete (حذف عضو نهائياً) مقفولة للمدير حتى يمنحها المالك.
-  team: ['add', 'stop', 'perms', 'delete']
+  team: ['add', 'stop', 'perms', 'delete'],
+  // 1.64: أجهزة الأعضاء، لمدير المكتب وحده ومقفولة حتى يمنحها المالك.
+  devices: ['view', 'out']
 };
+/** ما يمنحه المالك وحده لمدير المكتب بالاسم، فلا يأتي افتراضياً. */
+function ownerGrant(k) { return k === 'team.delete' || k.indexOf('devices.') === 0; }
 
 function allPerms() {
   var out = [];
@@ -302,8 +445,8 @@ function allPerms() {
   return out;
 }
 
-/** 1.58: ما يأخذه مدير المكتب افتراضياً: كل شيء عدا «حذف عضو نهائياً». */
-function managerPerms() { return allPerms().filter(function (k) { return k !== 'team.delete'; }); }
+/** 1.58: ما يأخذه مدير المكتب افتراضياً: كل شيء عدا «حذف عضو نهائياً» و«أجهزة الأعضاء». */
+function managerPerms() { return allPerms().filter(function (k) { return !ownerGrant(k); }); }
 function hasCoreTeam(perms) { return Object.keys(perms).some(function (k) { return k.indexOf('team.') === 0 && k !== 'team.delete'; }); }
 
 /** أي إضافة أو تعديل أو حذف في بند تشغّل «عرض» فيه. */
@@ -358,7 +501,7 @@ function makeCtx(m) {
   }
   else perms = normPerms(m.role === 'manager' ? managerPerms() : LEGACY_STAFF);
   // 1.43: «إدارة الأعضاء» لا تكون إلا لمدير المكتب.
-  if (!manager) Object.keys(perms).forEach(function (k) { if (k.indexOf('team.') === 0) delete perms[k]; });
+  if (!manager) Object.keys(perms).forEach(function (k) { if (k.indexOf('team.') === 0 || k.indexOf('devices.') === 0) delete perms[k]; });
   return { me: m, id: String(m.id || ''), owner: owner, manager: manager, perms: perms };
 }
 
@@ -646,7 +789,7 @@ function grantsWithin(ctx, oldM, newM) {
   var keys = Object.keys(after);
   for (var i = 0; i < keys.length; i++) {
     var k = keys[i];
-    if (k === 'team.delete' && !before[k]) return false; // 1.58: المالك وحده يمنحها
+    if (ownerGrant(k) && !before[k]) return false; // 1.58: المالك وحده يمنحها
     if (k.indexOf('team.') === 0) continue; // لا تكون لغير المدير أصلاً
     if (!before[k] && !can(ctx, k)) return false;
   }
@@ -712,7 +855,8 @@ function pull(req, ctx) {
     if (c === 'vault' && !can(ctx, 'vault.view')) return; // 1.34: الحسابات لا تُرسل إلا لمن له الاطلاع
     if (c === 'log' && !ctx.owner) return; // 1.36: سجل النظام للمالك وحده
     // 1.58: ورقة لم تتغير بعد آخر سحب للجهاز لا تُقرأ.
-    if (since > 0 && known[c] !== undefined && known[c] <= since) return;
+    var mine = c === 'members' && ctx.grace; // 1.64: جهاز بكلمته السابقة يصله سجل صاحبه بالجديدة دائماً
+    if (since > 0 && !mine && known[c] !== undefined && known[c] <= since) return;
     var v = sheet(c).getDataRange().getValues();
     if (known[c] === undefined) {
       known[c] = v.slice(1).reduce(function (m, r) { return Math.max(m, Number(r[4]) || 0); }, 0);
@@ -720,7 +864,7 @@ function pull(req, ctx) {
     }
     for (var i = 1; i < v.length; i++) {
       var s = Number(v[i][4]);
-      if (s <= since) continue;
+      if (s <= since && !(mine && String(v[i][0]) === ctx.id)) continue;
       var data = String(v[i][3]);
       if (data) {
         var rd = parse(data);
@@ -754,6 +898,7 @@ function push(req, ctx, before) {
   var ep = epoch();
   var staleEpoch = ep && String(req.epoch || '') !== ep;
   var keepChanged = false;
+  var pwBefore = [], kick = []; // 1.64
   Object.keys(by).forEach(function (c) {
     if (COLS.indexOf(c) < 0) throw new Error('bad collection ' + c);
     var sh = sheet(c);
@@ -790,7 +935,10 @@ function push(req, ctx, before) {
         }
         if (gone) {
           data = JSON.stringify(deletedMember(oldRow));
-          try { PropertiesService.getScriptProperties().deleteProperty('devs_' + normPhone(oldRow.phone)); } catch (x) {}
+          try {
+            PropertiesService.getScriptProperties().deleteProperty('devs_' + normPhone(oldRow.phone));
+            PropertiesService.getScriptProperties().deleteProperty('DEV_' + o.id);
+          } catch (x) {}
         }
       }
       // 1.36: عضو وصل سجله بلا بصمة (لأن البصمة لا تُرسل لغير صاحبها) تبقى بصمته كما هي.
@@ -800,11 +948,21 @@ function push(req, ctx, before) {
       }
       // 1.59: ما يحفظه الخادم كما هو رغم ما أرسله الجهاز (البريد المؤكد، خانات قانون 6، الإشعار المقروء).
       var kept = false;
+      // 1.64: كلمة المرور لا تتغير إلا بطلب صريح (pw)؛ ومن نسخة أقدم: ليس من جهاز ما زال على كلمته السابقة.
+      if (c === 'members' && !o.d && !gone && oldRow && oldRow.passwordHash) {
+        var pm = parse(data);
+        if (pm && pm.passwordHash !== oldRow.passwordHash && !(ver >= V_DEV ? o.pw === 1 : !(ctx.grace && String(o.id) === ctx.id))) {
+          pm.passwordHash = oldRow.passwordHash;
+          pm.mustChangePassword = oldRow.mustChangePassword;
+          data = JSON.stringify(pm);
+          kept = true;
+        }
+      }
       if (!o.d && !gone) {
         var fixed = c === 'members' ? keepEmail(ctx, ver, o, oldRow, parse(data))
           : c === 'files' ? keepLaw6(ver, oldRow, parse(data))
           : c === 'notices' && oldRow && oldRow.read ? keepRead(parse(data)) : null;
-        if (fixed) { data = JSON.stringify(fixed.d); kept = fixed.changed; }
+        if (fixed) { data = JSON.stringify(fixed.d); kept = kept || fixed.changed; }
       }
       // 1.36: ساعة هاتف متقدمة لا تجعل تعديله يغلب كل تعديل بعده.
       var u = Number(o.u);
@@ -832,6 +990,11 @@ function push(req, ctx, before) {
       } else if (Number(rows[i][1]) <= u) {
         rows[i] = row;
         applied++;
+        if (c === 'members' && !gone && oldRow) {
+          var am = parse(data) || {};
+          if (am.active === false && oldRow.active !== false) kick.push(oldRow);
+          else if (am.passwordHash !== oldRow.passwordHash) (String(o.id) === ctx.id ? pwBefore : kick).push(oldRow);
+        }
         // الجهاز يسحب النسخة التي ثبّتها الخادم (رد تفهمه كل النسخ منذ 1.36، بلا رسالة).
         if (kept) denied.push({ c: c, id: String(o.id), exists: true, reason: 'stale' });
       } else {
@@ -845,6 +1008,9 @@ function push(req, ctx, before) {
     if (c === 'settings' && by[c].some(function (o) { return String(o.id) === 'logKeep'; })) keepChanged = true;
   });
   if (keepChanged) { try { pruneLog(true); } catch (x) {} } // 1.43: المدة الجديدة تُطبَّق فوراً
+  // 1.64: من غيّر كلمته بنفسه تكمل أجهزته؛ ومن غيّرها له غيره أو أوقفه تخرج أجهزته كلها.
+  pwBefore.forEach(keepDevs);
+  kick.forEach(function (m) { kickDevs(m, '', ''); });
   commitChanges();
   // prev = الختم قبل هذا الرفع: لو كان هو ما عند الجهاز فلا جديد من غيره ولا يلزمه سحب.
   return { ok: true, applied: applied, skipped: skipped, denied: denied, conflicts: conflicts, epoch: ep, prev: before || 0, chg: meta().t, s: stamp, now: Date.now() };
@@ -967,9 +1133,7 @@ function writeMember(m, patch, action) {
   var u = Math.max(stamp, m.u + 1);
   mark('members', stamp);
   sheet('members').getRange(m.i + 2, 1, 1, 5).setValues([[String(m.d.id), u, 0, JSON.stringify(m.d), stamp]]);
-  mark('log', stamp);
-  var id = 'srv-' + Utilities.getUuid().substring(0, 12);
-  sheet('log').appendRow([id, stamp, 0, JSON.stringify({ id: id, userId: m.d.id, action: action, at: new Date(stamp).toISOString() }), stamp]);
+  srvLog(m.d.id, action);
   commitChanges();
 }
 
@@ -1035,6 +1199,7 @@ function recoverSet(req) {
   var m = activeMember(function (d) { return normPhone(d.phone) === phone && (!r.emg || d.role === 'owner'); });
   if (!m) throw new Error('codeExpired');
   cacheDel(key);
+  keepDevs(m.d); // 1.64: أجهزته الأخرى تكمل، والتطبيق يسأله بعدها عن الخروج منها
   var patch = { passwordHash: String(req.nph), mustChangePassword: false };
   if (r.emg) { patch.email = ''; patch.emailOk = false; }
   writeMember(m, patch, r.emg ? 'استعادة كلمة السر بكود الطوارئ' : 'استعادة كلمة السر بكود البريد');
@@ -1125,6 +1290,7 @@ function resetOwnerPassword() {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'alsayeh-office:' + tmp, Utilities.Charset.UTF_8);
   var hex = '';
   for (var i = 0; i < bytes.length; i++) hex += ('0' + ((Number(bytes[i]) + 256) % 256).toString(16)).slice(-2);
+  kickDevs(m.d, '', '');
   writeMember(m, { passwordHash: hex, mustChangePassword: true }, 'كلمة سر مؤقتة للمالك من حساب المكتب');
   CacheService.getScriptCache().remove('fail_' + normPhone(m.d.phone));
   Logger.log('كلمة السر المؤقتة للمالك: ' + tmp);
