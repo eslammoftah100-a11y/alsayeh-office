@@ -40,6 +40,7 @@ jobs:
     env:
       BRANCH: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
+      PREV_TRIAL: win-v1.52-law6-test6 # آخر تجريبية كانت على القناة قبل هذه: تُعدَّل مع كل إصدار
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -72,7 +73,7 @@ jobs:
       - name: التحديث من القناة
         if: startsWith(github.ref_name, 'trial-win-check/')
         shell: pwsh
-        run: ./.github/scripts/verify-trial-update.ps1 -NewSetup "alsayeh-$env:TAG-setup.exe"
+        run: ./.github/scripts/verify-trial-update.ps1 -NewSetup "alsayeh-$env:TAG-setup.exe" -PrevTag $env:PREV_TRIAL
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -86,6 +87,21 @@ jobs:
           name: setup
           path: alsayeh-*-setup.exe
           retention-days: 3
+
+  shots:
+    needs: windows
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shots
+          path: shots
+      - name: لقطات الفحص (بيانات أمثلة) على فرع ci-shots-trial-win
+        run: |
+          cd shots
+          git init -q -b ci-shots-trial-win && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-shots-trial-win
 
   publish:
     needs: [test, windows]

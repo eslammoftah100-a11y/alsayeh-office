@@ -99,3 +99,31 @@ function PreviousTrial($to) {
   Write-Host "القناة الآن: $($j.version) ($($j.build))"
   return (Resolve-Path "$to\setup.exe").Path
 }
+# عناصر الشاشة كما يراها قارئ الشاشة في ويندوز.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function FindUi($p, $text, $seconds = 20) {
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+  for ($i = 0; $i -lt $seconds; $i++) {
+    $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    $hit = @($all | Where-Object { $_.Current.Name -eq $text -and $_.Current.BoundingRectangle.Width -gt 0 })
+    if (-not $hit.Count) { $hit = @($all | Where-Object { $_.Current.Name -like "*$text*" -and $_.Current.BoundingRectangle.Width -gt 0 } | Sort-Object { $_.Current.BoundingRectangle.Width * $_.Current.BoundingRectangle.Height }) }
+    if ($hit.Count) { return $hit[0] }
+    Start-Sleep 1
+  }
+  Write-Host ("العناصر: " + (($all | ForEach-Object { "[$($_.Current.ControlType.ProgrammaticName -replace 'ControlType.')] $($_.Current.Name)" } | Select-Object -First 60) -join ' | '))
+  return $null
+}
+function ClickUi($p, $text, $seconds = 20) {
+  $e = FindUi $p $text $seconds
+  if (-not $e) { return $false }
+  $r = $e.Current.BoundingRectangle
+  [Win]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 200
+  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60
+  [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+  return $true
+}
+# هل في أيقونة البرنامج شريط التجريبية البرتقالي؟
+function Orange($file) {
+  $b = [System.Drawing.Icon]::ExtractAssociatedIcon($file).ToBitmap(); $c = $b.GetPixel([int]($b.Width / 2), [int]($b.Height * 0.9))
+  return ($c.R -gt 200 -and $c.G -gt 110 -and $c.G -lt 200 -and $c.B -lt 90)
+}
