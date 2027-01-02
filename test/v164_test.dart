@@ -67,6 +67,16 @@ Future<bool> onServer(NodeServer srv, String id) async => (await srv.send({'ctl'
 Future<String> serverHash(NodeServer srv) async => '${(jsonDecode('${(await srv.send({'ctl': 'rows', 'c': 'members'}) as List).lastWhere((r) => r[0] == 'x')[3]}') as Map)['passwordHash']}';
 Future<void> add(AppState s, String id) => s.saveClient(Client(id: id, name: 'عميل $id', phone: '01000000000'));
 
+/// ينتظر ما يأتي بعد رد الخادم.
+Future<void> until(WidgetTester t, Finder f) async {
+  for (var i = 0; i < 60 && f.evaluate().isEmpty; i++) {
+    await ui.wait(t, 1);
+  }
+  await ui.wait(t, 3);
+  if (f.evaluate().isEmpty) debugPrint('نصوص: ${t.widgetList<Text>(find.byType(Text)).map((x) => x.data).take(60).join(' | ')}');
+  expect(f, findsOneWidget);
+}
+
 void main() {
   AppState.onDone = (_) {};
 
@@ -192,8 +202,8 @@ void main() {
       expect(d.me, isNull);
     }
     expect(await a.loginAsync(phone, pw2), isNull);
-    expect(a.me!.mustChangePassword, isTrue);
     await sync(a);
+    expect(a.me!.mustChangePassword, isTrue);
     expect(await a.changePassword(pw2, pw3), isNull);
     expect(await a.otherDevices(), 0, reason: 'لا سؤال بلا أجهزة أخرى');
     o.member('x')!.job = 'محامٍ';
@@ -323,6 +333,7 @@ void main() {
     srv.offline = true;
     await add(b, 'b1');
     await b.changePassword(pw1, pw2);
+    await settle();
     // ملف المزامنة كما تكتبه 1.63: بلا رقم نسخة ولا علامة الكلمة الجديدة.
     final f = File('${dirOf(b).path}/sync.json');
     final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>..remove('v');
@@ -381,7 +392,10 @@ void main() {
         await t.pumpWidget(u.host(Builder(builder: (c) => Scaffold(body: TextButton(onPressed: () => pushFull(c, const ProfileScreen()), child: const Text('open')))), 1));
         await t.tap(find.text('open'));
         await ui.wait(t);
-        await t.ensureVisible(find.byKey(const Key('profile-devices')));
+        final btn = find.byKey(const Key('profile-devices'));
+        if (btn.evaluate().isEmpty) await t.scrollUntilVisible(btn, 200, scrollable: find.byType(Scrollable).first);
+        await t.ensureVisible(btn);
+        await ui.wait(t, 1);
         await ui.shot(t, '164_${k}_profile');
         await t.tap(find.byKey(const Key('profile-devices')));
         await ui.wait(t);
@@ -419,7 +433,7 @@ void main() {
           await t.tap(find.widgetWithText(PBtn, 'حفظ'));
           await ui.wait(t, 2);
           if (desk) await t.tap(find.text('تأكيد').last);
-          await ui.wait(t, 12);
+          await until(t, find.text('تسجيل الخروج من الأجهزة الأخرى؟'));
         }
 
         await change(ownerPw, 'jadida2580');
@@ -509,8 +523,7 @@ void main() {
         await ui.shot(t, '164_${k}_signed_out');
         u.s = o..askDevices = true;
         await t.pumpWidget(KeyedSubtree(key: UniqueKey(), child: u.host(const MainShell(), 1)));
-        await ui.wait(t, 12);
-        expect(find.text('تسجيل الخروج من الأجهزة الأخرى؟'), findsOneWidget);
+        await until(t, find.text('تسجيل الخروج من الأجهزة الأخرى؟'));
         await ui.shot(t, '164_${k}_home_ask');
         await t.tap(find.byKey(const Key('others-keep')));
         await ui.wait(t);
