@@ -241,10 +241,10 @@ class _PermEditorState extends State<_PermEditor> {
     });
   }
 
-  /// الأزرار السريعة لا تمنح «حذف عضو نهائياً» ولا تسحبها: المالك يضغط عليها وحدها.
+  /// الأزرار السريعة لا تمنح «حذف عضو نهائياً» ولا «أجهزة الأعضاء» ولا تسحبهما: المالك يضغط عليهما بنفسه.
   Set<String> _bulk(Set<String> x) => _fit({
-    ...x.where((k) => k != kTeamDelete),
-    if (v.contains(kTeamDelete)) kTeamDelete,
+    ...x.where((k) => !isOwnerGrant(k)),
+    ...v.where(isOwnerGrant),
   });
 
   Widget _quick(String label, String icon, VoidCallback onTap) => Padding(
@@ -305,7 +305,7 @@ class _PermEditorState extends State<_PermEditor> {
                         () => setState(
                           () => v = _fit({
                             for (final s in kPermSections)
-                              if (s.hasView) s.k('view'),
+                              if (s.hasView && !isOwnerGrant(s.k('view'))) s.k('view'),
                           }),
                         ),
                       ),

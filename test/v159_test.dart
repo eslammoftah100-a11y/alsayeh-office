@@ -76,12 +76,7 @@ class NodeServer implements SyncTransport {
     if (offline) throw SyncException('offline');
     final j = Map<String, dynamic>.from(await send(body) as Map);
     if (j['ok'] != true) {
-      final e = '${j['error'] ?? ''}';
-      if (e == 'busy') throw SyncException('busy');
-      if (e.contains('locked')) throw SyncException('locked');
-      if (e == 'gone') throw SyncException('gone');
-      if (e.contains('auth')) throw SyncException('auth');
-      throw SyncException('server', e);
+      throw SyncException.fromServer('${j['error'] ?? ''}');
     }
     return j;
   }

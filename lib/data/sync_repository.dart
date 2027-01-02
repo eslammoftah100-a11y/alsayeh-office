@@ -136,6 +136,25 @@ class SyncRepository implements OfficeRepository {
 
   /// 1.42: رقم صاحب كلمة المرور القديمة؛ لا تُجرَّب مع رقم حساب آخر (كانت تُحسب محاولة خاطئة عليه).
   String? _prevPhone;
+
+  /// 1.64: آخر كلمة قبلها الخادم من هذا الجهاز بعد رفع كلمة جديدة بها، لو كانت كلمة أحدث وُضعت من جهاز آخر.
+  String? _okPh;
+
+  /// 1.64: خرج العضو من التطبيق وما زال له ما يُرفع: الطلبات لا تعيد الجهاز إلى «أجهزتي».
+  bool _bg = false;
+  int _session = 0;
+
+  /// حسابات خرجت من هذا الجهاز ولم يعلم الخادم بعد (الرقم ← البصمة).
+  final Map<String, String> _byes = {};
+
+  /// «نعم، خروج منها كلها» تنتظر الاتصال: {w: الرقم، id: العضو}.
+  Map<String, String>? _outAll;
+  @override
+  ({String name, String type}) device = (name: '', type: '');
+  Map<String, dynamic> get _about => {
+    if (device.name.isNotEmpty) 'dn': device.name,
+    if (device.type.isNotEmpty) 'dt': device.type,
+  };
   bool _again = false;
   Timer? _timer;
   Timer? _debounce;
@@ -152,19 +171,33 @@ class SyncRepository implements OfficeRepository {
   @override
   bool get syncing => _running != null;
 
-  /// نسخة التعامل مع الخادم: 158 تفهم رد «gone»، و159 تعرف البريد المؤكد ودمج التعديلات.
-  static const kProtocol = 159;
+  /// نسخة التعامل مع الخادم: 158 تفهم رد «gone»، و159 تعرف البريد المؤكد ودمج التعديلات،
+  /// و164 الأجهزة وتغيير كلمة المرور بلا توقف.
+  static const kProtocol = 164;
 
-  void _fail(SyncException e, [String? phone]) {
-    // رد يخص حساباً خرج بالفعل: لا يخص الحساب الحالي.
-    if (e.code == 'gone' && phone != null && phone != _phone) {
-      _again = true;
-      return;
-    }
-    if (e.code == 'gone') {
+  /// [session] رقم الجلسة التي أُرسل فيها الطلب.
+  void _fail(SyncException e, int session) {
+    if (const {'gone', 'out', 'stopped'}.contains(e.code)) {
+      // رد يخص حساباً خرج بالفعل، أو جلسة قبل دخوله من جديد: لا يخص الحالية.
+      if (session != _session || (_phone ?? '').isEmpty) {
+        _again = true;
+        return;
+      }
       lastError = null;
       _timedOut = false;
-      onGone?.call();
+      if (e.code == 'gone') {
+        onGone?.call();
+        return;
+      }
+      final phone = _phone!;
+      // كلمة غيّرها هنا قبل إخراجه ولم تُرفع: لا تُفرض بعد دخوله بالكلمة الحالية.
+      for (final o in _outbox.values) {
+        if (o['c'] == Col.members && o['w'] == _normPhone(phone)) o.remove('pw');
+      }
+      _prevPh = _prevPhone = _okPh = null;
+      setCredentials(null, null);
+      _saveMetaSafe();
+      onSignedOut?.call(phone, e.code);
       return;
     }
     lastError = e.code;
@@ -275,6 +308,10 @@ class SyncRepository implements OfficeRepository {
         }
         _sv = (m['sv'] as num?)?.toInt() ?? 0;
         _emg = m['emg'] as bool?;
+        _okPh = m['okPh'] as String?;
+        (m['byes'] as Map? ?? {}).forEach((k, v) => _byes['$k'] = '$v');
+        if (m['kick'] is Map) _outAll = Map<String, String>.from(m['kick'] as Map);
+        if (m['v'] == null) _adoptOutbox();
       } catch (_) {}
     }
     if (_dev.isEmpty) {
@@ -283,6 +320,17 @@ class SyncRepository implements OfficeRepository {
       await _saveMeta();
     }
     _arm();
+  }
+
+  /// 1.64: كلمة مرور غُيّرت قبل التحديث ولم تُرفع: تُعلَّم كتغيير صريح حتى يقبلها الخادم.
+  void _adoptOutbox() {
+    for (final o in _outbox.values) {
+      if (o['c'] != Col.members || o['d'] == true) continue;
+      final d = jsonDecode('${o['data']}') as Map;
+      if ('${d['passwordHash'] ?? ''}'.isEmpty) continue;
+      final own = o['w'] == null || _normPhone('${d['phone']}') == o['w'];
+      if (!own || _prevPh != null) o['pw'] = 1;
+    }
   }
 
   /// موعد السؤال التالي. بلا إنترنت يبقى سريعاً (المحاولة تفشل فوراً ولا تصل الخادم) فتعود المزامنة
@@ -312,6 +360,7 @@ class SyncRepository implements OfficeRepository {
     _ticking = true;
     _lastTick = DateTime.now();
     try {
+      if ((_phone ?? '').isEmpty && _byes.isNotEmpty) return await _sendByes();
       if ((_phone ?? '').isEmpty || _running != null) return;
       final now = DateTime.now();
       final legacy = _noPingUntil != null && now.isBefore(_noPingUntil!);
@@ -324,7 +373,7 @@ class SyncRepository implements OfficeRepository {
           _needFull ||
           now.difference(_lastFull) >= safetyEvery)
         return await sync();
-      final phone = _phone;
+      final phone = _phone, session = _session;
       try {
         final r = await transport.call({..._creds(), 'action': 'ping'});
         final c = (r['chg'] as num?)?.toInt();
@@ -347,7 +396,7 @@ class SyncRepository implements OfficeRepository {
           return await sync();
         }
         _fails++;
-        _fail(e, phone);
+        _fail(e, session);
         _status();
       }
     } finally {
@@ -398,6 +447,10 @@ class SyncRepository implements OfficeRepository {
       if (_clashes.isNotEmpty) 'clashes': [for (final x in _clashes) x.toMap()],
       if (_sv > 0) 'sv': _sv,
       if (_emg != null) 'emg': _emg,
+      if (_okPh != null) 'okPh': _okPh,
+      if (_byes.isNotEmpty) 'byes': _byes,
+      if (_outAll != null) 'kick': _outAll,
+      'v': kProtocol,
     });
     final next = _metaQueue.then((_) async {
       final tmp = File('${_metaFile.path}.tmp');
@@ -426,6 +479,7 @@ class SyncRepository implements OfficeRepository {
     bool deleted, {
     Map<String, dynamic>? prev,
     bool mail = false,
+    bool pw = false,
   }) {
     final key = '$c|$id';
     final data = deleted ? '' : jsonEncode(item);
@@ -467,6 +521,7 @@ class SyncRepository implements OfficeRepository {
       if (b != null && base != null) 'base': base,
       if (who.isNotEmpty) 'w': who,
       if (mail || old?['em'] == 1) 'em': 1,
+      if (pw || old?['pw'] == 1) 'pw': 1,
     };
     _status();
   }
@@ -552,19 +607,21 @@ class SyncRepository implements OfficeRepository {
     await _put(collection, item);
   }
 
-  Future<void> _put(String collection, Map<String, dynamic> item, {bool mail = false}) async {
+  Future<void> _put(String collection, Map<String, dynamic> item, {bool mail = false, bool pw = false}) async {
     final id = '${item['id']}';
     final prev = local.peek(collection, id);
     final saved = local.upsert(collection, _copy(item));
-    _enqueue(collection, id, item, false, prev: prev, mail: mail);
+    _enqueue(collection, id, item, false, prev: prev, mail: mail, pw: pw);
     await saved;
     await _saveMeta();
     _kick();
   }
 
   /// 1.59: سجل عضو غيّر المالك أو المدير بريده صراحة (غير ذلك يبقى البريد كما على الخادم).
-  Future<void> upsertMemberEmail(Map<String, dynamic> item) =>
-      _put(Col.members, item, mail: true);
+  /// 1.64: ومثله كلمة المرور.
+  @override
+  Future<void> upsertMember(Map<String, dynamic> item, {bool mail = false, bool password = false}) =>
+      _put(Col.members, item, mail: mail, pw: password);
 
   @override
   Future<void> upsertMany(
@@ -698,6 +755,7 @@ class SyncRepository implements OfficeRepository {
         continue;
       }
       if (!_canUpload(u)) continue;
+      final session = _session;
       try {
         onProgress?.call(0.7);
         final r = await transport.call({
@@ -712,8 +770,8 @@ class SyncRepository implements OfficeRepository {
         await _saveMeta();
         onUploaded?.call('${u['path']}', '${r['id']}');
       } on SyncException catch (e) {
-        _fail(e);
-        if (e.code == 'offline') return; // نكمل لاحقاً
+        _fail(e, session);
+        if (const {'offline', 'gone', 'out', 'stopped'}.contains(e.code)) return; // نكمل لاحقاً
         if (e.message.contains('tooLarge')) {
           _uploads.remove(u);
           await _saveMeta();
@@ -744,6 +802,7 @@ class SyncRepository implements OfficeRepository {
     final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     final target = p.join(local.root.path, 'attachments', '${remoteId}_$safe');
     if (File(target).existsSync()) return target;
+    final session = _session;
     return _downloads[target] ??= () async {
       try {
         final r = await transport.call({
@@ -757,7 +816,7 @@ class SyncRepository implements OfficeRepository {
         _fileIds[target] = remoteId;
         return target;
       } on SyncException catch (e) {
-        _fail(e);
+        _fail(e, session);
         return null;
       } finally {
         _downloads.remove(target);
@@ -789,7 +848,65 @@ class SyncRepository implements OfficeRepository {
     'ph': _ph ?? '',
     'dev': _dev,
     'v': kProtocol,
+    if (_bg) 'bg': 1 else ..._about,
   };
+
+  @override
+  bool passwordPending(String phone) {
+    final who = _normPhone(phone);
+    return _outbox.values.any((o) => o['c'] == Col.members && o['pw'] == 1 && o['w'] == who && _normPhone('${(jsonDecode('${o['data']}') as Map)['phone']}') == who);
+  }
+
+  @override
+  void endSession() {
+    if ((_phone ?? '').isEmpty || _bg) return;
+    _bg = true;
+    _session++;
+    if (_sv < 16 || (_ph ?? '').isEmpty) return;
+    _byes[_normPhone(_phone!)] = _ph!;
+    _saveMetaSafe();
+    unawaited(_sendByes());
+  }
+
+  /// بعد انتهاء مزامنة بدأت قبل الخروج، حتى لا تعيد الجهاز للقائمة.
+  Future<void> _sendByes() async {
+    try {
+      await _running;
+      for (final w in _byes.keys.toList()) {
+        final ph = _byes[w];
+        if (ph == null) continue;
+        try {
+          await transport.call({'phone': w, 'ph': ph, 'dev': _dev, 'v': kProtocol, 'bg': 1, 'action': 'deviceBye'});
+        } on SyncException catch (e) {
+          if (e.code == 'offline' || e.code == 'busy') return; // مع أول اتصال
+        }
+        if (_byes[w] == ph) _byes.remove(w);
+      }
+      await _saveMeta();
+    } on FileSystemException catch (_) {}
+  }
+
+  @override
+  Future<void> signOutOthers(String id) async {
+    _outAll = {'w': _normPhone(_phone ?? ''), 'id': id};
+    await _saveMeta();
+    await sync();
+  }
+
+  @override
+  bool get signOutPending => _outAll != null;
+
+  Future<void> _sendKick() async {
+    final k = _outAll;
+    if (k == null || k['w'] != _normPhone(_phone ?? '')) return;
+    try {
+      await transport.call({..._creds(), 'action': 'deviceOut', 'id': k['id'], 'all': 1});
+    } on SyncException catch (e) {
+      if (e.code != 'server') rethrow;
+    }
+    if (identical(_outAll, k)) _outAll = null;
+    await _saveMeta();
+  }
 
   @override
   void setCredentials(String? phone, String? passwordHash) {
@@ -799,14 +916,20 @@ class SyncRepository implements OfficeRepository {
         _ph != passwordHash &&
         phone != null &&
         _phone != null &&
-        _normPhone(phone) == _normPhone(_phone!)) {
+        _normPhone(phone) == _normPhone(_phone!) &&
+        passwordPending(phone)) {
       if (_prevPh == null) {
         _prevPh = _ph;
         _prevPhone = _phone;
       }
       _saveMetaSafe();
     }
-    if (_normPhone(phone ?? '') != _normPhone(_phone ?? '')) _chg = null;
+    final other = _normPhone(phone ?? '') != _normPhone(_phone ?? '');
+    if (other) _chg = null;
+    if (other || _bg) _session++;
+    if (other || passwordHash != _ph) _okPh = null;
+    _bg = false;
+    _byes.remove(_normPhone(phone ?? ''));
     _phone = phone;
     _ph = passwordHash;
     _blocked.remove(_normPhone(phone ?? ''));
@@ -836,16 +959,17 @@ class SyncRepository implements OfficeRepository {
       final r = await transport.call({'action': 'probe'});
       return r['empty'] == true;
     } on SyncException catch (e) {
-      _fail(e);
+      _fail(e, _session);
       return null;
     }
   }
 
   @override
   Future<String?> authenticate(String phone, String passwordHash) async {
+    final was = (_phone, _ph, _bg);
     setCredentials(phone, passwordHash);
     try {
-      final changed = await _pull(full: true);
+      final changed = await _pull(full: true, login: true);
       lastError = null;
       lastSyncAt = DateTime.now();
       if (changed || _deniedChanged) onRemoteChange?.call();
@@ -853,7 +977,10 @@ class SyncRepository implements OfficeRepository {
       _status();
       return null;
     } on SyncException catch (e) {
-      _fail(e);
+      // كلمة لم يقبلها الخادم لا تبقى بيانات مزامنة لهذا الجهاز.
+      setCredentials(was.$1, was.$2);
+      _bg = was.$3;
+      if (e.code != 'out' && e.code != 'stopped') _fail(e, _session);
       _status();
       return e.code;
     }
@@ -869,6 +996,8 @@ class SyncRepository implements OfficeRepository {
         'ph': passwordHash,
         'dev': _dev,
         'v': kProtocol,
+        ..._about,
+        'login': 1, // 1.64: كلمة مكتوبة الآن: لا تُقبل إلا الحالية
         'action': 'push',
         'epoch': _epoch ?? '',
         'ops': const <Map<String, dynamic>>[],
@@ -909,8 +1038,10 @@ class SyncRepository implements OfficeRepository {
   }
 
   Future<void> _syncOnce() async {
-    final phone = _phone;
+    final session = _session;
     try {
+      if (_byes.isNotEmpty && !_bg) unawaited(_sendByes());
+      if ((_phone ?? '').isEmpty) return;
       _caughtUp = false;
       await _push();
       // 1.58: لو أثبت الرفع أن لا جديد من جهاز آخر فلا سحب: أسرع، والخادم يتفرغ للجهاز المنتظر.
@@ -922,6 +1053,7 @@ class SyncRepository implements OfficeRepository {
       lastSyncAt = DateTime.now();
       if (changed || _deniedChanged) onRemoteChange?.call();
       _deniedChanged = false;
+      if (session == _session) await _sendKick();
       await _flushUploads();
       // خطأ ملف واحد لا يعني توقف المزامنة؛ يظهر عدده وحده. أما انقطاع الاتصال فيبقى سببه ظاهراً.
       if (lastError == 'offline')
@@ -930,7 +1062,7 @@ class SyncRepository implements OfficeRepository {
         lastError = null;
     } on SyncException catch (e) {
       _fails++;
-      _fail(e, phone);
+      _fail(e, session);
     } on FileSystemException {
       _fails++;
       lastError = 'device';
@@ -958,7 +1090,7 @@ class SyncRepository implements OfficeRepository {
             done = true;
             break;
           }
-          if (e.code != 'auth' && e.code != 'locked') rethrow;
+          if (!const {'auth', 'locked', 'out', 'stopped'}.contains(e.code)) rethrow;
         }
       }
       done ? _owners.remove(w) : _blocked.add(w);
@@ -988,6 +1120,7 @@ class SyncRepository implements OfficeRepository {
       await _pushWith(phone, ph); // الخادم يعرف الجديدة بالفعل
     }
     if (_phone != phone) return; // تبدّل الحساب: تبقى القديمة لحين يرجع صاحبها
+    _okPh = prev;
     _prevPh = null;
     _prevPhone = null;
     await _saveMeta();
@@ -1015,10 +1148,11 @@ class SyncRepository implements OfficeRepository {
         'ph': ph ?? '',
         'dev': _dev,
         'v': kProtocol,
+        if (owner != null || _bg) 'bg': 1 else ..._about,
         'action': 'push',
         'epoch': _epoch ?? '',
         'ops': [
-          for (final o in batch) {for (final k in ['c', 'id', 'u', 'd', 'data', 'b', 'em']) if (o.containsKey(k)) k: o[k]},
+          for (final o in batch) {for (final k in ['c', 'id', 'u', 'd', 'data', 'b', 'em', 'pw']) if (o.containsKey(k)) k: o[k]},
         ],
       });
       _syncClock(r);
@@ -1152,6 +1286,9 @@ class SyncRepository implements OfficeRepository {
   @override
   void Function()? onGone;
 
+  @override
+  void Function(String phone, String reason)? onSignedOut;
+
   /// يمسح من الجهاز فقط (بلا رفع) الملفات السرية التي لم يعد العضو يراها وكل ما يتبعها.
   Future<bool> _purgeHidden(Set<String> hid) async {
     if (hid.isEmpty) return false;
@@ -1201,13 +1338,24 @@ class SyncRepository implements OfficeRepository {
     return true;
   }
 
-  Future<bool> _pull({bool full = false}) async {
+  Future<bool> _pull({bool full = false, bool login = false}) async {
     full = full || _needFull;
-    final r = await transport.call({
+    Future<Map<String, dynamic>> ask([String? ph]) => transport.call({
       ..._creds(),
+      'ph': ?ph,
+      if (login) 'login': 1,
       'action': 'pull',
       'since': full ? 0 : _since,
     });
+    Map<String, dynamic> r;
+    try {
+      r = await ask();
+      _okPh = null;
+    } on SyncException catch (e) {
+      // 1.64: كلمة غُيّرت هنا سبقتها كلمة أحدث من جهاز آخر: تُجلب الأحدث بما كان يعمل به هذا الجهاز.
+      if (e.code != 'auth' || login || _okPh == null || _okPh == _ph) rethrow;
+      r = await ask(_okPh);
+    }
     _syncClock(r);
     _sv = (r['sv'] as num?)?.toInt() ?? 0;
     _emg = r['emg'] as bool?;

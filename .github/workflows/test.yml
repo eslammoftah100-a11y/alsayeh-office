@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: الخادم
-        run: for f in permissions v136 v143 v158 v158_delete v159; do node server/test/${f}_test.js server/Code.gs; done
+        run: for f in permissions v136 v143 v158 v158_delete v159 v164; do node server/test/${f}_test.js server/Code.gs; done
 
   app:
     runs-on: ubuntu-latest

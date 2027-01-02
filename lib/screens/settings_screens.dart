@@ -18,6 +18,7 @@ import '../widgets/gate.dart';
 import '../widgets/ui.dart';
 import '../widgets/secure_delete.dart';
 import 'mail_screen.dart';
+import 'devices_screen.dart';
 import 'more_screen.dart';
 import '../widgets/nav.dart';
 
@@ -804,6 +805,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       nw = TextEditingController(),
       again = TextEditingController();
   String? err;
+  bool busy = false;
   bool get match => again.text.isNotEmpty && nw.text == again.text;
   @override
   Widget build(BuildContext context) => widget.forced ? GateTheme(child: Builder(builder: _build)) : _build(context);
@@ -856,9 +858,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   onTap: () => context.read<AppState>().logout(),
                 ),
               PBtn(
-                'حفظ',
+                busy ? 'لحظة…' : 'حفظ',
                 icon: 'check',
                 onTap: () async {
+                  if (busy) return;
                   if (old.text.isEmpty)
                     return setState(
                       () => err = 'اكتب كلمة المرور الحالية أولاً، للتأكد أنك صاحب الحساب',
@@ -872,15 +875,22 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     return setState(
                       () => err = 'كلمتا المرور الجديدة والتأكيد غير متطابقتين، اكتبهما مرة أخرى',
                     );
-                  final e = await context.read<AppState>().changePassword(
-                    old.text,
-                    nw.text,
-                  );
-                  if (e != null) return setState(() => err = e);
-                  if (context.mounted) {
-                    doneToast('تم تغيير كلمة المرور', context: context);
-                    if (!widget.forced) popSelf(context);
+                  final s = context.read<AppState>();
+                  // الكلمة المؤقتة: هذه الشاشة تختفي فور التغيير، والسؤال عن الأجهزة في الرئيسية.
+                  if (widget.forced) s.askDevices = true;
+                  setState(() => busy = true);
+                  final e = await s.changePassword(old.text, nw.text);
+                  if (e != null) {
+                    s.askDevices = false;
+                    if (mounted) setState(() {
+                      busy = false;
+                      err = e;
+                    });
+                    return;
                   }
+                  if (widget.forced || !context.mounted) return;
+                  await askOtherDevices(context); // 1.64
+                  if (context.mounted) popSelf(context);
                 },
               ),
     ];

@@ -4232,7 +4232,7 @@ void main() {
       act: (t) async {
         final mgr = state.member('m2')!;
         mgr.perms = [
-          ...kAllPerms.where((k) => k != 'clients.delete' && !isTeamPerm(k)),
+          ...kAllPerms.where((k) => k != 'clients.delete' && !isManagerPerm(k)),
           kTeamPerms,
         ];
         expect(state.canEditPermsOf(state.member('m3')!), isTrue);
@@ -4295,7 +4295,7 @@ void main() {
       user: 'm2',
       act: (t) async {
         state.member('m2')!.perms = [
-          ...kAllPerms.where((k) => !isTeamPerm(k)),
+          ...kAllPerms.where((k) => !isManagerPerm(k)),
           kTeamStop,
         ];
         await t.pumpWidget(app(const AddMemberScreen(memberId: 'm3')));
@@ -4344,7 +4344,7 @@ void main() {
     final staff = Member(id: 'z', name: 'ع', phone: '0', passwordHash: '', role: Role.staff, job: 'موظف', perms: ['clients.view', kTeamPerms]);
     expect(effectivePerms(staff).any(isTeamPerm), isFalse);
     expect(storedPerms(staff, {'clients.view', kTeamAdd}).any(isTeamPerm), isFalse);
-    expect(permsTotalFor(manager: true) - permsTotalFor(manager: false), 4);
+    expect(permsTotalFor(manager: true) - permsTotalFor(manager: false), 6);
   });
 
 

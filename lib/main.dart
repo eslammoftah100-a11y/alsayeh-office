@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'services/this_device.dart';
 import 'services/window.dart';
 import 'core/platform.dart';
 import 'dart:ui' show PointerDeviceKind;
@@ -62,6 +63,7 @@ Future<void> main() async {
   GestureBinding.instance.pointerRouter.addGlobalRoute(
     (e) => state.repo.noteActivity(),
   );
+  state.repo.device = await readThisDevice();
   await state.init();
 }
 

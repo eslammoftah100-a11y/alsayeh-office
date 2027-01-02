@@ -12,9 +12,17 @@ abstract class SyncTransport {
 class SyncException implements Exception {
   SyncException(this.code, [this.message = '']);
 
-  /// offline | auth | locked | busy | server
+  /// offline | auth | locked | busy | server | gone | out (أُخرج الجهاز) | stopped (العضو موقوف)
   final String code;
   final String message;
+
+  /// خطأ الخادم (error في رده) إلى كود يفهمه التطبيق.
+  factory SyncException.fromServer(String e) {
+    if (const {'busy', 'gone', 'out', 'stopped'}.contains(e)) return SyncException(e);
+    if (e.contains('locked')) return SyncException('locked');
+    if (e.contains('auth')) return SyncException('auth');
+    return SyncException('server', e);
+  }
   @override
   String toString() => 'SyncException($code) $message';
 }
@@ -27,7 +35,8 @@ class HttpSyncTransport implements SyncTransport {
   @override
   Future<Map<String, dynamic>> call(Map<String, dynamic> body) async {
     // 1.58: السؤال الخفيف لا ينتظر طويلاً؛ يُعاد بعد ثوانٍ.
-    final limit = Duration(seconds: body['action'] == 'ping' ? 20 : 90);
+    // 1.64: وكلمة المرور في شاشة الدخول: اتصال ضعيف يُعامل كعدم اتصال.
+    final limit = Duration(seconds: body['action'] == 'ping' ? 20 : (body['login'] == 1 && body['action'] == 'push' ? 30 : 90));
     try {
       var res = await http
           .post(
@@ -49,12 +58,7 @@ class HttpSyncTransport implements SyncTransport {
         throw SyncException('server', 'HTTP ${res.statusCode}');
       final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       if (j['ok'] != true) {
-        final e = '${j['error'] ?? ''}';
-        if (e == 'busy') throw SyncException('busy');
-        if (e.contains('locked')) throw SyncException('locked');
-        if (e == 'gone') throw SyncException('gone');
-        if (e.contains('auth')) throw SyncException('auth');
-        throw SyncException('server', e);
+        throw SyncException.fromServer('${j['error'] ?? ''}');
       }
       return j;
     } on SyncException {

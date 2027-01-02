@@ -179,6 +179,11 @@ const List<PermSection> kPermSections = [
     PermAction('perms', 'إدارة الصلاحيات'),
     PermAction('delete', 'حذف عضو نهائياً'),
   ], managerOnly: true),
+  // 1.64 (قراره 2027-01-02): لمدير المكتب وحده ومقفولة حتى يمنحها المالك. لا تشمل أجهزة المالك.
+  PermSection(kDevicesSection, 'أجهزة الأعضاء', 'الإدارة', [
+    _v,
+    PermAction('out', 'خروج من جهاز'),
+  ], managerOnly: true),
 ];
 
 /// 1.43: بند «إدارة الأعضاء» لمدير المكتب: الإضافة وتعديل البيانات، والإيقاف، وإدارة الصلاحيات.
@@ -189,6 +194,17 @@ const kTeamPerms = 'team.perms';
 
 /// 1.58 (قراره 2027-01-01): حذف عضو نهائياً. للمالك دائماً، ومقفولة لمدير المكتب حتى يمنحها له المالك.
 const kTeamDelete = 'team.delete';
+
+/// 1.64: أجهزة الأعضاء المفتوحة: عرضها، والخروج منها.
+const kDevicesSection = 'devices';
+const kDevicesView = 'devices.view';
+const kDevicesOut = 'devices.out';
+
+/// بنود لا تكون إلا لمدير المكتب.
+bool isManagerPerm(String k) => isTeamPerm(k) || k.startsWith('$kDevicesSection.');
+
+/// ما يمنحه المالك لمدير المكتب بنفسه: لا يأتي افتراضياً ولا من قالب ولا من الأزرار السريعة.
+bool isOwnerGrant(String k) => k == kTeamDelete || k.startsWith('$kDevicesSection.');
 
 /// علامة تُحفظ مع صلاحيات المدير لو سحب المالك منه كل «إدارة الأعضاء»، حتى لا ترجع له افتراضياً.
 const kTeamOff = 'team.off';
@@ -209,8 +225,8 @@ int permsTotalFor({required bool manager}) =>
 /// كل مفاتيح الصلاحيات بالترتيب.
 final List<String> kAllPerms = [for (final s in kPermSections) ...s.keys];
 
-/// ما يأخذه مدير المكتب افتراضياً: كل شيء عدا «حذف عضو نهائياً».
-final Set<String> kManagerPerms = kAllPerms.toSet()..remove(kTeamDelete);
+/// ما يأخذه مدير المكتب افتراضياً: كل شيء عدا «حذف عضو نهائياً» و«أجهزة الأعضاء».
+final Set<String> kManagerPerms = kAllPerms.toSet()..removeWhere(isOwnerGrant);
 
 PermSection? permSection(String key) =>
     kPermSections.where((s) => s.key == key).firstOrNull;
@@ -343,13 +359,13 @@ Set<String> effectivePerms(Member m) {
       if (!p.contains(kTeamOff) && !out.any(isCoreTeamPerm))
         out.addAll(permSection(kTeamSection)!.keys.where(isCoreTeamPerm));
     } else {
-      out.removeWhere(isTeamPerm);
+      out.removeWhere(isManagerPerm);
     }
     return out;
   }
   return m.role == Role.manager
       ? {...kManagerPerms}
-      : ({...kLegacyStaffPerms}..removeWhere(isTeamPerm));
+      : ({...kLegacyStaffPerms}..removeWhere(isManagerPerm));
 }
 
 bool isVaultPerm(String k) => k.startsWith('$kVaultSection.');
@@ -357,7 +373,7 @@ bool isVaultPerm(String k) => k.startsWith('$kVaultSection.');
 /// ما يُحفظ لعضو: لمدير المكتب بلا أي صلاحية حسابات تُحفظ علامة السحب حتى لا ترجع له افتراضياً.
 List<String> storedPerms(Member m, Set<String> perms) {
   final out = normalizePerms(perms).toList()..sort();
-  if (m.role != Role.manager) out.removeWhere(isTeamPerm);
+  if (m.role != Role.manager) out.removeWhere(isManagerPerm);
   if (m.role == Role.manager && !out.any(isVaultPerm)) out.add(kVaultOff);
   if (m.role == Role.manager && !out.any(isCoreTeamPerm)) out.add(kTeamOff);
   return out;

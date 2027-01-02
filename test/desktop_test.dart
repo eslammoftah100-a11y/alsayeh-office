@@ -113,8 +113,8 @@ void main() {
     // 1.61: المجموعة متوسطة بين أول الصفحة وآخر النافذة.
     expect(t.getRect(find.byKey(const Key('rail-0'))).top - kDesktopHeader, closeTo(900 - t.getRect(find.byKey(const Key('rail-4'))).bottom, 1));
     expect(t.getRect(find.byKey(const Key('rail-0'))).top - kDesktopHeader, greaterThan(kPageCurve + kTabCurve));
-    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.63')), findsOneWidget);
-    expect(t.getRect(find.text('الإصدار 1.63')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(find.descendant(of: rail, matching: find.text('الإصدار 1.64')), findsOneWidget);
+    expect(t.getRect(find.text('الإصدار 1.64')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     await t.tap(find.byKey(const Key('rail-2')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
@@ -125,7 +125,7 @@ void main() {
     // أصغر نافذة: الأيقونات والإصدار بلا تداخل.
     t.view.physicalSize = const Size(1100, 700);
     await settle(t);
-    expect(t.getRect(find.text('الإصدار 1.63')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
+    expect(t.getRect(find.text('الإصدار 1.64')).top, greaterThan(t.getRect(find.byKey(const Key('rail-4'))).bottom));
     expect(t.takeException(), isNull);
   });
 

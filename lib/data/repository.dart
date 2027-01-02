@@ -141,6 +141,26 @@ abstract class OfficeRepository {
   /// يُستدعى لو حُذف العضو الحالي نهائياً من المكتب (1.58).
   void Function()? onGone;
 
+  // ---- 1.64: الأجهزة ----
+  /// أخرج الخادم هذا الجهاز من حساب [phone]: reason = out (يلزمه كلمة المرور) أو stopped (العضو موقوف).
+  void Function(String phone, String reason)? onSignedOut;
+
+  /// اسم هذا الجهاز ونوعه (m موبايل، t تابلت، p كمبيوتر) كما يظهران في «أجهزتي».
+  ({String name, String type}) device = (name: '', type: '');
+
+  /// خرج العضو بنفسه: ما ينتظر الرفع يكمل، والجهاز يختفي من «أجهزتي».
+  void endSession() {}
+
+  /// كلمة مرور غُيّرت على هذا الجهاز ولم تصل الخادم بعد.
+  bool passwordPending(String phone) => false;
+
+  /// خروج باقي أجهزة العضو الحالي [id]: الآن، أو مع أول اتصال لهذا الجهاز.
+  Future<void> signOutOthers(String id) async {}
+  bool get signOutPending => false;
+
+  /// سجل عضو تغيّر بريده أو كلمة مروره بطلب صريح؛ بدونه يُبقي الخادم ما عنده منهما.
+  Future<void> upsertMember(Map<String, dynamic> item, {bool mail = false, bool password = false});
+
   /// يُستدعى بعد اكتمال رفع مرفق كان في الانتظار: (مسار الملف المحلي، معرّفه على درايف).
   void Function(String path, String remoteId)? onUploaded;
 

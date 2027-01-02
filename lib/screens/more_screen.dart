@@ -15,6 +15,7 @@ import '../core/icons.dart';
 import '../core/palette.dart';
 import '../data/demo_data.dart';
 import '../data/models.dart';
+import '../data/office_device.dart';
 import '../data/permissions.dart';
 import '../logic/dates.dart';
 import '../services/contact.dart';
@@ -34,6 +35,7 @@ import 'library_screen.dart';
 import 'mail_screen.dart';
 import 'profile_screen.dart';
 import 'returns_screen.dart';
+import 'devices_screen.dart';
 import 'guide_screens.dart';
 import 'settings_screens.dart';
 import 'trash_screen.dart';
@@ -860,6 +862,7 @@ class TeamScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                const DevicesLoad(),
                 const OwnerHint(
                   'يدخل العضو برقم هاتفه وكلمة المرور التي تحددها له، ثم يغيّرها عند أول دخول. وإذا ترك المكتب، اجعله «موقوفاً» أو احذفه نهائياً، وفي الحالتين تبقى أعماله باسمه.',
                   managers: true,
@@ -891,17 +894,23 @@ class TeamScreen extends StatelessWidget {
                                 style: txt(FS.data, p.ink, w: FontWeight.w600),
                               ),
                               const Gap(4),
-                              Row(
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
                                 children: [
                                   Pill(
                                     m.job,
                                     bg: m.role == Role.owner ? p.ch : p.chip,
                                     fg: m.role == Role.owner ? p.gold : p.ink,
                                   ),
-                                  if (!m.active) ...[
-                                    const Gap(6),
-                                    Pill('موقوف', bg: p.redSoft, fg: p.red),
-                                  ],
+                                  if (!m.active) Pill('موقوف', bg: p.redSoft, fg: p.red),
+                                  // 1.64: عدد أجهزته المفتوحة، والضغط يفتح قائمتها.
+                                  if (m.active && s.canSeeDevices(m) && (s.devicesOf(m.id) ?? const []).isNotEmpty)
+                                    Tap(
+                                      key: ValueKey('member-devices-${m.id}'),
+                                      onTap: () => pushFull(context, DevicesScreen(memberId: m.id)),
+                                      child: Pill(devicesCount(s.devicesOf(m.id)!.length), icon: 'mobile', bg: p.surf, fg: p.mut, border: p.line),
+                                    ),
                                 ],
                               ),
                             ],
@@ -1085,7 +1094,7 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
         if (pw.text.isNotEmpty)
           self
               ? 'تتغير كلمة مرورك، وتدخل بها من الآن على كل هواتفك.'
-              : 'تتغير كلمة مرور ${ex.name}، ويُطلب منه تغييرها عند الدخول. هاتفه يتوقف عن المزامنة حتى يدخل بالجديدة.',
+              : 'تتغير كلمة مرور ${ex.name}، ويُطلب منه تغييرها عند الدخول. أجهزته تخرج من الحساب عند أول اتصال وتطلب الجديدة، وما لم يُرفع يبقى محفوظاً عليها.',
         if (ex.active && !active)
           '${ex.name} يتوقف حسابه: لا يدخل التطبيق ولا تصله بيانات المكتب، وتبقى مهامه وسجلاته.',
         if (s.normalizePhone(ex.phone) != ph)
@@ -1124,7 +1133,9 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
         existing!.passwordHash = hashPassword(pw.text);
         existing!.mustChangePassword = existing!.id != s.me?.id;
       }
-      await s.saveMember(existing!, emailChanged: mailChanged);
+      await s.saveMember(existing!, emailChanged: mailChanged, passwordChanged: pw.text.isNotEmpty);
+      // 1.64: غيّر كلمة مروره هو: نفس سؤال «تغيير كلمة المرور».
+      if (pw.text.isNotEmpty && existing!.id == s.me?.id && mounted) await askOtherDevices(context);
     } else {
       await s.saveMember(
         Member(
@@ -1323,6 +1334,27 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
                     ),
                   ),
                 ),
+                // 1.64: الأجهزة المفتوحة على حسابه.
+                if (ex != null && ex.active && s.repo.isRemote && s.devicesReady && s.canSeeDevices(ex)) ...[
+                  const DevicesLoad(),
+                  const Gap(12),
+                  AppCard(
+                    key: const Key('member-devices'),
+                    onTap: () => pushFull(context, DevicesScreen(memberId: ex.id)),
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                    child: Row(
+                      children: [
+                        AppIcon('mobile', color: p.goldt, size: 20),
+                        const Gap(10),
+                        Expanded(child: Text('الأجهزة المفتوحة', style: txt(FS.data, p.ink, w: FontWeight.w600))),
+                        if (s.devicesOf(ex.id) != null)
+                          Text(s.devicesOf(ex.id)!.isEmpty ? 'لا يوجد' : devicesCount(s.devicesOf(ex.id)!.length), style: txt(FS.meta, p.mut)),
+                        const Gap(6),
+                        AppIcon('chev', color: p.mut, size: 16),
+                      ],
+                    ),
+                  ),
+                ],
                 if (stopOk) ...[
                   const Gap(12),
                   AppCard(

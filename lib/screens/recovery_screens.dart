@@ -11,6 +11,7 @@ import '../widgets/desktop.dart';
 import '../widgets/gate.dart';
 import '../widgets/nav.dart';
 import '../widgets/ui.dart';
+import 'devices_screen.dart';
 
 /// 1.59: استعادة كلمة السر بكود على البريد، وتسجيل البريد وتغييره، وكود الطوارئ للمالك.
 
@@ -161,6 +162,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     Navigator.of(context).popUntil((r) => r.isFirst);
     doneToast('تم تغيير كلمة السر');
     if (r.$2 != null) {
+      s.askDevices = true; // 1.64: تسأل الرئيسية عن الأجهزة الأخرى
       s.startSessionFor(r.$2!);
       if (widget.emergency) s.emergencyPw = pw.text;
     }
@@ -566,6 +568,11 @@ Future<bool> _reminder(BuildContext context, {required String icon, required Str
 /// البريد من جديد ويصدر كود بديل.
 Future<void> accountReminders(BuildContext context) async {
   final s = context.read<AppState>();
+  if (s.askDevices) {
+    s.askDevices = false;
+    await askOtherDevices(context);
+    if (!context.mounted) return;
+  }
   final pw = s.emergencyPw;
   if (pw != null) {
     s.emergencyPw = null;

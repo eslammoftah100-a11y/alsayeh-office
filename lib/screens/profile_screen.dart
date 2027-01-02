@@ -10,6 +10,7 @@ import '../core/palette.dart';
 import '../widgets/nav.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
+import 'devices_screen.dart';
 import 'recovery_screens.dart';
 import 'settings_screens.dart';
 
@@ -236,6 +237,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   'تغيير كلمة المرور',
                   icon: 'lock',
                   onTap: () => push(context, const ChangePasswordScreen()),
+                ),
+                const Gap(10),
+                OBtn(
+                  'أجهزتي',
+                  key: const Key('profile-devices'),
+                  icon: 'mobile',
+                  onTap: () => s.devicesReady ? push(context, DevicesScreen(memberId: me.id)) : toast(context, 'يحتاج اتصالاً بالإنترنت، حاول بعد لحظات'),
                 ),
                 if (s.isOwner && s.repo.isRemote) ...[
                   const Gap(10),
