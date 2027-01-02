@@ -1,0 +1,104 @@
+name: تجريبية ويندوز
+
+# على فرع التجريبية وحده (لا يُدمج في الأساسية):
+#   trial-win-build/<الوسم>  مثل trial-win-build/win-v1.64-test1: اختبارات، بناء، فحص العزل على ويندوز، ثم إصدار pre-release.
+#   trial-win-check/<الوسم>  بعد تعديل القناة: نسخة برقم بناء أقل تحدّث نفسها من القناة. بلا نشر.
+# لا يمس latest.json ولا latest-windows.json ولا قناة التجريبية.
+on:
+  push:
+    branches: ['trial-win-build/**', 'trial-win-check/**']
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    if: startsWith(github.ref_name, 'trial-win-build/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: الاختبارات
+        env:
+          TZ: Africa/Cairo
+        run: |
+          flutter pub get
+          if [ ${{ matrix.part }} = 0 ]; then flutter analyze --no-fatal-infos --no-fatal-warnings; fi
+          flutter test --update-goldens --total-shards=4 --shard-index=${{ matrix.part }}
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      BRANCH: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: بناء التطبيق والمثبّت
+        shell: pwsh
+        run: |
+          $tag = $env:BRANCH -replace '^trial-win-(build|check)/', ''
+          if ($tag -notmatch '^win-v[0-9.]+-test[0-9]+$') { throw "وسم تجريبي فقط: $tag" }
+          $m = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)\+([0-9]+)').Matches[0]
+          $version = $m.Groups[1].Value; $n = [int]$m.Groups[2].Value
+          $num = @(); if ($env:BRANCH -like 'trial-win-check/*') { $num = @("--build-number=$($n - 1)") }
+          flutter pub get
+          flutter build windows --release --dart-define=DEMO=true @num
+          if ($LASTEXITCODE -ne 0) { throw 'فشل البناء' }
+          $out = 'build/windows/x64/runner/Release'
+          foreach ($dll in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') { Copy-Item "$env:SystemRoot\System32\$dll" $out }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer\alsayeh.iss
+          if ($LASTEXITCODE -ne 0) { throw 'فشل المثبّت' }
+          Copy-Item build/installer/alsayeh-setup.exe "alsayeh-$tag-setup.exe"
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "BASE=win-v$($version -replace '\.0$', '')" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: العزل بجانب الأساسية
+        if: startsWith(github.ref_name, 'trial-win-build/')
+        shell: pwsh
+        run: ./.github/scripts/verify-trial-windows.ps1 -NewSetup "alsayeh-$env:TAG-setup.exe" -BaseTag $env:BASE
+      - name: التحديث من القناة
+        if: startsWith(github.ref_name, 'trial-win-check/')
+        shell: pwsh
+        run: ./.github/scripts/verify-trial-update.ps1 -NewSetup "alsayeh-$env:TAG-setup.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref_name, 'trial-win-build/')
+        with:
+          name: setup
+          path: alsayeh-*-setup.exe
+          retention-days: 3
+
+  publish:
+    needs: [test, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+      - name: إصدار تجريبي
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="${GITHUB_REF_NAME#trial-win-build/}"
+          sha256sum "alsayeh-$tag-setup.exe"
+          gh release create "$tag" "alsayeh-$tag-setup.exe" --prerelease --latest=false --target "$GITHUB_SHA" --title "السايح تجريبية ويندوز $tag" --notes "نسخة تجريبية للكمبيوتر، منفصلة عن الأساسية"

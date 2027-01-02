@@ -95,7 +95,7 @@ BEGIN
             VALUE "InternalName", "alsayeh_office" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.eslammoftah. All rights reserved." "\0"
             VALUE "OriginalFilename", "alsayeh_office.exe" "\0"
-            VALUE "ProductName", "alsayeh_office" "\0"
+            VALUE "ProductName", "alsayeh_office_trial" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

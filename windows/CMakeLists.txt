@@ -5,6 +5,9 @@ project(alsayeh_office LANGUAGES CXX)
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "alsayeh_office")
+# Trial only: its own key in Windows Credential Manager (flutter_secure_storage
+# otherwise derives the name from BINARY_NAME and shares the original's key).
+set(STORAGE_PREFIX "alsayeh_office_trial")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

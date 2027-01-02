@@ -66,7 +66,7 @@ const Map<String, String> kWindowSizes = {
 Future<void> initWindow() async {
   if (!isDesktop) return;
   await windowManager.ensureInitialized();
-  await windowManager.setTitle(kWindowTitle);
+  await windowManager.setTitle(kOsTitle);
   // ويندوز 10 لا يلوّن شريطه، فيُخفى ويرسمه البرنامج (lib/widgets/title_bar.dart).
   await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: false);
   customTitleBar.value = true;

@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../core/build_flags.dart';
 import '../core/palette.dart';
 import '../services/window.dart';
 import 'ui.dart';
 
 /// اسم المكتب في شريط عنوان النافذة واسمها في شريط مهام ويندوز.
 const kWindowTitle = 'مكتب السايح للاستشارات والمنازعات الضريبية والقانونية';
+/// اسم نافذة التجريبية في شريط مهام ويندوز، فلا تُخلط بالأساسية.
+const kOsTitle = kTrialBuild ? 'السايح تجريبية' : kWindowTitle;
 const double kTitleBarHeight = 36;
 
 /// الكمبيوتر: شريط عنوان يرسمه البرنامج بلون رأس المظهر، بنفس الشكل على ويندوز 10 و11.
@@ -118,6 +121,14 @@ class _Bar extends StatelessWidget {
                       style: txt(13.5, ink),
                     ),
                   ),
+                  if (kTrialBuild)
+                    Container(
+                      key: const Key('trial-tag'),
+                      margin: const EdgeInsets.symmetric(horizontal: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+                      decoration: BoxDecoration(color: const Color(0xFFF59E0B), borderRadius: BorderRadius.circular(4)),
+                      child: Text('تجريبية', textScaler: TextScaler.noScaling, style: txt(12.5, const Color(0xFF1F1300), w: FontWeight.w700)),
+                    ),
                 ],
               ),
             ),
