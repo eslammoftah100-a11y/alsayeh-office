@@ -487,7 +487,8 @@ class _LoginScreenState extends State<LoginScreen>
                         ),
                       ),
                     ),
-                    if (s.demo) ...[
+                    // تبقى حتى يضع صاحب التجريبية كلمته الخاصة، ثم تختفي.
+                    if (s.demo && (!s.trialPw || s.trialPwPending)) ...[
                       const Gap(14),
                       _demoBox(context),
                     ],
