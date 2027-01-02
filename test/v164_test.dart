@@ -455,7 +455,10 @@ void main() {
         await ui.wait(t);
         await change('jadida2580', 'jadida2581');
         await t.tap(find.byKey(const Key('others-out')));
-        await ui.wait(t, 10);
+        for (var i = 0; i < 60 && find.byType(ChangePasswordScreen).evaluate().isNotEmpty; i++) {
+          await ui.wait(t, 1);
+        }
+        await ui.wait(t, 2);
         expect(o.devicesOf('m1')!.single.me, isTrue);
         expect(find.byType(ChangePasswordScreen), findsNothing);
         await t.pump(const Duration(seconds: 6));

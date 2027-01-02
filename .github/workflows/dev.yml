@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [analyze, logic, mob, desk]
+        part: [analyze, logic, mob, desk, v1.62, win-v1.63]
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -22,6 +22,7 @@ jobs:
           echo "=====BEGIN"
           case ${{ matrix.part }} in
             analyze) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "error •|warning •" || true;;
+            v1.62|win-v1.63) bash dev/compat.sh ${{ matrix.part }};;
             logic) flutter test --exclude-tags x --name '^1.64' test/v164_test.dart || true;;
             *) flutter test --update-goldens --name '1.64 ${{ matrix.part }}' test/v164_test.dart || true;;
           esac

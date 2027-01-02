@@ -894,28 +894,23 @@ class TeamScreen extends StatelessWidget {
                                 style: txt(FS.data, p.ink, w: FontWeight.w600),
                               ),
                               const Gap(4),
-                              Row(
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
                                 children: [
                                   Pill(
                                     m.job,
                                     bg: m.role == Role.owner ? p.ch : p.chip,
                                     fg: m.role == Role.owner ? p.gold : p.ink,
                                   ),
-                                  if (!m.active) ...[
-                                    const Gap(6),
-                                    Pill('موقوف', bg: p.redSoft, fg: p.red),
-                                  ],
+                                  if (!m.active) Pill('موقوف', bg: p.redSoft, fg: p.red),
                                   // 1.64: عدد أجهزته المفتوحة، والضغط يفتح قائمتها.
-                                  if (m.active && s.canSeeDevices(m) && (s.devicesOf(m.id) ?? const []).isNotEmpty) ...[
-                                    const Gap(6),
-                                    Flexible(
-                                      child: Tap(
-                                        key: ValueKey('member-devices-${m.id}'),
-                                        onTap: () => pushFull(context, DevicesScreen(memberId: m.id)),
-                                        child: Pill(devicesCount(s.devicesOf(m.id)!.length), icon: 'mobile', bg: p.surf, fg: p.mut, border: p.line),
-                                      ),
+                                  if (m.active && s.canSeeDevices(m) && (s.devicesOf(m.id) ?? const []).isNotEmpty)
+                                    Tap(
+                                      key: ValueKey('member-devices-${m.id}'),
+                                      onTap: () => pushFull(context, DevicesScreen(memberId: m.id)),
+                                      child: Pill(devicesCount(s.devicesOf(m.id)!.length), icon: 'mobile', bg: p.surf, fg: p.mut, border: p.line),
                                     ),
-                                  ],
                                 ],
                               ),
                             ],

@@ -272,6 +272,7 @@ class _AskOthers extends StatelessWidget {
           const Gap(14),
           Wrap(
             alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('على حسابك ${_others(n)} · ', style: txt(FS.meta, p.mut)),
               LinkText('عرض الأجهزة', key: const Key('others-list'), onTap: () => pushFull(context, DevicesScreen(memberId: me.id))),
