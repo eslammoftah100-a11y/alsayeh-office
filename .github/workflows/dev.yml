@@ -8,19 +8,26 @@ jobs:
   dev:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [analyze, logic, mob, desk]
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: {flutter-version: '3.50.3', channel: stable, cache: true}
       - env: {TZ: Africa/Cairo}
         run: |
-          mkdir -p /tmp/s; flutter pub get > /dev/null
-          flutter analyze --no-fatal-infos --no-fatal-warnings > /tmp/s/analyze.txt 2>&1 || true
-          grep -E "error •|warning •" /tmp/s/analyze.txt | head -60 || true
-          flutter test --update-goldens test/v164_test.dart > /tmp/s/test.txt 2>&1 || true
-          tail -5 /tmp/s/test.txt
-          cp build/screens/159_164_*.png /tmp/s/ 2>/dev/null || true
-      - if: always()
+          flutter pub get > /dev/null
+          echo "=====BEGIN"
+          case ${{ matrix.part }} in
+            analyze) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "error •|warning •" || true;;
+            logic) flutter test --exclude-tags x --name '^1.64' test/v164_test.dart || true;;
+            *) flutter test --update-goldens --name '1.64 ${{ matrix.part }}' test/v164_test.dart || true;;
+          esac
+          echo "=====END"
+      - if: matrix.part == 'mob' || matrix.part == 'desk'
         run: |
-          cd /tmp/s && git init -q -b ci-shots-164 && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-shots-164
+          mkdir -p /tmp/s && cp build/screens/159_164_*.png /tmp/s/ || true
+          cd /tmp/s && git init -q -b x && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q --allow-empty -m shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" x:ci-shots-${{ matrix.part == 'mob' && '164' || '164-desk' }}

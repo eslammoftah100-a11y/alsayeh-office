@@ -148,7 +148,7 @@ class SyncRepository implements OfficeRepository {
   final Map<String, String> _byes = {};
 
   /// «نعم، خروج منها كلها» تنتظر الاتصال: {w: الرقم، id: العضو}.
-  Map<String, String>? _kick;
+  Map<String, String>? _outAll;
   @override
   ({String name, String type}) device = (name: '', type: '');
   Map<String, dynamic> get _about => {
@@ -310,7 +310,7 @@ class SyncRepository implements OfficeRepository {
         _emg = m['emg'] as bool?;
         _okPh = m['okPh'] as String?;
         (m['byes'] as Map? ?? {}).forEach((k, v) => _byes['$k'] = '$v');
-        if (m['kick'] is Map) _kick = Map<String, String>.from(m['kick'] as Map);
+        if (m['kick'] is Map) _outAll = Map<String, String>.from(m['kick'] as Map);
         if (m['v'] == null) _adoptOutbox();
       } catch (_) {}
     }
@@ -449,7 +449,7 @@ class SyncRepository implements OfficeRepository {
       if (_emg != null) 'emg': _emg,
       if (_okPh != null) 'okPh': _okPh,
       if (_byes.isNotEmpty) 'byes': _byes,
-      if (_kick != null) 'kick': _kick,
+      if (_outAll != null) 'kick': _outAll,
       'v': kProtocol,
     });
     final next = _metaQueue.then((_) async {
@@ -888,23 +888,23 @@ class SyncRepository implements OfficeRepository {
 
   @override
   Future<void> signOutOthers(String id) async {
-    _kick = {'w': _normPhone(_phone ?? ''), 'id': id};
+    _outAll = {'w': _normPhone(_phone ?? ''), 'id': id};
     await _saveMeta();
     await sync();
   }
 
   @override
-  bool get signOutPending => _kick != null;
+  bool get signOutPending => _outAll != null;
 
   Future<void> _sendKick() async {
-    final k = _kick;
+    final k = _outAll;
     if (k == null || k['w'] != _normPhone(_phone ?? '')) return;
     try {
       await transport.call({..._creds(), 'action': 'deviceOut', 'id': k['id'], 'all': 1});
     } on SyncException catch (e) {
       if (e.code != 'server') rethrow;
     }
-    if (identical(_kick, k)) _kick = null;
+    if (identical(_outAll, k)) _outAll = null;
     await _saveMeta();
   }
 
