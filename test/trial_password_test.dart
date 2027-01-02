@@ -2,6 +2,7 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:alsayeh_office/core/platform.dart';
 import 'package:alsayeh_office/data/local_repository.dart';
 import 'package:alsayeh_office/data/repository.dart';
 import 'package:alsayeh_office/main.dart';
@@ -131,6 +132,17 @@ void main() {
     expect(find.textContaining('01000000001'), findsNothing);
     expect(find.textContaining(_seed), findsNothing);
     await shot(t, 'trial_login');
+    // شاشة دخول الكمبيوتر تخطيط آخر: لا أرقام ولا كلمة أمثلة بعد وضع الكلمة الخاصة.
+    await t.pumpWidget(const SizedBox());
+    debugDesktop = true;
+    t.view.physicalSize = const Size(1600, 900);
+    t.view.devicePixelRatio = 1;
+    await pump(t, s);
+    await wait(t, 14);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.textContaining('01000000001'), findsNothing);
+    expect(find.textContaining(_seed), findsNothing);
+    debugDesktop = null;
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
   });

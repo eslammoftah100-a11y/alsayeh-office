@@ -103,7 +103,7 @@ Click 0.5 0.272
 Keys $pw
 Click 0.5 0.384
 Keys $pw; Shot '07b-typed'
-Click 0.25 0.911; Shot '07b2-confirm'
+Click 0.5 0.911; Shot '07b2-confirm'
 Keys '{ENTER}' # «تأكيد: حفظ؟»
 Start-Sleep 5; Shot '07c-after-save'
 if ((Get-Content "$trialData\shared_preferences.json" -Raw) -notmatch '"flutter.trialPwDone":\s*true') { throw 'لم تُحفظ كلمة المرور الخاصة' }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/palette.dart';
+import '../core/platform.dart';
 import '../state/app_state.dart';
 import '../widgets/ui.dart';
 
@@ -57,6 +58,8 @@ class _TrialPasswordScreenState extends State<TrialPasswordScreen> {
     final p = AppPalette.of(context);
     final s = context.watch<AppState>();
     final match = again.text.isNotEmpty && nw.text == again.text;
+    // الكمبيوتر: النموذج في المنتصف بعرض مناسب بدل عرض الشاشة كله.
+    final side = isDesktop ? ((MediaQuery.sizeOf(context).width - 620) / 2).clamp(16.0, double.infinity) : 16.0;
     void changed(String _) => setState(() => err = null);
     return Scaffold(
       backgroundColor: p.bg,
@@ -65,7 +68,7 @@ class _TrialPasswordScreenState extends State<TrialPasswordScreen> {
           const TopHeader(title: 'كلمة مرور خاصة بك', showBack: false, sub: 'للنسخة التجريبية وحدها، ولا علاقة لها بالنسخة الأساسية'),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.symmetric(horizontal: side, vertical: 16),
               children: [
                 Text(
                   'اختر كلمة مرور واحدة لكل حسابات التجربة. بعد الحفظ تتوقف كل الكلمات السابقة، وبياناتك تبقى كما هي.',
@@ -128,12 +131,14 @@ class _TrialPasswordScreenState extends State<TrialPasswordScreen> {
               ],
             ),
           ),
-          BottomActions(
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: side - 16),
+            child: BottomActions(
             children: [
               if (!s.trialPwFresh) OBtn('لاحقاً', key: const Key('trial-later'), onTap: s.trialPwLater),
               PBtn('حفظ', key: const Key('trial-save'), icon: 'check', onTap: () => _save(s)),
             ],
-          ),
+          )),
         ],
       ),
     );

@@ -226,7 +226,7 @@ class _LoginScreenState extends State<LoginScreen>
         wrap: _in,
         footer: [
           Text('الحساب ينشئه مالك المكتب أو مدير المكتب', textAlign: TextAlign.center, style: txt(FS.cap, g.faint)),
-          if (s.demo) ...[const Gap(12), _demoBox(context)],
+          if (s.demo && (!s.trialPw || s.trialPwPending)) ...[const Gap(12), _demoBox(context)],
           const Gap(6),
           FooterCredit(showNumber: false, dark: g.navy, color: g.faint),
         ],
