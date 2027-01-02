@@ -107,7 +107,10 @@ Click 0.25 0.911; Shot '07b2-confirm'
 Keys '{ENTER}' # «تأكيد: حفظ؟»
 Start-Sleep 5; Shot '07c-after-save'
 if ((Get-Content "$trialData\shared_preferences.json" -Raw) -notmatch '"flutter.trialPwDone":\s*true') { throw 'لم تُحفظ كلمة المرور الخاصة' }
-# شاشة الدخول: خانة الرقم محددة من نفسها.
+# الحفظ يدخل بحساب المالك مباشرة. تُلغى الجلسة هنا لتجربة شاشة الدخول نفسها.
+function DropSession() { $f = "$trialData\shared_preferences.json"; $j = Get-Content $f -Raw -Encoding utf8 | ConvertFrom-Json; $j.PSObject.Properties.Remove('flutter.sessionUserId'); [IO.File]::WriteAllText($f, ($j | ConvertTo-Json -Compress -Depth 20)) }
+StopApp $trialDir; DropSession; $p = Launch $trialDir 12
+# خانة الرقم محددة من نفسها.
 Keys '01000000001'; Keys '{TAB}'; Keys '123456'; Keys '{ENTER}'; Start-Sleep 5; Shot '07d-old-password'
 if ((Get-Content "$trialData\shared_preferences.json" -Raw) -match '"flutter.sessionUserId":\s*"m1"') { throw 'الكلمة القديمة ما زالت تفتح' }
 StopApp $trialDir
