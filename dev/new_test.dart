@@ -8,6 +8,7 @@ import 'package:alsayeh_office/data/releases.dart';
 import 'package:alsayeh_office/data/repository.dart';
 import 'package:alsayeh_office/data/sync_repository.dart';
 import 'package:alsayeh_office/data/sync_transport.dart';
+import 'package:alsayeh_office/data/demo_data.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

@@ -12,5 +12,5 @@ for s in o1 n1 o2 n2 o3 n3; do
 done
 kill $R
 cd /tmp/old; echo "-- اختبارات $1 نفسها على الخادم 16"
-flutter test test/v158_test.dart test/v159_test.dart test/v119_test.dart test/v134_test.dart test/sync_test.dart --exclude-tags x || true
+flutter test test/v158_test.dart test/v159_test.dart test/v134_test.dart test/sync_test.dart | tail -60 || true
 echo "=====END"

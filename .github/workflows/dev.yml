@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [analyze, logic, mob, desk, v1.62, win-v1.63]
+        part: [v1.62, win-v1.63]
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

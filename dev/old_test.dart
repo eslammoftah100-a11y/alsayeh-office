@@ -8,6 +8,7 @@ import 'package:alsayeh_office/data/releases.dart';
 import 'package:alsayeh_office/data/repository.dart';
 import 'package:alsayeh_office/data/sync_repository.dart';
 import 'package:alsayeh_office/data/sync_transport.dart';
+import 'package:alsayeh_office/data/demo_data.dart';
 import 'package:alsayeh_office/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -63,7 +64,7 @@ void main() {
     final o = await dev(n, 'owner');
     await o.createOwner(name: 'إسلام', phone: kOwnerPhone, password: ownerPw);
     await sync(o);
-    await o.saveMember(Member(id: 'x', name: 'أحمد', phone: phone, passwordHash: hashPassword(pw1), role: Role.staff, perms: ['clients.view', 'clients.add', 'clients.edit']));
+    await o.saveMember(Member(id: 'x', name: 'أحمد', phone: phone, passwordHash: hashPassword(pw1), role: Role.staff, job: 'محاسب', perms: ['clients.view', 'clients.add', 'clients.edit']));
     for (var i = 0; i < 30; i++) { await add(o, 'c$i'); }
     await sync(o);
     await keep(o, 'owner');
