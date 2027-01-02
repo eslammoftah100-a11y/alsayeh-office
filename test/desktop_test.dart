@@ -636,7 +636,7 @@ void main() {
 
   testWidgets('1.55: mobile keeps its own release notes and no navy theme', (t) async {
     debugDesktop = false;
-    expect(kShownReleases.map((r) => r.version).take(3), ['1.62', '1.60', '1.59']);
+    expect(kShownReleases.map((r) => r.version).take(3), ['1.64', '1.62', '1.60']);
     expect(kShownReleases.firstWhere((r) => r.version == '1.55').shown, ['تبويب «المواعيد» صار اسمه «النماذج»، والصفحة «النماذج والمواعيد»']);
     debugDesktop = true;
     expect(kShownReleases.length, kReleases.length);

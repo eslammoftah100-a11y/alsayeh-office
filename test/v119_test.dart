@@ -43,7 +43,7 @@ void main() {
       expect(p.contains('clients.add'), isTrue);
       expect(p.contains('clients.delete'), isFalse);
       expect(p.contains('tasks.assign'), isFalse);
-      expect(effectivePerms(s.member('m2')!).length, kAllPerms.length - 1);
+      expect(effectivePerms(s.member('m2')!).length, kAllPerms.where((k) => !isOwnerGrant(k)).length);
       expect(effectivePerms(s.member('m1')!).length, kAllPerms.length);
     },
   );
