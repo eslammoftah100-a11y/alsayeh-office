@@ -1,10 +1,10 @@
 {
- "version": "1.52",
- "build": 52,
- "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/win-v1.52-law6-test6/alsayeh-win-v1.52-law6-test6-setup.exe",
+ "version": "1.64",
+ "build": 64,
+ "url": "https://github.com/eslammoftah100-a11y/alsayeh-office/releases/download/win-v1.64-test3/alsayeh-win-v1.64-test3-setup.exe",
  "notes": [
-  "شريط التنقل يمين الشاشة، و«الخيارات» صفحة كاملة",
-  "المعاينة عند الضغط، بفاصل يُسحب وزر «إغلاق المعاينة»",
-  "زر «إضافة قالب»، ومظهر «كحلي»، وإغلاق أسرع"
+  "نفس محتوى الإصدار 1.64 المنشور للكمبيوتر",
+  "علامة «تجريبية» في شريط العنوان وعلى الأيقونة، لتمييزها عن الأساسية",
+  "كلمة مرور خاصة بك لكل حسابات التجربة، وبياناتك التجريبية تبقى كما هي"
  ]
 }
